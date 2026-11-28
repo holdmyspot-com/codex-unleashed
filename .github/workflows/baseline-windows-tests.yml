@@ -356,6 +356,7 @@ jobs:
         run: |
           set -euo pipefail
           git -C upstream diff --exit-code HEAD -- . ':(exclude)codex-rs/Cargo.lock'
+          export CARGO_BUILD_JOBS=3
           bash .github/scripts/run-windows-selected-test.sh archive "$RUNNER_TEMP/nextest-archive/tests.tar.zst"
 
       # The archive is already compressed, so storing it uncompressed saves the upload and download minutes.
