@@ -95,16 +95,25 @@ jobs:
           RED_PATCH_COUNT: ${{ inputs.red_patch_count }}
         run: |
           set -euo pipefail
+          # Reject here, on a cheap runner, what cargo would reject only after the macOS jobs wait for a runner.
           if ! [[ "${RED_PATCH_COUNT:-1}" =~ ^[1-9][0-9]*$ ]]; then
-            printf 'red_patch_count must be a positive integer, not %s.\n' "$RED_PATCH_COUNT" >&2
+            printf '::error::red_patch_count must be a positive integer, not %s.\n' "$RED_PATCH_COUNT"
             exit 1
           fi
+          # Each word becomes a `-p` value, so a word such as -p leaves cargo's `--package` without a value.
+          read -r -a package_words <<< "$TEST_PACKAGE"
+          for word in "${package_words[@]}"; do
+            if [[ "$word" == -* && "$word" != --workspace ]]; then
+              printf '::error::package takes plain package names or --workspace, not the option %s.\n' "$word"
+              exit 1
+            fi
+          done
           if [[ "$TEST_PACKAGE" == *--workspace* && "$TEST_PACKAGE" != --workspace ]]; then
-            printf 'Use --workspace alone, not with other packages.\n' >&2
+            printf '::error::Use --workspace alone, not with other packages.\n'
             exit 1
           fi
           if [[ -n "$STRESS_COUNT" ]] && { ! [[ "$STRESS_COUNT" =~ ^[1-9][0-9]*$ ]] || [[ -z "$TEST_PACKAGE" || "$TEST_PACKAGE" == --workspace ]]; }; then
-            printf 'stress_count must be a positive integer and requires a package other than --workspace, not %s.\n' "$STRESS_COUNT" >&2
+            printf '::error::stress_count must be a positive integer and requires a package other than --workspace, not %s.\n' "$STRESS_COUNT"
             exit 1
           fi
           patch_paths=()

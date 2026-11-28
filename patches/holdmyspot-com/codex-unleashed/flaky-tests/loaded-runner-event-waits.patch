@@ -1,0 +1,39 @@
+From 3ec305d17ea20f1ec9d253acd50f9f12231ede04 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Sat, 28 Nov 2026 16:54:35 -0500
+Subject: [PATCH] Give loaded Windows ARM64 and macOS x86_64 runners longer
+ waits between test events
+
+On those runners, with the full workspace's tests running beside them, more than 10 seconds can pass between two events of a turn. Tests then fail with "timeout waiting for event" (Windows ARM64 rehearsal 46164615531; macOS x86_64 Bazel coverage in 46123272984), although they pass alone and under a stress run. The per-event floor rises to 30 seconds on those two targets only.
+---
+ codex-rs/core/tests/common/lib.rs | 14 ++++++++++++--
+ 1 file changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/codex-rs/core/tests/common/lib.rs b/codex-rs/core/tests/common/lib.rs
+index 1e085e932a..585d298865 100644
+--- a/codex-rs/core/tests/common/lib.rs
++++ b/codex-rs/core/tests/common/lib.rs
+@@ -414,8 +414,18 @@ where
+     use tokio::time::Duration;
+     use tokio::time::timeout;
+     loop {
+-        // Allow a bit more time to accommodate async startup work (e.g. config IO, tool discovery)
+-        let ev = timeout(wait_time.max(Duration::from_secs(10)), codex.next_event())
++        // Allow a bit more time to accommodate async startup work (e.g. config IO, tool discovery).
++        // Loaded Windows ARM64 and macOS x86_64 CI runners can leave more than 10 seconds between
++        // two events of a turn while the rest of the workspace's tests run beside it.
++        let minimum_wait = if cfg!(any(
++            all(windows, target_arch = "aarch64"),
++            all(target_os = "macos", target_arch = "x86_64")
++        )) {
++            Duration::from_secs(30)
++        } else {
++            Duration::from_secs(10)
++        };
++        let ev = timeout(wait_time.max(minimum_wait), codex.next_event())
+             .await
+             .expect("timeout waiting for event")
+             .expect("stream ended unexpectedly");
+-- 
+2.43.0
+
