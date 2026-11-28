@@ -16,6 +16,7 @@
 # Exit nonzero on any failure; run exits with nextest's status.
 
 set -euo pipefail
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 apply_patches() {
   local evidence="$RUNNER_TEMP/baseline-macos-nextest-evidence"
@@ -54,7 +55,7 @@ build_archive() {
   cd "$GITHUB_WORKSPACE/codex-rs"
   mkdir -p "$(dirname "$archive")"
   # A memory limit turns running out of memory into a logged failure instead of a lost runner.
-  bash "$(dirname "${BASH_SOURCE[0]}")/run-memory-limited.sh" "${args[@]}" --archive-file "$archive"
+  bash "$script_dir/run-memory-limited.sh" "${args[@]}" --archive-file "$archive"
   # The archive carries every test executable, and extracting it for a run needs that space again. Free the executables
   # the build left in the target directory (library outputs stay for the compiled-state cache); the aarch64 runner
   # otherwise ran out of disk extracting the archive.

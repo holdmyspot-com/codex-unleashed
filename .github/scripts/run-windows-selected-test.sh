@@ -10,6 +10,7 @@
 # Environment: GITHUB_WORKSPACE (holds the upstream checkout), RUNNER_TEMP, TARGET, TEST_PACKAGE (packages or
 # --workspace), TEST_FILTER, TEST_SCRIPT, STRESS_COUNT, SHARD_INDEX and SHARD_COUNT (both optional).
 set -euo pipefail
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 mode=${1:?mode: archive or run}
 archive=${2:-}
@@ -38,7 +39,7 @@ case "$mode" in
     fi
     mkdir -p "$(dirname "$archive")"
     # A memory limit turns running out of memory into a logged failure instead of a lost runner.
-    bash "$(dirname "${BASH_SOURCE[0]}")/run-memory-limited.sh" "${build_args[@]}" --archive-file "$archive_windows"
+    bash "$script_dir/run-memory-limited.sh" "${build_args[@]}" --archive-file "$archive_windows"
     # The test binaries embed this checkout's absolute path (insta snapshots and fixtures resolve from it), so the
     # run mode needs it when a shard's runner places its workspace elsewhere.
     cygpath -w "$GITHUB_WORKSPACE" > "$(dirname "$archive")/build-workspace.txt"

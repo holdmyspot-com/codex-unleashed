@@ -34,10 +34,11 @@ for value in "$reserve_mib" "$sample_seconds" "$min_free_percent"; do
     exit 2
   fi
 done
+label="$*"; label="${label:0:160}"
 work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/memory-limited.XXXXXX")"
 
 out_of_memory() {
-  printf '::error::%s ran out of memory: %s\n' "$1" "$2"
+  printf '::error::The command ran out of memory (%s): %s\n' "$1" "$2"
   exit 137
 }
 
@@ -50,7 +51,7 @@ run_linux() {
   for runner_pid in $(pgrep -f 'Runner\.(Listener|Worker)' || true); do
     echo -1000 | sudo tee "/proc/$runner_pid/oom_score_adj" > /dev/null || true
   done
-  printf 'Memory limit for %s: %d MiB of %d MiB RAM, swap allowed\n' "$1" "$limit_mib" "$total_mib"
+  printf 'Memory limit: %d MiB of %d MiB RAM, swap allowed\n' "$limit_mib" "$total_mib"
   (while sleep "$sample_seconds"; do
     peak="$(cat "$cgroup/memory.peak" 2>/dev/null || echo 0)"
     printf '%s\n' "$peak" > "$work/peak"
@@ -75,7 +76,7 @@ run_linux() {
   fi
   if [[ "$kernel_log" == *"$unit.scope"* && "$kernel_log" == *oom* ]]; then
     printf '%s\n' "$kernel_log" | grep -F -e 'Out of memory' -e 'oom-kill' | tail -5 || true
-    out_of_memory "$1" "the kernel killed a process at the ${limit_mib} MiB limit (peak $(($(cat "$work/peak" 2>/dev/null || echo 0) / 1048576)) MiB of the last sample)"
+    out_of_memory "$label" "the kernel killed a process at the ${limit_mib} MiB limit (peak $(($(cat "$work/peak" 2>/dev/null || echo 0) / 1048576)) MiB of the last sample)"
   fi
   return "$status"
 }
@@ -89,7 +90,7 @@ run_windows() {
     -Shell "$shell_path" -Script "$(cygpath -w "$work/command.sh")" -ReserveMiB "$reserve_mib" \
     -SampleSeconds "$sample_seconds" -Result "$(cygpath -w "$output")" || status=$?
   if [[ "$(cat "$output" 2>/dev/null)" == out-of-memory* ]]; then
-    out_of_memory "$1" "$(sed 's/^out-of-memory //' "$output")"
+    out_of_memory "$label" "$(sed 's/^out-of-memory //' "$output")"
   fi
   return "$status"
 }
@@ -111,7 +112,7 @@ run_macos() {
       sleep 10
       kill -KILL -- "-$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
-      out_of_memory "$1" "available memory fell to ${level}% (limit ${min_free_percent}%)"
+      out_of_memory "$label" "available memory fell to ${level}% (limit ${min_free_percent}%)"
     fi
     if ((elapsed % sample_seconds == 0)); then
       printf 'memory-sample %s available=%s%% lowest=%s%%\n' "$(date -u +%H:%M:%S)" "$level" "$lowest"
