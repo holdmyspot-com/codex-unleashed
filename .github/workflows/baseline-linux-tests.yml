@@ -444,6 +444,14 @@ jobs:
             # A package-limited archive would lack codex-rmcp-client's test servers, which the other packages' tests start.
             archive_args+=(-p codex-rmcp-client)
           fi
+          # A runner that dies (for example from memory exhaustion) uploads no evidence, so memory is sampled to the
+          # live log, which survives the runner.
+          (while sleep 30; do
+            printf 'memory-sample %s %s\n' "$(date -u +%H:%M:%S)" \
+              "$(awk '/^(MemAvailable|SwapFree):/ {printf "%s=%dMiB ", $1, $2 / 1024}' /proc/meminfo)"
+          done) &
+          sampler=$!
+          trap 'kill "$sampler" 2>/dev/null || true' EXIT
           helper="$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/ci-test/codex-linux-sandbox"
           env "CARGO_BIN_EXE_codex-linux-sandbox=$helper" "CARGO_BIN_EXE_codex_linux_sandbox=$helper" \
             cargo-nextest nextest "${archive_args[@]}" 2>&1 | tee "$RUNNER_TEMP/baseline-test-evidence/archive.log"
