@@ -37,7 +37,8 @@ case "$mode" in
       for package in "${packages[@]}"; do build_args+=(-p "$package"); done
     fi
     mkdir -p "$(dirname "$archive")"
-    "${build_args[@]}" --archive-file "$archive_windows"
+    # A memory limit turns running out of memory into a logged failure instead of a lost runner.
+    bash "$(dirname "${BASH_SOURCE[0]}")/run-memory-limited.sh" "${build_args[@]}" --archive-file "$archive_windows"
     # The test binaries embed this checkout's absolute path (insta snapshots and fixtures resolve from it), so the
     # run mode needs it when a shard's runner places its workspace elsewhere.
     cygpath -w "$GITHUB_WORKSPACE" > "$(dirname "$archive")/build-workspace.txt"

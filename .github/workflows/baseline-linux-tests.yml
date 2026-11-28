@@ -120,6 +120,7 @@ jobs:
           # The upstream checkout below cleans the workspace, removing restart-metadata.
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           cp restart-metadata/.github/scripts/fail-on-cargo-warnings.sh "$RUNNER_TEMP/fail-on-cargo-warnings.sh"
+          cp restart-metadata/.github/scripts/run-memory-limited.sh "$RUNNER_TEMP/run-memory-limited.sh"
           cp restart-metadata/.github/cargo-cache-package "$evidence/cargo-cache-package"
           git -C restart-metadata rev-parse HEAD > "$evidence/restart-commit"
           printf 'commit=%s\n' "$(cat "$evidence/upstream-commit")" >> "$GITHUB_OUTPUT"
@@ -444,17 +445,11 @@ jobs:
             # A package-limited archive would lack codex-rmcp-client's test servers, which the other packages' tests start.
             archive_args+=(-p codex-rmcp-client)
           fi
-          # A runner that dies (for example from memory exhaustion) uploads no evidence, so memory is sampled to the
-          # live log, which survives the runner.
-          (while sleep 30; do
-            printf 'memory-sample %s %s\n' "$(date -u +%H:%M:%S)" \
-              "$(awk '/^(MemAvailable|SwapFree):/ {printf "%s=%dMiB ", $1, $2 / 1024}' /proc/meminfo)"
-          done) &
-          sampler=$!
-          trap 'kill "$sampler" 2>/dev/null || true' EXIT
           helper="$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/ci-test/codex-linux-sandbox"
-          env "CARGO_BIN_EXE_codex-linux-sandbox=$helper" "CARGO_BIN_EXE_codex_linux_sandbox=$helper" \
-            cargo-nextest nextest "${archive_args[@]}" 2>&1 | tee "$RUNNER_TEMP/baseline-test-evidence/archive.log"
+          # Running out of memory here lost the runner with no log (job 141040061181); under the limit it fails this
+          # step with an out-of-memory error instead.
+          bash "$RUNNER_TEMP/run-memory-limited.sh" \
+            env "CARGO_BIN_EXE_codex-linux-sandbox=$helper" "CARGO_BIN_EXE_codex_linux_sandbox=$helper" cargo-nextest nextest "${archive_args[@]}" 2>&1 | tee "$RUNNER_TEMP/baseline-test-evidence/archive.log"
           sha256sum "$RUNNER_TEMP/baseline-test-archive.tar.zst" > "$RUNNER_TEMP/baseline-test-evidence/archive.sha256"
 
       - name: Save compiled dependencies and test outputs
