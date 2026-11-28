@@ -1,4 +1,4 @@
-name: Stable upstream Windows tests
+name: Measure Windows ARM64 archive memory
 
 # Runs a selected Cargo test set or an upstream PowerShell test script on a native Windows runner against the pinned
 # upstream with downstream patches applied. A red phase can first restore production files to their state before the
@@ -12,6 +12,10 @@ name: Stable upstream Windows tests
 on:
   workflow_dispatch:
     inputs:
+      public_key:
+        description: Public SSH key for the archive measurement
+        type: string
+        required: true
       patches:
         description: Space-separated repository paths of downstream patches to apply with git am, in order
         type: string
@@ -49,25 +53,10 @@ on:
         type: choice
         default: x86_64-pc-windows-msvc
         options: [x86_64-pc-windows-msvc, aarch64-pc-windows-msvc]
-
-  workflow_call:
-    inputs:
-      patches:
-        description: Space-separated repository paths of downstream patches to apply with git am, in order
-        type: string
-        default: ""
       upstream_commit:
         description: Optional upstream commit to test instead of .github/upstream-commit
         type: string
         default: ""
-      package:
-        description: Space-separated Cargo packages to test with nextest, or --workspace for every package
-        type: string
-        default: ""
-      target:
-        description: Native Windows target
-        type: string
-        default: x86_64-pc-windows-msvc
 
 permissions:
   contents: read
@@ -102,6 +91,10 @@ jobs:
           STRESS_COUNT: ${{ inputs.stress_count }}
         run: |
           set -euo pipefail
+          if [[ "$TARGET" != aarch64-pc-windows-msvc || "$TEST_PACKAGE" != --workspace ]]; then
+            printf 'Select the Windows ARM64 workspace archive.\n' >&2
+            exit 1
+          fi
           if [[ -n "$TEST_PACKAGE" && -n "$TEST_SCRIPT" ]] || [[ -z "$TEST_PACKAGE" && -z "$TEST_SCRIPT" ]]; then
             printf 'Select exactly one of package or script.\n' >&2
             exit 1
@@ -346,6 +339,19 @@ jobs:
           fi
           printf 'The selection failed with exit %s without the production changes.\n' "$result"
 
+      - name: Open the restricted archive measurement session
+        uses: ./.github/actions/debug-failed-runner
+        with:
+          public-key: ${{ inputs.public_key }}
+
+      - name: Wait for the measurement client
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          until [[ -f "$RUNNER_TEMP/archive-measure-ready" ]]; do
+            sleep 2
+          done
+
       - name: Build the test archive with the patches applied
         run: |
           set -euo pipefail
@@ -389,353 +395,6 @@ jobs:
         uses: ./.github/actions/cargo-home-cache
         with:
           mode: save
-
-      - name: Remove the job-owned tooling runtime
-        if: always()
-        run: rm -rf -- "$RUNNER_TEMP/codex-tooling"
-
-  shard:
-    name: Tests shard ${{ matrix.shard }}/${{ needs.plan.outputs.shard_count }} - ${{ inputs.target }}
-    needs: [plan, archive]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.archive.result == 'success' || needs.archive.result == 'skipped') }}
-    runs-on: ${{ (inputs.target == 'aarch64-pc-windows-msvc' && 'windows-11-arm') || 'windows-2025' }}
-    # A whole-workspace shard targets 30 minutes; any other selection runs everything in its one shard.
-    timeout-minutes: ${{ needs.plan.outputs.shard_count == '1' && 240 || 90 }}
-    permissions:
-      actions: read
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
-    env:
-      TARGET: ${{ inputs.target }}
-      TEST_PACKAGE: ${{ inputs.package }}
-      TEST_FILTER: ${{ inputs.filter }}
-      TEST_SCRIPT: ${{ inputs.script }}
-      RED_RESTORE: ${{ inputs.red_restore }}
-      RED_PATCH_COUNT: ${{ inputs.red_patch_count }}
-      STRESS_COUNT: ${{ inputs.stress_count }}
-      SHARD_INDEX: ${{ matrix.shard }}
-      SHARD_COUNT: ${{ needs.plan.outputs.shard_count }}
-      CARGO_INCREMENTAL: '0'
-      RUST_BACKTRACE: '1'
-      # Keep panic backtraces without changing the CLI errors that tests assert, as upstream's nextest job does.
-      RUST_LIB_BACKTRACE: '0'
-      RUST_MIN_STACK: '8388608'
-      GIT_REDIRECT_STDIN: NUL
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Retrieve restart inputs
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
-        with:
-          persist-credentials: false
-
-      - name: Allow long paths
-        run: git config --global core.longpaths true
-
-      - name: Retrieve pristine selected upstream
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
-        with:
-          repository: openai/codex
-          ref: ${{ needs.plan.outputs.commit }}
-          path: upstream
-          persist-credentials: false
-
-      - name: Apply the selected downstream patches
-        env:
-          DOWNSTREAM_PATCHES: ${{ inputs.patches }}
-        run: bash .github/scripts/apply-windows-test-patches.sh
-
-      - name: Read upstream's pinned Rust toolchain
-        if: inputs.package != ''
-        id: upstream-rust
-        run: printf 'channel=%s\n' "$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' upstream/codex-rs/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
-
-      - name: Set up matching Rust
-        if: inputs.package != ''
-        uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master
-        with:
-          toolchain: ${{ steps.upstream-rust.outputs.channel }}
-          targets: ${{ env.TARGET }}
-
-      - name: Install upstream's nextest version
-        if: inputs.package != ''
-        uses: taiki-e/install-action@44c6d64aa62cd779e873306675c7a58e86d6d532
-        with:
-          tool: nextest@0.9.103
-
-      - name: Expose the matching MSVC environment
-        if: inputs.package != ''
-        uses: ./upstream/.github/actions/setup-msvc-env
-        with:
-          target: ${{ env.TARGET }}
-
-      # The following steps reproduce upstream's setup-ci effects for Windows. The composite action itself resolves
-      # ./.github/scripts relative to the workspace root, which here holds the restart checkout rather than upstream.
-      - name: Prepare the Dev Drive setup script
-        if: inputs.package != ''
-        id: dev-drive-script
-        shell: pwsh
-        run: |
-          # Upstream's script provisions a fixed 64 GB Dev Drive, and the hosted runners filled it holding the
-          # workspace's test binaries twice (the Cargo target and the extracted nextest archive). The VHD is dynamic and
-          # the script creates it under RUNNER_TEMP, so size it from the free space of that volume, keeping room for the
-          # nextest archive written there; the script itself is otherwise run unchanged.
-          $hostDrive = (Split-Path -Qualifier $env:RUNNER_TEMP).TrimEnd(':')
-          $freeGb = [math]::Floor((Get-PSDrive $hostDrive).Free / 1GB)
-          $sizeGb = [math]::Min([math]::Max($freeGb - 16, 64), 240)
-          Write-Output "${hostDrive}: has $freeGb GB free; a provisioned Dev Drive will be $sizeGb GB."
-          $script = Join-Path $env:RUNNER_TEMP 'setup-dev-drive-sized.ps1'
-          $text = Get-Content -Raw ./upstream/.github/scripts/setup-dev-drive.ps1
-          if ($text -notmatch '\$SizeBytes = 64GB') { throw 'upstream setup-dev-drive.ps1 no longer sets a 64GB size' }
-          Set-Content -Path $script -Value ($text -replace '\$SizeBytes = 64GB', "`$SizeBytes = ${sizeGb}GB")
-          "path=$script" >> $env:GITHUB_OUTPUT
-
-      - name: Configure a Dev Drive for the build and temporary directories
-        if: inputs.package != ''
-        id: dev-drive
-        continue-on-error: true
-        shell: pwsh
-        env:
-          DEV_DRIVE_SCRIPT: ${{ steps.dev-drive-script.outputs.path }}
-        run: '& $env:DEV_DRIVE_SCRIPT'
-
-      - name: Point Cargo's target directory and the temporary directory at the Dev Drive
-        if: inputs.package != '' && steps.dev-drive.outcome == 'success'
-        run: |
-          set -euo pipefail
-          build_root="$CI_BUILD_ROOT"
-          mkdir -p "$build_root/cargo-target" "$build_root/tmp"
-          {
-            printf 'CARGO_TARGET_DIR=%s\n' "$build_root/cargo-target"
-          } >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/tmp"
-          { printf 'TEMP=%s\n' "$RUNNER_TEMP/tmp"; printf 'TMP=%s\n' "$RUNNER_TEMP/tmp"; printf 'TMPDIR=%s\n' "$RUNNER_TEMP/tmp"; } >> "$GITHUB_ENV"
-
-      - name: Warn when no Dev Drive is available
-        if: inputs.package != '' && steps.dev-drive.outcome != 'success'
-        run: printf '::warning::Dev Drive setup failed on this runner; testing on the default volume.\n'
-
-      - name: Configure curl retries for DotSlash
-        if: inputs.package != ''
-        run: mkdir -p "$RUNNER_TEMP/dotslash-curl" && echo retry-all-errors > "$RUNNER_TEMP/dotslash-curl/.curlrc"
-
-      - name: Install DotSlash
-        if: inputs.package != ''
-        uses: facebook/install-dotslash@1e4e7b3e07eaca387acb98f1d4720e0bee8dbb6a # v2
-        env:
-          CURL_HOME: ${{ runner.temp }}/dotslash-curl
-
-      # Some integration tests spawn DotSlash from a stable system path rather than the action-local PATH entry.
-      - name: Make DotSlash available at a stable system path
-        if: inputs.package != ''
-        shell: pwsh
-        run: Copy-Item (Get-Command dotslash).Source -Destination "$env:LOCALAPPDATA\Microsoft\WindowsApps\dotslash.exe"
-
-      - name: Download the test archive and helpers
-        if: inputs.package != '' && inputs.archive_run_id == ''
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: nextest-archive-${{ inputs.target }}
-          path: ${{ runner.temp }}/nextest-archive
-
-      - name: Download the earlier test archive
-        if: inputs.package != '' && inputs.archive_run_id != ''
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: nextest-archive-${{ inputs.target }}
-          path: ${{ runner.temp }}/nextest-archive
-          run-id: ${{ inputs.archive_run_id }}
-          github-token: ${{ github.token }}
-
-      - name: Export the archived sandbox helper paths
-        if: inputs.package != ''
-        run: |
-          set -euo pipefail
-          {
-            printf 'CARGO_BIN_EXE_codex_windows_sandbox_setup=%s\n' "$(cygpath -w "$RUNNER_TEMP/nextest-archive/codex-windows-sandbox-setup.exe")"
-            printf 'CARGO_BIN_EXE_codex_command_runner=%s\n' "$(cygpath -w "$RUNNER_TEMP/nextest-archive/codex-command-runner.exe")"
-          } >> "$GITHUB_ENV"
-
-      # A Cargo selection's red phase runs in the archive job, which builds; a script selection needs no build.
-      - name: Require the script to fail without the production changes
-        if: inputs.red_restore != '' && inputs.script != ''
-        run: |
-          set -euo pipefail
-          read -r -a red_paths <<< "$RED_RESTORE"
-          git -C upstream checkout "HEAD~$RED_PATCH_COUNT" -- "${red_paths[@]}"
-          set +e
-          bash .github/scripts/run-windows-selected-test.sh run
-          result=$?
-          set -e
-          git -C upstream checkout HEAD -- "${red_paths[@]}"
-          if (( result == 0 )); then
-            printf 'The selection passed with the production changes withheld, so it does not prove the patches.\n' >&2
-            exit 1
-          fi
-          printf 'The selection failed with exit %s without the production changes.\n' "$result"
-
-      - name: Run the shard with the patches applied
-        id: tests
-        run: |
-          set -euo pipefail
-          git -C upstream diff --exit-code HEAD -- . ':(exclude)codex-rs/Cargo.lock'
-          set +e
-          bash .github/scripts/run-windows-selected-test.sh run "$RUNNER_TEMP/nextest-archive/tests.tar.zst"
-          status=$?
-          set -e
-          # Nextest exits 100 when tests failed. A whole-workspace run is judged by the comparison with the unpatched
-          # baseline in the report job (an unpatched run records that baseline), so those failures alone do not fail
-          # this step. Any other failure, such as a full disk or a build error, does.
-          if [[ "$status" == 100 && "$TEST_PACKAGE" == --workspace && -z "$TEST_FILTER" ]]; then
-            printf 'Nextest reported failing tests; the baseline comparison decides the outcome.\n'
-            exit 0
-          fi
-          exit "$status"
-
-      - name: Collect the nextest reports
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/junit-out"
-          mkdir -p "$out"
-          count=0
-          # An archive run stores its reports under the extraction directory, wherever nextest placed it.
-          while IFS= read -r report; do
-            count=$((count + 1))
-            mkdir -p "$out/$count"
-            cp "$report" "$out/$count/junit.xml"
-          done < <(
-            find "$(cygpath -u "${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE/upstream/codex-rs/target}")" "$GITHUB_WORKSPACE/upstream/codex-rs/target" "$(cygpath -u "$RUNNER_TEMP")" \
-              -path '*/nextest/*' -name junit.xml -not -path "$out/*" 2>/dev/null | sort -u)
-          printf 'Collected %s nextest report(s).\n' "$count"
-
-      - name: Upload the nextest JUnit reports
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
-        with:
-          name: nextest-junit-windows-${{ inputs.target }}-shard-${{ matrix.shard }}
-          path: ${{ runner.temp }}/junit-out
-          retention-days: 3
-          if-no-files-found: warn
-
-  report:
-    name: Merge the shard reports and compare with the baseline - ${{ inputs.target }}
-    needs: [plan, archive, shard]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    env:
-      TARGET: ${{ inputs.target }}
-      SHARD_COUNT: ${{ needs.plan.outputs.shard_count }}
-      EVIDENCE: ${{ github.workspace }}/windows-tests-evidence
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Retrieve restart inputs
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
-        with:
-          persist-credentials: false
-
-      - name: Set up the Java tooling runtime
-        uses: ./.github/actions/setup-tooling
-
-      # A selection that wrote no report leaves nothing to download; the checks below decide whether that matters.
-      - name: Download the shards' nextest reports
-        continue-on-error: true
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          pattern: nextest-junit-windows-${{ inputs.target }}-shard-*
-          path: ${{ runner.temp }}/shard-reports
-
-      - name: Fail on tests that skipped themselves for missing setup
-        env:
-          TESTS_OUTCOME: ${{ needs.shard.result }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$EVIDENCE"
-          reports=()
-          while IFS= read -r report; do reports+=("$report"); done < <(find "$RUNNER_TEMP/shard-reports" -name junit.xml 2>/dev/null | sort -u)
-          printf 'Found %s nextest report(s) from %s shard(s).\n' "${#reports[@]}" "$SHARD_COUNT"
-          if (( ${#reports[@]} == 0 )); then
-            # A build that failed before nextest ran leaves nothing to check; a passing test step with no reports would be a vacuous check.
-            if [[ "$TESTS_OUTCOME" == success ]]; then printf '::error::The tests passed but wrote no nextest report.\n'; exit 1; fi
-            printf 'The test step ended %s before any report was written; nothing to check.\n' "$TESTS_OUTCOME"
-            exit 0
-          fi
-          # Every shard that passed wrote its report; a missing one would leave its tests out of both checks.
-          shards_reporting="$(find "$RUNNER_TEMP/shard-reports" -mindepth 1 -maxdepth 1 -type d | wc -l)"
-          if [[ "$TESTS_OUTCOME" == success ]] && (( shards_reporting < SHARD_COUNT )); then
-            printf '::error::Only %s of %s shards uploaded a nextest report.\n' "$shards_reporting" "$SHARD_COUNT"
-            exit 1
-          fi
-          printf '%s\n' "${reports[@]}" > "$EVIDENCE/reports.txt"
-          bash "$CODEX_TOOLING" check-test-skips --platform windows "${reports[@]}" 2>&1 | tee "$EVIDENCE/skip-check.log"
-
-      - name: Compare the failures with the committed unpatched baseline
-        if: ${{ !cancelled() && inputs.package == '--workspace' && inputs.filter == '' }}
-        env:
-          UPSTREAM_COMMIT: ${{ needs.plan.outputs.commit }}
-          PATCHES: ${{ inputs.patches }}
-          TESTS_OUTCOME: ${{ needs.shard.result }}
-        run: |
-          set -euo pipefail
-          platform="windows-${TARGET%%-*}"
-          mkdir -p "$EVIDENCE"
-          reports=()
-          while IFS= read -r report; do reports+=("$report"); done < <(find "$RUNNER_TEMP/shard-reports" -name junit.xml 2>/dev/null | sort -u)
-          printf 'Found %s nextest report(s).\n' "${#reports[@]}"
-          if (( ${#reports[@]} == 0 )); then
-            # A build that failed before nextest ran leaves nothing to check; a passing test step with no reports would be a vacuous check.
-            if [[ "$TESTS_OUTCOME" == success ]]; then printf '::error::The tests passed but wrote no nextest report.\n'; exit 1; fi
-            printf 'The test step ended %s before any report was written; nothing to check.\n' "$TESTS_OUTCOME"
-            exit 0
-          fi
-          if [[ -z "${PATCHES// }" ]]; then
-            # An unpatched run is the source of a baseline: write it for committing under docs/test-baselines.
-            mkdir -p "$RUNNER_TEMP/baseline"
-            bash "$CODEX_TOOLING" compare-test-baseline --platform "$platform" --upstream-commit "$UPSTREAM_COMMIT" \
-              --write-baseline --output "$RUNNER_TEMP/baseline/$platform.json" "${reports[@]}" 2>&1 | tee "$EVIDENCE/baseline-comparison.log"
-          else
-            bash "$CODEX_TOOLING" compare-test-baseline --platform "$platform" --upstream-commit "$UPSTREAM_COMMIT" \
-              --baseline-dir docs/test-baselines "${reports[@]}" 2>&1 | tee "$EVIDENCE/baseline-comparison.log"
-          fi
-
-      - name: Upload the unpatched baseline
-        if: ${{ !cancelled() && inputs.package == '--workspace' && inputs.filter == '' && inputs.patches == '' }}
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
-        with:
-          name: test-baseline-windows-${{ inputs.target }}
-          path: ${{ runner.temp }}/baseline
-          retention-days: 3
-          if-no-files-found: ignore
-
-      - name: Upload the report evidence
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
-        with:
-          name: windows-tests-evidence-${{ inputs.target }}
-          path: ${{ env.EVIDENCE }}
-          retention-days: 3
-          if-no-files-found: ignore
-
-      # The checks above treat a build or shard that ended before any report as having nothing to check; the job still fails.
-      - name: Fail when planning, the archive build or a shard failed
-        if: ${{ !cancelled() }}
-        env:
-          PLAN_RESULT: ${{ needs.plan.result }}
-          ARCHIVE_RESULT: ${{ needs.archive.result }}
-          SHARD_RESULT: ${{ needs.shard.result }}
-        run: |
-          set -euo pipefail
-          printf 'plan: %s; archive: %s; shards: %s\n' "$PLAN_RESULT" "$ARCHIVE_RESULT" "$SHARD_RESULT"
-          [[ "$PLAN_RESULT" == success && ( "$ARCHIVE_RESULT" == success || "$ARCHIVE_RESULT" == skipped ) && "$SHARD_RESULT" == success ]]
 
       - name: Remove the job-owned tooling runtime
         if: always()
