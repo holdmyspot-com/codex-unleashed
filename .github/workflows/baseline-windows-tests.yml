@@ -1,4 +1,4 @@
-name: Measure Windows ARM64 archive memory
+name: Measure Windows x64 archive memory
 
 # Runs a selected Cargo test set or an upstream PowerShell test script on a native Windows runner against the pinned
 # upstream with downstream patches applied. A red phase can first restore production files to their state before the
@@ -91,8 +91,8 @@ jobs:
           STRESS_COUNT: ${{ inputs.stress_count }}
         run: |
           set -euo pipefail
-          if [[ "$TARGET" != aarch64-pc-windows-msvc || "$TEST_PACKAGE" != --workspace ]]; then
-            printf 'Select the Windows ARM64 workspace archive.\n' >&2
+          if [[ "$TARGET" != x86_64-pc-windows-msvc || "$TEST_PACKAGE" != --workspace ]]; then
+            printf 'Select the Windows x64 workspace archive.\n' >&2
             exit 1
           fi
           if [[ -n "$TEST_PACKAGE" && -n "$TEST_SCRIPT" ]] || [[ -z "$TEST_PACKAGE" && -z "$TEST_SCRIPT" ]]; then
