@@ -1,85 +1,123 @@
-name: Diagnose Windows cache-helper process lifecycle
+name: Trace Windows ARM64 app-server process lifecycle
+run-name: App-server lifecycle trace - ${{ inputs.session_id }}
 
 on:
   workflow_dispatch:
+    inputs:
+      session_id:
+        description: Unique debug client identifier
+        type: string
+        required: true
+      public_key:
+        description: Public SSH key for the debugging client
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 jobs:
-  diagnose:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [windows-2025, windows-11-arm]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Validate debug inputs
+        env:
+          SESSION_ID: ${{ inputs.session_id }}
+          PUBLIC_KEY: ${{ inputs.public_key }}
+        run: |
+          [[ "$SESSION_ID" =~ ^[A-Za-z0-9._-]+$ ]]
+          [[ "$PUBLIC_KEY" == ssh-ed25519\ * && "$PUBLIC_KEY" != *$'\n'* ]]
+          ssh-keygen -l -f <(printf '%s\n' "$PUBLIC_KEY")
+
+  trace:
+    needs: validate
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+          sparse-checkout: |
+            .github/actions
+            .github/scripts/diagnostics
+
+      - name: Prepare session workspace
+        run: mkdir -p .app-server-trace/evidence
+
+      - name: Download the Windows ARM64 candidate archive
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          distribution: zulu
-          java-version: 27.0.1
-      - name: Measure fixed command lifecycle stages
-        shell: pwsh
+          artifact-ids: '15325792055'
+          merge-multiple: true
+          run-id: '46297712059'
+          github-token: ${{ github.token }}
+          path: .app-server-trace/archive
+
+      - name: Open authenticated debug session
+        uses: ./.github/actions/debug-failed-runner
+        with:
+          public-key: ${{ inputs.public_key }}
+          idle-timeout-minutes: '10'
+
+      - name: Wait for the authenticated client
         run: |
-          $ErrorActionPreference = 'Stop'
-          $evidence = Join-Path $env:RUNNER_TEMP 'helper-process-evidence'
-          New-Item -ItemType Directory -Path $evidence | Out-Null
-          git rev-parse HEAD | Set-Content (Join-Path $evidence 'restart-commit')
-          $java = Join-Path $env:JAVA_HOME 'bin/java.exe'
-          $jcmd = Join-Path $env:JAVA_HOME 'bin/jcmd.exe'
-          $cmd = Join-Path $env:SystemRoot 'System32/cmd.exe'
-          $git = (Get-Command git.exe -CommandType Application | Select-Object -First 1).Source
-          $source = Join-Path $env:GITHUB_WORKSPACE '.github/scripts/diagnostics/windows-process/ProcessLifecycleProbe.java'
-          python .github/scripts/diagnostics/windows-process/launch_process_probe.py `
-            --java $java --jcmd $jcmd --cmd $cmd --git $git `
-            --source $source --owned-parent $evidence
-          exit $LASTEXITCODE
-      - name: Compare Git standard input in one maintained inventory test
-        shell: pwsh
+          deadline=$((SECONDS + 600))
+          until [[ -f .app-server-trace/client-ready ]]; do
+            if (( SECONDS >= deadline )); then
+              printf 'The authenticated client did not signal readiness.\n' >&2
+              exit 1
+            fi
+            sleep 2
+          done
+
+      - name: Extract only the candidate CLI and collect app-server lifecycle events
+        id: probe
         run: |
-          $ErrorActionPreference = 'Stop'
-          $evidence = Join-Path $env:RUNNER_TEMP 'helper-process-evidence'
-          $temporary = Join-Path $env:RUNNER_TEMP 'helper-inventory-temp'
-          New-Item -ItemType Directory -Path $temporary | Out-Null
-          $originalJavaOptions = $env:JAVA_TOOL_OPTIONS
-          $originalRedirectInput = $env:GIT_REDIRECT_STDIN
-          foreach ($case in @('baseline', 'closed-stdin', 'null-stdin')) {
-            $caseEvidence = Join-Path $evidence $case
-            $recordings = Join-Path $caseEvidence 'recordings'
-            New-Item -ItemType Directory -Path $recordings | Out-Null
-            $env:GIT_REDIRECT_STDIN = $originalRedirectInput
-            switch ($case) {
-              'closed-stdin' { $env:GIT_REDIRECT_STDIN = 'off' }
-              'null-stdin' { $env:GIT_REDIRECT_STDIN = 'NUL' }
-            }
-            $env:JAVA_TOOL_OPTIONS = "$originalJavaOptions -XX:StartFlightRecording=filename=$recordings,settings=profile,dumponexit=true"
-            $env:GIT_TRACE2_PERF = Join-Path $caseEvidence 'git-trace.perf'
-            & "$env:ProgramFiles\Git\bin\bash.exe" .github/scripts/maven-retry.sh "$env:RUNNER_TEMP/helper-inventory-maven" -f tooling/cli/pom.xml `
-              '-Dtest=SourceInputInventoryTest#inventoriesWithoutGitRepository' `
-              "-Dtooling.build.directory=$env:RUNNER_TEMP/helper-inventory-build" `
-              "-Djava.io.tmpdir=$temporary" test 2>&1 | Tee-Object (Join-Path $caseEvidence 'inventory-test.log')
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-      - name: Retain diagnostic evidence for one day
+          work=.app-server-trace
+          evidence="$work/evidence"
+          archive="$work/archive/tests.tar.zst"
+          tar.exe -tf "$archive" | tr -d '\r' > "$work/archive-members.txt"
+          mapfile -t entries < <(awk '/(^|\/)aarch64-pc-windows-msvc\/ci-test\/codex[.]exe$/ {print}' "$work/archive-members.txt")
+          if (( ${#entries[@]} != 1 )); then
+            printf 'Expected one candidate CLI member, found %s.\n' "${#entries[@]}" >&2
+            grep -F 'codex.exe' "$work/archive-members.txt" >&2 || true
+            exit 1
+          fi
+          printf '%s\n' "${entries[0]}" > "$evidence/archive-member.txt"
+          tar.exe -xOf "$archive" -- "${entries[0]}" > "$work/codex.exe"
+          test -s "$work/codex.exe"
+          sha256sum "$work/codex.exe" > "$evidence/codex-sha256.txt"
+          printf '%s\n' '46297712059/15325792055 808bc8c601aa0dd27334d661477da721892f38b0' > "$evidence/candidate.txt"
+          status=0
+          python .github/scripts/diagnostics/probe_app_server_lifecycle.py "$work/codex.exe" "$evidence/app-server-stderr.log" \
+            > "$evidence/lifecycle.jsonl" 2> "$evidence/probe-stderr.log" || status=$?
+          printf '%s\n' "$status" > "$evidence/probe-status.txt"
+          cat "$evidence/lifecycle.jsonl" "$evidence/probe-stderr.log"
+          exit "$status"
+
+      - name: Record probe step outcome
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        env:
+          PROBE_OUTCOME: ${{ steps.probe.outcome }}
+        run: |
+          if [[ -d .app-server-trace/evidence ]]; then
+            printf '%s\n' "$PROBE_OUTCOME" > .app-server-trace/evidence/probe-outcome.tmp
+            mv .app-server-trace/evidence/probe-outcome.tmp .app-server-trace/evidence/probe-outcome.txt
+          fi
+
+      - name: Publish process lifecycle evidence
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
-          name: helper-process-${{ matrix.runner }}
-          path: ${{ runner.temp }}/helper-process-evidence
+          name: app-server-lifecycle-Windows-ARM64-${{ github.run_attempt }}
+          path: .app-server-trace/evidence
+          include-hidden-files: true
+          if-no-files-found: ignore
           retention-days: 3
-      - name: Remove owned diagnostic storage
-        if: always()
-        shell: pwsh
-        run: |
-          $evidence = Join-Path $env:RUNNER_TEMP 'helper-process-evidence'
-          if (Test-Path -LiteralPath $evidence) {
-            Remove-Item -LiteralPath $evidence -Recurse -Force
-          }
-          $temporary = Join-Path $env:RUNNER_TEMP 'helper-inventory-temp'
-          if (Test-Path -LiteralPath $temporary) {
-            Remove-Item -LiteralPath $temporary -Recurse -Force
-          }
