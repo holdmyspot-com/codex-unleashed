@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Sun, 29 Nov 2026 16:05:00 +0000
+Subject: [PATCH] Diagnose mode-picker thread readiness under CPU load
+
+Diagnostic-only change to the benign TUI mode-picker test: allow up to 60 seconds
+for the startup thread ID, and report the time needed by each launch. Keep the
+existing early timeout failure and all mode-picker assertions intact.
+---
+ codex-rs/tui/tests/suite/tui_mode_picker_tests.rs | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs b/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
+--- a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
++++ b/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
+@@ -20,7 +20,8 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
+         let mut terminal = PtyCodex::start(&root, home, &[])?;
+         terminal.wait_for_startup()?;
+         // The header precedes session setup; wait for the thread ID before sending commands.
+-        let deadline = Instant::now() + STARTUP_TIMEOUT;
++        let readiness_started_at = Instant::now();
++        let deadline = readiness_started_at + Duration::from_secs(/*secs*/ 60);
+         loop {
+             terminal.read_output(Duration::from_millis(/*millis*/ 50))?;
+             terminal.answer_startup_queries()?;
+@@ -27,6 +28,10 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
+                 .screen_contents()
+                 .split_whitespace()
+                 .any(|word| uuid::Uuid::parse_str(word).is_ok())
+             {
++                eprintln!(
++                    "mode-picker thread readiness launch {launch}: {:?}",
++                    readiness_started_at.elapsed()
++                );
+                 break;
+             }
+             ensure!(

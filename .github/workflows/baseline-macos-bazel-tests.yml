@@ -487,6 +487,9 @@ jobs:
           fi
           if [[ -n "$test_filter" ]]; then
             cache_args+=("--test_arg=$test_filter" --test_arg=--exact --test_output=all --nocache_test_results)
+            if [[ "$TUI_MODE_PICKER_TEST_ONLY" == true ]]; then
+              cache_args+=(--test_arg=--show-output)
+            fi
           fi
           if [[ -n "$STRESS_COUNT" ]]; then
             # Repeat each test without retries while every core is busy, to measure flakiness.
