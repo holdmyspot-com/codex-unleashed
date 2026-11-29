@@ -492,12 +492,8 @@ jobs:
           result=${PIPESTATUS[0]}
           set -e
           printf 'exit_code=%s\n' "$result" > "$evidence/bazel-tests.receipt"
-          bash "$CODEX_TOOLING" validate-bazel-test-evidence \
-            --bep "$bep" --expected-patterns "$evidence/execution-targets.txt" --bazel-exit-code "$result" \
-            > "$evidence/bazel-test-evidence.json"
           git diff --binary > "$evidence/source-after.diff"
           cmp "$evidence/source-before.diff" "$evidence/source-after.diff"
-          printf 'bep-complete=true\n' >> "$GITHUB_OUTPUT"
           if [[ "${{ inputs.external_editor_test_only }}" == true ]]; then
             if [[ "$result" != 0 ]]; then exit "$result"; fi
             grep -Fx 'test suite::focus_palette::external_editor::external_editors_keep_the_screen_and_return_the_draft ... ok' \
@@ -506,6 +502,10 @@ jobs:
               "$evidence/bazel-tests.log"
             exit 0
           fi
+          bash "$CODEX_TOOLING" validate-bazel-test-evidence \
+            --bep "$bep" --expected-patterns "$evidence/execution-targets.txt" --bazel-exit-code "$result" \
+            > "$evidence/bazel-test-evidence.json"
+          printf 'bep-complete=true\n' >> "$GITHUB_OUTPUT"
           # Bazel exits 3 when tests failed and everything else built. The comparison with the unpatched baseline below
           # judges those failures (an unpatched run records that baseline), so they alone do not fail this step.
           # Any other failure, such as a build error, does.
