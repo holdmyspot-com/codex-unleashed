@@ -1,19 +1,83 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Gili Tzabari <cowwoc2020@gmail.com>
-Date: Sun, 29 Nov 2026 16:05:00 +0000
-Subject: [PATCH] Diagnose mode-picker thread readiness under CPU load
+From 8a37c67511e02dec8f387cb86d0db015ce5a98bd Mon Sep 17 00:00:00 2001
+From: CI Diagnostics <ci-diagnostics@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 18:41:43 -0500
+Subject: [PATCH] Trace TUI startup stages under CPU load
 
-Diagnostic-only change to the benign TUI mode-picker test: allow up to 60 seconds
-for the startup thread ID, and report the time needed by each launch. Keep the
-existing early timeout failure and all mode-picker assertions intact.
 ---
- codex-rs/tui/tests/suite/tui_mode_picker_tests.rs | 7 ++++++-
- 1 file changed, 6 insertions(+), 1 deletion(-)
+ codex-rs/tui/src/app/event_dispatch.rs        |  1 +
+ codex-rs/tui/src/app_server_session.rs        |  3 +++
+ .../tui/tests/suite/tui_mode_picker_tests.rs  | 27 +++++++++++++++++--
+ 3 files changed, 29 insertions(+), 2 deletions(-)
 
+diff --git a/codex-rs/tui/src/app/event_dispatch.rs b/codex-rs/tui/src/app/event_dispatch.rs
+index 1f85a4e..496efc0 100644
+--- a/codex-rs/tui/src/app/event_dispatch.rs
++++ b/codex-rs/tui/src/app/event_dispatch.rs
+@@ -433,6 +433,7 @@ impl App {
+                 }
+             }
+             AppEvent::StartupThreadStarted { result, .. } => {
++                tracing::info!("mode-picker startup stage: dispatching startup event");
+                 self.handle_startup_thread_started(app_server, result)
+                     .await?;
+             }
+diff --git a/codex-rs/tui/src/app_server_session.rs b/codex-rs/tui/src/app_server_session.rs
+index a470453..b28fbd0 100644
+--- a/codex-rs/tui/src/app_server_session.rs
++++ b/codex-rs/tui/src/app_server_session.rs
+@@ -2426,6 +2426,7 @@ pub(crate) async fn start_thread_with_request_handle(
+     launch_choices: StartupLaunchChoices,
+ ) -> Result<AppServerStartedThread> {
+     let request_id = RequestId::String(format!("startup-thread-start-{}", Uuid::new_v4()));
++    tracing::info!("mode-picker startup stage: preparing request");
+     let mut params = thread_start_params_with_reviewer(
+         &config,
+         thread_params_mode,
+@@ -2442,12 +2443,14 @@ pub(crate) async fn start_thread_with_request_handle(
+         params.daybreak_enabled = (config.daybreak_enabled && !config.ephemeral).then_some(true);
+         thread_tool_transport.configure(&mut params);
+     }
++    tracing::info!("mode-picker startup stage: sending thread/start");
+     let (response, _history_support, task_tools_available) =
+         request_thread_start_with_history_fallback(&request_handle, request_id, params)
+             .await
+             .map_err(|err| {
+                 bootstrap_request_error("thread/start failed during TUI bootstrap", err)
+             })?;
++    tracing::info!("mode-picker startup stage: received thread/start");
+     let convention = Platform::from_platform_os(request_handle.platform_os()).path_convention();
+     let cwd = decode_thread_cwd(&response.cwd, convention)?;
+     let mut started = started_thread_from_start_response(
 diff --git a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs b/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
+index 88945a6..93eb320 100644
 --- a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
 +++ b/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
-@@ -20,7 +20,8 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
+@@ -10,17 +10,32 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
+     write_test_config(home.path(), &root)?;
+     let path = home.path().join("config.toml");
+     let config = std::fs::read_to_string(&path)?;
++    let log_dir = home.path().join("startup-trace");
++    let log_dir_toml = toml::Value::String(log_dir.to_string_lossy().into_owned());
+     std::fs::write(
+         &path,
+         format!(
+-            "tui.fullscreen_transcript = false\ntui.alternate_screen = \"always\"\ntui.disable_paste_burst = true\ntui.status_line = [\"thread-id\"]\n{config}"
++            "log_dir = {log_dir_toml}\ntui.fullscreen_transcript = false\ntui.alternate_screen = \"always\"\ntui.disable_paste_burst = true\ntui.status_line = [\"thread-id\"]\n{config}"
+         ),
+     )?;
++    let mut trace_lines_seen = 0;
++    let mut report_trace = |launch| {
++        let log = std::fs::read_to_string(log_dir.join("codex-tui.log")).unwrap_or_default();
++        let mut lines = log.lines().filter(|line| {
++            line.contains("mode-picker startup stage")
++                || line.contains("app_server.thread_start.send_response")
++        });
++        for line in lines.by_ref().skip(trace_lines_seen) {
++            eprintln!("mode-picker launch {launch}: {line}");
++            trace_lines_seen += 1;
++        }
++    };
+     for (launch, current) in [false, true, false].into_iter().enumerate() {
          let mut terminal = PtyCodex::start(&root, home, &[])?;
          terminal.wait_for_startup()?;
          // The header precedes session setup; wait for the thread ID before sending commands.
@@ -23,8 +87,7 @@ diff --git a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs b/codex-rs/tui/te
          loop {
              terminal.read_output(Duration::from_millis(/*millis*/ 50))?;
              terminal.answer_startup_queries()?;
-@@ -27,6 +28,10 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
-                 .screen_contents()
+@@ -29,8 +44,16 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
                  .split_whitespace()
                  .any(|word| uuid::Uuid::parse_str(word).is_ok())
              {
@@ -32,6 +95,15 @@ diff --git a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs b/codex-rs/tui/te
 +                    "mode-picker thread readiness launch {launch}: {:?}",
 +                    readiness_started_at.elapsed()
 +                );
++                report_trace(launch);
                  break;
              }
++            if Instant::now() >= deadline {
++                report_trace(launch);
++            }
              ensure!(
+                 Instant::now() < deadline,
+                 "thread did not become ready: {}",
+-- 
+2.43.0
+

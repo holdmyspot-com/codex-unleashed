@@ -488,7 +488,7 @@ jobs:
           if [[ -n "$test_filter" ]]; then
             cache_args+=("--test_arg=$test_filter" --test_arg=--exact --test_output=all --nocache_test_results)
             if [[ "$TUI_MODE_PICKER_TEST_ONLY" == true ]]; then
-              cache_args+=(--test_arg=--show-output)
+              cache_args+=(--test_arg=--show-output "--test_env=RUST_LOG=codex_app_server=info,codex_tui=info")
             fi
           fi
           if [[ -n "$STRESS_COUNT" ]]; then
