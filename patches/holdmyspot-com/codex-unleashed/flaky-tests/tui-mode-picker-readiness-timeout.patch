@@ -1,3 +1,5 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
 Subject: [PATCH] Allow the mode-picker test sixty seconds for thread readiness
 
 The macOS ARM64 stress diagnostic measured 46.385 seconds from the header to
