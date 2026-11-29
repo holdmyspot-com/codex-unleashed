@@ -238,6 +238,8 @@ public final class Main
 					arguments.length), out, err);
 				case VerifyBazelClippyLints.NAME -> VerifyBazelClippyLints.run(scope,
 					Arrays.copyOfRange(arguments, 1, arguments.length), out, err);
+				case CheckClippyBaseline.NAME -> CheckClippyBaseline.run(scope,
+					Arrays.copyOfRange(arguments, 1, arguments.length), out, err);
 				case VerifyCargoWorkspaceManifests.NAME -> VerifyCargoWorkspaceManifests.run(scope,
 					Arrays.copyOfRange(arguments, 1, arguments.length), out, err);
 				case "verify-cargo-lock" -> VerifyCargoLock.run(scope, Arrays.copyOfRange(arguments, 1, arguments.length), out,
@@ -428,6 +430,8 @@ public final class Main
 		err.println("       codex-tooling " + VerifyTuiCoreBoundary.NAME + " <repository-root>");
 		err.println("       codex-tooling " + VerifyBazelClippyLints.NAME +
 			" <repository-root> [--cargo-toml PATH] [--bazelrc PATH]");
+		err.println("       codex-tooling " + CheckClippyBaseline.NAME +
+			" <log> <Bazel exit> <baseline.json|missing> <report>");
 		err.println("       codex-tooling cargo-cache-parts <push|pull> <repository> <reference> <previous> <target> " +
 			"<temporary> [options]");
 		err.println("       codex-tooling " + V8_SCRIPT_COMMAND + " <upstream-action.yml>");

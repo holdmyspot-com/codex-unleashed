@@ -1,8 +1,20 @@
 # Keep protected paths in place inside writable MXC roots
 
+## Configure protected workspaces
+
+- Give commands with different file permissions separate writable working directories and separate temporary
+  directories. Align permissions on shared trees when commands need to work in the same location.
+- Keep protected paths and their containing directories in place while sandboxed commands are running. Stop the
+  affected commands before moving a protected tree, then update their policies for the new paths before relaunching.
+- Plan for commands to write inside explicitly writable child directories. Creating entries directly in a guarded
+  parent can fail even when writes inside its writable children succeed.
+
+MXC applies these restrictions to the sandboxed command. An unrestricted host process can still move protected
+paths while the command runs.
+
 - Applies to: upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`. The
   patch changes only `codex-rs/mxc-sandbox/src/policy.rs` and `policy_tests.rs`, which no earlier queue entry changes,
-  so it applies after any prefix of the queue. It is queue entry 86 and is listed last.
+  so it applies after any prefix of the queue. See the [patch queue](../../../README.md) for its current position.
 
 ## Intent
 
@@ -34,4 +46,6 @@ On the pinned `mxc-sdk` revision `b21120168d70befe12356411423266bfef168446` on a
 and three new tests), and with this patch all 26 pass. The same session drove the product launcher through 1,059
 sandboxed operations. Without the patch, the operations disagreed with the expected results, including successful
 renames of ancestors of protected paths. With the patch, no operation differed from its expected result. The other
-platforms' unit tests, including the Unix-only broken-link case, have not been run.
+platforms' unit tests, including the Unix-only broken-link case, have not been run. This receipt covers the pinned
+SDK and the earlier tested source composition on Windows 11 ARM64. Native x64 and full Codex launch verification
+remain open.

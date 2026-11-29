@@ -83,7 +83,6 @@ jobs:
           cp restart-metadata/.github/scripts/add-windows-page-file.ps1 restart-metadata/.github/scripts/add-windows-bazel-page-file.ps1 \
             restart-metadata/.github/scripts/size-windows-dev-drive.ps1 "$RUNNER_TEMP/"
           cp restart-metadata/.github/upstream-commit "$evidence/upstream-commit"
-          cp restart-metadata/.github/scripts/check-clippy-baseline.py "$RUNNER_TEMP/"
           clippy_baseline="restart-metadata/docs/test-baselines/$(cat "$evidence/upstream-commit")/clippy.json"
           if [[ -f "$clippy_baseline" ]]; then cp "$clippy_baseline" "$RUNNER_TEMP/clippy-baseline.json"; fi
           cp restart-metadata/.github/upstream-ref "$evidence/upstream-ref"
@@ -436,9 +435,7 @@ jobs:
           # Accept a run whose only errors are upstream diagnostics classified in docs/test-baselines/<commit>/clippy.json.
           baseline=missing
           if [[ -f "$RUNNER_TEMP/clippy-baseline.json" ]]; then baseline="$RUNNER_TEMP/clippy-baseline.json"; fi
-          # Windows images name the interpreter python.
-          python="$(command -v python3 || command -v python)"
-          "$python" "$RUNNER_TEMP/check-clippy-baseline.py" "$evidence/bazel-clippy.log" "$result" "$baseline" \
+          bash "$CODEX_TOOLING" check-clippy-baseline "$evidence/bazel-clippy.log" "$result" "$baseline" \
             "$evidence/clippy-baseline-check.txt"
 
       - name: Save the compiled C++ actions

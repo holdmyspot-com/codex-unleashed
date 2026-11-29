@@ -326,6 +326,18 @@ jobs:
             printf 'CARGO_BIN_EXE_codex_command_runner=%s\n' "$(cygpath -w "$target_dir/codex-command-runner.exe")"
           } >> "$GITHUB_ENV"
 
+      - name: Prepare Windows resources for workspace archives
+        if: inputs.package == '--workspace'
+        shell: pwsh
+        run: |
+          # Keep room on the system drive and leave the Dev Drive available for build outputs.
+          if ((Get-PSDrive C).Free -lt 20GB) {
+            throw 'The system drive needs 20 GiB free to add 8 GiB of paging capacity.'
+          }
+          ./.github/scripts/add-windows-page-file.ps1 -Path 'C:\pagefile-nextest.sys' -MinimumMiB 8192 -MaximumMiB 8192
+          # Three concurrent Cargo jobs left less than 512 MiB of commit headroom in the x64 retry.
+          'CARGO_BUILD_JOBS=2' >> $env:GITHUB_ENV
+
       - name: Require the selection to fail without the production changes
         if: inputs.red_restore != ''
         run: |

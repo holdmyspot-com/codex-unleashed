@@ -14,7 +14,7 @@ Base: origin/main b2c96ecb45 (restart-scope.md identical to the worktree copy); 
 | 8 | `issue-34776/avoid-duplicate-startup-skills-refresh` | not migrated | migrated: queue #8 `avoid-duplicate-startup-skills-refresh.patch` (patches/README.md) | README #8; 6/6 paths | yes |
 | 9 | `issue-34776/avoid-slow-agent-switching-and-resume` | not migrated | migrated: queue #10 `avoid-slow-agent-switching-and-resume.patch` (patches/README.md) | README #10; 14/14 paths | yes |
 | 10 | `issue-34776/background-session-skill-warmup` | not migrated | migrated: queue #9 `background-session-skill-warmup.patch` (patches/README.md) | README #9; 11/11 paths | yes |
-| 11 | `issue-34776/defer-implicit-skill-index` | not migrated | migrated: queue #7 `defer-implicit-skill-index.patch` (patches/README.md) | README #7; 2/2 paths | yes |
+| 11 | `issue-34776/defer-implicit-skill-index` | not migrated | dropped by owner decision | Upstream #59280 builds the index asynchronously once per cached snapshot. `4bf639293c` removed the patch. [Patch queue](../../patches/README.md) | no |
 | 12 | `issue-35/0001-preserve-interrupted-mailbox-work` | not migrated | migrated: queue #12 `issue-35/0001-preserve-interrupted-mailbox-work.patch` (patches/README.md) | README #12; 12/12 paths | yes |
 | 13 | `issue-35/0002-resume-parent-on-subagent-completion` | not migrated | migrated: queue #13 `issue-35/0002-resume-parent-on-subagent-completion.patch` (patches/README.md) | README #13; 44/45 paths (1 other in 0003) | yes |
 | 14 | `issue-35/0003-defer-goal-continuation-to-live-children` | not migrated | migrated: queue #14 `issue-35/0003-defer-goal-continuation-to-live-children.patch` (patches/README.md) | README #14; 5/5 paths | yes |

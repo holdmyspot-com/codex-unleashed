@@ -18,10 +18,13 @@ present on a trusted run, `.github/scripts/buildbuddy-cache.sh configure` append
 - `--remote_cache` and `--experimental_remote_downloader`, both at the generic host;
 - `--remote_header=x-buildbuddy-api-key=<key>`.
 
-Bazel then reads and writes the remote cache next to the GHCR disk cache. **Remote execution is not used.** Upstream's
-`ci-linux`, `ci-macos`, `ci-windows-cross` and `ci-v8` configurations require it and run tests in upstream's container
-image, while the maintained test baselines describe native execution on the hosted runner. The key is therefore never
-given to upstream's `run-bazel-ci.sh` or `run_bazel_with_buildbuddy.py`, which would select those configurations.
+Bazel reads and writes the remote cache alongside the GHCR disk cache. The maintained Bazel test jobs run natively
+on GitHub-hosted runners to match their test baselines. They use BuildBuddy for caching.
+
+On trusted Linux Clippy runs with the key, `bazel-clippy-job` pairs `ci-linux` with `remote` and executes actions on
+BuildBuddy. It disables local fallback, limits remote execution to 24 jobs, and records the selected mode in
+`clippy-execution-mode.txt`. Without the key, Linux Clippy runs on the hosted runner. macOS and Windows Clippy also
+execute on their hosted runners.
 
 Workflows that use it: `baseline-bazel-tests`, `baseline-macos-bazel-tests` (also called by `upstream-auto-release`),
 `baseline-windows-bazel-tests`, `baseline-bazel-lints` through `bazel-clippy-job`, `baseline-argument-comment-lint`,
