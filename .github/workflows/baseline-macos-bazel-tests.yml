@@ -15,6 +15,10 @@ on:
         description: Run only the benign external-editor TUI test; requires targets to be exactly //codex-rs/tui:tui-all-test
         type: boolean
         default: false
+      tui_mode_picker_test_only:
+        description: Run only the benign TUI mode-picker test; requires targets to be exactly //codex-rs/tui:tui-all-test
+        type: boolean
+        default: false
       debug_public_key:
         description: Public SSH key for connecting to the selected runner before the manual external-editor diagnostic
         type: string
@@ -80,6 +84,7 @@ jobs:
           PLATFORMS: ${{ inputs.platforms }}
           TARGETS: ${{ inputs.targets }}
           EXTERNAL_EDITOR_TEST_ONLY: ${{ inputs.external_editor_test_only }}
+          TUI_MODE_PICKER_TEST_ONLY: ${{ inputs.tui_mode_picker_test_only }}
           DEBUG_PUBLIC_KEY: ${{ inputs.debug_public_key }}
           STRESS_COUNT: ${{ inputs.stress_count }}
           RUNS_PER_JOB: ${{ inputs.stress_runs_per_job }}
@@ -102,12 +107,16 @@ jobs:
             aarch64|x86_64) platforms=$(jq -c --arg arch "$PLATFORMS" '[.[] | select(.target | startswith($arch + "-"))]' <<< "$platforms") ;;
             *) printf 'Unknown platforms input: %s\n' "$PLATFORMS" >&2; exit 1 ;;
           esac
-          if [[ "$EXTERNAL_EDITOR_TEST_ONLY" == true && "$TARGETS" != '//codex-rs/tui:tui-all-test' ]]; then
-            printf 'external_editor_test_only requires targets to be exactly //codex-rs/tui:tui-all-test.\n' >&2
+          if [[ "$EXTERNAL_EDITOR_TEST_ONLY" == true && "$TUI_MODE_PICKER_TEST_ONLY" == true ]]; then
+            printf 'Select at most one focused TUI test.\n' >&2
             exit 1
           fi
-          if [[ "$EXTERNAL_EDITOR_TEST_ONLY" == true && -z "${DEBUG_PUBLIC_KEY//[[:space:]]/}" ]]; then
-            printf 'external_editor_test_only requires a valid debug_public_key.\n' >&2
+          if [[ ( "$EXTERNAL_EDITOR_TEST_ONLY" == true || "$TUI_MODE_PICKER_TEST_ONLY" == true ) && "$TARGETS" != '//codex-rs/tui:tui-all-test' ]]; then
+            printf 'A focused TUI test requires targets to be exactly //codex-rs/tui:tui-all-test.\n' >&2
+            exit 1
+          fi
+          if [[ ( "$EXTERNAL_EDITOR_TEST_ONLY" == true || "$TUI_MODE_PICKER_TEST_ONLY" == true ) && -z "${DEBUG_PUBLIC_KEY//[[:space:]]/}" ]]; then
+            printf 'A focused TUI test requires a valid debug_public_key.\n' >&2
             exit 1
           fi
           # One job per target and chunk of repetitions, on each platform, when stress_count names the repetitions.
@@ -199,7 +208,7 @@ jobs:
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           cp restart-metadata/.github/upstream-ref "$evidence/upstream-ref"
           cp restart-metadata/.github/scripts/buildbuddy-cache.sh "$RUNNER_TEMP/"
-          if [[ "${{ inputs.external_editor_test_only }}" == true ]]; then
+          if [[ "${{ inputs.external_editor_test_only || inputs.tui_mode_picker_test_only }}" == true ]]; then
             cp restart-metadata/.github/scripts/release-debug-session.sh "$RUNNER_TEMP/"
             cp -R restart-metadata/.github/actions/debug-failed-runner "$RUNNER_TEMP/macos-bazel-debug-action"
           fi
@@ -395,14 +404,14 @@ jobs:
             "ghcr.io/$owner/$(cat "$evidence/cargo-cache-package")" "$(cat "$evidence/upstream-ref")" "$CC_CACHE_LANE" \
             2>&1 | tee "$evidence/cc-cache-restore.log"
 
-      - name: Prepare the external-editor debug handshake
-        if: ${{ inputs.external_editor_test_only }}
+      - name: Prepare the focused TUI debug handshake
+        if: ${{ inputs.external_editor_test_only || inputs.tui_mode_picker_test_only }}
         run: |
           bash "$RUNNER_TEMP/release-debug-session.sh" prepare \
             "$RUNNER_TEMP/macos-bazel-debug-action" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/baseline-macos-bazel-evidence"
 
-      - name: Connect before the focused external-editor test
-        if: ${{ inputs.external_editor_test_only }}
+      - name: Connect before the focused TUI test
+        if: ${{ inputs.external_editor_test_only || inputs.tui_mode_picker_test_only }}
         uses: ./.github/actions/debug-failed-runner
         with:
           public-key: ${{ inputs.debug_public_key }}
@@ -410,7 +419,7 @@ jobs:
           artifact-suffix: -${{ matrix.platform.target }}
 
       - name: Wait for authenticated debug-client readiness
-        if: ${{ inputs.external_editor_test_only }}
+        if: ${{ inputs.external_editor_test_only || inputs.tui_mode_picker_test_only }}
         run: bash "$RUNNER_TEMP/release-debug-session.sh" wait-for-client "$RUNNER_TEMP/baseline-macos-bazel-evidence"
 
       - name: Run the maintained Bazel package shard
@@ -421,6 +430,8 @@ jobs:
         env:
           # A stress job repeats its own chunk of the repetitions.
           STRESS_COUNT: ${{ matrix.stress_runs || inputs.stress_count }}
+          EXTERNAL_EDITOR_TEST_ONLY: ${{ inputs.external_editor_test_only }}
+          TUI_MODE_PICKER_TEST_ONLY: ${{ inputs.tui_mode_picker_test_only }}
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/baseline-macos-bazel-evidence"
@@ -468,12 +479,14 @@ jobs:
             # failed test once, as upstream's nextest profile does with retries = 1.
             cache_args+=("--local_test_jobs=$BAZEL_LOCAL_TEST_JOBS")
           fi
-          if [[ "${{ inputs.external_editor_test_only }}" == true ]]; then
-            # Manual diagnostic only: libtest takes the exact fully-qualified test name before --exact.
-            cache_args+=(
-              --test_arg=suite::focus_palette::external_editor::external_editors_keep_the_screen_and_return_the_draft
-              --test_arg=--exact --test_output=all --nocache_test_results
-            )
+          test_filter=''
+          if [[ "$EXTERNAL_EDITOR_TEST_ONLY" == true ]]; then
+            test_filter='suite::focus_palette::external_editor::external_editors_keep_the_screen_and_return_the_draft'
+          elif [[ "$TUI_MODE_PICKER_TEST_ONLY" == true ]]; then
+            test_filter='suite::focus_palette::tui_mode_picker::tui_mode_picker_applies_only_after_restart'
+          fi
+          if [[ -n "$test_filter" ]]; then
+            cache_args+=("--test_arg=$test_filter" --test_arg=--exact --test_output=all --nocache_test_results)
           fi
           if [[ -n "$STRESS_COUNT" ]]; then
             # Repeat each test without retries while every core is busy, to measure flakiness.
@@ -494,9 +507,9 @@ jobs:
           printf 'exit_code=%s\n' "$result" > "$evidence/bazel-tests.receipt"
           git diff --binary > "$evidence/source-after.diff"
           cmp "$evidence/source-before.diff" "$evidence/source-after.diff"
-          if [[ "${{ inputs.external_editor_test_only }}" == true ]]; then
+          if [[ "$EXTERNAL_EDITOR_TEST_ONLY" == true || "$TUI_MODE_PICKER_TEST_ONLY" == true ]]; then
             if [[ "$result" != 0 ]]; then exit "$result"; fi
-            grep -Fx 'test suite::focus_palette::external_editor::external_editors_keep_the_screen_and_return_the_draft ... ok' \
+            grep -Fx "test $test_filter ... ok" \
               "$evidence/bazel-tests.log"
             grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out;' \
               "$evidence/bazel-tests.log"
@@ -539,7 +552,7 @@ jobs:
         # is written only from a complete run.
         # An unpatched run is pristine upstream, so its failures are the baseline that patched runs are compared with;
         # the evidence artifact carries the file for committing under docs/test-baselines.
-        if: ${{ !cancelled() && steps.bazel_tests.outcome != 'skipped' && inputs.external_editor_test_only != true }}
+        if: ${{ !cancelled() && steps.bazel_tests.outcome != 'skipped' && inputs.external_editor_test_only != true && inputs.tui_mode_picker_test_only != true }}
         env:
           BEP_COMPLETE: ${{ steps.bazel_tests.outputs['bep-complete'] }}
           PATCHES: ${{ inputs.patches }}
@@ -621,7 +634,7 @@ jobs:
     # Fails unless every shard uploaded, all saw the same candidate list, the selections partition it exactly, and every
     # incompatible skip is allowlisted.
     needs: [plan, test]
-    if: ${{ always() && inputs.targets == '' }}
+    if: ${{ always() && inputs.targets == '' && inputs.external_editor_test_only != true && inputs.tui_mode_picker_test_only != true }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
