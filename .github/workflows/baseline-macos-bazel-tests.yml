@@ -11,6 +11,15 @@ on:
         description: Space-separated Bazel test labels to run on one runner per platform instead of partitioning every package; with stress_count, one job per target and chunk of repetitions
         type: string
         default: ""
+      focused_tui_test:
+        description: Run one exact TUI case; requires targets to be exactly //codex-rs/tui:tui-all-test
+        type: choice
+        default: none
+        options:
+          - none
+          - no-daemon
+          - default-owned-screen
+          - fullscreen-scrollback
       stress_count:
         description: Optional repeat count; each selected test runs this many times under CPU load, with no retries, to measure flakiness
         type: string
@@ -64,6 +73,7 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       expect: ${{ steps.plan.outputs.expect }}
+      tui-filter: ${{ steps.plan.outputs.tui-filter }}
     steps:
       - name: Define the shards
         id: plan
@@ -71,6 +81,7 @@ jobs:
           SINGLE_SHARD: ${{ inputs.targets != '' }}
           PLATFORMS: ${{ inputs.platforms }}
           TARGETS: ${{ inputs.targets }}
+          FOCUSED_TUI_TEST: ${{ inputs.focused_tui_test }}
           STRESS_COUNT: ${{ inputs.stress_count }}
           RUNS_PER_JOB: ${{ inputs.stress_runs_per_job }}
         run: |
@@ -92,6 +103,18 @@ jobs:
             aarch64|x86_64) platforms=$(jq -c --arg arch "$PLATFORMS" '[.[] | select(.target | startswith($arch + "-"))]' <<< "$platforms") ;;
             *) printf 'Unknown platforms input: %s\n' "$PLATFORMS" >&2; exit 1 ;;
           esac
+          tui_filter=''
+          case "$FOCUSED_TUI_TEST" in
+            ''|none) ;;
+            no-daemon) tui_filter='suite::focus_palette::no_daemon_skips_startup_and_discovery' ;;
+            default-owned-screen) tui_filter='suite::focus_palette::default_owned_screen_entry_paints_before_sync_ends_and_exit_clears_inline_draft' ;;
+            fullscreen-scrollback) tui_filter='suite::focus_palette::fullscreen_transcript_can_opt_out_to_terminal_scrollback' ;;
+            *) printf 'Unknown focused TUI test: %s\n' "$FOCUSED_TUI_TEST" >&2; exit 1 ;;
+          esac
+          if [[ -n "$tui_filter" && "$TARGETS" != '//codex-rs/tui:tui-all-test' ]]; then
+            printf 'A focused TUI test requires targets to be exactly //codex-rs/tui:tui-all-test.\n' >&2
+            exit 1
+          fi
           # One job per target and chunk of repetitions, on each platform, when stress_count names the repetitions.
           stress_jobs='[]'
           if [[ -n "$STRESS_COUNT" && -n "${TARGETS// /}" ]]; then
@@ -122,7 +145,10 @@ jobs:
                 then ($jobs | to_entries[] | {shard: (.key + 1), stress_target: .value.target, stress_runs: (.value.runs | tostring), platform: $platform})
                 else (range(1; $platform.shard_count + 1) | {shard: ., stress_target: "", stress_runs: "", platform: $platform})
                 end]}' <<< "$platforms")" >> "$GITHUB_OUTPUT"
-          printf 'expect=%s\n' "$(jq -r '[.[] | "--expect \(.target)=\(.shard_count)"] | join(" ")' <<< "$platforms")" >> "$GITHUB_OUTPUT"
+          {
+            printf 'expect=%s\n' "$(jq -r '[.[] | "--expect \(.target)=\(.shard_count)"] | join(" ")' <<< "$platforms")"
+            printf 'tui-filter=%s\n' "$tui_filter"
+          } >> "$GITHUB_OUTPUT"
 
   test:
     needs: plan
@@ -381,6 +407,7 @@ jobs:
         env:
           # A stress job repeats its own chunk of the repetitions.
           STRESS_COUNT: ${{ matrix.stress_runs || inputs.stress_count }}
+          TUI_FILTER: ${{ needs.plan.outputs.tui-filter }}
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/baseline-macos-bazel-evidence"
@@ -428,6 +455,9 @@ jobs:
             # failed test once, as upstream's nextest profile does with retries = 1.
             cache_args+=("--local_test_jobs=$BAZEL_LOCAL_TEST_JOBS" --flaky_test_attempts=2)
           fi
+          if [[ -n "$TUI_FILTER" ]]; then
+            cache_args+=("--test_arg=$TUI_FILTER" --test_arg=--exact --test_output=all --nocache_test_results)
+          fi
           if [[ -n "$STRESS_COUNT" ]]; then
             # Repeat each test without retries while every core is busy, to measure flakiness. Bazel keeps the last
             # --flaky_test_attempts. The load runs at the lowest priority so it cannot starve the runner agent.
@@ -443,6 +473,15 @@ jobs:
           result=${PIPESTATUS[0]}
           set -e
           printf 'exit_code=%s\n' "$result" > "$evidence/bazel-tests.receipt"
+          if [[ -n "$TUI_FILTER" ]]; then
+            git diff --binary > "$evidence/source-after.diff"
+            cmp "$evidence/source-before.diff" "$evidence/source-after.diff"
+            if [[ "$result" != 0 ]]; then exit "$result"; fi
+            grep -Fx "test $TUI_FILTER ... ok" "$evidence/bazel-tests.log"
+            grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out;' \
+              "$evidence/bazel-tests.log"
+            exit 0
+          fi
           bash "$CODEX_TOOLING" validate-bazel-test-evidence \
             --bep "$bep" --expected-patterns "$evidence/execution-targets.txt" --bazel-exit-code "$result" \
             > "$evidence/bazel-test-evidence.json"
@@ -482,7 +521,7 @@ jobs:
         # is written only from a complete run.
         # An unpatched run is pristine upstream, so its failures are the baseline that patched runs are compared with;
         # the evidence artifact carries the file for committing under docs/test-baselines.
-        if: ${{ !cancelled() && steps.bazel_tests.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.bazel_tests.outcome != 'skipped' && needs.plan.outputs.tui-filter == '' }}
         env:
           BEP_COMPLETE: ${{ steps.bazel_tests.outputs['bep-complete'] }}
           PATCHES: ${{ inputs.patches }}
