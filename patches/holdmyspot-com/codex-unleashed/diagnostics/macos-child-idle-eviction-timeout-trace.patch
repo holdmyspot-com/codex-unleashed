@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 00:49:18 -0500
+Subject: [PATCH] Trace mock requests after child completion timeout
+
+---
+ .../tests/suite/v2/thread_unsubscribe.rs      | 27 ++++++++++++++++++-
+ 1 file changed, 26 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs b/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs
+index 485c6d5..f29ae8e 100644
+--- a/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs
++++ b/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs
+@@ -777,7 +777,32 @@ enabled_tools = []
+                     },
+                 ),
+             )
+-            .await??;
++            .await;
++            if completed.is_err() {
++                let exec_call_id = format!("child-exec-{tool}");
++                let requests = responses::received_responses_requests(&server).await;
++                let sequence: Vec<_> = requests
++                    .iter()
++                    .take(24)
++                    .map(|request| {
++                        let side = match request.header("thread-id").as_deref() {
++                            Some(id) if id == parent.id.as_str() => "parent",
++                            Some(_) => "child",
++                            None => "missing",
++                        };
++                        let body = request.body_bytes();
++                        let mentions_child_call =
++                            String::from_utf8_lossy(&body).contains(&exec_call_id);
++                        let has_encoding = request.header("content-encoding").is_some();
++                        (side, mentions_child_call, has_encoding)
++                    })
++                    .collect();
++                eprintln!(
++                    "idle-eviction timeout at {tool}: responses={}, first requests (side, raw child call ID present, encoding header present)={sequence:?}",
++                    requests.len()
++                );
++            }
++            let completed = completed??;
+             let params = completed.params.expect("child completion params");
+             let completed_child = params["threadId"].as_str().expect("child ID").to_string();
+             if let Some(child_id) = &child_id {
