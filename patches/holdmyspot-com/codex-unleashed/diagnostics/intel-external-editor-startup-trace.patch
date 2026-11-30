@@ -590,7 +590,7 @@ index c4ac0b6..bd8cffa 100644
 +            .duration_since(std::time::UNIX_EPOCH)
 +            .unwrap_or_default()
 +            .as_millis();
-+        let readiness = startup.and_then(|()| terminal.wait_for_screen("GPT-5.6-Terra"));
++        let readiness = startup.and_then(|()| terminal.wait_for_screen_with_timeout("GPT-5.6-Terra", Duration::from_secs(/*secs*/ 60)));
 +        if readiness.is_err() {
 +            let deadline_seen = std::time::SystemTime::now()
 +                .duration_since(std::time::UNIX_EPOCH)
@@ -620,6 +620,27 @@ index c4ac0b6..bd8cffa 100644
          terminal.write_input(b"initial draft")?;
          terminal.wait_for_screen("initial draft")?;
          terminal.write_input(b"\x07")?;
+diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
+index dbdf35d..eb62f18 100644
+--- a/codex-rs/tui/tests/suite/focus_palette.rs
++++ b/codex-rs/tui/tests/suite/focus_palette.rs
+@@ -558,7 +558,15 @@ impl PtyCodex {
+     }
+ 
+     pub(super) fn wait_for_screen(&mut self, text: &str) -> Result<()> {
+-        let deadline = Instant::now() + STARTUP_TIMEOUT;
++        self.wait_for_screen_with_timeout(text, STARTUP_TIMEOUT)
++    }
++
++    pub(super) fn wait_for_screen_with_timeout(
++        &mut self,
++        text: &str,
++        timeout: Duration,
++    ) -> Result<()> {
++        let deadline = Instant::now() + timeout;
+         while Instant::now() < deadline {
+             self.read_output(Duration::from_millis(/*millis*/ 50))?;
+             self.answer_startup_queries()?;
 -- 
 2.43.0
 
