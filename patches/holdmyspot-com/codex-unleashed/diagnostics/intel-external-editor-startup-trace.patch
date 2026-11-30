@@ -601,7 +601,7 @@ index c4ac0b6..bd8cffa 100644
 +            );
 +            let db_stages =
 +                std::fs::read_to_string(log_dir.join("db-stages.log")).unwrap_or_default();
-+            for line in db_stages.lines().take(64) {
++            for line in db_stages.lines() {
 +                eprintln!("external editor database stage: {line}");
 +            }
 +            let log = std::fs::read_to_string(log_dir.join("codex-tui.log")).unwrap_or_default();
