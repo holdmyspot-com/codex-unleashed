@@ -15,12 +15,12 @@ on:
         description: Run only the benign external-editor TUI test; requires targets to be exactly //codex-rs/tui:tui-all-test
         type: boolean
         default: false
-      mcp_pid_readiness_test_only:
-        description: Run only the selected plugin MCP fixture PID readiness test; requires targets to be exactly //codex-rs/app-server:app-server-all-test
+      mcp_fixture_timing_only:
+        description: Build and time the standalone stdio fixture on Intel; requires targets to be exactly //codex-rs/rmcp-client:test_stdio_server
         type: boolean
         default: false
       debug_public_key:
-        description: Public SSH key for connecting to the selected runner before the manual external-editor diagnostic
+        description: Public SSH key for connecting to the selected runner before a focused diagnostic
         type: string
         default: ""
       stress_count:
@@ -84,7 +84,7 @@ jobs:
           PLATFORMS: ${{ inputs.platforms }}
           TARGETS: ${{ inputs.targets }}
           EXTERNAL_EDITOR_TEST_ONLY: ${{ inputs.external_editor_test_only }}
-          MCP_PID_READINESS_TEST_ONLY: ${{ inputs.mcp_pid_readiness_test_only }}
+          MCP_FIXTURE_TIMING_ONLY: ${{ inputs.mcp_fixture_timing_only }}
           DEBUG_PUBLIC_KEY: ${{ inputs.debug_public_key }}
           STRESS_COUNT: ${{ inputs.stress_count }}
           RUNS_PER_JOB: ${{ inputs.stress_runs_per_job }}
@@ -107,16 +107,20 @@ jobs:
             aarch64|x86_64) platforms=$(jq -c --arg arch "$PLATFORMS" '[.[] | select(.target | startswith($arch + "-"))]' <<< "$platforms") ;;
             *) printf 'Unknown platforms input: %s\n' "$PLATFORMS" >&2; exit 1 ;;
           esac
-          if [[ "$EXTERNAL_EDITOR_TEST_ONLY" == true && "$MCP_PID_READINESS_TEST_ONLY" == true ]]; then
+          if [[ "$EXTERNAL_EDITOR_TEST_ONLY" == true && "$MCP_FIXTURE_TIMING_ONLY" == true ]]; then
             printf 'Select at most one focused test.\n' >&2
             exit 1
           fi
-          if [[ "$EXTERNAL_EDITOR_TEST_ONLY" == true && "$TARGETS" != '//codex-rs/tui:tui-all-test' || "$MCP_PID_READINESS_TEST_ONLY" == true && "$TARGETS" != '//codex-rs/app-server:app-server-all-test' ]]; then
+          if [[ "$EXTERNAL_EDITOR_TEST_ONLY" == true && "$TARGETS" != '//codex-rs/tui:tui-all-test' || "$MCP_FIXTURE_TIMING_ONLY" == true && "$TARGETS" != '//codex-rs/rmcp-client:test_stdio_server' ]]; then
             printf 'Each focused case requires its exact Bazel target.\n' >&2
             exit 1
           fi
-          if [[ ( "$EXTERNAL_EDITOR_TEST_ONLY" == true || "$MCP_PID_READINESS_TEST_ONLY" == true ) && -z "${DEBUG_PUBLIC_KEY//[[:space:]]/}" ]]; then
+          if [[ ( "$EXTERNAL_EDITOR_TEST_ONLY" == true || "$MCP_FIXTURE_TIMING_ONLY" == true ) && -z "${DEBUG_PUBLIC_KEY//[[:space:]]/}" ]]; then
             printf 'A focused test requires a valid debug_public_key.\n' >&2
+            exit 1
+          fi
+          if [[ "$MCP_FIXTURE_TIMING_ONLY" == true && ( "$PLATFORMS" != x86_64 || -n "$STRESS_COUNT" ) ]]; then
+            printf 'Standalone fixture timing requires platforms=x86_64 and an empty stress_count.\n' >&2
             exit 1
           fi
           # One job per target and chunk of repetitions, on each platform, when stress_count names the repetitions.
@@ -208,9 +212,12 @@ jobs:
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           cp restart-metadata/.github/upstream-ref "$evidence/upstream-ref"
           cp restart-metadata/.github/scripts/buildbuddy-cache.sh "$RUNNER_TEMP/"
-          if [[ "${{ inputs.external_editor_test_only || inputs.mcp_pid_readiness_test_only }}" == true ]]; then
+          if [[ "${{ inputs.external_editor_test_only || inputs.mcp_fixture_timing_only }}" == true ]]; then
             cp restart-metadata/.github/scripts/release-debug-session.sh "$RUNNER_TEMP/"
             cp -R restart-metadata/.github/actions/debug-failed-runner "$RUNNER_TEMP/macos-bazel-debug-action"
+          fi
+          if [[ "${{ inputs.mcp_fixture_timing_only }}" == true ]]; then
+            cp restart-metadata/.github/scripts/probe-stdio-fixture-timing.py "$RUNNER_TEMP/"
           fi
           git -C restart-metadata rev-parse HEAD > "$evidence/restart-commit"
           mkdir -p "$RUNNER_TEMP/test-baselines"
@@ -405,13 +412,13 @@ jobs:
             2>&1 | tee "$evidence/cc-cache-restore.log"
 
       - name: Prepare the focused debug handshake
-        if: ${{ inputs.external_editor_test_only || inputs.mcp_pid_readiness_test_only }}
+        if: ${{ inputs.external_editor_test_only || inputs.mcp_fixture_timing_only }}
         run: |
           bash "$RUNNER_TEMP/release-debug-session.sh" prepare \
             "$RUNNER_TEMP/macos-bazel-debug-action" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/baseline-macos-bazel-evidence"
 
       - name: Connect before the focused test
-        if: ${{ inputs.external_editor_test_only || inputs.mcp_pid_readiness_test_only }}
+        if: ${{ inputs.external_editor_test_only || inputs.mcp_fixture_timing_only }}
         uses: ./.github/actions/debug-failed-runner
         with:
           public-key: ${{ inputs.debug_public_key }}
@@ -419,7 +426,7 @@ jobs:
           artifact-suffix: -${{ matrix.platform.target }}
 
       - name: Wait for authenticated debug-client readiness
-        if: ${{ inputs.external_editor_test_only || inputs.mcp_pid_readiness_test_only }}
+        if: ${{ inputs.external_editor_test_only || inputs.mcp_fixture_timing_only }}
         run: bash "$RUNNER_TEMP/release-debug-session.sh" wait-for-client "$RUNNER_TEMP/baseline-macos-bazel-evidence"
 
       - name: Run the maintained Bazel package shard
@@ -431,7 +438,7 @@ jobs:
           # A stress job repeats its own chunk of the repetitions.
           STRESS_COUNT: ${{ matrix.stress_runs || inputs.stress_count }}
           EXTERNAL_EDITOR_TEST_ONLY: ${{ inputs.external_editor_test_only }}
-          MCP_PID_READINESS_TEST_ONLY: ${{ inputs.mcp_pid_readiness_test_only }}
+          MCP_FIXTURE_TIMING_ONLY: ${{ inputs.mcp_fixture_timing_only }}
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/baseline-macos-bazel-evidence"
@@ -474,6 +481,20 @@ jobs:
               '--modify_execution_info=^(?!(CppCompile|CppArchive|CppLink|ObjcCompile)$).*$=+no-cache'
             )
           fi
+          if [[ "$MCP_FIXTURE_TIMING_ONLY" == true ]]; then
+            printf '%s\n' "${targets[@]}" > "$evidence/execution-targets.txt"
+            .github/scripts/run-bazel-ci.sh --remote-download-toplevel -- \
+              build "${cache_args[@]}" -- "${targets[@]}" 2>&1 | tee "$evidence/fixture-build.log"
+            fixture=$(realpath bazel-bin/codex-rs/rmcp-client/test_stdio_server)
+            test -x "$fixture"
+            result=0
+            python3 "$RUNNER_TEMP/probe-stdio-fixture-timing.py" "$fixture" --timeout 10 \
+              | tee "$evidence/fixture-timing.json" || result=${PIPESTATUS[0]}
+            printf 'exit_code=%s\n' "$result" > "$evidence/fixture-timing.receipt"
+            git diff --binary > "$evidence/source-after.diff"
+            cmp "$evidence/source-before.diff" "$evidence/source-after.diff"
+            exit "$result"
+          fi
           if [[ -n "$BAZEL_LOCAL_TEST_JOBS" ]]; then
             # Native Intel only. Its contention failures differ every run (runs 45729006472 and 45788476235), so retry a
             # failed test once, as upstream's nextest profile does with retries = 1.
@@ -482,14 +503,9 @@ jobs:
           test_filter=''
           if [[ "$EXTERNAL_EDITOR_TEST_ONLY" == true ]]; then
             test_filter='suite::focus_palette::external_editor::external_editors_keep_the_screen_and_return_the_draft'
-          elif [[ "$MCP_PID_READINESS_TEST_ONLY" == true ]]; then
-            test_filter='suite::v2::selected_capability_stack::selected_plugin_mcp_startup_respects_explicit_mentions::test_case_1_optional_direct'
           fi
           if [[ -n "$test_filter" ]]; then
             cache_args+=("--test_arg=$test_filter" --test_arg=--exact --test_output=all --nocache_test_results)
-            if [[ "$MCP_PID_READINESS_TEST_ONLY" == true ]]; then
-              cache_args+=(--test_arg=--show-output --test_sharding_strategy=disabled)
-            fi
           fi
           if [[ -n "$STRESS_COUNT" ]]; then
             # Repeat each test without retries while every core is busy, to measure flakiness.
@@ -510,7 +526,7 @@ jobs:
           printf 'exit_code=%s\n' "$result" > "$evidence/bazel-tests.receipt"
           git diff --binary > "$evidence/source-after.diff"
           cmp "$evidence/source-before.diff" "$evidence/source-after.diff"
-          if [[ "$EXTERNAL_EDITOR_TEST_ONLY" == true || "$MCP_PID_READINESS_TEST_ONLY" == true ]]; then
+          if [[ "$EXTERNAL_EDITOR_TEST_ONLY" == true ]]; then
             if [[ "$result" != 0 ]]; then exit "$result"; fi
             grep -Fx "test $test_filter ... ok" \
               "$evidence/bazel-tests.log"
@@ -555,7 +571,7 @@ jobs:
         # is written only from a complete run.
         # An unpatched run is pristine upstream, so its failures are the baseline that patched runs are compared with;
         # the evidence artifact carries the file for committing under docs/test-baselines.
-        if: ${{ !cancelled() && steps.bazel_tests.outcome != 'skipped' && inputs.external_editor_test_only != true && inputs.mcp_pid_readiness_test_only != true }}
+        if: ${{ !cancelled() && steps.bazel_tests.outcome != 'skipped' && inputs.external_editor_test_only != true && inputs.mcp_fixture_timing_only != true }}
         env:
           BEP_COMPLETE: ${{ steps.bazel_tests.outputs['bep-complete'] }}
           PATCHES: ${{ inputs.patches }}
@@ -637,7 +653,7 @@ jobs:
     # Fails unless every shard uploaded, all saw the same candidate list, the selections partition it exactly, and every
     # incompatible skip is allowlisted.
     needs: [plan, test]
-    if: ${{ always() && inputs.targets == '' && inputs.external_editor_test_only != true && inputs.mcp_pid_readiness_test_only != true }}
+    if: ${{ always() && inputs.targets == '' && inputs.external_editor_test_only != true && inputs.mcp_fixture_timing_only != true }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
