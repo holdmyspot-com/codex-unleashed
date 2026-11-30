@@ -29,6 +29,10 @@ on:
         description: Package shard number of a lint job, or empty for the whole selection
         type: string
         default: ""
+    secrets:
+      BUILDBUDDY_API_KEY:
+        description: BuildBuddy key for the remote cache; callers pass it only on trusted runs, and jobs run without it when it is absent
+        required: false
 
 permissions:
   contents: read
@@ -57,6 +61,18 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Select the maintained tooling JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: zulu
+          java-version: 27.0.1
+
+      - name: Build the tooling runtime
+        shell: bash
+        env:
+          TOOLING_ROOT: restart-metadata
+        run: bash restart-metadata/.github/scripts/setup-tooling.sh
+
       - name: Preserve restart inputs outside the source checkout
         id: inputs
         run: |
@@ -64,10 +80,13 @@ jobs:
           evidence="$RUNNER_TEMP/baseline-bazel-lint-evidence"
           mkdir -p "$evidence"
           cp restart-metadata/.github/scripts/setup-baseline-windows-voice.ps1 "$RUNNER_TEMP/setup-baseline-windows-voice.ps1"
-          cp restart-metadata/.github/scripts/reclaim-baseline-macos-xcodes.py "$RUNNER_TEMP/reclaim-baseline-macos-xcodes.py"
-          cp restart-metadata/.github/scripts/apt-install-with-fallback.py "$RUNNER_TEMP/apt-install-with-fallback.py"
+          cp restart-metadata/.github/scripts/add-windows-page-file.ps1 restart-metadata/.github/scripts/add-windows-bazel-page-file.ps1 \
+            restart-metadata/.github/scripts/size-windows-dev-drive.ps1 "$RUNNER_TEMP/"
           cp restart-metadata/.github/upstream-commit "$evidence/upstream-commit"
+          clippy_baseline="restart-metadata/docs/test-baselines/$(cat "$evidence/upstream-commit")/clippy.json"
+          if [[ -f "$clippy_baseline" ]]; then cp "$clippy_baseline" "$RUNNER_TEMP/clippy-baseline.json"; fi
           cp restart-metadata/.github/upstream-ref "$evidence/upstream-ref"
+          cp restart-metadata/.github/scripts/buildbuddy-cache.sh restart-metadata/.github/scripts/fit-linux-build-memory.sh "$RUNNER_TEMP/"
           cp restart-metadata/.github/cargo-cache-package "$evidence/cargo-cache-package"
           cp restart-metadata/.github/scripts/ghcr-cargo-target-cache.sh restart-metadata/.github/scripts/bazel-cc-disk-cache.sh "$RUNNER_TEMP/"
           # The upstream checkout below cleans the workspace, removing restart-metadata.
@@ -75,15 +94,15 @@ jobs:
           git -C restart-metadata rev-parse HEAD > "$evidence/restart-commit"
           printf 'commit=%s\n' "$(cat "$evidence/upstream-commit")" >> "$GITHUB_OUTPUT"
 
-      - name: Add a page file on the Windows build volume
+      - name: Add a page file
         # A cold Windows lint failed with "memory allocation failed" and "The paging file is too small" while about
         # 8 GB of memory was free: rustc commits several times the memory it touches, and the runner's commit limit is
-        # its 16 GB of memory plus a 3 GB page file. The page file grows by itself, but not fast enough.
+        # its 16 GB of memory plus a 3 GB page file. The page file grows by itself, but not fast enough. With the whole
+        # page file on D:, the lint filled its 64 GB Dev Drive while D: kept 52 GB free; the script splits it with C:.
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          & "$env:GITHUB_WORKSPACE/restart-metadata/.github/scripts/add-windows-page-file.ps1" `
-            -Path D:\pagefile-bazel.sys -MinimumMiB 32768 -MaximumMiB 49152
+          & "$env:RUNNER_TEMP/add-windows-bazel-page-file.ps1"
 
       - name: Retrieve the exact stable upstream source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -120,7 +139,7 @@ jobs:
             git -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
               commit -q -m "Test with upstream's development version 0.0.0" -- codex-rs/Cargo.toml
           fi
-          for patch in "${patch_paths[@]}"; do
+          for patch in ${patch_paths[@]+"${patch_paths[@]}"}; do
             printf '%s  %s\n' "$(sha256sum < "$RUNNER_TEMP/downstream-$patch" | cut -d' ' -f1)" "$patch" | tee -a "$evidence/applied-patches.txt"
             git -c core.longpaths=true -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
               am --committer-date-is-author-date "$RUNNER_TEMP/downstream-$patch"
@@ -148,6 +167,14 @@ jobs:
             "ghcr.io/$owner/$(cat "$evidence/cargo-cache-package")" "$(cat "$evidence/upstream-ref")" "$CC_CACHE_LANE" \
             2>&1 | tee "$evidence/cc-cache-exists.log"
 
+      - name: Size the Dev Drive for the Bazel output
+        # Run 45292055552's Windows lint filled upstream's fixed 64 GB Dev Drive ("LLVM ERROR: IO failure on output
+        # stream: No space left on device" from lld-link) while D:, which holds its dynamic VHD, kept 52 GB free.
+        if: runner.os == 'Windows' && steps.shared.outputs.exists != 'true'
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP/size-windows-dev-drive.ps1" -SetupScript (Join-Path $PWD '.github/scripts/setup-dev-drive.ps1')
+
       - name: Prepare upstream's Bazel host and toolchain
         if: steps.shared.outputs.exists != 'true'
         uses: ./.github/actions/prepare-bazel-ci
@@ -158,7 +185,7 @@ jobs:
       - name: Reclaim inactive Xcode versions and verify selected native tools
         if: runner.os == 'macOS' && steps.shared.outputs.exists != 'true'
         run: |
-          python3 "$RUNNER_TEMP/reclaim-baseline-macos-xcodes.py" \
+          bash "$CODEX_TOOLING" reclaim-baseline-macos-xcodes \
             --evidence-directory "$RUNNER_TEMP/baseline-bazel-lint-evidence"
 
       - name: Set up Python for upstream's Windows voice prerequisites
@@ -201,7 +228,7 @@ jobs:
           done
           df -k / "$RUNNER_TEMP" > "$evidence/disk-after.txt"
           # Retries from a mirror outside ubuntu.com when the image's Ubuntu servers fail.
-          sudo python3 -I "$RUNNER_TEMP/apt-install-with-fallback.py" build-essential pkg-config libcap-dev libasound2-dev bubblewrap bison flex
+          sudo bash "$CODEX_TOOLING" apt-install-with-fallback build-essential pkg-config libcap-dev libasound2-dev bubblewrap bison flex
 
       - name: Resolve upstream's compatibility releases on Linux
         if: runner.os == 'Linux' && steps.shared.outputs.exists != 'true'
@@ -231,25 +258,7 @@ jobs:
           evidence="$RUNNER_TEMP/baseline-bazel-lint-evidence"
           cargo metadata --format-version 1 --filter-platform "$TARGET" \
             --manifest-path codex-rs/Cargo.toml > "$RUNNER_TEMP/baseline-cargo-metadata.json"
-          python3 - <<'PYTHON'
-          import subprocess
-          import tomllib
-          from pathlib import Path
-
-          before = tomllib.loads(subprocess.check_output(["git", "show", "HEAD:codex-rs/Cargo.lock"], text=True))
-          after = tomllib.loads(Path("codex-rs/Cargo.lock").read_text())
-          before_header = {key: value for key, value in before.items() if key != "package"}
-          after_header = {key: value for key, value in after.items() if key != "package"}
-          assert before_header == after_header, "Cargo changed lockfile metadata beyond workspace versions"
-          before_external = [package for package in before["package"] if "source" in package]
-          after_external = [package for package in after["package"] if "source" in package]
-          assert before_external == after_external, "Cargo changed external dependency records"
-          version = tomllib.loads(Path("codex-rs/Cargo.toml").read_text())["workspace"]["package"]["version"]
-          expected_workspace = [dict(package, version=version) for package in before["package"] if "source" not in package]
-          actual_workspace = [package for package in after["package"] if "source" not in package]
-          assert expected_workspace == actual_workspace, "Cargo changed workspace records beyond their release version"
-          print(f"Verified {len(actual_workspace)} workspace versions; external dependencies unchanged")
-          PYTHON
+          bash "$CODEX_TOOLING" verify-workspace-lock-versions "$GITHUB_WORKSPACE"
           git diff --check
           git diff -- codex-rs/Cargo.lock > "$evidence/workspace-version-lock.diff"
           git diff --binary > "$evidence/source-before.diff"
@@ -262,6 +271,14 @@ jobs:
           path: ${{ runner.temp }}/baseline-bazel-lint-evidence
           retention-days: 3
           if-no-files-found: error
+
+      # Remote cache only, and only for a trusted run (see buildbuddy-cache.sh). The key reaches this step and the finish
+      # step, never the Bazel wrapper; without it Bazel keeps using the GHCR disk caches.
+      - name: Configure the BuildBuddy remote cache
+        shell: bash
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+        run: bash "$RUNNER_TEMP/buildbuddy-cache.sh" configure "$GITHUB_WORKSPACE"
 
       # A cache fault never fails the lint: the build then runs cold.
       - name: Restore the compiled C++ actions
@@ -276,9 +293,18 @@ jobs:
           evidence="$RUNNER_TEMP/baseline-bazel-lint-evidence"
           # macOS runs /bin/bash 3.2, which lacks the ${name,,} lowercase expansion.
           owner=$(printf '%s' "$GH_OWNER" | tr '[:upper:]' '[:lower:]')
+          if grep -q -- '--remote_cache=' "$GITHUB_WORKSPACE/user.bazelrc" 2>/dev/null; then
+            printf 'The BuildBuddy remote cache is configured; the C++ disk cache is not used.\n'
+            exit 0
+          fi
           bash "$RUNNER_TEMP/bazel-cc-disk-cache.sh" restore "$GITHUB_WORKSPACE" "$RUNNER_TEMP/bazel-cc-cache" \
             "ghcr.io/$owner/$(cat "$evidence/cargo-cache-package")" "$(cat "$evidence/upstream-ref")" "$CC_CACHE_LANE" \
             ${CC_SHARED_LANE:+"$CC_SHARED_LANE"} 2>&1 | tee "$evidence/cc-cache-restore.log"
+
+      - name: Fit the build into the hosted Linux runner's memory
+        if: runner.os == 'Linux' && steps.shared.outputs.exists != 'true'
+        # Linux Clippy lost its runner mid-build (runs 45334048243 and 45364179895); see the script for the measurements.
+        run: bash "$RUNNER_TEMP/fit-linux-build-memory.sh"
 
       - name: Run the maintained Bazel Clippy selection with fatal warnings
         if: steps.shared.outputs.exists != 'true'
@@ -293,18 +319,27 @@ jobs:
           fi
           wrapper_args=(--print-failed-action-summary)
           clippy_args=(--config=clippy --disk_cache=)
-          if [[ -f "$RUNNER_TEMP/bazel-cc-cache.restored" ]]; then
+          if grep -q -- '--remote_cache=' "$GITHUB_WORKSPACE/user.bazelrc" 2>/dev/null; then
+            # The BuildBuddy remote cache serves every action. Bazel's no-cache tag, which the disk cache below needs,
+            # also bypasses the remote cache, so the two are not combined.
+            printf 'Using the BuildBuddy remote cache for every action; the C++ disk cache is not used.\n'
+          elif [[ -f "$RUNNER_TEMP/bazel-cc-cache.restored" ]]; then
             cc_cache="$RUNNER_TEMP/bazel-cc-cache"
             if [[ "$RUNNER_OS" == Windows ]]; then
               cc_cache="$(cygpath -m "$cc_cache")"
             fi
             # Only C++ compiles, archives and links (chiefly V8, built for both the target and the exec configuration)
-            # reach the disk cache; every other action is marked no-cache, which keeps it out of the disk cache only.
+            # reach the disk cache; every other action is marked no-cache, which Bazel applies to every cache.
             # The whole cache of a lint job would be 34-110 GB.
             clippy_args=(
               --config=clippy "--disk_cache=$cc_cache"
               '--modify_execution_info=^(?!(CppCompile|CppArchive|CppLink|ObjcCompile)$).*$=+no-cache'
             )
+          fi
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            # One action per CPU lost the 4-CPU, 16 GB runner mid-build (run 45334048243), as in the Bazel tests. Added after the
+            # C++ cache arguments, which replace the array.
+            clippy_args+=(--jobs=3)
           fi
           if [[ "$RUNNER_OS" == Windows ]]; then
             wrapper_args+=(--windows-cross-compile)
@@ -312,8 +347,7 @@ jobs:
           fi
           if [[ "$RUNNER_OS" == Windows ]]; then
             clippy_args+=(
-              "--extra_toolchains=@local_config_cc//:cc-toolchain-x64_windows,@local_config_cc//:cc-toolchain-arm64_windows,//third_party/voice:windows_pkg_config_toolchain,//third_party/voice:windows_cmake_toolchain"
-              --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0
+              "--extra_toolchains=//third_party/voice:windows_pkg_config_toolchain,//third_party/voice:windows_cmake_toolchain"
               # Bazel's local Windows C++ toolchain defaults _WIN32_WINNT to 0x0601 (Windows 7) while V8's build defines
               # 0x0A00 (Windows 10), so every V8 compile warned that the macro was redefined. Rust's MSVC targets need
               # Windows 10, and the release packages are built with Cargo, so this changes only the Bazel jobs.
@@ -327,6 +361,20 @@ jobs:
               --host_action_env="PROCESSOR_ARCHITECTURE=$VOICE_WINDOWS_HOST_ARCH"
             )
           fi
+          if [[ "$RUNNER_OS" == Linux ]] && grep -q 'x-buildbuddy-api-key' "$GITHUB_WORKSPACE/user.bazelrc" 2>/dev/null; then
+            # With the trusted key, lint on BuildBuddy remote execution as upstream does (//:rbe through ci-linux and
+            # remote), so the hosted runner no longer runs out of memory; trial run 45494102572 ran 19,514 remote
+            # processes. The key-less --jobs=3 limit does not apply to remote actions.
+            filtered=()
+            for argument in "${clippy_args[@]}"; do
+              [[ "$argument" == --jobs=3 ]] || filtered+=("$argument")
+            done
+            clippy_args=(
+              "${filtered[@]}" --config=ci-linux --config=remote --remote_executor=grpcs://remote.buildbuddy.io
+              --remote_local_fallback=false --remote_download_minimal --jobs=24
+            )
+            printf 'remote_execution=buildbuddy\n' > "$evidence/clippy-execution-mode.txt"
+          fi
           if [[ "$RUNNER_OS" == Windows ]]; then
             scripts/list-bazel-clippy-targets.sh --windows-cross-compile > "$evidence/clippy-targets.txt"
           else
@@ -336,41 +384,18 @@ jobs:
           cp "$evidence/clippy-targets.txt" "$evidence/selected-targets.txt"
           if [[ -n "$BAZEL_CLIPPY_SHARD" ]]; then
             .github/scripts/run-bazel-query-ci.sh --output=label -- '//codex-rs/...' > "$evidence/candidate-targets.txt"
-            python3 - <<'PYTHON'
-          import hashlib
-          import json
-          import os
-          from pathlib import Path
-
-          evidence = Path(os.environ["RUNNER_TEMP"]) / "baseline-bazel-lint-evidence"
-          patterns = (evidence / "clippy-targets.txt").read_text().splitlines()
-          assert patterns[:2] == ["//codex-rs/...", "-//codex-rs/v8-poc:all"], "Maintained Clippy scope changed"
-          explicit = patterns[2:]
-          assert all(pattern.startswith("//") and ":" in pattern for pattern in explicit), "Unexpected manual Clippy pattern"
-          labels = (evidence / "candidate-targets.txt").read_text().splitlines()
-          packages = sorted({label.rsplit(":", 1)[0] for label in labels})
-          shard_count = 2
-          assignments = {
-              package: (int.from_bytes(hashlib.sha256(package.encode()).digest(), "big") % shard_count) + 1
-              for package in packages
-          }
-          assert all(label.rsplit(":", 1)[0] in assignments for label in explicit), "Manual Clippy target outside package selection"
-          shard = int(os.environ["BAZEL_CLIPPY_SHARD"])
-          selected = [f"{package}:all" for package in packages if assignments[package] == shard]
-          assert selected, f"No Clippy packages selected for shard {shard}"
-          selected += [label for label in explicit if assignments[label.rsplit(":", 1)[0]] == shard]
-          selected.append(patterns[1])
-          (evidence / "selected-targets.txt").write_text("\n".join(selected) + "\n")
-          (evidence / "package-shards.json").write_text(json.dumps(assignments, indent=2) + "\n")
-          expression = "set(" + " ".join(f"{package}:all" for package in packages) + ")"
-          (evidence / "all-package-patterns.query").write_text(expression + "\n")
-          print(f"Selected {len(selected)} Clippy patterns for package shard {shard}/{shard_count}")
-          PYTHON
+            bash "$CODEX_TOOLING" select-bazel-packages \
+              --candidates "$evidence/candidate-targets.txt" \
+              --output-directory "$evidence" \
+              --clippy-targets "$evidence/clippy-targets.txt" \
+              --shard "$BAZEL_CLIPPY_SHARD" --shard-count 2
             .github/scripts/run-bazel-query-ci.sh --output=label -- "$(cat "$evidence/all-package-patterns.query")" \
               | LC_ALL=C sort > "$evidence/expanded-package-targets.txt"
             LC_ALL=C sort "$evidence/candidate-targets.txt" > "$evidence/expected-targets.txt"
             cmp "$evidence/expected-targets.txt" "$evidence/expanded-package-targets.txt"
           fi
+          # Keep going past a failed Clippy action so that the baseline check below sees every diagnostic.
+          clippy_args+=(--keep_going)
           if [[ "$CLIPPY_ROLE" == shared-v8 ]]; then
             # Compile V8 for the lint shards: this package's V8 dependency covers both the target and the exec
             # configuration that the lint compiles. Keep going past a lint failure so that every V8 action still runs.
@@ -404,7 +429,14 @@ jobs:
           printf 'exit_code=%s\n' "$result" > "$evidence/bazel-clippy.receipt"
           git diff --binary > "$evidence/source-after.diff"
           cmp "$evidence/source-before.diff" "$evidence/source-after.diff"
-          exit "$result"
+          if [[ "$CLIPPY_ROLE" == shared-v8 ]]; then
+            exit "$result"
+          fi
+          # Accept a run whose only errors are upstream diagnostics classified in docs/test-baselines/<commit>/clippy.json.
+          baseline=missing
+          if [[ -f "$RUNNER_TEMP/clippy-baseline.json" ]]; then baseline="$RUNNER_TEMP/clippy-baseline.json"; fi
+          bash "$CODEX_TOOLING" check-clippy-baseline "$evidence/bazel-clippy.log" "$result" "$baseline" \
+            "$evidence/clippy-baseline-check.txt"
 
       - name: Save the compiled C++ actions
         if: ${{ !cancelled() && steps.cc_cache.outcome == 'success' }}
@@ -417,6 +449,10 @@ jobs:
           evidence="$RUNNER_TEMP/baseline-bazel-lint-evidence"
           # macOS runs /bin/bash 3.2, which lacks the ${name,,} lowercase expansion.
           owner=$(printf '%s' "$GH_OWNER" | tr '[:upper:]' '[:lower:]')
+          if grep -q -- '--remote_cache=' "$GITHUB_WORKSPACE/user.bazelrc" 2>/dev/null; then
+            printf 'The BuildBuddy remote cache is configured; the C++ disk cache is not used.\n'
+            exit 0
+          fi
           bash "$RUNNER_TEMP/bazel-cc-disk-cache.sh" save "$GITHUB_WORKSPACE" "$RUNNER_TEMP/bazel-cc-cache" \
             "ghcr.io/$owner/$(cat "$evidence/cargo-cache-package")" "$(cat "$evidence/upstream-ref")" "$CC_CACHE_LANE" \
             ${CC_SHARED_LANE:+"$CC_SHARED_LANE"} 2>&1 | tee "$evidence/cc-cache-save.log"
@@ -426,7 +462,15 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "${{ steps.patched.outputs.commit }}"
-          git diff --exit-code HEAD -- . ':(exclude)codex-rs/Cargo.lock'
+          # The Dev Drive sizing step edits setup-dev-drive.ps1 in place; no other tracked file may differ.
+          git diff --exit-code HEAD -- . ':(exclude)codex-rs/Cargo.lock' ':(exclude).github/scripts/setup-dev-drive.ps1'
+
+      - name: Keep the BuildBuddy key out of the retained evidence
+        if: always()
+        shell: bash
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+        run: bash "$RUNNER_TEMP/buildbuddy-cache.sh" finish "$GITHUB_WORKSPACE" "$RUNNER_TEMP/baseline-bazel-lint-evidence"
 
       - name: Retain lint evidence for one day
         if: always()
@@ -436,3 +480,8 @@ jobs:
           path: ${{ runner.temp }}/baseline-bazel-lint-evidence
           retention-days: 3
           if-no-files-found: warn
+
+      - name: Remove the job-owned tooling runtime
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/codex-tooling"

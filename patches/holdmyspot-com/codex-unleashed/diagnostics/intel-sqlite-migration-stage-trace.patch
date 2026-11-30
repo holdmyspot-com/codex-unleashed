@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 08:04:18 -0500
+Subject: [PATCH] Trace SQLite schema transaction boundaries
+
+---
+ codex-rs/state/src/sqlite.rs | 28 +++++++++++++++++++++++++---
+ 1 file changed, 25 insertions(+), 3 deletions(-)
+
+diff --git a/codex-rs/state/src/sqlite.rs b/codex-rs/state/src/sqlite.rs
+index 9c51076..b615aa8 100644
+--- a/codex-rs/state/src/sqlite.rs
++++ b/codex-rs/state/src/sqlite.rs
+@@ -427,15 +427,37 @@ impl SqliteConfig {
+             // A current schema needs only a read lock, including when opened on NFS.
+             mark("running transactional schema migrations");
+             retry_on_busy(|| async {
+-                let mut transaction = pool.begin().await?;
++                mark("migration attempt: begin entered");
++                let begin = pool.begin().await;
++                mark(if begin.is_ok() {
++                    "migration attempt: begin succeeded"
++                } else {
++                    "migration attempt: begin failed"
++                });
++                let mut transaction = begin?;
++                mark("migration attempt: run_direct entered");
+                 if let Err(error) = migrator
+                     .run_direct(/*target*/ None, &mut *transaction, /*skip*/ false)
+                     .await
+                 {
+-                    transaction.rollback().await?;
++                    mark("migration attempt: run_direct failed; rollback entered");
++                    let rollback = transaction.rollback().await;
++                    mark(if rollback.is_ok() {
++                        "migration attempt: rollback succeeded"
++                    } else {
++                        "migration attempt: rollback failed"
++                    });
++                    rollback?;
+                     return Err(error.into());
+                 }
+-                transaction.commit().await.map_err(anyhow::Error::from)
++                mark("migration attempt: run_direct succeeded; commit entered");
++                let commit = transaction.commit().await;
++                mark(if commit.is_ok() {
++                    "migration attempt: commit succeeded"
++                } else {
++                    "migration attempt: commit failed"
++                });
++                commit.map_err(anyhow::Error::from)
+             })
+             .await
+         }
+-- 
+2.43.0
+
