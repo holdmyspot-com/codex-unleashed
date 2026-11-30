@@ -1,0 +1,250 @@
+From 94142f91bff2a2d347e56efa648513c94cd96950 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 14:30:29 -0500
+Subject: [PATCH] Trace selected MCP discovery info and environment config
+ boundaries
+
+---
+ .../suite/v2/selected_capability_stack.rs     | 43 ++++++++---
+ .../exec-server/src/environment_config.rs     | 73 +++++++++++++++----
+ codex-rs/exec-server/src/server/handler.rs    | 23 ++++--
+ 3 files changed, 110 insertions(+), 29 deletions(-)
+
+diff --git a/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs b/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
+index bddab87560..79903885f3 100644
+--- a/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
++++ b/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
+@@ -121,8 +121,12 @@ async fn selected_plugin_mcp_startup_respects_explicit_mentions(
+         fixture.environment_cwd.clone(),
+     )
+     .await?;
+-    let mut exec_server =
+-        spawn_exec_server(fixture.codex_home.path(), &fixture.exec_server_url).await?;
++    let mut exec_server = spawn_exec_server(
++        fixture.codex_home.path(),
++        &fixture.exec_server_url,
++        Some(&trace_dir),
++    )
++    .await?;
+     add_environment(&mut app_server, &fixture.exec_server_url).await?;
+ 
+     let text_input = |text| UserInput::Text {
+@@ -298,8 +302,12 @@ async fn managed_plugins_requirement_disables_selected_executor_plugin_capabilit
+         fixture.environment_cwd.clone(),
+     )
+     .await?;
+-    let mut exec_server =
+-        spawn_exec_server(fixture.codex_home.path(), &fixture.exec_server_url).await?;
++    let mut exec_server = spawn_exec_server(
++        fixture.codex_home.path(),
++        &fixture.exec_server_url,
++        /*trace_dir*/ None,
++    )
++    .await?;
+     add_environment(&mut app_server, &fixture.exec_server_url).await?;
+ 
+     run_turn(
+@@ -425,8 +433,12 @@ async fn selected_capability_stack_tracks_environment_selection_and_resume() ->
+     let initial_requests = response_mock.requests();
+     assert_selected_capabilities_absent(&initial_requests[0]);
+ 
+-    let mut exec_server =
+-        spawn_exec_server(fixture.codex_home.path(), &fixture.exec_server_url).await?;
++    let mut exec_server = spawn_exec_server(
++        fixture.codex_home.path(),
++        &fixture.exec_server_url,
++        /*trace_dir*/ None,
++    )
++    .await?;
+     add_environment(&mut app_server, &fixture.exec_server_url).await?;
+ 
+     // The next turn selects the executor; its server mention waits for MCP startup.
+@@ -491,7 +503,12 @@ async fn selected_capability_stack_tracks_environment_selection_and_resume() ->
+             .is_some_and(|text| text.contains(NO_SELECTED_SKILLS_MESSAGE))
+     );
+ 
+-    exec_server = spawn_exec_server(fixture.codex_home.path(), &fixture.exec_server_url).await?;
++    exec_server = spawn_exec_server(
++        fixture.codex_home.path(),
++        &fixture.exec_server_url,
++        /*trace_dir*/ None,
++    )
++    .await?;
+     add_environment(&mut app_server, &fixture.exec_server_url).await?;
+ 
+     run_turn(
+@@ -866,8 +883,16 @@ async fn add_environment(app_server: &mut TestAppServer, exec_server_url: &str)
+     Ok(())
+ }
+ 
+-async fn spawn_exec_server(codex_home: &std::path::Path, url: &str) -> Result<Child> {
+-    let mut child = Command::new(codex_utils_cargo_bin::cargo_bin("codex")?)
++async fn spawn_exec_server(
++    codex_home: &std::path::Path,
++    url: &str,
++    trace_dir: Option<&std::path::Path>,
++) -> Result<Child> {
++    let mut command = Command::new(codex_utils_cargo_bin::cargo_bin("codex")?);
++    if let Some(trace_dir) = trace_dir {
++        command.env("MCP_TEST_STARTUP_TRACE_DIR", trace_dir);
++    }
++    let mut child = command
+         .args(["exec-server", "--listen", url])
+         .stdin(Stdio::null())
+         .stdout(Stdio::piped())
+diff --git a/codex-rs/exec-server/src/environment_config.rs b/codex-rs/exec-server/src/environment_config.rs
+index e738a5d135..eb7dfdfbfa 100644
+--- a/codex-rs/exec-server/src/environment_config.rs
++++ b/codex-rs/exec-server/src/environment_config.rs
+@@ -46,13 +46,17 @@ pub(crate) async fn read_environment_config(
+     let codex_home = find_codex_home().map_err(|error| {
+         ReadEnvironmentConfigError::Internal(format!("failed to find Codex home: {error}"))
+     })?;
+-    let mut layers = load_local_config_layers(file_system, codex_home.as_path(), &cwd)
+-        .await
+-        .map_err(|error| {
+-            ReadEnvironmentConfigError::Internal(format!(
+-                "failed to load executor-local config: {error}"
+-            ))
+-        })?;
++    trace_mcp_discovery(format_args!("executor_config_layers_enter"));
++    let layers = load_local_config_layers(file_system, codex_home.as_path(), &cwd).await;
++    trace_mcp_discovery(format_args!(
++        "executor_config_layers_return ok={}",
++        layers.is_ok()
++    ));
++    let mut layers = layers.map_err(|error| {
++        ReadEnvironmentConfigError::Internal(format!(
++            "failed to load executor-local config: {error}"
++        ))
++    })?;
+     include_startup_preference(&mut layers, &cwd, prefer_mxc);
+     let layers = layers.project(&params.config_paths, &params.requirements_paths);
+ 
+@@ -102,17 +106,36 @@ impl Environment {
+     ) -> Result<Vec<(String, McpServerConfig)>, ExecServerError> {
+         let (response, http_header_env_vars) =
+             tokio::time::timeout(std::time::Duration::from_secs(10), async {
+-                let capabilities = self.info().await?.capabilities;
++                trace_mcp_discovery(format_args!(
++                    "mcp_discovery_info_enter remote={}",
++                    self.is_remote()
++                ));
++                let info = self.info().await;
++                trace_mcp_discovery(format_args!(
++                    "mcp_discovery_info_return ok={}",
++                    info.is_ok()
++                ));
++                let capabilities = info?.capabilities;
++                trace_mcp_discovery(format_args!(
++                    "mcp_discovery_capabilities config_read={} http_header_env_vars={}",
++                    capabilities.environment_config_read, capabilities.http_header_env_vars
++                ));
+                 if !capabilities.environment_config_read {
+                     return Ok((None, false));
+                 }
+-                self.read_environment_config(EnvironmentConfigReadParams {
+-                    cwd,
+-                    config_paths: vec![vec!["mcp_servers".to_string()]],
+-                    requirements_paths: vec![vec!["mcp_servers".to_string()]],
+-                })
+-                .await
+-                .map(|response| (Some(response), capabilities.http_header_env_vars))
++                trace_mcp_discovery(format_args!("mcp_discovery_config_rpc_enter"));
++                let response = self
++                    .read_environment_config(EnvironmentConfigReadParams {
++                        cwd,
++                        config_paths: vec![vec!["mcp_servers".to_string()]],
++                        requirements_paths: vec![vec!["mcp_servers".to_string()]],
++                    })
++                    .await;
++                trace_mcp_discovery(format_args!(
++                    "mcp_discovery_config_rpc_return ok={}",
++                    response.is_ok()
++                ));
++                response.map(|response| (Some(response), capabilities.http_header_env_vars))
+             })
+             .await
+             .map_err(|_| {
+@@ -174,6 +197,26 @@ impl Environment {
+     }
+ }
+ 
++// Only the diagnostic fixture sets this directory. Keep records free of
++// request parameters, config contents, and error text.
++pub(crate) fn trace_mcp_discovery(event: std::fmt::Arguments<'_>) {
++    let Some(directory) = std::env::var_os("MCP_TEST_STARTUP_TRACE_DIR") else {
++        return;
++    };
++    let timestamp = std::time::UNIX_EPOCH
++        .elapsed()
++        .unwrap_or_default()
++        .as_micros();
++    let line = format!("{timestamp} {event} pid={}\n", std::process::id());
++    if let Ok(mut file) = std::fs::OpenOptions::new()
++        .create(true)
++        .append(true)
++        .open(std::path::Path::new(&directory).join("runtime-events"))
++    {
++        let _ = std::io::Write::write_all(&mut file, line.as_bytes());
++    }
++}
++
+ fn validate_paths(params: &EnvironmentConfigReadParams) -> Result<(), ReadEnvironmentConfigError> {
+     if params.config_paths.is_empty() && params.requirements_paths.is_empty() {
+         return Err(ReadEnvironmentConfigError::InvalidParams(
+diff --git a/codex-rs/exec-server/src/server/handler.rs b/codex-rs/exec-server/src/server/handler.rs
+index 9ebca860a6..9bbbd4de82 100644
+--- a/codex-rs/exec-server/src/server/handler.rs
++++ b/codex-rs/exec-server/src/server/handler.rs
+@@ -22,6 +22,7 @@ use crate::client::http_client::RouteAwareHttpRequestRunner;
+ use crate::discover_v2::capability_manager::CapabilityManager;
+ use crate::environment_config::ReadEnvironmentConfigError;
+ use crate::environment_config::read_environment_config;
++use crate::environment_config::trace_mcp_discovery;
+ use crate::protocol::CapabilityRootsDiscoverParams;
+ use crate::protocol::CapabilityRootsDiscoverResponse;
+ use crate::protocol::EnvironmentConfigReadParams;
+@@ -214,22 +215,34 @@ impl ExecServerHandler {
+     }
+ 
+     pub(crate) fn environment_info(&self) -> Result<EnvironmentInfo, JSONRPCErrorError> {
+-        self.require_initialized_for("environment info")?;
+-        Ok(local_environment_info())
++        trace_mcp_discovery(format_args!("executor_info_handler_enter"));
++        let response = self
++            .require_initialized_for("environment info")
++            .map(|()| local_environment_info());
++        trace_mcp_discovery(format_args!(
++            "executor_info_handler_return ok={}",
++            response.is_ok()
++        ));
++        response
+     }
+ 
+     pub(crate) async fn environment_config_read(
+         &self,
+         params: EnvironmentConfigReadParams,
+     ) -> Result<EnvironmentConfigReadResponse, JSONRPCErrorError> {
++        trace_mcp_discovery(format_args!("executor_config_handler_enter"));
+         self.require_initialized_for("environment config")?;
+-        read_environment_config(
++        let response = read_environment_config(
+             crate::LOCAL_FS.as_ref(),
+             params,
+             self.runtime_paths.prefer_mxc,
+         )
+-        .await
+-        .map_err(|error| match error {
++        .await;
++        trace_mcp_discovery(format_args!(
++            "executor_config_handler_return ok={}",
++            response.is_ok()
++        ));
++        response.map_err(|error| match error {
+             ReadEnvironmentConfigError::InvalidParams(message) => invalid_params(message),
+             ReadEnvironmentConfigError::Internal(message) => internal_error(message),
+         })
+-- 
+2.43.0
+

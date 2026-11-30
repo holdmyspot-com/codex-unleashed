@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 02:56:50 -0500
+Subject: [PATCH] Allow thirty seconds for child completion in idle eviction
+ test
+
+Under CPU load, cold Code Mode session setup can consume the previous ten-second wait before the child returns its cell output. Allow thirty seconds for the child completion event while leaving the existing eviction and follow-up assertions in place.
+---
+ codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs b/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs
+index 485c6d5..f577eb4 100644
+--- a/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs
++++ b/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs
+@@ -766,6 +766,7 @@ enabled_tools = []
+         if tool != "send_message" {
++            // The first child turn can include cold Code Mode session initialization.
+             let completed = timeout(
+-                DEFAULT_READ_TIMEOUT,
++                std::time::Duration::from_secs(30),
+                 mcp.read_stream_until_matching_notification(
+                     "child turn completed",
+                     |notification| {

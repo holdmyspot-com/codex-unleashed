@@ -1,16 +1,16 @@
-From 256cf4f74d4a96f8b37368b4d9eb7ddc568664ab Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Sun, 15 Nov 2026 12:56:14 -0500
 Subject: [PATCH] Give macOS ARM64 app-server daemon tests more time
 
-On macOS ARM64 runners the codex-cli app_server_daemon tests start and restart a real daemon and exceed the 60 second nextest ceiling under load. Unpatched stress run 43426789143 and the 68-patch run 43426814858 both time out three tests at 60 seconds, so the slowness is the runner's, not the patch queue's. With a longer nextest period, managed_identity_survives_locale_and_timezone_changes then fails its own 30 second wait for the updater socket (run 43740847551), so that wait is left to nextest's timeout. Intel is unaffected.
+On macOS ARM64 runners the codex-cli app_server_daemon tests start and restart a real daemon and can exceed the 60 second nextest ceiling under load. The managed restart socket and legacy PID-record promotion both succeeded after 31 seconds in the archived-CLI diagnostic, so retain their readiness predicates and polling sleeps while letting the ARM-specific four-minute nextest limit bound the waits. The locale-sensitive updater readiness wait also relies on nextest's limit. Intel is unaffected.
 ---
- codex-rs/.config/nextest.toml           | 7 +++++++
- codex-rs/cli/tests/app_server_daemon.rs | 4 ++--
- 2 files changed, 9 insertions(+), 2 deletions(-)
+ codex-rs/.config/nextest.toml           |  7 +++++++
+ codex-rs/cli/tests/app_server_daemon.rs | 14 ++------------
+ 2 files changed, 9 insertions(+), 12 deletions(-)
 
 diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
-index e09bc0f..7f988cf 100644
+index 93a9353a28..46e926153b 100644
 --- a/codex-rs/.config/nextest.toml
 +++ b/codex-rs/.config/nextest.toml
 @@ -150,6 +150,13 @@ filter = '''
@@ -28,10 +28,23 @@ index e09bc0f..7f988cf 100644
  # These Windows-heavy tests spawn subprocesses, session files, or JSON-RPC
  # clients and have been the dominant source of 30s full-CI timeouts.
 diff --git a/codex-rs/cli/tests/app_server_daemon.rs b/codex-rs/cli/tests/app_server_daemon.rs
-index 72b10fa..35cf4fe 100644
+index 4a1b4c3499..18634fdda8 100644
 --- a/codex-rs/cli/tests/app_server_daemon.rs
 +++ b/codex-rs/cli/tests/app_server_daemon.rs
-@@ -265,9 +265,9 @@ fn managed_identity_survives_locale_and_timezone_changes() -> Result<()> {
+@@ -65,12 +65,7 @@ fn managed_daemon_restarts_from_deleted_working_directory() -> Result<()> {
+         .home
+         .path()
+         .join("app-server-daemon/app-server-updater.sock");
+-    let deadline = Instant::now() + Duration::from_secs(30);
+     while std::os::unix::net::UnixStream::connect(&updater_socket).is_err() {
+-        ensure!(
+-            Instant::now() < deadline,
+-            "replacement updater did not become ready"
+-        );
+         std::thread::sleep(Duration::from_millis(50));
+     }
+     Ok(())
+@@ -302,9 +297,9 @@ fn managed_identity_survives_locale_and_timezone_changes() -> Result<()> {
                  .home
                  .path()
                  .join("app-server-daemon/app-server-updater.sock");
@@ -43,6 +56,23 @@ index 72b10fa..35cf4fe 100644
                  std::thread::sleep(Duration::from_millis(50));
              }
              let mut legacy: Value = serde_json::from_slice(&original)?;
+@@ -386,16 +381,11 @@ fn managed_starts_ensure_one_updater_and_recover_a_missing_one() -> Result<()> {
+     assert_ne!(replacement_pid, updater_pid);
+     if let Some(native) = native {
+         legacy["processIdentity"] = native;
+-        let deadline = Instant::now() + Duration::from_secs(30);
+         loop {
+             let record: Value = serde_json::from_slice(&std::fs::read(&server_record_path)?)?;
+             if record == legacy {
+                 break;
+             }
+-            ensure!(
+-                Instant::now() < deadline,
+-                "legacy record was not upgraded: {record}"
+-            );
+             std::thread::sleep(Duration::from_millis(50));
+         }
+     }
 -- 
 2.43.0
 
