@@ -1,19 +1,18 @@
-From bb85829e3150e53ebfc7dc2bf164d9d1493dd196 Mon Sep 17 00:00:00 2001
+From 90f3e84846daf3c87bc9fd0ba6c5163152617876 Mon Sep 17 00:00:00 2001
 From: Diagnostics <diagnostics@example.invalid>
 Date: Mon, 30 Nov 2026 10:59:05 -0500
-Subject: [PATCH] Trace selected executor MCP fixture startup through the PID
- deadline
+Subject: [PATCH] Trace executor MCP discovery before fixture process readiness
 
 ---
- .../suite/v2/selected_capability_stack.rs     | 38 ++++++++++++++++++-
- codex-rs/codex-mcp/src/rmcp_client.rs         | 14 +++++++
- codex-rs/core/src/session/mcp_runtime.rs      | 21 ++++++++++
- .../rmcp-client/src/bin/test_stdio_server.rs  | 24 +++++++++++-
- .../rmcp-client/src/stdio_server_launcher.rs  | 31 ++++++++++++++-
- 5 files changed, 124 insertions(+), 4 deletions(-)
+ .../suite/v2/selected_capability_stack.rs     | 41 ++++++++-
+ codex-rs/codex-mcp/src/rmcp_client.rs         | 14 ++++
+ codex-rs/core/src/session/mcp_runtime.rs      | 84 +++++++++++++++++++
+ .../rmcp-client/src/bin/test_stdio_server.rs  | 24 +++++-
+ .../rmcp-client/src/stdio_server_launcher.rs  | 31 ++++++-
+ 5 files changed, 190 insertions(+), 4 deletions(-)
 
 diff --git a/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs b/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
-index 13c983a..fb97ab9 100644
+index 13c983a..bddab87 100644
 --- a/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
 +++ b/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
 @@ -94,6 +94,14 @@ async fn selected_plugin_mcp_startup_respects_explicit_mentions(
@@ -39,7 +38,7 @@ index 13c983a..fb97ab9 100644
          // This fixture owns environments.toml and selects its environments explicitly.
          .without_auto_env()
          .build()
-@@ -155,7 +164,34 @@ async fn selected_plugin_mcp_startup_respects_explicit_mentions(
+@@ -155,7 +164,37 @@ async fn selected_plugin_mcp_startup_respects_explicit_mentions(
      )
      .await??;
      let TurnStartResponse { turn } = to_response(response)?;
@@ -54,9 +53,12 @@ index 13c983a..fb97ab9 100644
 +        .unwrap_or_default()
 +        .as_micros();
 +    eprintln!("MCP fixture startup turn-start-response {turn_start_response}");
++    if let Ok(events) = std::fs::read_to_string(trace_dir.join("runtime-events")) {
++        for event in events.lines() {
++            eprintln!("MCP fixture startup {event}");
++        }
++    }
 +    for phase in [
-+        "runtime-projected-present",
-+        "runtime-projected-absent",
 +        "startup-polled",
 +        "executor-launcher-entered",
 +        "executor-start-called",
@@ -105,40 +107,127 @@ index 9e471d1..bec6ebd 100644
 +    let _ = std::fs::write(directory.join(phase), timestamp.to_string());
 +}
 diff --git a/codex-rs/core/src/session/mcp_runtime.rs b/codex-rs/core/src/session/mcp_runtime.rs
-index 4225dc7..46086ad 100644
+index 4225dc7..489cffc 100644
 --- a/codex-rs/core/src/session/mcp_runtime.rs
 +++ b/codex-rs/core/src/session/mcp_runtime.rs
-@@ -279,6 +279,18 @@ impl Session {
+@@ -162,6 +162,15 @@ impl Session {
+                 }
+ 
+                 let environment_id = &selected.selection.environment_id;
++                let trace_dir = (environment_id == "executor-1")
++                    .then(fixture_trace_directory)
++                    .flatten();
++                if let Some(directory) = &trace_dir {
++                    trace_fixture_runtime(
++                        directory,
++                        format_args!("remote-config-discovery-entered"),
++                    );
++                }
+                 let discovery = environment
+                     .discover_http_mcp_servers(selected.cwd().clone())
+                     .await;
+@@ -170,6 +179,12 @@ impl Session {
+                 } else {
+                     "error"
+                 };
++                if let Some(directory) = &trace_dir {
++                    trace_fixture_runtime(
++                        directory,
++                        format_args!("remote-config-discovery-returned outcome={outcome}"),
++                    );
++                }
+                 // Count completed discovery attempts, including refreshes, before host policy
+                 // or MCP startup determines whether the server's tools become available.
+                 self.services.session_telemetry.counter(
+@@ -265,6 +280,37 @@ impl Session {
+         ready_selected_capability_roots: &[SelectedCapabilityRoot],
+         elicitation_reviewer: Option<ElicitationReviewerHandle>,
+     ) {
++        let trace = fixture_trace_directory().map(|directory| {
++            let stage = if desired
++                .environments
++                .all_selections()
++                .iter()
++                .any(|selection| selection.environment_id == "executor-1")
++            {
++                "selected-executor"
++            } else {
++                "local-only"
++            };
++            let executor_ready = desired
++                .environments
++                .turn_environments()
++                .any(|environment| environment.selection.environment_id == "executor-1");
++            let fixture_root_ready = ready_selected_capability_roots
++                .iter()
++                .any(|root| root.id == "executor-demo@1");
++            let catalog_has_probe = mcp_projection
++                .config
++                .mcp_server_catalog
++                .servers()
++                .any(|(key, _)| key.name() == "executor_probe");
++            trace_fixture_runtime(
++                &directory,
++                format_args!(
++                    "runtime-publish-entered scope={stage} executor_ready={executor_ready} root_ready={fixture_root_ready} catalog_has_probe={catalog_has_probe}"
++                ),
++            );
++            (directory, stage)
++        });
+         let mcp_projection = self
+             .project_selected_environment_mcp_servers(
+                 &desired.config,
+@@ -279,9 +325,27 @@ impl Session {
              ready_selected_capability_roots,
              elicitation_reviewer,
          );
-+        if let Some(directory) = std::env::var_os("MCP_TEST_STARTUP_TRACE_DIR") {
-+            let phase = if input
++        if let Some((directory, stage)) = &trace {
++            let effective_has_probe = input
 +                .mcp_servers
 +                .keys()
-+                .any(|key| key.name() == "executor_probe")
-+            {
-+                "runtime-projected-present"
-+            } else {
-+                "runtime-projected-absent"
-+            };
-+            trace_fixture_startup(std::path::Path::new(&directory), phase);
++                .any(|key| key.name() == "executor_probe");
++            trace_fixture_runtime(
++                directory,
++                format_args!(
++                    "runtime-replace-entered scope={stage} effective_has_probe={effective_has_probe}"
++                ),
++            );
 +        }
          AuthStorageOriginator::from_client_name(&desired.originator)
              .scope(self.services.mcp_runtime.replace(input))
              .await;
-@@ -408,3 +420,12 @@ impl Session {
++        if let Some((directory, stage)) = &trace {
++            trace_fixture_runtime(
++                directory,
++                format_args!("runtime-replace-returned scope={stage}"),
++            );
++        }
+         self.services.thread_extension_data.insert(selected_plugins);
+     }
+ 
+@@ -408,3 +472,23 @@ impl Session {
          }
      }
  }
 +
 +// The diagnostic patch sets this only for the selected-capability test fixture.
-+fn trace_fixture_startup(directory: &std::path::Path, phase: &str) {
++fn fixture_trace_directory() -> Option<std::path::PathBuf> {
++    std::env::var_os("MCP_TEST_STARTUP_TRACE_DIR").map(std::path::PathBuf::from)
++}
++
++fn trace_fixture_runtime(directory: &std::path::Path, event: std::fmt::Arguments<'_>) {
 +    let timestamp = std::time::UNIX_EPOCH
 +        .elapsed()
 +        .unwrap_or_default()
 +        .as_micros();
-+    let _ = std::fs::write(directory.join(phase), timestamp.to_string());
++    let line = format!("{timestamp} {event}\n");
++    if let Ok(mut file) = std::fs::OpenOptions::new()
++        .create(true)
++        .append(true)
++        .open(directory.join("runtime-events"))
++    {
++        let _ = std::io::Write::write_all(&mut file, line.as_bytes());
++    }
 +}
 diff --git a/codex-rs/rmcp-client/src/bin/test_stdio_server.rs b/codex-rs/rmcp-client/src/bin/test_stdio_server.rs
 index f2b7850..3e881fe 100644
