@@ -265,11 +265,6 @@ jobs:
       - name: Prepare upstream's native test host
         uses: ./.github/actions/setup-ci
 
-      - name: Reclaim inactive Xcode versions and verify selected native tools
-        run: |
-          bash "$CODEX_TOOLING" reclaim-baseline-macos-xcodes \
-            --evidence-directory "$RUNNER_TEMP/baseline-macos-bazel-evidence"
-
       - name: Record the native host and capacity
         run: |
           set -euo pipefail
