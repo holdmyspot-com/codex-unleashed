@@ -15,6 +15,10 @@ on:
         description: Run only the benign external-editor TUI test; requires targets to be exactly //codex-rs/tui:tui-all-test
         type: boolean
         default: false
+      trial_xcode_cleanup_headroom:
+        description: Trial an 80 GiB cleanup target on the focused Intel external-editor job
+        type: boolean
+        default: false
       idle_eviction_test_only:
         description: Run only the child-thread idle-eviction test; requires targets to be exactly //codex-rs/app-server:app-server-all-test
         type: boolean
@@ -85,6 +89,7 @@ jobs:
           TARGETS: ${{ inputs.targets }}
           EXTERNAL_EDITOR_TEST_ONLY: ${{ inputs.external_editor_test_only }}
           IDLE_EVICTION_TEST_ONLY: ${{ inputs.idle_eviction_test_only }}
+          TRIAL_XCODE_CLEANUP: ${{ inputs.trial_xcode_cleanup_headroom }}
           DEBUG_PUBLIC_KEY: ${{ inputs.debug_public_key }}
           STRESS_COUNT: ${{ inputs.stress_count }}
           RUNS_PER_JOB: ${{ inputs.stress_runs_per_job }}
@@ -117,6 +122,10 @@ jobs:
           fi
           if [[ ( "$EXTERNAL_EDITOR_TEST_ONLY" == true || "$IDLE_EVICTION_TEST_ONLY" == true ) && -z "${DEBUG_PUBLIC_KEY//[[:space:]]/}" ]]; then
             printf 'A focused test requires a valid debug_public_key.\n' >&2
+            exit 1
+          fi
+          if [[ "$TRIAL_XCODE_CLEANUP" == true && ( "$EXTERNAL_EDITOR_TEST_ONLY" != true || "$PLATFORMS" != x86_64 ) ]]; then
+            printf 'The Xcode headroom trial requires external_editor_test_only and platforms=x86_64.\n' >&2
             exit 1
           fi
           # One job per target and chunk of repetitions, on each platform, when stress_count names the repetitions.
@@ -266,9 +275,15 @@ jobs:
         uses: ./.github/actions/setup-ci
 
       - name: Reclaim inactive Xcode versions and verify selected native tools
+        env:
+          TRIAL_XCODE_CLEANUP: ${{ github.event_name == 'workflow_dispatch' && inputs.trial_xcode_cleanup_headroom && inputs.external_editor_test_only && matrix.platform.bazel_arch == 'x86_64' }}
         run: |
-          bash "$CODEX_TOOLING" reclaim-baseline-macos-xcodes \
-            --evidence-directory "$RUNNER_TEMP/baseline-macos-bazel-evidence"
+          set -euo pipefail
+          set -- --evidence-directory "$RUNNER_TEMP/baseline-macos-bazel-evidence"
+          if [[ "$TRIAL_XCODE_CLEANUP" == true ]]; then
+            set -- "$@" --target-free-bytes "$((80 * 1024 * 1024 * 1024))"
+          fi
+          bash "$CODEX_TOOLING" reclaim-baseline-macos-xcodes "$@"
 
       - name: Record the native host and capacity
         run: |

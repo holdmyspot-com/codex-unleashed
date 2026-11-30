@@ -38,9 +38,14 @@ public final class ReclaimBaselineMacosXcodes
 	 */
 	private static final String EVIDENCE_OPTION = "--evidence-directory";
 	/**
-	 * Names the arguments that the command accepts.
+	 * The option that sets a free-space target for inactive Xcode removal.
 	 */
-	private static final String USAGE = "Usage: codex-tooling " + NAME + " " + EVIDENCE_OPTION + " DIRECTORY";
+	private static final String TARGET_FREE_OPTION = "--target-free-bytes";
+	/**
+	 * Describes the required evidence path and optional free-space target.
+	 */
+	private static final String USAGE = "Usage: codex-tooling " + NAME + " " + EVIDENCE_OPTION +
+		" DIRECTORY [" + TARGET_FREE_OPTION + " BYTES]";
 	/**
 	 * The program that proves that the selected compiler works.
 	 */
@@ -146,7 +151,7 @@ public final class ReclaimBaselineMacosXcodes
 	 * Removes the inactive Xcode versions of this runner.
 	 *
 	 * @param scope       shared tooling values borrowed until the command finishes
-	 * @param arguments   {@code --evidence-directory DIRECTORY}
+	 * @param arguments   {@code --evidence-directory DIRECTORY [--target-free-bytes BYTES]}
 	 * @param environment the process environment
 	 * @param out         the summary
 	 * @param err         diagnostics
@@ -166,7 +171,7 @@ public final class ReclaimBaselineMacosXcodes
 	 * Removes the inactive Xcode versions of a runner.
 	 *
 	 * @param scope           shared tooling values borrowed until the command finishes
-	 * @param arguments       {@code --evidence-directory DIRECTORY}
+	 * @param arguments       {@code --evidence-directory DIRECTORY [--target-free-bytes BYTES]}
 	 * @param operatingSystem the host's operating system name
 	 * @param environment     the process environment
 	 * @param applications    the directory that holds the Xcode versions
@@ -189,10 +194,26 @@ public final class ReclaimBaselineMacosXcodes
 		Objects.requireNonNull(out, "out");
 		Objects.requireNonNull(err, "err");
 
-		if (arguments.length != 2 || !arguments[0].equals(EVIDENCE_OPTION))
+		if ((arguments.length != 2 && arguments.length != 4) || !arguments[0].equals(EVIDENCE_OPTION) ||
+			(arguments.length == 4 && !arguments[2].equals(TARGET_FREE_OPTION)))
 		{
 			err.println(USAGE);
 			return 2;
+		}
+		long targetFreeBytes = 0;
+		if (arguments.length == 4)
+		{
+			try
+			{
+				targetFreeBytes = Long.parseLong(arguments[3]);
+				if (targetFreeBytes <= 0)
+					throw new NumberFormatException();
+			}
+			catch (NumberFormatException failure)
+			{
+				err.println(USAGE);
+				return 2;
+			}
 		}
 
 		try
@@ -203,7 +224,7 @@ public final class ReclaimBaselineMacosXcodes
 			if (!hostedMacos)
 				throw new IllegalStateException("Xcode reclamation requires a disposable GitHub-hosted macOS runner");
 			Path evidence = Path.of(arguments[1]);
-			out.println(reclaim(scope, evidence, applications, host));
+			out.println(reclaim(scope, evidence, applications, host, targetFreeBytes));
 			return 0;
 		}
 		catch (IOException | IllegalArgumentException | IllegalStateException failure)
@@ -261,38 +282,46 @@ public final class ReclaimBaselineMacosXcodes
 	}
 
 	/**
-	 * Removes the inactive Xcode versions, with the plan recorded first and the result recorded last.
+	 * Removes inactive Xcode versions until the optional free-space target is reached.
 	 *
 	 * @param scope        shared tooling values
 	 * @param evidence     the directory that receives the plan and the result; created if missing
 	 * @param applications the directory that holds the Xcode versions
-	 * @param host         the runner's native tools and disk
+	 * @param host            the runner's native tools and disk
+	 * @param targetFreeBytes the target, or zero to remove every inactive Xcode
 	 * @return the summary line
 	 * @throws IllegalArgumentException if the selected developer directory is not inside an Xcode application
 	 * @throws IOException              if a step fails; earlier removals are not undone
 	 */
-	private static String reclaim(ToolingScope scope, Path evidence, Path applications, Host host) throws IOException
+	private static String reclaim(ToolingScope scope, Path evidence, Path applications, Host host, long targetFreeBytes)
+		throws IOException
 	{
 		NativeTools beforeTools = host.nativeTools();
 		List<Path> candidates = inactiveXcodes(applications, Path.of(beforeTools.developer()));
 		Files.createDirectories(evidence);
-		List<String> removals = new ArrayList<>();
-		for (Path app : candidates)
-			removals.add(app.getFileName().toString());
 		long freeBefore = host.availableBytes(applications);
+		if (targetFreeBytes > 0 && freeBefore >= targetFreeBytes)
+			candidates = List.of();
+		List<String> plannedRemovals = candidates.stream().map(app -> app.getFileName().toString()).toList();
 		Map<String, Object> plan = new LinkedHashMap<>();
 		plan.put("applications_base", applications.toString());
-		plan.put("planned_removals", removals);
+		plan.put("planned_removals", plannedRemovals);
 		plan.put("free_bytes", freeBefore);
+		if (targetFreeBytes > 0)
+			plan.put("target_free_bytes", targetFreeBytes);
 		plan.put("selected_tools", beforeTools.toDocument());
 		Files.writeString(evidence.resolve("xcode-cleanup-plan.json"),
 			ArtifactJson.formatPreservingKeyOrder(scope, plan));
 
+		List<String> removals = new ArrayList<>();
 		for (Path app : candidates)
 		{
 			host.remove(app);
 			if (Files.exists(app))
 				throw new IOException("Inactive Xcode application remains after removal: " + app);
+			removals.add(app.getFileName().toString());
+			if (targetFreeBytes > 0 && host.availableBytes(applications) >= targetFreeBytes)
+				break;
 		}
 		NativeTools afterTools = host.nativeTools();
 		if (!afterTools.equals(beforeTools))
@@ -310,7 +339,7 @@ public final class ReclaimBaselineMacosXcodes
 		result.put("removed_applications", removals);
 		Files.writeString(evidence.resolve("xcode-cleanup-result.json"),
 			ArtifactJson.formatPreservingKeyOrder(scope, result));
-		return "Removed " + candidates.size() + " inactive Xcode versions; recovered " + (freeAfter - freeBefore) +
+		return "Removed " + removals.size() + " inactive Xcode versions; recovered " + (freeAfter - freeBefore) +
 			" bytes";
 	}
 

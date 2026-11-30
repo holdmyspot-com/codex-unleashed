@@ -189,6 +189,55 @@ public final class ReclaimBaselineMacosXcodesTest
 	}
 
 	/**
+	 * An already satisfied free-space target skips removal and still verifies the selected tools.
+	 *
+	 * @throws IOException if the fixture cannot be created or read
+	 */
+	@Test
+	public void preservesInactiveXcodesWhenTargetIsAlreadyMet() throws IOException
+	{
+		try (Applications fixture = new Applications())
+		{
+			FakeHost host = fixture.host();
+			Path evidence = fixture.directory.getPath().resolve("evidence");
+			Output output = fixture.run(host, "Mac OS X", HOSTED, "--evidence-directory", evidence.toString(),
+				"--target-free-bytes", "100");
+
+			requireThat(output.status, "status").isEqualTo(0);
+			requireThat(Files.isDirectory(fixture.old), "oldPreserved").isTrue();
+			requireThat(host.removed, "removed").isEqualTo(List.of());
+			requireThat(host.calls, "hostCalls").isEqualTo(5);
+			requireThat(Files.readString(evidence.resolve("xcode-cleanup-result.json")), "result").
+				contains("\"compiler_smoke\": \"passed\"");
+		}
+	}
+
+	/**
+	 * Rechecks free space after removal and preserves the later candidate once the target is met.
+	 *
+	 * @throws IOException if the fixture cannot be created or read
+	 */
+	@Test
+	public void stopsRemovingXcodesOnceTargetIsMet() throws IOException
+	{
+		try (Applications fixture = new Applications())
+		{
+			Path later = Files.createDirectory(fixture.root.resolve("Xcode_16.5.app"));
+			FakeHost host = fixture.host();
+			Path evidence = fixture.directory.getPath().resolve("evidence");
+			Output output = fixture.run(host, "Mac OS X", HOSTED, "--evidence-directory", evidence.toString(),
+				"--target-free-bytes", "250");
+
+			requireThat(output.status, "status").isEqualTo(0);
+			requireThat(host.spaceReads, "spaceReads").isEqualTo(3);
+			requireThat(host.removed, "removed").isEqualTo(List.of(fixture.old));
+			requireThat(Files.isDirectory(later), "laterPreserved").isTrue();
+			requireThat(Files.readString(evidence.resolve("xcode-cleanup-plan.json")), "plan").
+				contains("\"target_free_bytes\": 250");
+		}
+	}
+
+	/**
 	 * The command refuses to run, without touching the runner, anywhere but a disposable hosted macOS runner.
 	 *
 	 * @throws IOException if the fixture cannot be created
