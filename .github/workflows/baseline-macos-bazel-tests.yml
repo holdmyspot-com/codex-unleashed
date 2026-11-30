@@ -16,7 +16,7 @@ on:
         type: boolean
         default: false
       mcp_pid_readiness_test_only:
-        description: Run only the selected plugin MCP fixture PID readiness test; requires targets to be exactly //codex-rs/app-server:app-server-all-test
+        description: Run only the local stdio fixture PID readiness test; requires targets to be exactly //codex-rs/rmcp-client:rmcp-client-resources-test
         type: boolean
         default: false
       debug_public_key:
@@ -111,7 +111,7 @@ jobs:
             printf 'Select at most one focused test.\n' >&2
             exit 1
           fi
-          if [[ "$EXTERNAL_EDITOR_TEST_ONLY" == true && "$TARGETS" != '//codex-rs/tui:tui-all-test' || "$MCP_PID_READINESS_TEST_ONLY" == true && "$TARGETS" != '//codex-rs/app-server:app-server-all-test' ]]; then
+          if [[ "$EXTERNAL_EDITOR_TEST_ONLY" == true && "$TARGETS" != '//codex-rs/tui:tui-all-test' || "$MCP_PID_READINESS_TEST_ONLY" == true && "$TARGETS" != '//codex-rs/rmcp-client:rmcp-client-resources-test' ]]; then
             printf 'Each focused case requires its exact Bazel target.\n' >&2
             exit 1
           fi
@@ -483,7 +483,7 @@ jobs:
           if [[ "$EXTERNAL_EDITOR_TEST_ONLY" == true ]]; then
             test_filter='suite::focus_palette::external_editor::external_editors_keep_the_screen_and_return_the_draft'
           elif [[ "$MCP_PID_READINESS_TEST_ONLY" == true ]]; then
-            test_filter='suite::v2::selected_capability_stack::selected_plugin_mcp_startup_respects_explicit_mentions::test_case_1_optional_direct'
+            test_filter='local_stdio_fixture_pid_readiness'
           fi
           if [[ -n "$test_filter" ]]; then
             cache_args+=("--test_arg=$test_filter" --test_arg=--exact --test_output=all --nocache_test_results)

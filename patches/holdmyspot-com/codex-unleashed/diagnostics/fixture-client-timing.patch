@@ -1,0 +1,83 @@
+From: Codex Diagnostics <codex-diagnostics@users.noreply.github.com>
+Subject: [PATCH] Observe ordinary stdio fixture startup timing
+
+Time the local stdio launcher and fixture PID readiness without initializing the client.
+
+---
+diff --git a/codex-rs/rmcp-client/tests/resources.rs b/codex-rs/rmcp-client/tests/resources.rs
+index da280ee..4fa6cab 100644
+--- a/codex-rs/rmcp-client/tests/resources.rs
++++ b/codex-rs/rmcp-client/tests/resources.rs
+@@ -1,3 +1,4 @@
++use std::collections::HashMap;
+ use std::ffi::OsString;
+ use std::path::PathBuf;
+ use std::sync::Arc;
+@@ -70,6 +71,67 @@ async fn resource_client() -> anyhow::Result<RmcpClient> {
+     Ok(client)
+ }
+ 
++#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
++async fn local_stdio_fixture_pid_readiness() -> anyhow::Result<()> {
++    let fixture = stdio_server_bin()?;
++    let temp = tempfile::tempdir()?;
++    let marker = temp.path().join("fixture.pid");
++    let env = HashMap::from([(
++        OsString::from("MCP_TEST_PID_FILE"),
++        marker.clone().into_os_string(),
++    )]);
++    let launcher = Arc::new(LocalStdioServerLauncher::new(std::env::current_dir()?));
++    let started = tokio::time::Instant::now();
++    let deadline = started + Duration::from_secs(10);
++    let client = tokio::time::timeout_at(
++        deadline,
++        RmcpClient::new_stdio_client(
++            fixture.into(),
++            Vec::<OsString>::new(),
++            Some(env),
++            &[],
++            /*cwd*/ None,
++            launcher,
++        ),
++    )
++    .await;
++    eprintln!(
++        "stdio fixture launch elapsed_us={} outcome={}",
++        started.elapsed().as_micros(),
++        match &client {
++            Ok(Ok(_)) => "launched",
++            Ok(Err(_)) => "launch_error",
++            Err(_) => "launch_timeout",
++        }
++    );
++    let _client = client??;
++    let ready = tokio::time::timeout_at(deadline, async {
++        loop {
++            match std::fs::read_to_string(&marker) {
++                Ok(contents) if contents.trim().parse::<u32>().is_ok_and(|pid| pid > 0) => {
++                    return Ok::<(), std::io::Error>(());
++                }
++                Ok(_) => {}
++                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
++                Err(error) => return Err(error),
++            }
++            tokio::time::sleep(Duration::from_millis(10)).await;
++        }
++    })
++    .await;
++    eprintln!(
++        "stdio fixture marker elapsed_us={} outcome={}",
++        started.elapsed().as_micros(),
++        match &ready {
++            Ok(Ok(())) => "observed",
++            Ok(Err(_)) => "read_error",
++            Err(_) => "marker_timeout",
++        }
++    );
++    ready??;
++    Ok(())
++}
++
+ #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+ async fn rmcp_client_can_list_and_read_resources() -> anyhow::Result<()> {
+     let client = resource_client().await?;
