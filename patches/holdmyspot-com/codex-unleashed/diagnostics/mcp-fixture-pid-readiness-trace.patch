@@ -1,4 +1,4 @@
-From 6d1434d9efd54bac2d276efc06995fe143440886 Mon Sep 17 00:00:00 2001
+From bb85829e3150e53ebfc7dc2bf164d9d1493dd196 Mon Sep 17 00:00:00 2001
 From: Diagnostics <diagnostics@example.invalid>
 Date: Mon, 30 Nov 2026 10:59:05 -0500
 Subject: [PATCH] Trace selected executor MCP fixture startup through the PID
@@ -7,10 +7,10 @@ Subject: [PATCH] Trace selected executor MCP fixture startup through the PID
 ---
  .../suite/v2/selected_capability_stack.rs     | 38 ++++++++++++++++++-
  codex-rs/codex-mcp/src/rmcp_client.rs         | 14 +++++++
- codex-rs/core/src/session/mcp_runtime.rs      | 17 +++++++++
+ codex-rs/core/src/session/mcp_runtime.rs      | 21 ++++++++++
  .../rmcp-client/src/bin/test_stdio_server.rs  | 24 +++++++++++-
  .../rmcp-client/src/stdio_server_launcher.rs  | 31 ++++++++++++++-
- 5 files changed, 120 insertions(+), 4 deletions(-)
+ 5 files changed, 124 insertions(+), 4 deletions(-)
 
 diff --git a/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs b/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
 index 13c983a..fb97ab9 100644
@@ -76,10 +76,10 @@ index 13c983a..fb97ab9 100644
          // An explicit mention must outwait the optional one-second grace.
          tokio::time::sleep(Duration::from_secs(3)).await;
 diff --git a/codex-rs/codex-mcp/src/rmcp_client.rs b/codex-rs/codex-mcp/src/rmcp_client.rs
-index 018da8a..6a3cfa4 100644
+index 9e471d1..bec6ebd 100644
 --- a/codex-rs/codex-mcp/src/rmcp_client.rs
 +++ b/codex-rs/codex-mcp/src/rmcp_client.rs
-@@ -343,6 +343,11 @@ impl ManagedClientStartup {
+@@ -355,6 +355,11 @@ impl ManagedClientStartup {
                      return Err(error.into());
                  }
  
@@ -91,7 +91,7 @@ index 018da8a..6a3cfa4 100644
                  let client = match tokio::time::timeout(
                      startup_timeout,
                      make_rmcp_client(
-@@ -1772,3 +1777,12 @@ mod tests {
+@@ -1854,3 +1859,12 @@ mod tests {
  #[cfg(test)]
  #[path = "rmcp_client_credential_policy_tests.rs"]
  mod credential_policy_tests;
@@ -105,15 +105,19 @@ index 018da8a..6a3cfa4 100644
 +    let _ = std::fs::write(directory.join(phase), timestamp.to_string());
 +}
 diff --git a/codex-rs/core/src/session/mcp_runtime.rs b/codex-rs/core/src/session/mcp_runtime.rs
-index ac0bc4a..2894ae7 100644
+index 4225dc7..46086ad 100644
 --- a/codex-rs/core/src/session/mcp_runtime.rs
 +++ b/codex-rs/core/src/session/mcp_runtime.rs
-@@ -292,6 +292,14 @@ impl Session {
+@@ -279,6 +279,18 @@ impl Session {
              ready_selected_capability_roots,
              elicitation_reviewer,
          );
 +        if let Some(directory) = std::env::var_os("MCP_TEST_STARTUP_TRACE_DIR") {
-+            let phase = if input.mcp_servers.contains_key("executor_probe") {
++            let phase = if input
++                .mcp_servers
++                .keys()
++                .any(|key| key.name() == "executor_probe")
++            {
 +                "runtime-projected-present"
 +            } else {
 +                "runtime-projected-absent"
@@ -123,7 +127,7 @@ index ac0bc4a..2894ae7 100644
          AuthStorageOriginator::from_client_name(&desired.originator)
              .scope(self.services.mcp_runtime.replace(input))
              .await;
-@@ -386,3 +394,12 @@ impl Session {
+@@ -408,3 +420,12 @@ impl Session {
          }
      }
  }
@@ -137,10 +141,10 @@ index ac0bc4a..2894ae7 100644
 +    let _ = std::fs::write(directory.join(phase), timestamp.to_string());
 +}
 diff --git a/codex-rs/rmcp-client/src/bin/test_stdio_server.rs b/codex-rs/rmcp-client/src/bin/test_stdio_server.rs
-index 83780e2..a21484e 100644
+index f2b7850..3e881fe 100644
 --- a/codex-rs/rmcp-client/src/bin/test_stdio_server.rs
 +++ b/codex-rs/rmcp-client/src/bin/test_stdio_server.rs
-@@ -1083,9 +1083,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+@@ -1192,9 +1192,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
          return Ok(());
      }
  
@@ -164,7 +168,7 @@ index 83780e2..a21484e 100644
      }
      #[cfg(windows)]
      if let Ok(console_state_file) = std::env::var("MCP_TEST_CONSOLE_STATE_FILE") {
-@@ -1154,3 +1167,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+@@ -1263,3 +1276,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
      task::yield_now().await;
      Ok(())
  }
@@ -178,10 +182,10 @@ index 83780e2..a21484e 100644
 +    let _ = std::fs::write(directory.join(phase), timestamp.to_string());
 +}
 diff --git a/codex-rs/rmcp-client/src/stdio_server_launcher.rs b/codex-rs/rmcp-client/src/stdio_server_launcher.rs
-index 4925929..8174107 100644
+index 0a089db..cbc3e8b 100644
 --- a/codex-rs/rmcp-client/src/stdio_server_launcher.rs
 +++ b/codex-rs/rmcp-client/src/stdio_server_launcher.rs
-@@ -905,6 +905,13 @@ impl ExecutorStdioServerLauncher {
+@@ -907,6 +907,13 @@ impl ExecutorStdioServerLauncher {
              protocol_mode,
              replacement_slot: _,
          } = command;
@@ -195,7 +199,7 @@ index 4925929..8174107 100644
          let Some(cwd) = cwd else {
              return Err(io::Error::other(
                  "executor stdio server requires an explicit cwd",
-@@ -926,6 +933,9 @@ impl ExecutorStdioServerLauncher {
+@@ -928,6 +935,9 @@ impl ExecutorStdioServerLauncher {
          // Start the MCP server process on the executor with raw pipes. `tty=false`
          // keeps stdout as a clean protocol stream, while `pipe_stdin=true` lets
          // rmcp write JSON-RPC requests after the process starts.
@@ -205,7 +209,7 @@ index 4925929..8174107 100644
          let started = exec_backend
              .start(ExecParams {
                  metadata: Default::default(),
-@@ -943,8 +953,16 @@ impl ExecutorStdioServerLauncher {
+@@ -945,8 +955,16 @@ impl ExecutorStdioServerLauncher {
                  managed_network: None,
                  network_proxy: None,
              })
@@ -224,7 +228,7 @@ index 4925929..8174107 100644
  
          let process =
              StdioServerProcessHandle::executor(program_name.clone(), Arc::clone(&started.process));
-@@ -1163,3 +1181,12 @@ mod tests {
+@@ -1203,3 +1221,12 @@ mod tests {
          assert_eq!(child_env, expected);
      }
  }
