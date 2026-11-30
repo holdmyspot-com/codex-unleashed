@@ -1,49 +1,242 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Codex <codex@localhost>
-Date: Mon, 30 Nov 2026 04:23:28 -0500
-Subject: [PATCH] Trace executor liveness on MCP fixture PID timeout
+From 6d1434d9efd54bac2d276efc06995fe143440886 Mon Sep 17 00:00:00 2001
+From: Diagnostics <diagnostics@example.invalid>
+Date: Mon, 30 Nov 2026 10:59:05 -0500
+Subject: [PATCH] Trace selected executor MCP fixture startup through the PID
+ deadline
 
 ---
- .../suite/v2/selected_capability_stack.rs     | 26 ++++++++++++++++++-
- 1 file changed, 25 insertions(+), 1 deletion(-)
+ .../suite/v2/selected_capability_stack.rs     | 38 ++++++++++++++++++-
+ codex-rs/codex-mcp/src/rmcp_client.rs         | 14 +++++++
+ codex-rs/core/src/session/mcp_runtime.rs      | 17 +++++++++
+ .../rmcp-client/src/bin/test_stdio_server.rs  | 24 +++++++++++-
+ .../rmcp-client/src/stdio_server_launcher.rs  | 31 ++++++++++++++-
+ 5 files changed, 120 insertions(+), 4 deletions(-)
 
 diff --git a/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs b/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
-index 13c983a..9264ff2 100644
+index 13c983a..fb97ab9 100644
 --- a/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
 +++ b/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
-@@ -155,7 +155,31 @@ async fn selected_plugin_mcp_startup_respects_explicit_mentions(
+@@ -94,6 +94,14 @@ async fn selected_plugin_mcp_startup_respects_explicit_mentions(
+     );
+     std::fs::write(config_path, config)?;
+     let initialize_barrier = fixture.block_mcp_startup()?;
++    let trace_dir = fixture.pid_file.with_extension("startup");
++    std::fs::create_dir(&trace_dir)?;
++    let mcp_config_path = fixture.pid_file.with_file_name(".mcp.json");
++    let mut mcp_config: serde_json::Value =
++        serde_json::from_slice(&std::fs::read(&mcp_config_path)?)?;
++    mcp_config["mcpServers"][MCP_SERVER_NAME]["env"]["MCP_TEST_STARTUP_TRACE_DIR"] =
++        json!(trace_dir);
++    std::fs::write(mcp_config_path, serde_json::to_vec(&mcp_config)?)?;
+     let response_mock = responses::mount_sse_once(
+         &responses_server,
+         create_final_assistant_message_sse_response("Done")?,
+@@ -101,6 +109,7 @@ async fn selected_plugin_mcp_startup_respects_explicit_mentions(
+     .await;
+     let mut app_server = TestAppServer::builder()
+         .with_codex_home(fixture.codex_home.path())
++        .with_env_overrides(&[("MCP_TEST_STARTUP_TRACE_DIR", trace_dir.to_str())])
+         // This fixture owns environments.toml and selects its environments explicitly.
+         .without_auto_env()
+         .build()
+@@ -155,7 +164,34 @@ async fn selected_plugin_mcp_startup_respects_explicit_mentions(
      )
      .await??;
      let TurnStartResponse { turn } = to_response(response)?;
 -    wait_for_pid_file(&fixture.pid_file).await?;
-+    if let Err(error) = wait_for_pid_file(&fixture.pid_file).await {
-+        match exec_server.try_wait() {
-+            Ok(None) => eprintln!("MCP PID readiness: fixture executor still running"),
-+            Ok(Some(status)) => {
-+                eprintln!("MCP PID readiness: fixture executor exited with {status}")
-+            }
-+            Err(error) => eprintln!(
-+                "MCP PID readiness: fixture executor status error kind={:?} os_code={:?}",
-+                error.kind(),
-+                error.raw_os_error()
-+            ),
++    let turn_start_response = std::time::UNIX_EPOCH
++        .elapsed()
++        .unwrap_or_default()
++        .as_micros();
++    let pid_result = wait_for_pid_file(&fixture.pid_file).await;
++    let pid_observation_finished = std::time::UNIX_EPOCH
++        .elapsed()
++        .unwrap_or_default()
++        .as_micros();
++    eprintln!("MCP fixture startup turn-start-response {turn_start_response}");
++    for phase in [
++        "runtime-projected-present",
++        "runtime-projected-absent",
++        "startup-polled",
++        "executor-launcher-entered",
++        "executor-start-called",
++        "executor-start-returned-ok",
++        "executor-start-returned-error",
++        "fixture-entered",
++        "fixture-pid-written",
++        "fixture-pid-write-error",
++    ] {
++        if let Ok(timestamp) = std::fs::read_to_string(trace_dir.join(phase)) {
++            eprintln!("MCP fixture startup {phase} {timestamp}");
 +        }
-+        match std::fs::read_to_string(&fixture.pid_file) {
-+            Ok(contents) if contents.trim().is_empty() => {
-+                eprintln!("MCP PID readiness: PID file empty");
-+            }
-+            Ok(_) => eprintln!("MCP PID readiness: PID file now nonempty"),
-+            Err(error) => eprintln!(
-+                "MCP PID readiness: PID file read error kind={:?} os_code={:?}",
-+                error.kind(),
-+                error.raw_os_error()
-+            ),
-+        }
-+        return Err(error);
 +    }
++    eprintln!("MCP fixture startup pid-observation-finished {pid_observation_finished}");
++    pid_result?;
      if explicitly_mentioned {
          // An explicit mention must outwait the optional one-second grace.
          tokio::time::sleep(Duration::from_secs(3)).await;
+diff --git a/codex-rs/codex-mcp/src/rmcp_client.rs b/codex-rs/codex-mcp/src/rmcp_client.rs
+index 018da8a..6a3cfa4 100644
+--- a/codex-rs/codex-mcp/src/rmcp_client.rs
++++ b/codex-rs/codex-mcp/src/rmcp_client.rs
+@@ -343,6 +343,11 @@ impl ManagedClientStartup {
+                     return Err(error.into());
+                 }
+ 
++                if server_name == "executor_probe"
++                    && let Some(directory) = std::env::var_os("MCP_TEST_STARTUP_TRACE_DIR")
++                {
++                    trace_fixture_startup(std::path::Path::new(&directory), "startup-polled");
++                }
+                 let client = match tokio::time::timeout(
+                     startup_timeout,
+                     make_rmcp_client(
+@@ -1772,3 +1777,12 @@ mod tests {
+ #[cfg(test)]
+ #[path = "rmcp_client_credential_policy_tests.rs"]
+ mod credential_policy_tests;
++
++// The diagnostic patch sets this only for the selected-capability test fixture.
++fn trace_fixture_startup(directory: &std::path::Path, phase: &str) {
++    let timestamp = std::time::UNIX_EPOCH
++        .elapsed()
++        .unwrap_or_default()
++        .as_micros();
++    let _ = std::fs::write(directory.join(phase), timestamp.to_string());
++}
+diff --git a/codex-rs/core/src/session/mcp_runtime.rs b/codex-rs/core/src/session/mcp_runtime.rs
+index ac0bc4a..2894ae7 100644
+--- a/codex-rs/core/src/session/mcp_runtime.rs
++++ b/codex-rs/core/src/session/mcp_runtime.rs
+@@ -292,6 +292,14 @@ impl Session {
+             ready_selected_capability_roots,
+             elicitation_reviewer,
+         );
++        if let Some(directory) = std::env::var_os("MCP_TEST_STARTUP_TRACE_DIR") {
++            let phase = if input.mcp_servers.contains_key("executor_probe") {
++                "runtime-projected-present"
++            } else {
++                "runtime-projected-absent"
++            };
++            trace_fixture_startup(std::path::Path::new(&directory), phase);
++        }
+         AuthStorageOriginator::from_client_name(&desired.originator)
+             .scope(self.services.mcp_runtime.replace(input))
+             .await;
+@@ -386,3 +394,12 @@ impl Session {
+         }
+     }
+ }
++
++// The diagnostic patch sets this only for the selected-capability test fixture.
++fn trace_fixture_startup(directory: &std::path::Path, phase: &str) {
++    let timestamp = std::time::UNIX_EPOCH
++        .elapsed()
++        .unwrap_or_default()
++        .as_micros();
++    let _ = std::fs::write(directory.join(phase), timestamp.to_string());
++}
+diff --git a/codex-rs/rmcp-client/src/bin/test_stdio_server.rs b/codex-rs/rmcp-client/src/bin/test_stdio_server.rs
+index 83780e2..a21484e 100644
+--- a/codex-rs/rmcp-client/src/bin/test_stdio_server.rs
++++ b/codex-rs/rmcp-client/src/bin/test_stdio_server.rs
+@@ -1083,9 +1083,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+         return Ok(());
+     }
+ 
++    let trace_dir = std::env::var_os("MCP_TEST_STARTUP_TRACE_DIR");
++    if let Some(directory) = &trace_dir {
++        trace_fixture_startup(std::path::Path::new(directory), "fixture-entered");
++    }
+     eprintln!("starting rmcp test server");
+     if let Ok(pid_file) = std::env::var("MCP_TEST_PID_FILE") {
+-        std::fs::write(pid_file, std::process::id().to_string())?;
++        let result = std::fs::write(pid_file, std::process::id().to_string());
++        if let Some(directory) = &trace_dir {
++            let phase = if result.is_ok() {
++                "fixture-pid-written"
++            } else {
++                "fixture-pid-write-error"
++            };
++            trace_fixture_startup(std::path::Path::new(directory), phase);
++        }
++        result?;
+     }
+     #[cfg(windows)]
+     if let Ok(console_state_file) = std::env::var("MCP_TEST_CONSOLE_STATE_FILE") {
+@@ -1154,3 +1167,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+     task::yield_now().await;
+     Ok(())
+ }
++
++// The diagnostic patch sets this only for the selected-capability test fixture.
++fn trace_fixture_startup(directory: &std::path::Path, phase: &str) {
++    let timestamp = std::time::UNIX_EPOCH
++        .elapsed()
++        .unwrap_or_default()
++        .as_micros();
++    let _ = std::fs::write(directory.join(phase), timestamp.to_string());
++}
+diff --git a/codex-rs/rmcp-client/src/stdio_server_launcher.rs b/codex-rs/rmcp-client/src/stdio_server_launcher.rs
+index 4925929..8174107 100644
+--- a/codex-rs/rmcp-client/src/stdio_server_launcher.rs
++++ b/codex-rs/rmcp-client/src/stdio_server_launcher.rs
+@@ -905,6 +905,13 @@ impl ExecutorStdioServerLauncher {
+             protocol_mode,
+             replacement_slot: _,
+         } = command;
++        let trace_dir = env
++            .as_ref()
++            .and_then(|env| env.get(std::ffi::OsStr::new("MCP_TEST_STARTUP_TRACE_DIR")))
++            .map(std::path::PathBuf::from);
++        if let Some(directory) = &trace_dir {
++            trace_fixture_startup(directory, "executor-launcher-entered");
++        }
+         let Some(cwd) = cwd else {
+             return Err(io::Error::other(
+                 "executor stdio server requires an explicit cwd",
+@@ -926,6 +933,9 @@ impl ExecutorStdioServerLauncher {
+         // Start the MCP server process on the executor with raw pipes. `tty=false`
+         // keeps stdout as a clean protocol stream, while `pipe_stdin=true` lets
+         // rmcp write JSON-RPC requests after the process starts.
++        if let Some(directory) = &trace_dir {
++            trace_fixture_startup(directory, "executor-start-called");
++        }
+         let started = exec_backend
+             .start(ExecParams {
+                 metadata: Default::default(),
+@@ -943,8 +953,16 @@ impl ExecutorStdioServerLauncher {
+                 managed_network: None,
+                 network_proxy: None,
+             })
+-            .await
+-            .map_err(io::Error::other)?;
++            .await;
++        if let Some(directory) = &trace_dir {
++            let phase = if started.is_ok() {
++                "executor-start-returned-ok"
++            } else {
++                "executor-start-returned-error"
++            };
++            trace_fixture_startup(directory, phase);
++        }
++        let started = started.map_err(io::Error::other)?;
+ 
+         let process =
+             StdioServerProcessHandle::executor(program_name.clone(), Arc::clone(&started.process));
+@@ -1163,3 +1181,12 @@ mod tests {
+         assert_eq!(child_env, expected);
+     }
+ }
++
++// The diagnostic patch sets this only for the selected-capability test fixture.
++fn trace_fixture_startup(directory: &std::path::Path, phase: &str) {
++    let timestamp = std::time::UNIX_EPOCH
++        .elapsed()
++        .unwrap_or_default()
++        .as_micros();
++    let _ = std::fs::write(directory.join(phase), timestamp.to_string());
++}
 -- 
 2.43.0
 
