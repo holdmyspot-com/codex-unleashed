@@ -1,0 +1,152 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 01:56:02 -0500
+Subject: [PATCH] Trace child Code Mode stages before completion
+
+---
+ .../tests/suite/v2/thread_unsubscribe.rs      | 14 ++++++++---
+ codex-rs/core/src/session/turn.rs             |  8 ++++++
+ .../src/tools/code_mode/execute_handler.rs    | 25 +++++++++++++++++++
+ codex-rs/core/src/tools/code_mode/mod.rs      | 18 ++++++++++---
+ 4 files changed, 58 insertions(+), 7 deletions(-)
+
+diff --git a/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs b/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs
+index f29ae8e..c473f02 100644
+--- a/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs
++++ b/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs
+@@ -719,11 +719,15 @@ enabled_tools = []
+             let _child_exec = responses::mount_sse_once_match(
+                 &server,
+                 move |request: &wiremock::Request| {
+-                    request
++                    let matched = request
+                         .headers
+                         .get("thread-id")
+                         .is_some_and(|id| id != parent_id.as_str())
+-                        && !String::from_utf8_lossy(&request.body).contains(&expected_call_id)
++                        && !String::from_utf8_lossy(&request.body).contains(&expected_call_id);
++                    if matched {
++                        eprintln!("idle-eviction stage {expected_call_id}: initial_mock_matched");
++                    }
++                    matched
+                 },
+                 responses::sse(vec![
+                     responses::ev_custom_tool_call(&exec_call_id, "exec", "text('child cell')"),
+@@ -734,7 +738,11 @@ enabled_tools = []
+             let _child = responses::mount_sse_once_match(
+                 &server,
+                 move |request: &wiremock::Request| {
+-                    String::from_utf8_lossy(&request.body).contains(&exec_call_id)
++                    let matched = String::from_utf8_lossy(&request.body).contains(&exec_call_id);
++                    if matched {
++                        eprintln!("idle-eviction stage {exec_call_id}: result_mock_matched");
++                    }
++                    matched
+                 },
+                 responses::sse(vec![
+                     responses::ev_assistant_message(
+diff --git a/codex-rs/core/src/session/turn.rs b/codex-rs/core/src/session/turn.rs
+index f3b2ec7..03e9b0f 100644
+--- a/codex-rs/core/src/session/turn.rs
++++ b/codex-rs/core/src/session/turn.rs
+@@ -3332,6 +3332,14 @@ async fn try_run_sampling_request(
+                 }
+             }
+             ResponseEvent::OutputItemDone(mut item) => {
++                if let ResponseItem::CustomToolCall { call_id, .. } = &item
++                    && matches!(
++                        call_id.as_str(),
++                        "child-exec-spawn_agent" | "child-exec-followup_task"
++                    )
++                {
++                    eprintln!("idle-eviction stage {call_id}: sse_tool_item_received");
++                }
+                 between_items = true;
+                 // Serving emits one final value immediately before this item's completion.
+                 // After this handoff, the invocation/cell owns it independently of the stream.
+diff --git a/codex-rs/core/src/tools/code_mode/execute_handler.rs b/codex-rs/core/src/tools/code_mode/execute_handler.rs
+index 756c805..a28b5f2 100644
+--- a/codex-rs/core/src/tools/code_mode/execute_handler.rs
++++ b/codex-rs/core/src/tools/code_mode/execute_handler.rs
+@@ -77,6 +77,13 @@ impl CodeModeExecuteHandler {
+         .map_err(|error| FunctionCallError::Fatal(error.to_string()))?
+         .apply_code_mode(&mut enabled_tools);
+         let started_at = std::time::Instant::now();
++        let trace_idle_eviction = matches!(
++            call_id.as_str(),
++            "child-exec-spawn_agent" | "child-exec-followup_task"
++        );
++        if trace_idle_eviction {
++            eprintln!("idle-eviction stage {call_id}: execute_entered");
++        }
+         let started_cell = exec
+             .session
+             .services
+@@ -93,6 +100,12 @@ impl CodeModeExecuteHandler {
+             )
+             .await
+             .map_err(FunctionCallError::RespondToModel)?;
++        if trace_idle_eviction {
++            eprintln!(
++                "idle-eviction stage {call_id}: cell_started elapsed={:?}",
++                started_at.elapsed()
++            );
++        }
+         let cell_id = started_cell.cell_id.clone();
+         tracing::Span::current().record("cell.id", trace_id(cell_id.as_str()));
+         telemetry.cell_id = Some(cell_id.to_string());
+@@ -128,6 +141,12 @@ impl CodeModeExecuteHandler {
+             .initial_response()
+             .await
+             .map_err(FunctionCallError::RespondToModel)?;
++        if trace_idle_eviction {
++            eprintln!(
++                "idle-eviction stage {call_id}: initial_response_received elapsed={:?}",
++                started_at.elapsed()
++            );
++        }
+         if let Some(code_mode_host_duration) = response.code_mode_host_duration() {
+             telemetry.record_code_mode_host_duration(code_mode_host_duration);
+         }
+@@ -158,6 +177,12 @@ impl CodeModeExecuteHandler {
+                 });
+         }
+         exec.session.services.elicitations.wait_until_clear().await;
++        if trace_idle_eviction {
++            eprintln!(
++                "idle-eviction stage {call_id}: elicitations_cleared elapsed={:?}",
++                started_at.elapsed()
++            );
++        }
+         let wall_time = response
+             .code_mode_host_duration()
+             .unwrap_or_else(|| started_at.elapsed());
+diff --git a/codex-rs/core/src/tools/code_mode/mod.rs b/codex-rs/core/src/tools/code_mode/mod.rs
+index 3b92fe0..68ac9d0 100644
+--- a/codex-rs/core/src/tools/code_mode/mod.rs
++++ b/codex-rs/core/src/tools/code_mode/mod.rs
+@@ -150,10 +150,20 @@ impl CodeModeService {
+             broker: Arc::clone(&self.dispatch_broker),
+             step_context,
+         });
+-        self.session()
+-            .await?
+-            .execute(request, delegate, preempt)
+-            .await
++        let trace_idle_eviction = matches!(
++            request.tool_call_id.as_str(),
++            "child-exec-spawn_agent" | "child-exec-followup_task"
++        );
++        let session_started_at = trace_idle_eviction.then(std::time::Instant::now);
++        let session = self.session().await?;
++        if let Some(session_started_at) = session_started_at {
++            eprintln!(
++                "idle-eviction stage {}: code_mode_session_ready elapsed={:?}",
++                request.tool_call_id,
++                session_started_at.elapsed()
++            );
++        }
++        session.execute(request, delegate, preempt).await
+     }
+ 
+     pub(crate) async fn wait(
