@@ -15,12 +15,6 @@
 - **JSON Library:** Jackson 3.x with `JsonMapper`
 - **Validation Library:** requirements.java 13.2+
 
-### Running the Build
-
-**Fix ALL errors before rerunning the build.** If quiet output does not identify the needed next action, rerun the same
-command without `-q` to collect the missing diagnostics. Then apply all fixes across all files without intermediate
-recompilation. Run the build again only once all fixes have been applied.
-
 ### Verifying independent builds
 
 When a workflow verifies two or more immutable snapshots, give each build isolated working, log, and temporary state
