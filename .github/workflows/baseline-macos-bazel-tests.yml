@@ -626,6 +626,15 @@ jobs:
           retention-days: 3
           if-no-files-found: warn
 
+      - name: Keep the focused runner available for one follow-up
+        if: always() && !cancelled() && inputs.external_editor_test_only && steps.bazel_tests.outcome != 'skipped'
+        shell: bash
+        run: |
+          for ((attempt = 0; attempt < 120; attempt++)); do
+            [[ ! -f "$RUNNER_TEMP/baseline-macos-bazel-evidence/client-done" ]] || break
+            sleep 10
+          done
+
       - name: Remove the job-owned tooling runtime
         if: always()
         shell: bash
