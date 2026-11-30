@@ -2,7 +2,8 @@
 
 ## Design Goals
 
-- Report failures with the most specific exception type and actionable context appropriate to their cause.
+- Reserve each Java exception type for the condition it signals, and keep tests and unchecked boundaries explicit about
+	the exceptions involved.
 
 ## Guidance
 
