@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 04:23:28 -0500
+Subject: [PATCH] Trace executor liveness on MCP fixture PID timeout
+
+---
+ .../suite/v2/selected_capability_stack.rs     | 26 ++++++++++++++++++-
+ 1 file changed, 25 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs b/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
+index 13c983a..9264ff2 100644
+--- a/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
++++ b/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
+@@ -155,7 +155,31 @@ async fn selected_plugin_mcp_startup_respects_explicit_mentions(
+     )
+     .await??;
+     let TurnStartResponse { turn } = to_response(response)?;
+-    wait_for_pid_file(&fixture.pid_file).await?;
++    if let Err(error) = wait_for_pid_file(&fixture.pid_file).await {
++        match exec_server.try_wait() {
++            Ok(None) => eprintln!("MCP PID readiness: fixture executor still running"),
++            Ok(Some(status)) => {
++                eprintln!("MCP PID readiness: fixture executor exited with {status}")
++            }
++            Err(error) => eprintln!(
++                "MCP PID readiness: fixture executor status error kind={:?} os_code={:?}",
++                error.kind(),
++                error.raw_os_error()
++            ),
++        }
++        match std::fs::read_to_string(&fixture.pid_file) {
++            Ok(contents) if contents.trim().is_empty() => {
++                eprintln!("MCP PID readiness: PID file empty");
++            }
++            Ok(_) => eprintln!("MCP PID readiness: PID file now nonempty"),
++            Err(error) => eprintln!(
++                "MCP PID readiness: PID file read error kind={:?} os_code={:?}",
++                error.kind(),
++                error.raw_os_error()
++            ),
++        }
++        return Err(error);
++    }
+     if explicitly_mentioned {
+         // An explicit mention must outwait the optional one-second grace.
+         tokio::time::sleep(Duration::from_secs(3)).await;
+-- 
+2.43.0
+
