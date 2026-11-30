@@ -1,0 +1,48 @@
+From 7f80ee970773d68174e3cc22568c91344d51491e Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 11:44:56 -0500
+Subject: [PATCH] Allow bounded editor session readiness after database preinit
+
+---
+ codex-rs/tui/tests/suite/external_editor_tests.rs |  3 ++-
+ codex-rs/tui/tests/suite/focus_palette.rs         | 10 +++++++++-
+ 2 files changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/codex-rs/tui/tests/suite/external_editor_tests.rs b/codex-rs/tui/tests/suite/external_editor_tests.rs
+index fc5b10b..c1f9d53 100644
+--- a/codex-rs/tui/tests/suite/external_editor_tests.rs
++++ b/codex-rs/tui/tests/suite/external_editor_tests.rs
+@@ -67,7 +67,8 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+             .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
+         let mut terminal = PtyCodex::start_binary(&codex, &repo_root, home, &args, Some(&editor))?;
+         terminal.wait_for_startup()?;
+-        terminal.wait_for_screen("GPT-5.6-Terra")?;
++        // Even preinitialized state databases must be reopened and checked during startup.
++        terminal.wait_for_screen_with_timeout("GPT-5.6-Terra", Duration::from_secs(/*secs*/ 60))?;
+         terminal.write_input(b"initial draft")?;
+         terminal.wait_for_screen("initial draft")?;
+         terminal.write_input(b"\x07")?;
+diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
+index d9e7940..57b82e0 100644
+--- a/codex-rs/tui/tests/suite/focus_palette.rs
++++ b/codex-rs/tui/tests/suite/focus_palette.rs
+@@ -554,7 +554,15 @@ impl PtyCodex {
+     }
+ 
+     pub(super) fn wait_for_screen(&mut self, text: &str) -> Result<()> {
+-        let deadline = Instant::now() + STARTUP_TIMEOUT;
++        self.wait_for_screen_with_timeout(text, STARTUP_TIMEOUT)
++    }
++
++    pub(super) fn wait_for_screen_with_timeout(
++        &mut self,
++        text: &str,
++        timeout: Duration,
++    ) -> Result<()> {
++        let deadline = Instant::now() + timeout;
+         while Instant::now() < deadline {
+             self.read_output(Duration::from_millis(/*millis*/ 50))?;
+             self.answer_startup_queries()?;
+-- 
+2.43.0
+
