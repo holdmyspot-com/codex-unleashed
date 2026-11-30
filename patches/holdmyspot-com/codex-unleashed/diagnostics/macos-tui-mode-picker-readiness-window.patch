@@ -1,15 +1,17 @@
-From 3663e484dd48c182c7bb3c708ce5e9cf687084fd Mon Sep 17 00:00:00 2001
+From e48c18ac35c9100d7557af7fc89b87b3b02d100b Mon Sep 17 00:00:00 2001
 From: CI Diagnostics <ci-diagnostics@users.noreply.github.com>
-Date: Sun, 29 Nov 2026 19:30:42 -0500
-Subject: [PATCH] Trace outer TUI launch before catalog prefetch
+Date: Sun, 29 Nov 2026 20:29:59 -0500
+Subject: [PATCH] Trace startup orchestration before the logging subscriber is
+ installed
 
 ---
  codex-rs/tui/src/app/event_dispatch.rs        |  1 +
  codex-rs/tui/src/app/startup.rs               |  7 ++++
  codex-rs/tui/src/app_server_session.rs        | 10 ++++--
  codex-rs/tui/src/lib.rs                       | 10 ++++++
+ codex-rs/tui/src/startup_orchestration.rs     | 28 ++++++++++++++++
  .../tui/tests/suite/tui_mode_picker_tests.rs  | 32 +++++++++++++++++--
- 5 files changed, 56 insertions(+), 4 deletions(-)
+ 6 files changed, 84 insertions(+), 4 deletions(-)
 
 diff --git a/codex-rs/tui/src/app/event_dispatch.rs b/codex-rs/tui/src/app/event_dispatch.rs
 index 1f85a4e..496efc0 100644
@@ -205,6 +207,163 @@ index cb2bcc8..3ee1de8 100644
      let startup_prefetch_started_at = Instant::now();
      // Fetch the catalog alongside hooks/list. Fresh starts choose the model after config/read.
      app_server.prefetch_model_list();
+diff --git a/codex-rs/tui/src/startup_orchestration.rs b/codex-rs/tui/src/startup_orchestration.rs
+index ce51253..3a62661 100644
+--- a/codex-rs/tui/src/startup_orchestration.rs
++++ b/codex-rs/tui/src/startup_orchestration.rs
+@@ -352,6 +352,15 @@ pub(super) async fn run_main_inner(
+         screen.transcript_mode.is_owned(),
+         screen.use_alt_screen,
+     );
++    let mut launch_stage_timestamps = Vec::new();
++    let mut mark_launch_stage = |label| {
++        let epoch_ms = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH)
++            .unwrap_or_default()
++            .as_millis();
++        launch_stage_timestamps.push((label, epoch_ms));
++    };
++    mark_launch_stage("startup draft construction");
+     let mut startup_draft = startup_draft::StartupDraft::new(
+         initialized_terminal,
+         terminal_restore_guard,
+@@ -360,6 +369,7 @@ pub(super) async fn run_main_inner(
+         screen,
+     )?;
+ 
++    mark_launch_stage("startup draft constructed");
+     let implicit_connection = explicit_remote_endpoint.is_none();
+     let default_daemon = if implicit_connection && reuse_implicit_local_daemon {
+         startup_draft
+@@ -387,6 +397,7 @@ pub(super) async fn run_main_inner(
+     )?;
+     // The pre-paint bootstrap used these same local/remote config inputs. Reuse it here;
+     // implicit daemon discovery above changes transport, not the client configuration cwd.
++    mark_launch_stage("reading screen reader settings");
+     let screen_reader_result = if !loader_overrides.ignore_user_config {
+         startup_draft
+             .run_until(screen_reader::initialize(
+@@ -396,6 +407,7 @@ pub(super) async fn run_main_inner(
+     } else {
+         Ok(())
+     };
++    mark_launch_stage("loading cloud config bundle");
+     let cloud_config_bundle = startup_draft
+         .run_until(cloud_config_bundle_for_app_server_target(
+             &app_server_target,
+@@ -404,6 +416,7 @@ pub(super) async fn run_main_inner(
+             &embedded_network_policy,
+         ))
+         .await??;
++    mark_launch_stage("cloud config bundle loaded");
+     let bootstrap_config_toml = &bootstrap_config.config_toml;
+ 
+     let cwd_override = if app_server_target.uses_remote_workspace() {
+@@ -510,6 +523,7 @@ pub(super) async fn run_main_inner(
+         ..Default::default()
+     };
+ 
++    mark_launch_stage("loading effective startup config");
+     let mut config = startup_draft
+         .run_until(load_config_or_exit(
+             cli_kv_overrides.clone(),
+@@ -527,6 +541,7 @@ pub(super) async fn run_main_inner(
+         config.cwd.as_path(),
+     );
+ 
++    mark_launch_stage("effective startup config loaded");
+     let mut cloud_config_bundle = if workload_identity_selected {
+         cloud_config_bundle
+     } else {
+@@ -569,6 +584,7 @@ pub(super) async fn run_main_inner(
+     } else {
+         None
+     };
++    mark_launch_stage("selecting daemon startup");
+     let auto_start_daemon = cfg!(any(unix, windows))
+         && (cli.agents_overview || config.features.enabled(Feature::DaemonAutoStart))
+         && implicit_connection
+@@ -651,6 +667,7 @@ pub(super) async fn run_main_inner(
+             daemon_exclusion = Some("this Windows launcher");
+         }
+     }
++    mark_launch_stage("checking daemon compatibility");
+     let compatibility_warning = daemon_recovery::check(
+         &mut startup_draft,
+         &app_server_target,
+@@ -659,6 +676,7 @@ pub(super) async fn run_main_inner(
+         managed_daemon,
+     )
+     .await?;
++    mark_launch_stage("daemon compatibility checked");
+     if compatibility_warning.is_some() {
+         app_server_target = AppServerTarget::Embedded;
+         daemon_exclusion = Some("daemon feature settings");
+@@ -694,6 +712,7 @@ pub(super) async fn run_main_inner(
+ 
+     remove_legacy_tui_log_file(config.codex_home.as_path());
+ 
++    mark_launch_stage("initializing telemetry");
+     let otel_originator = originator().value;
+     let otel = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+         codex_app_server_client::build_otel_provider(
+@@ -726,6 +745,7 @@ pub(super) async fn run_main_inner(
+             None
+         }
+     };
++    mark_launch_stage("telemetry initialized");
+     let metrics = otel
+         .as_ref()
+         .and_then(codex_otel::OtelProvider::metrics)
+@@ -849,12 +869,14 @@ pub(super) async fn run_main_inner(
+         launch_tags
+     };
+     let launch_telemetry = daemon_telemetry::Launch(Some(launch_telemetry));
++    mark_launch_stage("initializing state database");
+     let state_db = startup_draft
+         .run_until(init_state_db_for_app_server_target(
+             &config,
+             &app_server_target,
+         ))
+         .await??;
++    mark_launch_stage("state database initialized");
+     let config_toml_log_dir_configured = config
+         .config_layer_stack
+         .effective_config()
+@@ -890,6 +912,7 @@ pub(super) async fn run_main_inner(
+         }
+     }
+ 
++    mark_launch_stage("validating local launch config");
+     if !app_server_target.uses_remote_workspace() && !workload_identity_selected {
+         #[allow(clippy::print_stderr)]
+         if let Err(err) = startup_draft
+@@ -911,6 +934,7 @@ pub(super) async fn run_main_inner(
+         }
+     }
+ 
++    mark_launch_stage("local launch config validated");
+     let (tui_file_layer, _tui_file_log_guard) = if config_toml_log_dir_configured {
+         let log_dir = config.log_dir.clone();
+         std::fs::create_dir_all(&log_dir)?;
+@@ -986,6 +1010,7 @@ pub(super) async fn run_main_inner(
+         .clone()
+         .map(|layer| layer.with_filter(log_db::default_filter()));
+ 
++    mark_launch_stage("installing tracing subscriber");
+     let _ = tracing_subscriber::registry()
+         .with(tui_file_layer)
+         .with(feedback_layer)
+@@ -994,6 +1019,9 @@ pub(super) async fn run_main_inner(
+         .with(otel_logger_layer)
+         .with(otel_tracing_layer)
+         .try_init();
++    for (stage, epoch_ms) in launch_stage_timestamps {
++        tracing::info!("mode-picker startup stage: {stage} at {epoch_ms} ms since epoch");
++    }
+     if let Some(error) = state_db.as_ref().and_then(|db| db.diagnostic_logs_error()) {
+         tracing::warn!(
+             event.name = "diagnostic_database_unavailable",
 diff --git a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs b/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
 index 88945a6..bc6003c 100644
 --- a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
