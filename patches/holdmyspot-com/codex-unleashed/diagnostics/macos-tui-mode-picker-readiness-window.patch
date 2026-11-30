@@ -1,14 +1,15 @@
-From a438bf666b282201997ea6f73f3a0b3737927607 Mon Sep 17 00:00:00 2001
+From 3663e484dd48c182c7bb3c708ce5e9cf687084fd Mon Sep 17 00:00:00 2001
 From: CI Diagnostics <ci-diagnostics@users.noreply.github.com>
-Date: Sun, 29 Nov 2026 19:10:52 -0500
-Subject: [PATCH] Trace the pre-request TUI startup stages under CPU load
+Date: Sun, 29 Nov 2026 19:30:42 -0500
+Subject: [PATCH] Trace outer TUI launch before catalog prefetch
 
 ---
  codex-rs/tui/src/app/event_dispatch.rs        |  1 +
  codex-rs/tui/src/app/startup.rs               |  7 ++++
  codex-rs/tui/src/app_server_session.rs        | 10 ++++--
+ codex-rs/tui/src/lib.rs                       | 10 ++++++
  .../tui/tests/suite/tui_mode_picker_tests.rs  | 32 +++++++++++++++++--
- 4 files changed, 46 insertions(+), 4 deletions(-)
+ 5 files changed, 56 insertions(+), 4 deletions(-)
 
 diff --git a/codex-rs/tui/src/app/event_dispatch.rs b/codex-rs/tui/src/app/event_dispatch.rs
 index 1f85a4e..496efc0 100644
@@ -124,6 +125,86 @@ index a470453..308da5e 100644
      let convention = Platform::from_platform_os(request_handle.platform_os()).path_convention();
      let cwd = decode_thread_cwd(&response.cwd, convention)?;
      let mut started = started_thread_from_start_response(
+diff --git a/codex-rs/tui/src/lib.rs b/codex-rs/tui/src/lib.rs
+index cb2bcc8..3ee1de8 100644
+--- a/codex-rs/tui/src/lib.rs
++++ b/codex-rs/tui/src/lib.rs
+@@ -1208,6 +1208,7 @@ async fn run_ratatui_app(
+         tracing::error!("panic: {info}");
+         prev_hook(info);
+     }));
++    tracing::info!("mode-picker startup stage: outer launch entered");
+     let (mut tui, mut terminal_restore_guard, mut startup_draft) = startup_draft.into_parts();
+ 
+     #[cfg(not(debug_assertions))]
+@@ -1259,6 +1260,7 @@ async fn run_ratatui_app(
+         )
+         .await
+     };
++    tracing::info!("mode-picker startup stage: connecting initial app server");
+     let startup_app_server = startup_draft
+         .run_until(
+             &mut tui,
+@@ -1270,6 +1272,7 @@ async fn run_ratatui_app(
+             ),
+         )
+         .await;
++    tracing::info!("mode-picker startup stage: initial app server connect returned");
+     let mut app_server_session = match startup_app_server {
+         Ok(Ok(app_server)) => {
+             tui.terminal_size_tags = launch_telemetry.record(match &app_server_target {
+@@ -1333,9 +1336,11 @@ async fn run_ratatui_app(
+     let Some(active_app_server) = app_server.as_mut() else {
+         unreachable!("app server should exist when auth is required");
+     };
++    tracing::info!("mode-picker startup stage: reading login status");
+     let login_status = startup_draft
+         .run_until(&mut tui, get_login_status(active_app_server))
+         .await;
++    tracing::info!("mode-picker startup stage: login status returned");
+     let (login_status, mut startup_account) = match login_status {
+         Ok(Ok((login_status, account))) => (login_status, Some(account)),
+         Ok(Err(err)) => {
+@@ -1798,6 +1803,7 @@ async fn run_ratatui_app(
+         return Err(err.into());
+     }
+ 
++    tracing::info!("mode-picker startup stage: resolving launch directory");
+     let current_cwd = config.cwd.clone();
+     let fallback_cwd = match resolve_startup_resume_or_fork_cwd(
+         backend_id,
+@@ -1849,6 +1855,7 @@ async fn run_ratatui_app(
+         resume_picker::SessionSelection::StartFresh
+     ) && (cli.resume_picker || cli.fork_picker);
+ 
++    tracing::info!("mode-picker startup stage: loading selected launch config");
+     let reloaded_config = match &session_selection {
+         resume_picker::SessionSelection::Resume(_) | resume_picker::SessionSelection::Fork(_) => {
+             startup_draft
+@@ -1882,6 +1889,7 @@ async fn run_ratatui_app(
+         }
+         _ => Ok(config),
+     };
++    tracing::info!("mode-picker startup stage: selected launch config returned");
+     let mut config = match reloaded_config {
+         Ok(config) => config,
+         Err(err) => {
+@@ -2157,6 +2165,7 @@ async fn run_ratatui_app(
+         && (config.model_provider.is_amazon_bedrock()
+             || !matches!(app_server_target, AppServerTarget::Embedded));
+     let guidance_request_handle = app_server.request_handle();
++    tracing::info!("mode-picker startup stage: checking gateway sign-in");
+     let gateway_sign_in = async {
+         if !uses_remote_workspace
+             && let Some(prompt) = startup_draft
+@@ -2186,6 +2195,7 @@ async fn run_ratatui_app(
+         shutdown_startup_session(Some(app_server), &mut terminal_restore_guard).await;
+         return Err(err);
+     }
++    tracing::info!("mode-picker startup stage: gateway sign-in check returned");
+     let startup_prefetch_started_at = Instant::now();
+     // Fetch the catalog alongside hooks/list. Fresh starts choose the model after config/read.
+     app_server.prefetch_model_list();
 diff --git a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs b/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
 index 88945a6..bc6003c 100644
 --- a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
