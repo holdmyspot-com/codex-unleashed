@@ -1,18 +1,153 @@
-From e48c18ac35c9100d7557af7fc89b87b3b02d100b Mon Sep 17 00:00:00 2001
+From 0470de4e42010a533f7af5b5a8c038b36fb33351 Mon Sep 17 00:00:00 2001
 From: CI Diagnostics <ci-diagnostics@users.noreply.github.com>
-Date: Sun, 29 Nov 2026 20:29:59 -0500
-Subject: [PATCH] Trace startup orchestration before the logging subscriber is
- installed
+Date: Sun, 29 Nov 2026 20:55:11 -0500
+Subject: [PATCH] Trace SQLite pool and backfill initialization separately
 
 ---
+ codex-rs/rollout/src/state_db.rs              | 21 ++++++++++
+ codex-rs/state/src/runtime.rs                 | 27 +++++++++++++
  codex-rs/tui/src/app/event_dispatch.rs        |  1 +
  codex-rs/tui/src/app/startup.rs               |  7 ++++
- codex-rs/tui/src/app_server_session.rs        | 10 ++++--
- codex-rs/tui/src/lib.rs                       | 10 ++++++
- codex-rs/tui/src/startup_orchestration.rs     | 28 ++++++++++++++++
- .../tui/tests/suite/tui_mode_picker_tests.rs  | 32 +++++++++++++++++--
- 6 files changed, 84 insertions(+), 4 deletions(-)
+ codex-rs/tui/src/app_server_session.rs        | 10 ++++-
+ codex-rs/tui/src/lib.rs                       | 10 +++++
+ codex-rs/tui/src/startup_orchestration.rs     | 28 +++++++++++++
+ .../tui/tests/suite/tui_mode_picker_tests.rs  | 39 ++++++++++++++++++-
+ 8 files changed, 139 insertions(+), 4 deletions(-)
 
+diff --git a/codex-rs/rollout/src/state_db.rs b/codex-rs/rollout/src/state_db.rs
+index 4cf78a2..9cc2463 100644
+--- a/codex-rs/rollout/src/state_db.rs
++++ b/codex-rs/rollout/src/state_db.rs
+@@ -98,6 +98,25 @@ async fn try_init_with_roots_inner(
+     default_model_provider_id: String,
+     backfill_lease_seconds: Option<i64>,
+ ) -> anyhow::Result<StateDbHandle> {
++    let mark_db_stage = |label| {
++        use std::io::Write;
++        let Some(home) = std::env::var_os("CODEX_HOME") else {
++            return;
++        };
++        let path = std::path::PathBuf::from(home).join("startup-trace/db-stages.log");
++        let epoch_ms = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH)
++            .unwrap_or_default()
++            .as_millis();
++        if let Ok(mut file) = std::fs::OpenOptions::new()
++            .create(true)
++            .append(true)
++            .open(path)
++        {
++            let _ = writeln!(file, "{epoch_ms} {label}");
++        }
++    };
++    mark_db_stage("starting state runtime");
+     let runtime =
+         codex_state::StateRuntime::init(sqlite.clone(), default_model_provider_id.clone())
+             .await
+@@ -107,6 +126,7 @@ async fn try_init_with_roots_inner(
+                     sqlite.home().display()
+                 )
+             })?;
++    mark_db_stage("state runtime initialized; entering backfill gate");
+     let backfill_gate_started = Instant::now();
+     let backfill_gate_result = wait_for_backfill_gate(
+         runtime.as_ref(),
+@@ -115,6 +135,7 @@ async fn try_init_with_roots_inner(
+         backfill_lease_seconds,
+     )
+     .await;
++    mark_db_stage("backfill gate returned");
+     codex_state::record_backfill_gate(
+         /*telemetry*/ None,
+         backfill_gate_started.elapsed(),
+diff --git a/codex-rs/state/src/runtime.rs b/codex-rs/state/src/runtime.rs
+index b28083f..920be7b 100644
+--- a/codex-rs/state/src/runtime.rs
++++ b/codex-rs/state/src/runtime.rs
+@@ -139,6 +139,25 @@ impl StateRuntime {
+         default_provider: String,
+         telemetry_override: Option<&dyn DbTelemetry>,
+     ) -> anyhow::Result<Arc<Self>> {
++        let mark_db_stage = |label| {
++            use std::io::Write;
++            let Some(home) = std::env::var_os("CODEX_HOME") else {
++                return;
++            };
++            let path = std::path::PathBuf::from(home).join("startup-trace/db-stages.log");
++            let epoch_ms = std::time::SystemTime::now()
++                .duration_since(std::time::UNIX_EPOCH)
++                .unwrap_or_default()
++                .as_millis();
++            if let Ok(mut file) = std::fs::OpenOptions::new()
++                .create(true)
++                .append(true)
++                .open(path)
++            {
++                let _ = writeln!(file, "{epoch_ms} {label}");
++            }
++        };
++        mark_db_stage("creating sqlite home");
+         tokio::fs::create_dir_all(sqlite.home()).await?;
+         let state_migrator = runtime_state_migrator();
+         let logs_migrator = runtime_logs_migrator();
+@@ -150,6 +169,7 @@ impl StateRuntime {
+         let goals_path = sqlite.goals_db_path();
+         let memories_path = sqlite.memories_db_path();
+         let queue_path = sqlite.queue_db_path();
++        mark_db_stage("opening state pool");
+         let pool = match sqlite
+             .open_state_db(&state_migrator, telemetry_override)
+             .await
+@@ -160,7 +180,9 @@ impl StateRuntime {
+                 return Err(err);
+             }
+         };
++        mark_db_stage("state pool opened");
+         let has_memories_v2 = tokio::fs::try_exists(sqlite.memories_v2_db_path()).await?;
++        mark_db_stage("opening logs pool");
+         let (logs_pool, diagnostic_logs_error) = match sqlite
+             .open_logs_db(&logs_migrator, telemetry_override)
+             .await
+@@ -178,6 +200,7 @@ impl StateRuntime {
+                 )),
+             ),
+         };
++        mark_db_stage("opening goals pool");
+         let goals_pool = match sqlite
+             .open_goals_db(&goals_migrator, telemetry_override)
+             .await
+@@ -189,6 +212,7 @@ impl StateRuntime {
+                 return Err(err);
+             }
+         };
++        mark_db_stage("opening memories pool");
+         let memories_pool = match sqlite
+             .open_memories_db(&memories_migrator, telemetry_override)
+             .await
+@@ -208,6 +232,7 @@ impl StateRuntime {
+                 return Err(err);
+             }
+         };
++        mark_db_stage("opening queue pool");
+         let queue_pool = match sqlite
+             .open_queue_db(&queue_migrator, telemetry_override)
+             .await
+@@ -226,6 +251,7 @@ impl StateRuntime {
+             }
+         };
+         let started = Instant::now();
++        mark_db_stage("ensuring backfill state row");
+         let backfill_state_result = ensure_backfill_state_row_in_pool(pool.as_ref()).await;
+         crate::telemetry::record_init_result(
+             telemetry_override,
+@@ -246,6 +272,7 @@ impl StateRuntime {
+             return Err(err);
+         }
+         let started = Instant::now();
++        mark_db_stage("reading thread timestamps");
+         let thread_timestamp_millis_result: anyhow::Result<(Option<i64>, Option<i64>)> =
+             sqlx::query_as(
+                 "SELECT (SELECT MAX(updated_at_ms) FROM threads), (SELECT MAX(recency_at_ms) FROM threads)",
 diff --git a/codex-rs/tui/src/app/event_dispatch.rs b/codex-rs/tui/src/app/event_dispatch.rs
 index 1f85a4e..496efc0 100644
 --- a/codex-rs/tui/src/app/event_dispatch.rs
@@ -365,14 +500,15 @@ index ce51253..3a62661 100644
          tracing::warn!(
              event.name = "diagnostic_database_unavailable",
 diff --git a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs b/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
-index 88945a6..bc6003c 100644
+index 88945a6..ed68acc 100644
 --- a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
 +++ b/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
-@@ -10,17 +10,37 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
+@@ -10,17 +10,44 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
      write_test_config(home.path(), &root)?;
      let path = home.path().join("config.toml");
      let config = std::fs::read_to_string(&path)?;
 +    let log_dir = home.path().join("startup-trace");
++    std::fs::create_dir_all(&log_dir)?;
 +    let log_dir_toml = toml::Value::String(log_dir.to_string_lossy().into_owned());
      std::fs::write(
          &path,
@@ -382,7 +518,13 @@ index 88945a6..bc6003c 100644
          ),
      )?;
 +    let mut trace_lines_seen = 0;
++    let mut db_lines_seen = 0;
 +    let mut report_trace = |launch| {
++        let db_stages = std::fs::read_to_string(log_dir.join("db-stages.log")).unwrap_or_default();
++        for line in db_stages.lines().skip(db_lines_seen) {
++            eprintln!("mode-picker launch {launch}: database stage {line}");
++            db_lines_seen += 1;
++        }
 +        let log = std::fs::read_to_string(log_dir.join("codex-tui.log")).unwrap_or_default();
 +        let mut lines = log.lines().filter(|line| {
 +            line.contains("mode-picker startup stage")
@@ -408,7 +550,7 @@ index 88945a6..bc6003c 100644
          loop {
              terminal.read_output(Duration::from_millis(/*millis*/ 50))?;
              terminal.answer_startup_queries()?;
-@@ -29,8 +49,16 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
+@@ -29,8 +56,16 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
                  .split_whitespace()
                  .any(|word| uuid::Uuid::parse_str(word).is_ok())
              {
