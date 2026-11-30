@@ -1,3 +1,12 @@
+From f7f537e885312ca4764c24435d648cc717a355d6 Mon Sep 17 00:00:00 2001
+From: Codex <codex@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 10:42:33 -0500
+Subject: [PATCH] Preinitialize SQLite for isolated external editor fixtures
+
+---
+ codex-rs/tui/tests/suite/external_editor_tests.rs | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
 diff --git a/codex-rs/tui/tests/suite/external_editor_tests.rs b/codex-rs/tui/tests/suite/external_editor_tests.rs
 index c4ac0b6..fc5b10b 100644
 --- a/codex-rs/tui/tests/suite/external_editor_tests.rs
@@ -28,3 +37,6 @@ index c4ac0b6..fc5b10b 100644
          let editor = home.path().join("editor.sh");
          codex_utils_cargo_bin::write_executable(
              &editor,
+-- 
+2.43.0
+
