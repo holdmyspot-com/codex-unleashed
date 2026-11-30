@@ -1,13 +1,14 @@
-From 8a37c67511e02dec8f387cb86d0db015ce5a98bd Mon Sep 17 00:00:00 2001
+From a438bf666b282201997ea6f73f3a0b3737927607 Mon Sep 17 00:00:00 2001
 From: CI Diagnostics <ci-diagnostics@users.noreply.github.com>
-Date: Sun, 29 Nov 2026 18:41:43 -0500
-Subject: [PATCH] Trace TUI startup stages under CPU load
+Date: Sun, 29 Nov 2026 19:10:52 -0500
+Subject: [PATCH] Trace the pre-request TUI startup stages under CPU load
 
 ---
  codex-rs/tui/src/app/event_dispatch.rs        |  1 +
- codex-rs/tui/src/app_server_session.rs        |  3 +++
- .../tui/tests/suite/tui_mode_picker_tests.rs  | 27 +++++++++++++++++--
- 3 files changed, 29 insertions(+), 2 deletions(-)
+ codex-rs/tui/src/app/startup.rs               |  7 ++++
+ codex-rs/tui/src/app_server_session.rs        | 10 ++++--
+ .../tui/tests/suite/tui_mode_picker_tests.rs  | 32 +++++++++++++++++--
+ 4 files changed, 46 insertions(+), 4 deletions(-)
 
 diff --git a/codex-rs/tui/src/app/event_dispatch.rs b/codex-rs/tui/src/app/event_dispatch.rs
 index 1f85a4e..496efc0 100644
@@ -21,11 +22,86 @@ index 1f85a4e..496efc0 100644
                  self.handle_startup_thread_started(app_server, result)
                      .await?;
              }
+diff --git a/codex-rs/tui/src/app/startup.rs b/codex-rs/tui/src/app/startup.rs
+index d1fb8e0..28694d6 100644
+--- a/codex-rs/tui/src/app/startup.rs
++++ b/codex-rs/tui/src/app/startup.rs
+@@ -336,6 +336,7 @@ impl App {
+         // Adopt actual launch ownership before constructing session-local preferences.
+         startup_try!(tui.prepare_owned_screen(config.tui_fullscreen_transcript));
+         let mut local_settings = crate::local_settings::LocalSettings::for_tui(&config, tui);
++        tracing::info!("mode-picker startup stage: app startup entered");
+         let startup_started_at = Instant::now();
+         if let SessionSelection::Resume(target) | SessionSelection::Fork(target) =
+             &session_selection
+@@ -398,6 +399,7 @@ impl App {
+         let cwd = startup_config_cwd(&config, &app_server, &app_server_target)
+             .display()
+             .to_string();
++        tracing::info!("mode-picker startup stage: reading effective config");
+         let startup_config = match startup_draft
+             .run_until(tui, async {
+                 let request_handle = app_server.request_handle();
+@@ -423,6 +425,7 @@ impl App {
+                 return shutdown_on_startup_error(app_server, &mut other_backends, err).await;
+             }
+         };
++        tracing::info!("mode-picker startup stage: effective config received");
+         let statusline_feature_enabled = startup_config
+             .as_ref()
+             .is_some_and(|response| statusline_enabled(&response.config));
+@@ -442,6 +445,7 @@ impl App {
+             &harness_overrides,
+             &loader_overrides,
+         );
++        tracing::info!("mode-picker startup stage: awaiting startup bootstrap");
+         let bootstrap = match bootstrap {
+             Some(bootstrap) => bootstrap,
+             None => match startup_draft
+@@ -472,6 +476,7 @@ impl App {
+             has_platform_os = app_server.app_server_platform_os().is_some(),
+             "connected app-server platform"
+         );
++        tracing::info!("mode-picker startup stage: startup bootstrap complete");
+         let bootstrap_ms = bootstrap.duration.as_millis();
+         if !server_owned_fresh_bootstrap
+             && matches!(&session_selection, SessionSelection::AgentsOverview)
+@@ -559,6 +564,7 @@ impl App {
+         {
+             tracing::warn!(%error, "TUI task delegation is unavailable without its MCP server");
+         }
++        tracing::info!("mode-picker startup stage: dynamic tool setup complete");
+         let mut provider_writes = HashMap::new();
+         let model_catalog = Arc::new(
+             ModelCatalog::new(available_models.clone())
+@@ -608,6 +614,7 @@ impl App {
+                 &initial_prompt,
+                 &initial_images,
+             );
++        tracing::info!("mode-picker startup stage: creating startup thread and widget");
+         let thread_and_widget_started_at = Instant::now();
+         let pending_startup_thread_start = matches!(
+             &session_selection,
 diff --git a/codex-rs/tui/src/app_server_session.rs b/codex-rs/tui/src/app_server_session.rs
-index a470453..b28fbd0 100644
+index a470453..308da5e 100644
 --- a/codex-rs/tui/src/app_server_session.rs
 +++ b/codex-rs/tui/src/app_server_session.rs
-@@ -2426,6 +2426,7 @@ pub(crate) async fn start_thread_with_request_handle(
+@@ -951,9 +951,12 @@ impl AppServerSession {
+                 // Cloud activation supplies the model. Fetch the catalog on picker demand.
+                 return Ok(Vec::new());
+             }
+-            models::list(mode, handle, request_id).await.map_err(|err| {
++            tracing::info!("mode-picker startup stage: sending model/list");
++            let models = models::list(mode, handle, request_id).await.map_err(|err| {
+                 bootstrap_request_error("model/list failed during TUI bootstrap", err)
+-            })
++            });
++            tracing::info!("mode-picker startup stage: model/list finished");
++            models
+         }
+     }
+ 
+@@ -2426,6 +2429,7 @@ pub(crate) async fn start_thread_with_request_handle(
      launch_choices: StartupLaunchChoices,
  ) -> Result<AppServerStartedThread> {
      let request_id = RequestId::String(format!("startup-thread-start-{}", Uuid::new_v4()));
@@ -33,7 +109,7 @@ index a470453..b28fbd0 100644
      let mut params = thread_start_params_with_reviewer(
          &config,
          thread_params_mode,
-@@ -2442,12 +2443,14 @@ pub(crate) async fn start_thread_with_request_handle(
+@@ -2442,12 +2446,14 @@ pub(crate) async fn start_thread_with_request_handle(
          params.daybreak_enabled = (config.daybreak_enabled && !config.ephemeral).then_some(true);
          thread_tool_transport.configure(&mut params);
      }
@@ -49,10 +125,10 @@ index a470453..b28fbd0 100644
      let cwd = decode_thread_cwd(&response.cwd, convention)?;
      let mut started = started_thread_from_start_response(
 diff --git a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs b/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
-index 88945a6..93eb320 100644
+index 88945a6..bc6003c 100644
 --- a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
 +++ b/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
-@@ -10,17 +10,32 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
+@@ -10,17 +10,37 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
      write_test_config(home.path(), &root)?;
      let path = home.path().join("config.toml");
      let config = std::fs::read_to_string(&path)?;
@@ -82,12 +158,17 @@ index 88945a6..93eb320 100644
          terminal.wait_for_startup()?;
          // The header precedes session setup; wait for the thread ID before sending commands.
 -        let deadline = Instant::now() + STARTUP_TIMEOUT;
++        let header_seen = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
++        eprintln!(
++            "mode-picker launch {launch}: header observed at {} ms since epoch",
++            header_seen.as_millis()
++        );
 +        let readiness_started_at = Instant::now();
 +        let deadline = readiness_started_at + Duration::from_secs(/*secs*/ 60);
          loop {
              terminal.read_output(Duration::from_millis(/*millis*/ 50))?;
              terminal.answer_startup_queries()?;
-@@ -29,8 +44,16 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
+@@ -29,8 +49,16 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
                  .split_whitespace()
                  .any(|word| uuid::Uuid::parse_str(word).is_ok())
              {
