@@ -1,0 +1,30 @@
+diff --git a/codex-rs/tui/tests/suite/external_editor_tests.rs b/codex-rs/tui/tests/suite/external_editor_tests.rs
+index c4ac0b6..fc5b10b 100644
+--- a/codex-rs/tui/tests/suite/external_editor_tests.rs
++++ b/codex-rs/tui/tests/suite/external_editor_tests.rs
+@@ -11,6 +11,9 @@ use std::time::Instant;
+ #[test]
+ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+     let repo_root = codex_utils_cargo_bin::repo_root()?;
++    let runtime = tokio::runtime::Builder::new_current_thread()
++        .enable_all()
++        .build()?;
+     for (editor_output, fullscreen) in [
+         ("", true),
+         ("printf '\\033[?1049h\\033[2J\\033[Hterminal editor'", true),
+@@ -20,6 +23,15 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+     ] {
+         let home = tempfile::tempdir()?;
+         write_test_config_with_bundled_models(home.path(), &repo_root)?;
++        // Keep database provisioning outside the editor's PTY readiness budget.
++        let home_path =
++            codex_utils_absolute_path::AbsolutePathBuf::from_absolute_path(home.path())?;
++        let sqlite = codex_state::SqliteConfig::new_for_testing(home_path);
++        runtime.block_on(async {
++            let state = codex_state::StateRuntime::init(sqlite, "openai".to_owned()).await?;
++            state.close().await;
++            Ok::<_, anyhow::Error>(())
++        })?;
+         let editor = home.path().join("editor.sh");
+         codex_utils_cargo_bin::write_executable(
+             &editor,
