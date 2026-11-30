@@ -295,12 +295,19 @@ jobs:
           targets: ${{ matrix.platform.target }}
 
       - name: Synchronize release workspace versions without dependency upgrades
+        env:
+          VERIFY_WORKSPACE_LOCK_FIRST: ${{ github.event_name == 'workflow_dispatch' && inputs.external_editor_test_only && matrix.platform.bazel_arch == 'x86_64' }}
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/baseline-macos-bazel-evidence"
-          cargo metadata --format-version 1 --filter-platform "$TARGET" \
-            --manifest-path codex-rs/Cargo.toml > "$RUNNER_TEMP/baseline-cargo-metadata.json"
-          bash "$CODEX_TOOLING" verify-workspace-lock-versions "$GITHUB_WORKSPACE"
+          if [[ "$VERIFY_WORKSPACE_LOCK_FIRST" == true ]] &&
+            bash "$CODEX_TOOLING" verify-workspace-lock-versions "$GITHUB_WORKSPACE"; then
+            printf '%s\n' 'Workspace lockfile already matches; skipped Cargo metadata.'
+          else
+            cargo metadata --format-version 1 --filter-platform "$TARGET" \
+              --manifest-path codex-rs/Cargo.toml > "$RUNNER_TEMP/baseline-cargo-metadata.json"
+            bash "$CODEX_TOOLING" verify-workspace-lock-versions "$GITHUB_WORKSPACE"
+          fi
           git diff --check
           git diff -- codex-rs/Cargo.lock > "$evidence/workspace-version-lock.diff"
           git diff --binary > "$evidence/source-before.diff"
