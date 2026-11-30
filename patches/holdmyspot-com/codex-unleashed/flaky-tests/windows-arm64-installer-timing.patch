@@ -1,0 +1,158 @@
+From 7dfef41534e4bb48804a4e34bf1152a440cebe01 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 30 Nov 2026 18:34:23 -0500
+Subject: [PATCH] Trace Windows ARM64 installer process timing
+
+---
+ codex-rs/.config/nextest.toml                 |  6 +++
+ codex-rs/app-server-daemon/src/update_loop.rs | 39 ++++++++++++++++++-
+ .../src/update_loop_tests.rs                  |  5 ++-
+ 3 files changed, 48 insertions(+), 2 deletions(-)
+
+diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
+index 0dd6717..a80bdbb 100644
+--- a/codex-rs/.config/nextest.toml
++++ b/codex-rs/.config/nextest.toml
+@@ -5,6 +5,12 @@
+ slow-timeout = { period = "30s", terminate-after = 2 }
+ retries = 1
+
++[[profile.default.overrides]]
++# The installer runs two PowerShell processes sequentially on Windows ARM64.
++platform = 'cfg(all(target_os = "windows", target_arch = "aarch64"))'
++filter = 'package(=codex-app-server-daemon) & test(=update_loop::tests::powershell_installer_is_noninteractive_and_reports_script_failure)'
++slow-timeout = { period = "30s", terminate-after = 4 }
++
+ [[profile.default.overrides]]
+ # These cases cold-start a daemon before confirming a second launch with new settings.
+ filter = 'package(codex-cli) & binary(daemon_startup) & test(requires_confirmation_to_disable_)'
+diff --git a/codex-rs/app-server-daemon/src/update_loop.rs b/codex-rs/app-server-daemon/src/update_loop.rs
+index 344aba5..98b99f4 100644
+--- a/codex-rs/app-server-daemon/src/update_loop.rs
++++ b/codex-rs/app-server-daemon/src/update_loop.rs
+@@ -599,6 +599,17 @@ async fn run_installer_script(
+         InstallerMode::RestoreProduction(release) => ("0", "1", release, "0"),
+         InstallerMode::Migration => ("0", "0", "", "1"),
+     };
++    #[cfg(all(windows, test))]
++    let installer_started = std::time::Instant::now();
++    #[cfg(all(windows, test))]
++    let trace_installer_stage = move |stage: &str| {
++        eprintln!(
++            "installer timing +{:?} {stage}",
++            installer_started.elapsed()
++        );
++    };
++    #[cfg(all(windows, test))]
++    trace_installer_stage("spawn begin");
+     let mut child = command
+         .env(
+             "CODEX_HOME",
+@@ -627,6 +638,8 @@ async fn run_installer_script(
+         .stderr(Stdio::piped())
+         .spawn()
+         .context("failed to invoke standalone Codex updater")?;
++    #[cfg(all(windows, test))]
++    trace_installer_stage("spawn returned");
+     let mut stderr = child
+         .stderr
+         .take()
+@@ -637,9 +650,18 @@ async fn run_installer_script(
+     let captured_tail = Arc::clone(&stderr_tail);
+     let mut stderr_task = tokio::spawn(async move {
+         let mut buf = [0; 4096];
++        #[cfg(all(windows, test))]
++        let mut received_stderr = false;
+         loop {
+             let read = stderr.read(&mut buf).await?;
++            #[cfg(all(windows, test))]
++            if read != 0 && !received_stderr {
++                trace_installer_stage("first stderr bytes received");
++                received_stderr = true;
++            }
+             if read == 0 {
++                #[cfg(all(windows, test))]
++                trace_installer_stage("stderr EOF");
+                 return Ok::<_, std::io::Error>(());
+             }
+             let Ok(mut tail) = captured_tail.lock() else {
+@@ -664,6 +686,8 @@ async fn run_installer_script(
+     });
+     #[cfg(windows)]
+     let _installer_job = crate::backend::windows::installer_job(&child)?;
++    #[cfg(all(windows, test))]
++    trace_installer_stage("Windows job assigned");
+     let mut stdin = child
+         .stdin
+         .take()
+@@ -677,7 +701,11 @@ async fn run_installer_script(
+     };
+     #[cfg(windows)]
+     let write_result = Some(stdin.write_all(script).await);
++    #[cfg(all(windows, test))]
++    trace_installer_stage("stdin write returned");
+     drop(stdin);
++    #[cfg(all(windows, test))]
++    trace_installer_stage("stdin dropped");
+     #[cfg(unix)]
+     if write_result.is_none() {
+         cancel_installer(&mut child, package_root).await;
+@@ -698,6 +726,8 @@ async fn run_installer_script(
+     };
+     #[cfg(windows)]
+     let status = child.wait().await;
++    #[cfg(all(windows, test))]
++    trace_installer_stage("child wait returned");
+     let status = match status {
+         Ok(status) => status,
+         Err(err) => {
+@@ -710,7 +740,14 @@ async fn run_installer_script(
+         stderr_task.abort();
+         Ok(UpdateLoopControl::Continue)
+     } else {
+-        let _ = tokio::time::timeout(INSTALLER_STDERR_DRAIN_TIMEOUT, &mut stderr_task).await;
++        let _drain = tokio::time::timeout(INSTALLER_STDERR_DRAIN_TIMEOUT, &mut stderr_task).await;
++        #[cfg(all(windows, test))]
++        trace_installer_stage(match _drain {
++            Ok(Ok(Ok(()))) => "stderr drain completed",
++            Ok(Ok(Err(_))) => "stderr drain read failed",
++            Ok(Err(_)) => "stderr drain task failed",
++            Err(_) => "stderr drain timed out",
++        });
+         stderr_task.abort();
+         let bytes = stderr_tail
+             .lock()
+diff --git a/codex-rs/app-server-daemon/src/update_loop_tests.rs b/codex-rs/app-server-daemon/src/update_loop_tests.rs
+index 97c8248..94ed5e1 100644
+--- a/codex-rs/app-server-daemon/src/update_loop_tests.rs
++++ b/codex-rs/app-server-daemon/src/update_loop_tests.rs
+@@ -1181,6 +1181,7 @@ async fn check_manual_update_restart(package_directory: &str) {
+ async fn powershell_installer_is_noninteractive_and_reports_script_failure() {
+     let valid = FakeInstallerHttp::new(InstallerResponse::Success(
+         br#"
++[Console]::Error.WriteLine('installer fixture entered')
+ function Test-Installer {
+     if ($env:CODEX_NON_INTERACTIVE -ne '1') { throw 'interactive installer' }
+     if ($env:CODEX_INSTALL_DAEMON_ONLY -ne '1') { throw 'wrong package destination' }
+@@ -1193,6 +1194,7 @@ Test-Installer
+     let script = super::fetch_installer_script(&valid)
+         .await
+         .expect("fetch installer");
++    eprintln!("installer timing successful fixture");
+     super::run_installer_script(
+         &script,
+         super::InstallerMode::RestoreProduction("0.150.0-x86_64-pc-windows-msvc"),
+@@ -1201,11 +1203,12 @@ Test-Installer
+     .await
+     .expect("installer succeeds");
+     let failing = FakeInstallerHttp::new(InstallerResponse::Success(
+-        b"throw ([string][char]0x00E9 + 'chec installation')".to_vec(),
++        b"[Console]::Error.WriteLine('installer fixture entered'); throw ([string][char]0x00E9 + 'chec installation')".to_vec(),
+     ));
+     let script = super::fetch_installer_script(&failing)
+         .await
+         .expect("fetch failing installer");
++    eprintln!("installer timing failing fixture");
+     let error = super::run_installer_script(
+         &script,
+         super::InstallerMode::RestoreProduction("0.150.0-x86_64-pc-windows-msvc"),
