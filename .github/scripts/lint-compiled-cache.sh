@@ -2,23 +2,27 @@
 set -euo pipefail
 
 # Restores and saves compiled Cargo dependencies for the lint workflows through the private GHCR compiled-cache
-# transport that the release builds use: ghcr-cargo-target-cache.sh and the bundled codex-tooling helper, which derives
-# the tags. This script only sequences those tools for a lint job.
+# transport that the release builds use: cargo-cache-layers.sh over ghcr-cargo-target-cache.sh, and the bundled
+# codex-tooling helper, which derives the tags. This script only sequences those tools for a lint job.
 #
 #   preserve <restart-directory> <workflow-path> [input-file ...]
-#       Run before the upstream checkout cleans the workspace. Copies the transport, the helper sources, the cache
-#       package name and fit-build-resources.sh, which the job runs from there before Cargo, out of the restart checkout, and records the hashes of the files that determine the cache tags:
-#       the workflow, both scripts, the helper and each extra input file (relative to the restart directory).
+#       Run before the upstream checkout cleans the workspace. Copies the transport, the layer sequencing, native-abi.sh,
+#       the helper sources, the cache package name and fit-build-resources.sh, which the job runs from there before
+#       Cargo, out of the restart checkout. The workflow and input-file arguments are accepted for existing callers;
+#       they no longer shape the tags, so editing a workflow or script keeps the cache.
 #   restore <evidence-directory> <cache-name> <target-directory> <command>
-#       Run after the toolchain and build environment are final and before Cargo. Builds the helper once, derives the
-#       exact and compatible tags from the upstream commit, the applied patches, the lockfile and toolchain files named
-#       by LINT_CACHE_INPUT_FILES (default: codex-rs/Cargo.lock and codex-rs/rust-toolchain.toml), the compiler and
-#       the command text, then restores the first state found, in this order: exact verified, exact partial, compatible
-#       verified, compatible partial. The cache name is the Cargo target name that the tags embed, at most 32
-#       characters of [A-Za-z0-9_-].
+#       Run after the toolchain and build environment are final and before Cargo. Builds the helper once and derives
+#       the layered tags: the toolchain record (compiler, Cargo, runner platform and build environment), the lockfile
+#       record (the files named by LINT_CACHE_INPUT_FILES; default: codex-rs/Cargo.lock and
+#       codex-rs/rust-toolchain.toml), the command text and the source (upstream commit and applied patches). Restores
+#       the closest state in the order cargo-cache-layers.sh documents, then the compatible tag of the previous format.
+#       A state whose native ABI does not match this runner is discarded. The cache name is the Cargo target name that
+#       the tags embed, at most 32 characters of [A-Za-z0-9_-].
 #   save <evidence-directory> <cache-name> <target-directory>
-#       Run after Cargo. Publishes the target directory under the exact tag: a verified state when LINT_OUTCOME is
-#       success, otherwise a partial one. A verified exact hit that a successful run leaves unchanged is not uploaded.
+#       Run after Cargo. Publishes the target directory: both layers when LINT_OUTCOME is success, otherwise a
+#       workspace partial. A verified exact hit that a successful run leaves unchanged is not uploaded. The workspace
+#       whose crates the dependency layer leaves out is the one beside the first Cargo.lock in LINT_CACHE_INPUT_FILES;
+#       without one, every crate counts as a dependency.
 #
 # Cargo runs in full after every restore, so its own fingerprints decide what is rebuilt and the lint output is the same
 # with and without the cache. A restore or save failure never fails the lint: restore leaves an empty target directory
@@ -56,26 +60,13 @@ helper_tool="$cache_root/build/runtime/bin/codex-tooling"
 export TMPDIR="$cache_root/tmp"
 
 preserve() {
-  local restart="$1" workflow="$2"
-  shift 2
-  local java=tooling/cli/src/main/java/com/holdmyspot/codexunleashed/tooling
-  local hasher=(sha256sum)
-  command -v sha256sum > /dev/null 2>&1 || hasher=(shasum -a 256)
+  local restart="$1"
   mkdir -p "$cache_root" "$TMPDIR"
   cp "$restart/.github/scripts/ghcr-cargo-target-cache.sh" "$restart/.github/scripts/lint-compiled-cache.sh" \
     "$restart/.github/scripts/maven-retry.sh" "$restart/.github/scripts/fit-build-resources.sh" \
-    "$restart/.github/scripts/add-windows-page-file.ps1" "$restart/.github/cargo-cache-package" "$cache_root/"
+    "$restart/.github/scripts/add-windows-page-file.ps1" "$restart/.github/scripts/cargo-cache-layers.sh" \
+    "$restart/.github/scripts/native-abi.sh" "$restart/.github/cargo-cache-package" "$cache_root/"
   cp -R "$restart/tooling/cli" "$cache_root/source-cache-helper"
-  (
-    cd "$restart"
-    digest "$workflow" .github/scripts/ghcr-cargo-target-cache.sh .github/scripts/lint-compiled-cache.sh \
-      "$java"/{Main,CargoCacheKeys,CargoCacheParts,VerifyCargoLock}.java "$@"
-  ) > "$cache_root/wrappers.txt"
-  (
-    cd "$restart"
-    git ls-files -z -- tooling/cli/pom.xml tooling/cli/src/main tooling/cli/src/build \
-      | sort -z | xargs -0 "${hasher[@]}"
-  ) > "$cache_root/helper.txt"
 }
 
 build_helper() {
@@ -88,31 +79,56 @@ build_helper() {
   }
 }
 
-# Prints the exact and compatible tag, then the cache repository, as tag=, seed_tag= and repository= lines.
-derive_tags() {
-  local evidence="$1" cache_name="$2" command="$3"
+lint_environment() {
+  env | LC_ALL=C sort | grep -E '^(RUSTC|RUSTC_WRAPPER|RUSTFLAGS|RUSTDOCFLAGS|RUSTY_V8_[A-Z_]+|CARGO_INCREMENTAL|CARGO_BUILD_TARGET|CARGO_BUILD_RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_PROFILE_[A-Z_]+|CARGO_TARGET_[A-Z0-9_]+_LINKER|CC(_[A-Za-z0-9_]+)?|CXX(_[A-Za-z0-9_]+)?|AR(_[A-Za-z0-9_]+)?|TARGET_CC|TARGET_CXX|CFLAGS(_[A-Za-z0-9_]+)?|CXXFLAGS(_[A-Za-z0-9_]+)?|CMAKE_[A-Z_]+|([A-Z0-9_]+_)?OPENSSL_[A-Z_]+|AWS_LC_SYS_NO_JITTER_ENTROPY[A-Za-z0-9_]*|LIBSQLITE3_FLAGS|MACOSX_DEPLOYMENT_TARGET|PKG_CONFIG_[A-Za-z0-9_]+)=' || true
+}
+
+# Starts the state file with the layered tags, then adds the previous format's compatible tag as legacy_tag= and the
+# workspace manifest as manifest=.
+derive_state() {
+  local evidence="$1" cache_name="$2" command="$3" state="$4"
+  local input_files owner
+  read -r -a input_files <<< "${LINT_CACHE_INPUT_FILES:-codex-rs/Cargo.lock codex-rs/rust-toolchain.toml}"
+  # The native ABI check on restore replaces the image version that the previous format keyed.
+  {
+    rustc -vV
+    cargo --version
+    printf '%s\n' "$RUNNER_OS" "${RUNNER_ARCH:-}" "${ImageOS:-}"
+    lint_environment
+  } > "$evidence/lint-cache-toolchain-$cache_name.txt"
+  digest "${input_files[@]}" > "$evidence/lint-cache-lockfile-$cache_name.txt"
+  printf 'command=%s\n' "$command" > "$evidence/lint-cache-selection-$cache_name.txt"
+  cat "$evidence/upstream-commit" "$evidence/applied-patches.txt" > "$evidence/lint-cache-source-$cache_name.txt"
+  owner="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+  bash "$cache_root/cargo-cache-layers.sh" keys "$state" "ghcr.io/$owner/$(cat "$cache_root/cargo-cache-package")" \
+    "$(cat "$evidence/upstream-ref")" "$cache_name" "$evidence/lint-cache-toolchain-$cache_name.txt" \
+    "$evidence/lint-cache-lockfile-$cache_name.txt" "$evidence/lint-cache-selection-$cache_name.txt" \
+    "$evidence/lint-cache-source-$cache_name.txt"
+  # One transition reads the compatible tag of the previous format, whose compiler record this reproduces.
   local compiler="$evidence/lint-cache-compiler-inputs.txt"
   {
     rustc -vV
     cargo --version
     printf 'cache=%s\ncommand=%s\n' "$cache_name" "$command"
     printf '%s\n' "$RUNNER_OS" "${RUNNER_ARCH:-}" "${ImageOS:-}" "${ImageVersion:-}"
-    env | LC_ALL=C sort | grep -E '^(RUSTC|RUSTC_WRAPPER|RUSTFLAGS|RUSTDOCFLAGS|RUSTY_V8_[A-Z_]+|CARGO_INCREMENTAL|CARGO_BUILD_TARGET|CARGO_BUILD_RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_PROFILE_[A-Z_]+|CARGO_TARGET_[A-Z0-9_]+_LINKER|CC(_[A-Za-z0-9_]+)?|CXX(_[A-Za-z0-9_]+)?|AR(_[A-Za-z0-9_]+)?|TARGET_CC|TARGET_CXX|CFLAGS(_[A-Za-z0-9_]+)?|CXXFLAGS(_[A-Za-z0-9_]+)?|CMAKE_[A-Z_]+|([A-Z0-9_]+_)?OPENSSL_[A-Z_]+|AWS_LC_SYS_NO_JITTER_ENTROPY[A-Za-z0-9_]*|LIBSQLITE3_FLAGS|MACOSX_DEPLOYMENT_TARGET|PKG_CONFIG_[A-Za-z0-9_]+)=' || true
-    local input_files
-    read -r -a input_files <<< "${LINT_CACHE_INPUT_FILES:-codex-rs/Cargo.lock codex-rs/rust-toolchain.toml}"
+    lint_environment
     digest "${input_files[@]}"
   } > "$compiler"
-  run_codex_tooling cargo-cache-keys "$cache_name" \
-    "$evidence/upstream-commit" "$cache_root/wrappers.txt" "$cache_root/helper.txt" "$compiler" \
-    "$evidence/applied-patches.txt"
-  local owner
-  owner="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
-  printf 'repository=ghcr.io/%s/%s\n' "$owner" "$(cat "$cache_root/cargo-cache-package")"
+  run_codex_tooling cargo-cache-keys "$cache_name" "$evidence/upstream-commit" "$compiler" "$compiler" "$compiler" \
+    "$evidence/applied-patches.txt" | sed -n 's/^seed_tag=/legacy_tag=/p' >> "$state"
+  local file manifest=
+  for file in "${input_files[@]}"; do
+    if [[ "$file" == Cargo.lock || "$file" == */Cargo.lock ]]; then
+      manifest="$(dirname "$file")/Cargo.toml"
+      break
+    fi
+  done
+  printf 'manifest=%s\n' "$manifest" >> "$state"
 }
 
 read_state() {
   local state="$1" key="$2"
-  sed -n "s/^$key=//p" "$state"
+  sed -n "s/^$key=//p" "$state" | tail -n 1
 }
 
 restore_state() {
@@ -122,29 +138,17 @@ restore_state() {
   build_helper
   export CODEX_SOURCE_CACHE_TOOL="$helper_tool" CARGO_CACHE_PARTS=1
   printf '%s' "$GHCR_TOKEN" | oras login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-  derive_tags "$evidence" "$cache_name" "$command" | tee "$evidence/lint-cache-keys-$cache_name.txt" > "$state"
-  local tag seed_tag repository upstream_ref
-  tag="$(read_state "$state" tag)"
-  seed_tag="$(read_state "$state" seed_tag)"
-  repository="$(read_state "$state" repository)"
-  upstream_ref="$(cat "$evidence/upstream-ref")"
-  local operations=(pull pull-partial pull pull-partial)
-  local tags=("$tag" "$tag" "$seed_tag" "$seed_tag")
-  local index result=3
-  for index in 0 1 2 3; do
-    set +e
-    bash "$cache_root/ghcr-cargo-target-cache.sh" "${operations[$index]}" "$repository" "${tags[$index]}" \
-      "$target_dir" "$upstream_ref" 2>&1 | tee -a "$evidence/lint-cache-restore-$cache_name.log"
-    result=${PIPESTATUS[0]}
-    set -e
-    case "$result" in
-      0) printf 'restored=%s\nexact_hit=%s\n' "${operations[$index]}-$index" "$([[ $index == 0 ]] && echo true || echo false)" >> "$state"; return 0 ;;
-      3) ;;
-      *) return "$result" ;;
-    esac
-  done
-  printf 'No compiled state exists for %s; this lint starts cold.\n' "$cache_name"
-  printf 'restored=none\nexact_hit=false\n' >> "$state"
+  derive_state "$evidence" "$cache_name" "$command" "$state"
+  cp "$state" "$evidence/lint-cache-keys-$cache_name.txt"
+  export CARGO_CACHE_NATIVE_ABI="$cache_root/native-abi.sh"
+  export CARGO_CACHE_NATIVE_IDENTITY="$cache_root/native-abi.txt"
+  bash "$CARGO_CACHE_NATIVE_ABI" identity > "$CARGO_CACHE_NATIVE_IDENTITY"
+  local legacy_tags=() legacy_tag
+  legacy_tag="$(read_state "$state" legacy_tag)"
+  [[ -z "$legacy_tag" ]] || legacy_tags=("$legacy_tag")
+  bash "$cache_root/cargo-cache-layers.sh" restore "$state" "$target_dir" ${legacy_tags[@]+"${legacy_tags[@]}"} 2>&1 \
+    | tee -a "$evidence/lint-cache-restore-$cache_name.log"
+  return "${PIPESTATUS[0]}"
 }
 
 save_state() {
@@ -154,16 +158,18 @@ save_state() {
     printf 'No restore state for %s; nothing to save.\n' "$cache_name"
     return 0
   fi
-  local operation=push
-  [[ "${LINT_OUTCOME:-failure}" == success ]] || operation=push-partial
-  if [[ "$operation" == push && "$(read_state "$state" exact_hit)" == true ]]; then
-    printf 'The verified exact state for %s was restored and the lint passed; nothing to upload.\n' "$cache_name"
-    return 0
+  local verified=false manifest metadata="$evidence/lint-cache-workspace-$cache_name.json"
+  [[ "${LINT_OUTCOME:-failure}" == success ]] && verified=true
+  manifest="$(read_state "$state" manifest)"
+  if [[ -n "$manifest" ]]; then
+    cargo metadata --no-deps --format-version 1 --manifest-path "$manifest" > "$metadata"
+  else
+    printf '{"packages":[]}\n' > "$metadata"
   fi
+  cp "$cache_root/native-abi.txt" "$target_dir/.codex-native-abi"
   export CODEX_SOURCE_CACHE_TOOL="$helper_tool" CARGO_CACHE_PARTS=1 CARGO_CACHE_STAGE=final
-  bash "$cache_root/ghcr-cargo-target-cache.sh" "$operation" "$(read_state "$state" repository)" \
-    "$(read_state "$state" tag)" "$target_dir" "$(cat "$evidence/upstream-ref")" "$(read_state "$state" seed_tag)" \
-    2>&1 | tee "$evidence/lint-cache-save-$cache_name.log"
+  bash "$cache_root/cargo-cache-layers.sh" save "$state" "$target_dir" "$verified" "$metadata" 2>&1 \
+    | tee "$evidence/lint-cache-save-$cache_name.log"
   return "${PIPESTATUS[0]}"
 }
 
