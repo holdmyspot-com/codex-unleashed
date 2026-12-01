@@ -13,6 +13,12 @@ set -euo pipefail
 # the step owning new outputs; an unset stage defaults to bootstrap. It requires
 # CODEX_SOURCE_CACHE_TOOL to name the bundled codex-tooling launcher. Unchanged
 # groups require no archive uploads.
+# The layered families, cargo-ws-v1 (the whole output directory) and cargo-deps-v1
+# (third-party crate outputs only), are always transferred as parts under the
+# tag itself, with no legacy fallback; their seed alias must be of the same
+# family and target. A cargo-deps-v1 push needs CARGO_CACHE_WORKSPACE_METADATA.
+# CARGO_CACHE_REUSE_TAGS lists further tags, space-separated, whose unchanged
+# parts a push reuses.
 run_codex_tooling() {
   # Linux packages a native launcher; other runners package a Bash launcher.
   if [[ "$RUNNER_OS" == Linux ]]; then
@@ -31,7 +37,11 @@ tag="$3"
 target_directory="$4"
 upstream_tag="$5"
 seed_tag="${6:-}"
-if [[ "$tag" =~ ^cargo-v3-([A-Za-z0-9_-]+)-([0-9a-f]{64})$ ]]; then
+layered_family=
+if [[ "$tag" =~ ^(cargo-ws-v1|cargo-deps-v1)-([A-Za-z0-9_-]+)-([0-9a-f]{64})$ ]]; then
+  layered_family="${BASH_REMATCH[1]}"
+  cache_target="${BASH_REMATCH[2]}"
+elif [[ "$tag" =~ ^cargo-v3-([A-Za-z0-9_-]+)-([0-9a-f]{64})$ ]]; then
   cache_target="${BASH_REMATCH[1]}"
 elif [[ "$tag" =~ ^cargo-seed-v2-([A-Za-z0-9_-]+)-([0-9a-f]{64})$ ]]; then
   cache_target="${BASH_REMATCH[1]}"
@@ -48,14 +58,24 @@ if [[ $# == 6 ]]; then
     push|push-partial) ;;
     *) printf 'A compatible seed alias is accepted only when pushing outputs.\n' >&2; exit 2 ;;
   esac
-  if [[ ! "$seed_tag" =~ ^cargo-seed-v2-$cache_target-([0-9a-f]{64})$ ]]; then
+  if [[ -n "$layered_family" ]]; then
+    if [[ ! "$seed_tag" =~ ^$layered_family-$cache_target-([0-9a-f]{64})$ ]]; then
+      printf 'Seed alias must be a %s tag for target %s: %s\n' "$layered_family" "$cache_target" "$seed_tag" >&2
+      exit 2
+    fi
+  elif [[ ! "$seed_tag" =~ ^cargo-seed-v2-$cache_target-([0-9a-f]{64})$ ]]; then
     printf 'Compatible seed alias must name target %s and a 64-character digest: %s\n' "$cache_target" "$seed_tag" >&2
     exit 2
   fi
 fi
 
-if [[ "${CARGO_CACHE_PARTS:-}" == 1 ]]; then
+parts=
+if [[ -n "$layered_family" ]]; then
   : "${CODEX_SOURCE_CACHE_TOOL:?Set the bundled codex-tooling launcher}"
+  parts=layered
+elif [[ "${CARGO_CACHE_PARTS:-}" == 1 ]]; then
+  : "${CODEX_SOURCE_CACHE_TOOL:?Set the bundled codex-tooling launcher}"
+  parts=v2
   tag="$tag-parts-v2"
   if [[ -n "$seed_tag" ]]; then
     seed_tag="$seed_tag-parts-v2"
@@ -95,8 +115,12 @@ df -Pk "$target_directory" "$archive_directory"
 
 case "$operation" in
   pull)
-    if [[ "${CARGO_CACHE_PARTS:-}" == 1 ]]; then
-      for candidate in "$reference" "$repository:${tag/-parts-v2/-parts-v1}" "$repository:${tag/-parts-v2/}"; do
+    if [[ -n "$parts" ]]; then
+      candidates=("$reference")
+      if [[ "$parts" == v2 ]]; then
+        candidates+=("$repository:${tag/-parts-v2/-parts-v1}" "$repository:${tag/-parts-v2/}")
+      fi
+      for candidate in "${candidates[@]}"; do
         set +e
         run_codex_tooling cargo-cache-parts pull "$repository" "$candidate" "$candidate" "$target_directory" "$archive_directory"
         result=$?
@@ -136,7 +160,7 @@ case "$operation" in
     ;;
   push)
     du -sk "$target_directory"
-    if [[ "${CARGO_CACHE_PARTS:-}" != 1 ]]; then
+    if [[ -z "$parts" ]]; then
       "$archive_tar" --format=pax --zstd -cf - -C "$target_directory" . > "$archive"
       du -sk "$archive"
     fi
@@ -150,8 +174,16 @@ case "$operation" in
       fi
       # GHCR accepted a push but immediately returned not found for its tag.
       # Publish every alias from the local manifest without resolving that tag.
-      if [[ "${CARGO_CACHE_PARTS:-}" == 1 ]]; then
-        run_codex_tooling cargo-cache-parts push "$repository" "$publication_reference" "$reference" "$target_directory" "$archive_directory" --reuse-reference "$repository:${seed_tag:-$tag}"
+      if [[ -n "$parts" ]]; then
+        options=(--reuse-reference "$repository:${seed_tag:-$tag}")
+        read -r -a reuse_tags <<< "${CARGO_CACHE_REUSE_TAGS:-}"
+        for reuse_tag in ${reuse_tags[@]+"${reuse_tags[@]}"}; do
+          options+=(--reuse-reference "$repository:$reuse_tag")
+        done
+        if [[ "$layered_family" == cargo-deps-v1 ]]; then
+          options+=(--layer dependencies)
+        fi
+        run_codex_tooling cargo-cache-parts push "$repository" "$publication_reference" "$reference" "$target_directory" "$archive_directory" "${options[@]}"
       else
         oras push "$publication_reference" \
           --artifact-type application/vnd.codex-unleashed.cargo-target.v1 \

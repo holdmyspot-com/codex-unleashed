@@ -104,7 +104,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const manifest = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 assert.equal(manifest.artifactType, 'application/vnd.codex-unleashed.cargo-target.v2');
-assert.ok(manifest.layers.length <= 2, 'one build step must share an archive across its executable and dependencies, plus metadata');
+const groups = manifest.layers.map(layer => layer.annotations['io.holdmyspot.cargo.group']);
+const steps = groups.filter(group => !group.startsWith('unit-'));
+assert.ok(steps.length <= 2, 'one build step must share an archive across its executable and unhashed outputs, plus metadata');
+// Each hashed compilation unit goes to its crate's bucket, a fixed set however many crates there are.
+assert.ok(groups.length - steps.length > 1 && groups.length - steps.length <= 32, 'units must spread over crate buckets');
 JS
   bash "$cache" push-partial "$repository" "$tag" "$fixture/source target" rust-v0.164.0 > "$fixture/unchanged.log"
   grep -q 'uploaded_archive_bytes=0' "$fixture/unchanged.log"
@@ -278,7 +282,7 @@ const fs = require('node:fs');
 const layers = path => JSON.parse(fs.readFileSync(path, 'utf8')).layers;
 const before = new Map(layers(process.argv[2]).map(layer => [layer.annotations['io.holdmyspot.cargo.group'], layer.digest]));
 const after = new Map(layers(process.argv[3]).map(layer => [layer.annotations['io.holdmyspot.cargo.group'], layer.digest]));
-assert.equal(after.size, 3, 'two build steps need two output archives and metadata');
+assert.equal([...after.keys()].filter(group => !group.startsWith('unit-')).length, 3, 'two build steps need two output archives and metadata');
 assert.equal(after.get('bootstrap'), before.get('bootstrap'), 'new step must reuse earlier output archive');
 assert.ok(after.has('codex-app-server'));
 JS
@@ -338,4 +342,50 @@ JS
   set -e
   test "$result" = 2
 fi
-printf 'PASS: archive bytes/timestamps/links, executable retention, compatible aliases, release association, successful/partial isolation, invalid alias rejection, changed-input miss, transport failure propagation\n'
+# Layered families: always parts under the tag itself; a dependency layer reuses the workspace layer's archives.
+layered_digest() { printf '%s' "$1" | sha256sum | cut -d ' ' -f 1; }
+ws_tag="cargo-ws-v1-$target-$(layered_digest workspace)"
+ws_seed_tag="cargo-ws-v1-$target-$(layered_digest workspace-seed)"
+deps_tag="cargo-deps-v1-$target-$(layered_digest dependencies)"
+deps_seed_tag="cargo-deps-v1-$target-$(layered_digest dependency-seed)"
+layered="$fixture/layered target"
+mkdir -p "$layered/$target/ci-test/deps" "$layered/$target/ci-test/.fingerprint/serde-0123456789abcdef"
+printf serde > "$layered/$target/ci-test/deps/libserde-0123456789abcdef.rlib"
+printf fingerprint > "$layered/$target/ci-test/.fingerprint/serde-0123456789abcdef/lib-serde"
+printf core > "$layered/$target/ci-test/deps/libcodex_core-1111111111111111.rlib"
+printf 'os=fixture\n' > "$layered/.codex-native-abi"
+printf '{"packages":[{"name":"codex-core","targets":[{"name":"codex_core"}]}]}' > "$fixture/workspace.json"
+export CARGO_CACHE_WORKSPACE_METADATA="$fixture/workspace.json"
+bash "$cache" push "$repository" "$ws_tag" "$layered" rust-v0.164.0 "$ws_seed_tag"
+test "$(oras resolve "$repository:$ws_tag")" = "$(oras resolve "$repository:$ws_seed_tag")"
+CARGO_CACHE_REUSE_TAGS="$ws_tag" bash "$cache" push "$repository" "$deps_tag" "$layered" rust-v0.164.0 "$deps_seed_tag" \
+  > "$fixture/dependency-layer.log"
+grep 'cache_parts=' "$fixture/dependency-layer.log"
+grep -q 'uploaded_archive_bytes=0 ' "$fixture/dependency-layer.log"
+bash "$cache" pull "$repository" "$deps_seed_tag" "$fixture/layered dependencies" rust-v0.164.0
+cmp "$layered/$target/ci-test/deps/libserde-0123456789abcdef.rlib" \
+  "$fixture/layered dependencies/$target/ci-test/deps/libserde-0123456789abcdef.rlib"
+cmp "$layered/.codex-native-abi" "$fixture/layered dependencies/.codex-native-abi"
+test ! -e "$fixture/layered dependencies/$target/ci-test/deps/libcodex_core-1111111111111111.rlib"
+bash "$cache" pull "$repository" "$ws_seed_tag" "$fixture/layered workspace" rust-v0.164.0
+cmp "$layered/$target/ci-test/deps/libcodex_core-1111111111111111.rlib" \
+  "$fixture/layered workspace/$target/ci-test/deps/libcodex_core-1111111111111111.rlib"
+for rejected in "push $ws_tag $deps_seed_tag" "push $ws_tag cargo-seed-v2-$target-$(layered_digest workspace-seed)"; do
+  read -r -a words <<< "$rejected"
+  set +e
+  bash "$cache" "${words[0]}" "$repository" "${words[1]}" "$layered" rust-v0.164.0 "${words[2]}"
+  result=$?
+  set -e
+  test "$result" = 2
+done
+set +e
+bash "$cache" pull-partial "$repository" "$ws_tag" "$fixture/layered missing" rust-v0.164.0
+result=$?
+CARGO_CACHE_WORKSPACE_METADATA='' bash "$cache" push "$repository" "$deps_tag" "$layered" rust-v0.164.0
+metadata_result=$?
+set -e
+test "$result" = 3
+test "$metadata_result" = 2
+unset CARGO_CACHE_WORKSPACE_METADATA
+
+printf 'PASS: archive bytes/timestamps/links, executable retention, compatible aliases, release association, successful/partial isolation, invalid alias rejection, changed-input miss, transport failure propagation, layered families\n'

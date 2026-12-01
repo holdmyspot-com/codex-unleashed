@@ -739,6 +739,7 @@ public final class CargoCacheParts
         Files.createDirectories(target);
         Map<String, String> signatures = new HashMap<>();
         List<Callable<Void>> extractions = new ArrayList<>();
+        List<Callable<Void>> directories = new ArrayList<>();
         for (JsonNode layer : manifest.content.path("layers"))
         {
             String group = layer.path("annotations").path(GROUP).asString();
@@ -746,8 +747,14 @@ public final class CargoCacheParts
                 group.startsWith(UNIT_GROUP) || group.equals(NATIVE_ABI_GROUP))
                 signatures.put(group, layer.path("annotations").path(INPUTS).asString());
             // Groups hold disjoint paths, so they extract concurrently; each archive is deleted once extracted, so the
-            // disk holds at most a few archives beside the restored outputs.
-            extractions.add(() ->
+            // disk holds at most a few archives beside the restored outputs. The metadata group holds the shared
+            // directories, so it extracts last: creating files in a directory would otherwise change its restored time.
+            List<Callable<Void>> phase;
+            if (group.equals("metadata"))
+                phase = directories;
+            else
+                phase = extractions;
+            phase.add(() ->
             {
                 try (OwnedDirectory scratch = new OwnedDirectory(temporary, "cargo-part-"))
                 {
@@ -760,6 +767,7 @@ public final class CargoCacheParts
             });
         }
         completeAll(extractions, 5, "cache download");
+        completeAll(directories, 1, "cache download");
         new CargoOutputDigests(scope, target).restore(scope, target, signatures);
         if (!Files.exists(target.resolve(OWNERS))) collect(scope, target, "bootstrap");
         out.println("cache_result=hit digest=" + manifest.digest + " cache_parts=" +
