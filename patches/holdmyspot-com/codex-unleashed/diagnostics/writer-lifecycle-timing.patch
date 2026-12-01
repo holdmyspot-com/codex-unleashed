@@ -1,0 +1,213 @@
+From 6c0650286f2f839e42f191dd0d19972c271ac66d Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 30 Nov 2026 23:03:33 -0500
+Subject: [PATCH] Trace root restart and writer lock lifecycle in focused tests
+
+---
+ .../suite/scenarios_shared_instructions.rs    | 32 ++++++++++--
+ codex-rs/rollout/src/writer_lock.rs           | 52 +++++++++++++++++--
+ 2 files changed, 78 insertions(+), 6 deletions(-)
+
+diff --git a/codex-rs/core/tests/suite/scenarios_shared_instructions.rs b/codex-rs/core/tests/suite/scenarios_shared_instructions.rs
+index 03977731fc..57eb0291b6 100644
+--- a/codex-rs/core/tests/suite/scenarios_shared_instructions.rs
++++ b/codex-rs/core/tests/suite/scenarios_shared_instructions.rs
+@@ -28,10 +28,21 @@ const UPDATED: &str = "Never send email.";
+ #[test_case::test_case(true; "shared_when_opted_in")]
+ #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+ async fn running_descendants_refresh_only_shared_thread_instructions(shared: bool) -> Result<()> {
++    use std::io::Write as _;
++
++    let diagnostic_start = std::time::Instant::now();
++    let trace = |stage: &str| {
++        let _ = writeln!(
++            std::io::stderr().lock(),
++            "writer_lifecycle stage={stage} scenario_elapsed_us={}",
++            diagnostic_start.elapsed().as_micros()
++        );
++    };
+     let server = start_mock_server().await;
+     let test = test_codex().build_with_auto_env(&server).await?;
+     let provider = RecordingThreadInstructionsProvider::with_text(INITIAL);
+     let provider = Arc::new(if shared { provider.shared() } else { provider });
++    trace("root_start_begin");
+     let root = test
+         .thread_manager
+         .start_thread(StartThreadOptions {
+@@ -40,6 +51,7 @@ async fn running_descendants_refresh_only_shared_thread_instructions(shared: boo
+             ..StartThreadOptions::new(test.config.clone())
+         })
+         .await?;
++    trace("root_started");
+     let mut parent_id = root.thread_id;
+     let mut descendants = Vec::new();
+     for depth in 1..=2 {
+@@ -74,7 +86,14 @@ async fn running_descendants_refresh_only_shared_thread_instructions(shared: boo
+     submit_thread_turn(&root.thread, "persist the root before it unloads").await?;
+     root_response.single_request();
+     let (_, history) = persisted_resume_history(&root.thread, test.thread_store.as_ref()).await?;
+-    root.thread.shutdown_and_wait().await?;
++    trace("root_shutdown_begin");
++    let shutdown = root.thread.shutdown_and_wait().await;
++    trace(if shutdown.is_ok() {
++        "root_shutdown_ok"
++    } else {
++        "root_shutdown_error"
++    });
++    shutdown?;
+     assert!(
+         test.thread_manager
+             .remove_thread(&root.thread_id)
+@@ -91,7 +110,8 @@ async fn running_descendants_refresh_only_shared_thread_instructions(shared: boo
+     let previous_provider = provider;
+     let provider = RecordingThreadInstructionsProvider::with_text(INITIAL);
+     let provider = Arc::new(if shared { provider.shared() } else { provider });
+-    let _restarted_root = test
++    trace("root_resume_begin");
++    let restarted_root = test
+         .thread_manager
+         .start_thread(StartThreadOptions {
+             initial_history: history,
+@@ -99,7 +119,13 @@ async fn running_descendants_refresh_only_shared_thread_instructions(shared: boo
+             thread_instructions_provider: Some(provider.clone()),
+             ..StartThreadOptions::new(test.config.clone())
+         })
+-        .await?;
++        .await;
++    trace(if restarted_root.is_ok() {
++        "root_resume_ok"
++    } else {
++        "root_resume_error"
++    });
++    let _restarted_root = restarted_root?;
+     previous_provider.set_instructions(Some(Instructions {
+         text: "Old provider must not be used".to_string(),
+         source: None,
+diff --git a/codex-rs/rollout/src/writer_lock.rs b/codex-rs/rollout/src/writer_lock.rs
+index 7ad0f8e619..50901d1479 100644
+--- a/codex-rs/rollout/src/writer_lock.rs
++++ b/codex-rs/rollout/src/writer_lock.rs
+@@ -6,10 +6,12 @@ use std::fs;
+ use std::fs::File;
+ use std::fs::OpenOptions;
+ use std::io;
++use std::io::Write as _;
+ use std::path::Path;
+ use std::path::PathBuf;
+ use std::sync::Arc;
+ use std::sync::atomic::AtomicBool;
++use std::sync::atomic::AtomicU64;
+ use std::sync::atomic::Ordering;
+ use std::time::Duration;
+ use std::time::Instant;
+@@ -31,6 +33,33 @@ pub struct WriterLockGuard {
+     coordinator: Arc<WriterLockCoordinator>,
+     path: PathBuf,
+     file: Option<File>,
++    trace: WriterLockTrace,
++}
++
++struct WriterLockTrace {
++    attempt: u64,
++    started: Instant,
++}
++
++impl WriterLockTrace {
++    fn start() -> Self {
++        static NEXT_ATTEMPT: AtomicU64 = AtomicU64::new(1);
++        let trace = Self {
++            attempt: NEXT_ATTEMPT.fetch_add(1, Ordering::Relaxed),
++            started: Instant::now(),
++        };
++        trace.stage("lock_acquire_begin");
++        trace
++    }
++
++    fn stage(&self, stage: &str) {
++        let _ = writeln!(
++            io::stderr().lock(),
++            "writer_lifecycle stage={stage} attempt={} lock_elapsed_us={}",
++            self.attempt,
++            self.started.elapsed().as_micros()
++        );
++    }
+ }
+ 
+ impl WriterLockCoordinator {
+@@ -44,6 +73,7 @@ impl WriterLockCoordinator {
+ 
+     /// Acquires exclusive writer ownership, returning `WouldBlock` for an active writer.
+     pub fn acquire(self: &Arc<Self>, thread_id: ThreadId) -> io::Result<WriterLockGuard> {
++        let trace = WriterLockTrace::start();
+         let file = self.open_coordination()?;
+         // Never queue a directory sweep behind another writer. Removal remains exclusive.
+         let have_exclusive = !self.cleanup_attempted.swap(true, Ordering::Relaxed)
+@@ -78,6 +108,7 @@ impl WriterLockCoordinator {
+         match file.try_lock() {
+             Ok(()) => {}
+             Err(std::fs::TryLockError::WouldBlock) => {
++                trace.stage("lock_acquire_busy");
+                 return Err(io::Error::new(
+                     io::ErrorKind::WouldBlock,
+                     format!("thread {thread_id} already has an active writer"),
+@@ -91,10 +122,12 @@ impl WriterLockCoordinator {
+             }
+         }
+ 
++        trace.stage("lock_acquired");
+         Ok(WriterLockGuard {
+             coordinator: Arc::clone(self),
+             path,
+             file: Some(file),
++            trace,
+         })
+     }
+ 
+@@ -205,28 +238,41 @@ impl WriterLockCoordinator {
+     }
+ }
+ 
++impl WriterLockGuard {
++    fn close_file(&mut self) {
++        drop(self.file.take());
++        self.trace.stage("lock_file_closed");
++    }
++}
++
+ impl Drop for WriterLockGuard {
+     fn drop(&mut self) {
++        self.trace.stage("lock_release_begin");
+         let coordination_lock = match self.coordinator.open_coordination() {
+             Ok(lock) => lock,
+             Err(err) => {
+                 warn!("failed to coordinate thread writer lock cleanup: {err}");
++                self.close_file();
+                 return;
+             }
+         };
+ 
+         match coordination_lock.try_lock() {
+             Ok(()) => {}
+-            // Leave the file for the next writer. Dropping the guard still closes it.
+-            Err(fs::TryLockError::WouldBlock) => return,
++            // Leave the file for the next writer.
++            Err(fs::TryLockError::WouldBlock) => {
++                self.close_file();
++                return;
++            }
+             Err(fs::TryLockError::Error(err)) => {
+                 warn!("failed to coordinate thread writer lock cleanup: {err}");
++                self.close_file();
+                 return;
+             }
+         }
+ 
+         // Close the writer lock before deleting it so cleanup works on Windows too.
+-        drop(self.file.take());
++        self.close_file();
+         if let Err(err) = fs::remove_file(&self.path)
+             && err.kind() != io::ErrorKind::NotFound
+         {
+-- 
+2.43.0
+

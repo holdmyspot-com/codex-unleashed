@@ -1,0 +1,56 @@
+From 4b3ee151016089d49485a5447c914193c58339af Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 30 Nov 2026 22:55:24 -0500
+Subject: [PATCH] Trace Seatbelt fixture and child timing in the regression
+ test
+
+---
+ codex-rs/exec/tests/suite/seatbelt.rs | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+diff --git a/codex-rs/exec/tests/suite/seatbelt.rs b/codex-rs/exec/tests/suite/seatbelt.rs
+index 26b287a..2187d16 100644
+--- a/codex-rs/exec/tests/suite/seatbelt.rs
++++ b/codex-rs/exec/tests/suite/seatbelt.rs
+@@ -757,2 +757,18 @@ async fn seatbelt_protects_directory_trees_created_after_policy_application() {
+ async fn seatbelt_blocks_atomic_rename_exchange_and_destination_replacement() {
++    use std::io::Write;
++    use std::time::Instant;
++
++    fn log_timing(stage: &str, started: Option<Instant>) {
++        let mut stderr = std::io::stderr().lock();
++        if let Some(started) = started {
++            let elapsed_ms = started.elapsed().as_millis();
++            let _ = writeln!(
++                stderr,
++                "seatbelt test stage={stage} elapsed_ms={elapsed_ms}"
++            );
++        } else {
++            let _ = writeln!(stderr, "seatbelt test stage={stage} started");
++        }
++    }
++
+     core_test_support::skip_if_sandbox!();
+@@ -760,2 +776,4 @@ async fn seatbelt_blocks_atomic_rename_exchange_and_destination_replacement() {
+     for (operation, flags) in [("exchange", libc::RENAME_SWAP), ("replace", 0)] {
++        log_timing("fixture", None);
++        let started = Instant::now();
+         let (_temp_dir, workspace) = workspace_fixture();
+@@ -780,3 +798,7 @@ async fn seatbelt_blocks_atomic_rename_exchange_and_destination_replacement() {
+         ];
++        log_timing("fixture", Some(started));
++        log_timing("protected_child", None);
++        let started = Instant::now();
+         let output = run_sandboxed_command(command.clone(), &workspace, &profile).await;
++        log_timing("protected_child", Some(started));
+ 
+@@ -789,3 +811,6 @@ async fn seatbelt_blocks_atomic_rename_exchange_and_destination_replacement() {
+         let unprotected = permission_profile(&workspace, Vec::new());
++        log_timing("control_child", None);
++        let started = Instant::now();
+         let control = run_sandboxed_command(command, &workspace, &unprotected).await;
++        log_timing("control_child", Some(started));
+         assert!(
+-- 
+2.43.0
+

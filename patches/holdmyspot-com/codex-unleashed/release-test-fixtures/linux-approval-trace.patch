@@ -1,0 +1,222 @@
+From 42716691770504662d918109bc1c82e0b5d864c7 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 21:42:58 -0500
+Subject: [PATCH] Trace fixture milestones for the Linux network approval
+ timeout
+
+---
+ codex-rs/core/tests/suite/network_approval.rs | 70 ++++++++++++++++++-
+ 1 file changed, 67 insertions(+), 3 deletions(-)
+
+diff --git a/codex-rs/core/tests/suite/network_approval.rs b/codex-rs/core/tests/suite/network_approval.rs
+index fda399249a..90ebdc5f88 100644
+--- a/codex-rs/core/tests/suite/network_approval.rs
++++ b/codex-rs/core/tests/suite/network_approval.rs
+@@ -107,6 +107,7 @@ use std::fs;
+ use std::path::PathBuf;
+ use std::sync::Arc;
+ use std::time::Duration;
++use std::time::Instant;
+ use tempfile::TempDir;
+ use test_case::test_case;
+ use tokio::io::AsyncReadExt;
+@@ -1139,6 +1140,33 @@ async fn background_network_approval_uses_current_review_settings_and_original_e
+     Ok(())
+ }
+ 
++struct UserNetworkApprovalFixtureTrace {
++    started: Instant,
++    stages: Vec<(&'static str, u128)>,
++    command_completions: usize,
++    observed_model_requests: Option<usize>,
++}
++
++impl UserNetworkApprovalFixtureTrace {
++    fn mark(&mut self, stage: &'static str) {
++        self.stages
++            .push((stage, self.started.elapsed().as_millis()));
++    }
++}
++
++impl Drop for UserNetworkApprovalFixtureTrace {
++    fn drop(&mut self) {
++        // Print before the mock asserts its request counts during cleanup.
++        eprintln!(
++            "user network approval fixture ended at {} ms, stages (name, ms): {:?}, command completions: {}, model requests at command wait failure: {:?}",
++            self.started.elapsed().as_millis(),
++            self.stages,
++            self.command_completions,
++            self.observed_model_requests,
++        );
++    }
++}
++
+ #[test_case("experimental_network"; "legacy_requirements")]
+ #[test_case("network_proxy"; "proxy_requirements")]
+ #[test_case("permissions.network"; "canonical_requirements")]
+@@ -1159,7 +1187,15 @@ async fn user_network_approval_once_session_and_denial_semantics(
+     skip_if_no_network!(Ok(()));
+     skip_if_sandbox!(Ok(()));
+ 
++    let started = Instant::now();
+     let server = start_mock_server().await;
++    let mut trace = UserNetworkApprovalFixtureTrace {
++        started,
++        stages: Vec::new(),
++        command_completions: 0,
++        observed_model_requests: None,
++    };
++    trace.mark("mock server ready");
+     // Keep the test's trace subscriber installed until the queued tool tasks finish.
+     let mut queued = NamedTraceEvents::subscribe("codex.network_approval.queued");
+     let requirements = CloudConfigBundleFixture::loader_with_enterprise_requirement(format!(
+@@ -1176,6 +1212,7 @@ async fn user_network_approval_once_session_and_denial_semantics(
+             ("user-network-port", 81),
+         ],
+         &mut queued,
++        Some(&mut trace),
+     )
+     .await?;
+     assert!(test.config.managed_network_requirements_enabled());
+@@ -1208,12 +1245,14 @@ async fn user_network_approval_once_session_and_denial_semantics(
+         })
+         .await?;
+     // The first execution may finish before or after the next manual prompt arrives.
++    trace.mark("waiting for matching command completions");
+     let mut pending = HashSet::from(matching_calls);
+     let mut granted_for_session = false;
+-    tokio::time::timeout(Duration::from_secs(30), async {
++    let completions = tokio::time::timeout(Duration::from_secs(30), async {
+         while !pending.is_empty() {
+             match test.codex.next_event().await?.msg {
+                 EventMsg::ExecApprovalRequest(approval) => {
++                    trace.mark("observed review request while waiting for completions");
+                     assert!(!granted_for_session, "duplicate prompt after session grant");
+                     assert_eq!(approval.command, ["network-access", NETWORK_TEST_TARGET]);
+                     assert_eq!(
+@@ -1232,6 +1271,7 @@ async fn user_network_approval_once_session_and_denial_semantics(
+                     granted_for_session = true;
+                 }
+                 EventMsg::ExecCommandEnd(end) => {
++                    trace.command_completions += 1;
+                     assert!(
+                         pending.remove(end.call_id.as_str()),
+                         "unexpected completion: {end:?}"
+@@ -1239,6 +1279,7 @@ async fn user_network_approval_once_session_and_denial_semantics(
+                     assert_eq!(end.exit_code, 0);
+                 }
+                 EventMsg::TurnComplete(_) => {
++                    trace.mark("observed turn completion while waiting for commands");
+                     anyhow::bail!("turn completed with port 81 still pending")
+                 }
+                 _ => {}
+@@ -1246,8 +1287,12 @@ async fn user_network_approval_once_session_and_denial_semantics(
+         }
+         anyhow::Ok(())
+     })
+-    .await
+-    .context("matching executions did not finish while port 81 was pending")??;
++    .await;
++    if !matches!(&completions, Ok(Ok(()))) {
++        trace.observed_model_requests = Some(responses.requests().len());
++    }
++    completions.context("matching executions did not finish while port 81 was pending")??;
++    trace.mark("matching command completions received");
+     assert!(granted_for_session);
+     test.codex
+         .submit(Op::ExecApproval {
+@@ -1256,7 +1301,9 @@ async fn user_network_approval_once_session_and_denial_semantics(
+             decision: ReviewDecision::denied("rejected by user"),
+         })
+         .await?;
++    trace.mark("waiting for initial turn completion");
+     wait_for_completion_without_network_prompt(&test).await;
++    trace.mark("initial turn completed");
+     for id in matching_calls {
+         assert_network_probe_allowed(&responses, id);
+     }
+@@ -1284,7 +1331,9 @@ async fn user_network_approval_once_session_and_denial_semantics(
+         AskForApproval::OnRequest,
+     )
+     .await?;
++    trace.mark("waiting for follow-up turn completion");
+     wait_for_completion_without_network_prompt(&test).await;
++    trace.mark("follow-up turn completed");
+     assert_network_probe_allowed(&session_probe, "user-network-session");
+ 
+     let socks_target = format!("socks5-tcp://{NETWORK_TEST_HOST}:443");
+@@ -1334,6 +1383,7 @@ async fn user_network_approval_once_session_and_denial_semantics(
+     })
+     .await;
+     abort_response.single_request();
++    trace.mark("fixture body finished");
+ 
+     Ok(())
+ }
+@@ -1651,6 +1701,7 @@ async fn denying_network_policy_amendment_persists_and_blocks_request() -> Resul
+         &server,
+         &[("network-deny-first", 80), ("network-deny-second", 80)],
+         &mut queued,
++        None,
+     )
+     .await?;
+     let approval = prompts
+@@ -3369,12 +3420,20 @@ async fn start_concurrent_network_requests(
+     server: &wiremock::MockServer,
+     requests: &[(&str, u16)],
+     queued: &mut NamedTraceEvents,
++    mut trace: Option<&mut UserNetworkApprovalFixtureTrace>,
+ ) -> Result<(
+     TestCodex,
+     ResponseMock,
+     HashMap<String, ExecApprovalRequestEvent>,
+ )> {
++    let mut mark = |stage| {
++        if let Some(trace) = trace.as_deref_mut() {
++            trace.mark(stage);
++        }
++    };
++    mark("building session fixture");
+     let test = builder.build_with_auto_env(server).await?;
++    mark("session fixture ready");
+     let environment = test.executor_environment().selection();
+     let mut calls = Vec::new();
+     for &(id, port) in requests {
+@@ -3393,6 +3452,7 @@ async fn start_concurrent_network_requests(
+         vec![sse(calls), sse(vec![ev_completed("network-done")])],
+     )
+     .await;
++    mark("model response sequence mounted");
+     submit_managed_network_turn(
+         &test,
+         "review these concurrent network requests",
+@@ -3402,11 +3462,13 @@ async fn start_concurrent_network_requests(
+     )
+     .await?;
+ 
++    mark("initial turn submitted");
+     let ports: HashSet<_> = requests.iter().map(|(_, port)| port).collect();
+     let mut prompts = HashMap::new();
+     wait_for_event(&test.codex, |event| {
+         match event {
+             EventMsg::ExecApprovalRequest(approval) => {
++                mark("observed initial review request");
+                 assert!(
+                     prompts
+                         .insert(approval.command[1].clone(), approval.clone())
+@@ -3424,10 +3486,12 @@ async fn start_concurrent_network_requests(
+         prompts.len() == ports.len()
+     })
+     .await;
++    mark("initial review requests received");
+     // Every matching execution has joined its endpoint queue before the first decision.
+     for _ in ports.len()..requests.len() {
+         queued.next().await?;
+     }
++    mark("initial queued events received");
+     Ok((test, responses, prompts))
+ }
+ 
+-- 
+2.43.0
+
