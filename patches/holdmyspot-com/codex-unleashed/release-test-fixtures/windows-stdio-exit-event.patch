@@ -1,0 +1,73 @@
+From 2f74f6e38d15e568cb2231e8ac720d2399a2c8a8 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Tue, 1 Dec 2026 03:27:02 -0500
+Subject: [PATCH] Signal the Windows stdio fixture when its test completes
+
+---
+ codex-rs/exec-server/src/client.rs | 43 ++++++++++++++++++++++++++++--
+ 1 file changed, 41 insertions(+), 2 deletions(-)
+
+diff --git a/codex-rs/exec-server/src/client.rs b/codex-rs/exec-server/src/client.rs
+index 1ad75b28bc..7ad62b21c7 100644
+--- a/codex-rs/exec-server/src/client.rs
++++ b/codex-rs/exec-server/src/client.rs
+@@ -2400,15 +2400,54 @@ mod tests {
+     #[cfg(windows)]
+     #[tokio::test]
+     async fn connect_stdio_command_initializes_json_rpc_client_on_windows() {
++        use std::os::windows::io::AsRawHandle;
++        use std::os::windows::io::FromRawHandle;
++        use std::os::windows::io::OwnedHandle;
++        use windows_sys::Win32::System::Threading::CreateEventW;
++        use windows_sys::Win32::System::Threading::SetEvent;
++
++        struct FixtureExitEvent(OwnedHandle);
++
++        impl Drop for FixtureExitEvent {
++            fn drop(&mut self) {
++                // SAFETY: The event remains open until the OwnedHandle is dropped.
++                unsafe { SetEvent(self.0.as_raw_handle()) };
++            }
++        }
++
++        let name = format!("Local\\codex-stdio-fixture-{}", uuid::Uuid::new_v4());
++        let name_wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
++        // SAFETY: The event name is a live NUL-terminated UTF-16 buffer. Null uses default security.
++        let exit_event = unsafe { CreateEventW(std::ptr::null(), 1, 0, name_wide.as_ptr()) };
++        assert!(
++            !exit_event.is_null(),
++            "create stdio fixture exit event: {}",
++            std::io::Error::last_os_error()
++        );
++        // SAFETY: Successful CreateEventW returned a handle owned by this test.
++        let _fixture_exit = FixtureExitEvent(unsafe { OwnedHandle::from_raw_handle(exit_event) });
++
++        let script = r#"
++            $ErrorActionPreference = 'Stop'
++            $exit = [Threading.EventWaitHandle]::OpenExisting($env:CODEX_STDIO_FIXTURE_EXIT)
++            try {
++                $null = [Console]::In.ReadLine()
++                [Console]::Out.WriteLine('{"id":1,"result":{"sessionId":"stdio-test"}}')
++                $null = [Console]::In.ReadLine()
++                $null = $exit.WaitOne(60000)
++            } finally {
++                $exit.Dispose()
++            }
++        "#;
+         let client = ExecServerClient::connect_stdio_command(StdioExecServerConnectArgs {
+             command: StdioExecServerCommand {
+                 program: "powershell".to_string(),
+                 args: vec![
+                     "-NoProfile".to_string(),
+                     "-Command".to_string(),
+-                    "$null = [Console]::In.ReadLine(); [Console]::Out.WriteLine('{\"id\":1,\"result\":{\"sessionId\":\"stdio-test\"}}'); $null = [Console]::In.ReadLine(); Start-Sleep -Seconds 60".to_string(),
++                    script.to_string(),
+                 ],
+-                env: HashMap::new(),
++                env: HashMap::from([("CODEX_STDIO_FIXTURE_EXIT".to_string(), name)]),
+                 cwd: None,
+             },
+             client_name: "stdio-test-client".to_string(),
+-- 
+2.43.0
+
