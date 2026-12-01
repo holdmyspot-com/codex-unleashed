@@ -145,6 +145,7 @@ The release applies these patches in this order:
 131. [release-test-fixtures/linux-network-approval-pause-fixture-remedy.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/linux-network-approval-pause-fixture-remedy.patch)
 132. [release-test-fixtures/windows-native-capture.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/windows-native-capture.patch)
 133. [release-test-fixtures/sidebar-agent-transcript-test-stack.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/sidebar-agent-transcript-test-stack.patch)
+134. [release-test-fixtures/rollout-writer-lock-lifetime.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/rollout-writer-lock-lifetime.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 

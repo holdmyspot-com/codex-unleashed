@@ -1,0 +1,80 @@
+From a7853987f489ac05407c1f9d5b9d04e57280c6ab Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Tue, 1 Dec 2026 00:46:18 -0500
+Subject: [PATCH] Release rollout writer ownership when its task exits
+
+---
+ codex-rs/rollout/src/recorder.rs       | 10 +++++-----
+ codex-rs/thread-store/src/local/mod.rs | 11 +++++++++++
+ 2 files changed, 16 insertions(+), 5 deletions(-)
+
+diff --git a/codex-rs/rollout/src/recorder.rs b/codex-rs/rollout/src/recorder.rs
+index 3bc16c9..7004d2f 100644
+--- a/codex-rs/rollout/src/recorder.rs
++++ b/codex-rs/rollout/src/recorder.rs
+@@ -146,17 +146,14 @@ enum RolloutCmd {
+ 
+ /// Observable state for the background rollout writer task.
+ struct RolloutWriterTask {
+-    // The task, not just its caller, owns the lock until queued file writes finish.
+-    _writer_lock: Option<Arc<crate::WriterLockGuard>>,
+     handle: Mutex<Option<JoinHandle<()>>>,
+     terminal_failure: Mutex<Option<Arc<IoError>>>,
+ }
+ 
+ impl RolloutWriterTask {
+     /// Create task observability state before spawning the writer.
+-    fn new(writer_lock: Option<Arc<crate::WriterLockGuard>>) -> Self {
++    fn new() -> Self {
+         Self {
+-            _writer_lock: writer_lock,
+             handle: Mutex::new(None),
+             terminal_failure: Mutex::new(None),
+         }
+@@ -1058,10 +1055,13 @@ impl RolloutRecorder {
+         // Spawn a Tokio task that owns the file handle and performs async
+         // writes. Using `tokio::fs::File` keeps everything on the async I/O
+         // driver instead of blocking the runtime.
+-        let writer_task = Arc::new(RolloutWriterTask::new(writer_lock));
++        let writer_task = Arc::new(RolloutWriterTask::new());
+         let writer_task_for_spawn = Arc::clone(&writer_task);
+         let rollout_path_for_spawn = rollout_path.clone();
+         let handle = tokio::task::spawn(async move {
++            // Keep ownership through the last queued write even if all recorder handles drop.
++            // Stale handles must not retain ownership after the writer task has exited.
++            let _writer_lock = writer_lock;
+             let result = rollout_writer(state, rx).await;
+             if let Err(err) = result {
+                 // This is the terminal background-task failure path. Normal I/O failures stay inside
+diff --git a/codex-rs/thread-store/src/local/mod.rs b/codex-rs/thread-store/src/local/mod.rs
+index 006d8c6..26da105 100644
+--- a/codex-rs/thread-store/src/local/mod.rs
++++ b/codex-rs/thread-store/src/local/mod.rs
+@@ -2083,6 +2083,9 @@ mod tests {
+                 .expect_err("competing resume should fail");
+             assert!(matches!(error, ThreadStoreError::Conflict { .. }));
+ 
++            let (old_recorder, _, _) = live_writer::live_writer_parts(&primary, thread_id)
++                .await
++                .expect("obtain recorder before shutdown");
+             primary
+                 .shutdown_thread(thread_id)
+                 .await
+@@ -2096,6 +2099,14 @@ mod tests {
+                 resume_params.history.as_ref().unwrap()
+             ));
+ 
++            assert!(old_recorder.flush().await.is_err());
++            drop(old_recorder);
++            let error = primary
++                .resume_thread(resume_params.clone())
++                .await
++                .expect_err("dropping the old recorder must preserve the new writer lock");
++            assert!(matches!(error, ThreadStoreError::Conflict { .. }));
++
+             let late_edit = RolloutItem::ResponseItem(
+                 ResponseItem::Message {
+                     status: None,
+-- 
+2.43.0
+
