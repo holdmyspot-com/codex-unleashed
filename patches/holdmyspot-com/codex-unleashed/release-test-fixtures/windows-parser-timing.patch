@@ -1,0 +1,111 @@
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 21:54:20 -0500
+Subject: [PATCH] Record Windows parser test process timings
+
+--- a/codex-rs/shell-command/src/command_safety/powershell_parser.rs
++++ b/codex-rs/shell-command/src/command_safety/powershell_parser.rs
+@@ -15,6 +15,7 @@
+ use std::sync::LazyLock;
+ use std::sync::Mutex;
+ use std::sync::PoisonError;
++use std::time::Instant;
+ 
+ const POWERSHELL_PARSER_SCRIPT: &str = include_str!("powershell_parser.ps1");
+ 
+@@ -102,6 +103,19 @@
+     &ENCODED
+ }
+ 
++fn parser_timing(stage: &str, result: &str, started: Instant) {
++    static ENABLED: LazyLock<bool> = LazyLock::new(|| {
++        cfg!(all(windows, test))
++    });
++    if *ENABLED {
++        let elapsed_us = started.elapsed().as_micros();
++        let _ = writeln!(
++            std::io::stderr().lock(),
++            "powershell_parser stage={stage} result={result} elapsed_us={elapsed_us}"
++        );
++    }
++}
++
+ struct PowershellParserProcess {
+     child: Child,
+     stdin: ChildStdin,
+@@ -126,7 +140,11 @@
+             .stdout(Stdio::piped())
+             .stderr(Stdio::null());
+         codex_protocol::shell_environment::scrub_non_inheritable_env_vars(&mut command);
+-        let mut child = command.spawn()?;
++        let started = Instant::now();
++        parser_timing("spawn", "started", started);
++        let child = command.spawn();
++        parser_timing("spawn", if child.is_ok() { "ok" } else { "error" }, started);
++        let mut child = child?;
+         let stdin = match take_child_stdin(&mut child) {
+             Ok(stdin) => stdin,
+             Err(error) => {
+@@ -157,11 +175,35 @@
+         self.next_request_id = self.next_request_id.wrapping_add(1);
+         let mut request_json = serialize_request(&request)?;
+         request_json.push('\n');
+-        self.stdin.write_all(request_json.as_bytes())?;
+-        self.stdin.flush()?;
++        let started = Instant::now();
++        parser_timing("request_flush", "started", started);
++        let written = self.stdin.write_all(request_json.as_bytes());
++        if written.is_err() {
++            parser_timing("request_flush", "write_error", started);
++        }
++        written?;
++        let flushed = self.stdin.flush();
++        parser_timing(
++            "request_flush",
++            if flushed.is_ok() { "ok" } else { "flush_error" },
++            started,
++        );
++        flushed?;
+ 
+         let mut response_line = String::new();
+-        if self.stdout.read_line(&mut response_line)? == 0 {
++        let started = Instant::now();
++        parser_timing("response_read", "started", started);
++        let read = self.stdout.read_line(&mut response_line);
++        parser_timing(
++            "response_read",
++            match &read {
++                Ok(0) => "eof",
++                Ok(_) => "ok",
++                Err(_) => "error",
++            },
++            started,
++        );
++        if read? == 0 {
+             return Err(std::io::Error::new(
+                 ErrorKind::UnexpectedEof,
+                 "PowerShell parser closed stdout",
+@@ -262,8 +304,22 @@
+ }
+ 
+ fn kill_child(child: &mut Child) {
+-    let _ = child.kill();
+-    let _ = child.wait();
++    let started = Instant::now();
++    parser_timing("shutdown_kill", "started", started);
++    let killed = child.kill();
++    parser_timing(
++        "shutdown_kill",
++        if killed.is_ok() { "ok" } else { "error" },
++        started,
++    );
++    let started = Instant::now();
++    parser_timing("shutdown_wait", "started", started);
++    let waited = child.wait();
++    parser_timing(
++        "shutdown_wait",
++        if waited.is_ok() { "ok" } else { "error" },
++        started,
++    );
+ }
+ 
+ #[cfg(all(test, windows))]
