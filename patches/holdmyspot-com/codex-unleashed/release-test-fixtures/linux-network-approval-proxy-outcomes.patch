@@ -1,0 +1,103 @@
+From 521a79f20224beed6c6706ab9ab16db1a82484fd Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 22:41:38 -0500
+Subject: [PATCH] Timestamp dial outcomes and fixture proxy fallback responses
+
+---
+ codex-rs/core/tests/suite/network_approval.rs | 50 ++++++++++---------
+ 1 file changed, 27 insertions(+), 23 deletions(-)
+
+diff --git a/codex-rs/core/tests/suite/network_approval.rs b/codex-rs/core/tests/suite/network_approval.rs
+index 316480e..2110015 100644
+--- a/codex-rs/core/tests/suite/network_approval.rs
++++ b/codex-rs/core/tests/suite/network_approval.rs
+@@ -1142,15 +1142,10 @@ async fn background_network_approval_uses_current_review_settings_and_original_e
+ }
+ 
+ #[derive(Default)]
+-struct FixtureProxyStages {
+-    requests_allowed: usize,
+-    upstream_routes_selected: usize,
+-    upstream_dials_finished: usize,
+-    upstream_responses_finished: usize,
+-}
++struct FixtureProxyStages(Vec<(&'static str, u128)>);
+ 
+ impl FixtureProxyStages {
+-    fn observe(&mut self, event: &tracing::Event<'_>) {
++    fn observe(&mut self, started: Instant, event: &tracing::Event<'_>) {
+         let target = event.metadata().target();
+         if !matches!(
+             target,
+@@ -1174,14 +1169,28 @@ impl FixtureProxyStages {
+             return;
+         };
+         let message = message.trim_start_matches('"');
+-        if message.starts_with("request allowed (") {
+-            self.requests_allowed += 1;
+-        } else if message.starts_with("HTTP upstream route selected (") {
+-            self.upstream_routes_selected += 1;
+-        } else if message.starts_with("HTTP upstream connection ") {
+-            self.upstream_dials_finished += 1;
+-        } else if message.starts_with("HTTP upstream response headers ") {
+-            self.upstream_responses_finished += 1;
++        let stage = [
++            ("request allowed (", "request allowed"),
++            ("HTTP upstream route selected (", "upstream route selected"),
++            (
++                "HTTP upstream connection established (",
++                "upstream dial succeeded",
++            ),
++            ("HTTP upstream connection failed (", "upstream dial failed"),
++            (
++                "HTTP upstream response headers received (",
++                "upstream headers received",
++            ),
++            (
++                "HTTP upstream response headers failed (",
++                "upstream headers failed",
++            ),
++            ("upstream request failed:", "proxy preparing fallback 502"),
++        ]
++        .into_iter()
++        .find_map(|(prefix, stage)| message.starts_with(prefix).then_some(stage));
++        if let Some(stage) = stage {
++            self.0.push((stage, started.elapsed().as_millis()));
+         }
+     }
+ }
+@@ -1212,13 +1221,7 @@ impl Drop for UserNetworkApprovalFixtureTrace {
+             self.observed_model_requests,
+         );
+         let stages = self.proxy_stages.lock().expect("proxy stages poisoned");
+-        eprintln!(
+-            "fixture proxy stages: requests allowed: {}, upstream routes selected: {}, upstream dials finished: {}, upstream responses finished: {}",
+-            stages.requests_allowed,
+-            stages.upstream_routes_selected,
+-            stages.upstream_dials_finished,
+-            stages.upstream_responses_finished,
+-        );
++        eprintln!("fixture proxy stages (name, ms): {:?}", stages.0);
+     }
+ }
+ 
+@@ -1259,7 +1262,7 @@ async fn user_network_approval_once_session_and_denial_semantics(
+             proxy_stages
+                 .lock()
+                 .expect("proxy stages poisoned")
+-                .observe(event)
++                .observe(started, event)
+         });
+     let requirements = CloudConfigBundleFixture::loader_with_enterprise_requirement(format!(
+         "[{requirements_table}]\nenabled = true\nallow_local_binding = true\n"
+@@ -1336,6 +1339,7 @@ async fn user_network_approval_once_session_and_denial_semantics(
+                     granted_for_session = true;
+                 }
+                 EventMsg::ExecCommandEnd(end) => {
++                    trace.mark("matching command completion observed");
+                     trace.command_completions += 1;
+                     assert!(
+                         pending.remove(end.call_id.as_str()),
+-- 
+2.43.0
+
