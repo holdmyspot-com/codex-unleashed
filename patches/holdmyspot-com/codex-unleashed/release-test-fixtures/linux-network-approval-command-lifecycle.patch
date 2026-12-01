@@ -1,0 +1,154 @@
+From ab9cb2e67a0a5efef1d43d0db52e0dccb3e0a387 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 23:39:17 -0500
+Subject: [PATCH] Trace process exit, output drain, and terminal event stages
+
+---
+ codex-rs/core/src/unified_exec/async_watcher.rs   |  5 +++++
+ codex-rs/core/src/unified_exec/process.rs         |  5 +++++
+ codex-rs/core/src/unified_exec/process_manager.rs |  4 ++++
+ codex-rs/core/tests/suite/network_approval.rs     | 13 ++++++++++++-
+ 4 files changed, 26 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/core/src/unified_exec/async_watcher.rs b/codex-rs/core/src/unified_exec/async_watcher.rs
+index 49ae8b2..5d4d137 100644
+--- a/codex-rs/core/src/unified_exec/async_watcher.rs
++++ b/codex-rs/core/src/unified_exec/async_watcher.rs
+@@ -148,6 +148,7 @@ pub(crate) fn start_streaming_output(process: &UnifiedExecProcess, context: &Uni
+         }
+ 
+         output.finish().await;
++        tracing::debug!(name: "codex.unified_exec.fixture_trace.stream_output_drained", "unified exec milestone");
+         output_drained.notify_one();
+     });
+ }
+@@ -178,7 +179,9 @@ pub(crate) fn spawn_exit_watcher(
+ 
+     tokio::spawn(async move {
+         exit_token.cancelled().await;
++        tracing::debug!(name: "codex.unified_exec.fixture_trace.exit_watcher_exit_received", "unified exec milestone");
+         output_drained.notified().await;
++        tracing::debug!(name: "codex.unified_exec.fixture_trace.exit_watcher_drain_received", "unified exec milestone");
+         // Deferred network denial deliberately remains observable for a short
+         // window after process exit. Do not classify the terminal event until
+         // that monitor has settled, even when output closes immediately.
+@@ -344,6 +347,7 @@ pub(crate) async fn emit_exec_end_for_unified_exec(
+     duration: Duration,
+     timed_out: bool,
+ ) {
++    tracing::debug!(name: "codex.unified_exec.fixture_trace.end_publication_entered", "unified exec milestone");
+     let aggregated_output = resolve_aggregated_output(&output_buffer, fallback_output).await;
+     let output = ExecToolCallOutput {
+         exit_code,
+@@ -377,6 +381,7 @@ pub(crate) async fn emit_exec_end_for_unified_exec(
+             },
+         )
+         .await;
++    tracing::debug!(name: "codex.unified_exec.fixture_trace.end_publication_returned", "unified exec milestone");
+ }
+ 
+ #[allow(clippy::too_many_arguments)]
+diff --git a/codex-rs/core/src/unified_exec/process.rs b/codex-rs/core/src/unified_exec/process.rs
+index 6443dfc..46b01aa 100644
+--- a/codex-rs/core/src/unified_exec/process.rs
++++ b/codex-rs/core/src/unified_exec/process.rs
+@@ -410,7 +410,9 @@ impl UnifiedExecProcess {
+             let state_tx = managed.state_tx.clone();
+             let cancellation_token = managed.output.cancellation_token.clone();
+             async move {
++                tracing::debug!(name: "codex.unified_exec.fixture_trace.waiting_for_local_exit", "unified exec milestone");
+                 let exit_code = exit_rx.await.ok();
++                tracing::debug!(name: "codex.unified_exec.fixture_trace.local_exit_received", "unified exec milestone");
+                 let state = state_tx.borrow().clone();
+                 let _ = state_tx.send_replace(state.exited(exit_code));
+                 cancellation_token.cancel();
+@@ -691,6 +693,7 @@ impl UnifiedExecProcess {
+                     chunk = stderr.recv(), if stderr_open => (ExecOutputStream::Stderr, chunk),
+                 };
+                 if let Some(chunk) = chunk {
++                    tracing::debug!(name: "codex.unified_exec.fixture_trace.local_output_received", "unified exec milestone");
+                     output_buffer.lock().await.push_chunk(stream, &chunk);
+                     let _ = output_tx.send(chunk);
+                     output_notify.notify_waiters();
+@@ -700,10 +703,12 @@ impl UnifiedExecProcess {
+                     stderr_open = false;
+                 }
+             }
++            tracing::debug!(name: "codex.unified_exec.fixture_trace.local_output_closed", "unified exec milestone");
+         })
+     }
+ 
+     fn signal_exit(&self, exit_code: Option<i32>) {
++        tracing::debug!(name: "codex.unified_exec.fixture_trace.early_local_exit_received", "unified exec milestone");
+         let state = self.state_rx.borrow().clone();
+         let _ = self.state_tx.send_replace(state.exited(exit_code));
+         self.output.cancellation_token.cancel();
+diff --git a/codex-rs/core/src/unified_exec/process_manager.rs b/codex-rs/core/src/unified_exec/process_manager.rs
+index aaa9d5b..8816cdc 100644
+--- a/codex-rs/core/src/unified_exec/process_manager.rs
++++ b/codex-rs/core/src/unified_exec/process_manager.rs
+@@ -664,12 +664,14 @@ impl UnifiedExecProcessManager {
+         let deadline = start
+             .checked_add(wait)
+             .ok_or_else(|| UnifiedExecError::process_failed("timeout_ms is too large".into()))?;
++        tracing::debug!(name: "codex.unified_exec.fixture_trace.initial_output_collection_entered", "unified exec milestone");
+         let collected_output = Self::collect_output_until_deadline(
+             process.output_handles(),
+             Some(context.session.subscribe_elicitation_pause_state()),
+             deadline,
+         )
+         .await;
++        tracing::debug!(name: "codex.unified_exec.fixture_trace.initial_output_collection_returned", "unified exec milestone");
+         if let Some(completion) = completion.as_mut()
+             && !process.has_exited()
+         {
+@@ -1693,6 +1695,7 @@ impl UnifiedExecProcessManager {
+             return;
+         }
+ 
++        tracing::debug!(name: "codex.unified_exec.fixture_trace.output_collection_paused", "unified exec milestone");
+         let paused_at = Instant::now();
+         while *receiver.borrow() {
+             if receiver.changed().await.is_err() {
+@@ -1700,6 +1703,7 @@ impl UnifiedExecProcessManager {
+             }
+         }
+ 
++        tracing::debug!(name: "codex.unified_exec.fixture_trace.output_collection_resumed", "unified exec milestone");
+         let paused_for = paused_at.elapsed();
+         *deadline += paused_for;
+         if let Some(post_exit_deadline) = post_exit_deadline.as_mut() {
+diff --git a/codex-rs/core/tests/suite/network_approval.rs b/codex-rs/core/tests/suite/network_approval.rs
+index adc016d..5ea9a95 100644
+--- a/codex-rs/core/tests/suite/network_approval.rs
++++ b/codex-rs/core/tests/suite/network_approval.rs
+@@ -1146,6 +1146,14 @@ struct FixtureProxyStages(Vec<(&'static str, u128)>);
+ 
+ impl FixtureProxyStages {
+     fn observe(&mut self, started: Instant, event: &tracing::Event<'_>) {
++        if let Some(stage) = event
++            .metadata()
++            .name()
++            .strip_prefix("codex.unified_exec.fixture_trace.")
++        {
++            self.0.push((stage, started.elapsed().as_millis()));
++            return;
++        }
+         let target = event.metadata().target();
+         if !matches!(
+             target,
+@@ -1221,7 +1229,10 @@ impl Drop for UserNetworkApprovalFixtureTrace {
+             self.observed_model_requests,
+         );
+         let stages = self.proxy_stages.lock().expect("proxy stages poisoned");
+-        eprintln!("fixture proxy stages (name, ms): {:?}", stages.0);
++        eprintln!(
++            "fixture proxy and command stages (name, ms): {:?}",
++            stages.0
++        );
+     }
+ }
+ 
+-- 
+2.43.0
+
