@@ -1,7 +1,27 @@
 From: Codex <codex@localhost>
-Date: Mon, 30 Nov 2026 21:43:31 -0500
+Date: Mon, 30 Nov 2026 21:52:03 -0500
 Subject: [PATCH] Isolate model and auth fixtures in provider tests
 
+diff --git a/codex-rs/tui/tests/suite/external_editor_tests.rs b/codex-rs/tui/tests/suite/external_editor_tests.rs
+index e2b01157e8..7184106589 100644
+--- a/codex-rs/tui/tests/suite/external_editor_tests.rs
++++ b/codex-rs/tui/tests/suite/external_editor_tests.rs
+@@ -63,7 +63,14 @@ async fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+             args.extend(["-c", "tui.fullscreen_transcript=false"]);
+         }
+         let codex = codex_utils_cargo_bin::cargo_bin("codex")?;
+-        let mut terminal = PtyCodex::start_binary(&codex, &repo_root, home, &args, Some(&editor))?;
++        let mut terminal = PtyCodex::start_binary(
++            &codex,
++            &repo_root,
++            home,
++            &args,
++            Some(&editor),
++            /*signed_out*/ false,
++        )?;
+         terminal.wait_for_startup()?;
+         terminal.wait_for_screen("GPT-5.6-Terra").with_context(|| {
+             format!("wait for editor case fullscreen={fullscreen} output={editor_output:?}")
 diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
 index dbdf35ded4..173424cf0a 100644
 --- a/codex-rs/tui/tests/suite/focus_palette.rs
@@ -68,18 +88,19 @@ index dbdf35ded4..173424cf0a 100644
              .stdin(stdin)
              .stdout(stdout)
 diff --git a/codex-rs/tui/tests/suite/provider_defaults.rs b/codex-rs/tui/tests/suite/provider_defaults.rs
-index 2411ad3a92..a26c2d26fc 100644
+index 2411ad3a92..c6bdd34d0c 100644
 --- a/codex-rs/tui/tests/suite/provider_defaults.rs
 +++ b/codex-rs/tui/tests/suite/provider_defaults.rs
-@@ -2,6 +2,7 @@
+@@ -1,7 +1,7 @@
+ //! Resume and fork picker and --last provider defaults through the real CLI and app server.
  
  use super::focus_palette::PtyCodex;
- use super::focus_palette::write_test_config;
+-use super::focus_palette::write_test_config;
 +use super::focus_palette::write_test_config_with_bundled_models;
  use anyhow::Context;
  use anyhow::Result;
  use anyhow::ensure;
-@@ -21,7 +22,7 @@ async fn resume_lists_all_providers_and_fork_keeps_provider_filter() -> Result<(
+@@ -21,7 +21,7 @@ async fn resume_lists_all_providers_and_fork_keeps_provider_filter() -> Result<(
              (false, false, true),
          ] {
              let home = tempfile::tempdir_in("/tmp")?;
@@ -88,7 +109,7 @@ index 2411ad3a92..a26c2d26fc 100644
              let config_path = home.path().join("config.toml");
              let config = std::fs::read_to_string(&config_path)?;
              std::fs::write(
-@@ -122,6 +123,12 @@ async fn selected_gateway_authenticates_before_its_first_chat() -> Result<()> {
+@@ -122,6 +122,12 @@ async fn selected_gateway_authenticates_before_its_first_chat() -> Result<()> {
      let home = tempfile::tempdir()?;
      let cwd = workspace.path().canonicalize()?;
      let profile = home.path().join("work.config.toml");
@@ -101,7 +122,7 @@ index 2411ad3a92..a26c2d26fc 100644
      let auth = home.path().join("auth.json");
      let url = server.uri();
      let trusted = toml::Value::String(cwd.display().to_string());
-@@ -131,6 +138,7 @@ async fn selected_gateway_authenticates_before_its_first_chat() -> Result<()> {
+@@ -131,6 +137,7 @@ async fn selected_gateway_authenticates_before_its_first_chat() -> Result<()> {
              r#"
  model_provider = "openai"
  model = "gpt-5.1"
@@ -109,7 +130,7 @@ index 2411ad3a92..a26c2d26fc 100644
  forced_login_method = "api"
  cli_auth_credentials_store = "file"
  suppress_unstable_features_warning = true
-@@ -150,7 +158,7 @@ requires_openai_auth = true
+@@ -150,7 +157,7 @@ requires_openai_auth = true
  "#
          ),
      )?;
@@ -118,11 +139,19 @@ index 2411ad3a92..a26c2d26fc 100644
          &cwd,
          home,
          &["--profile", "work", "--no-daemon", "verify the gateway"],
-@@ -174,6 +182,7 @@ requires_openai_auth = true
-     terminal.wait_for_screen("Office gateway")?;
+@@ -175,6 +182,15 @@ requires_openai_auth = true
      terminal.write_input(b"\x1b[H\r")?;
      terminal.wait_for_screen("Paste or type your API key")?;
-+    terminal.write_input(b"focus-palette-test")?;
      let deadline = std::time::Instant::now() + Duration::from_secs(/*secs*/ 30);
++    while !terminal.screen_contains("focus-palette-test") {
++        ensure!(
++            std::time::Instant::now() < deadline,
++            "API key input was not displayed: {}",
++            terminal.screen_contents()
++        );
++        terminal.write_input(b"\x1b[200~focus-palette-test\x1b[201~")?;
++        terminal.read_output(Duration::from_millis(/*millis*/ 250))?;
++    }
      while !auth.is_file() && terminal.screen_contains("Paste or type your API key") {
          ensure!(
+             std::time::Instant::now() < deadline,
