@@ -1,0 +1,125 @@
+From 58a7b72e14f553c19cbafda33ba9f08371d6044d Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 23:14:04 -0500
+Subject: [PATCH] Trace synthetic approval probe receipt and shutdown
+ independently
+
+---
+ codex-rs/core/tests/suite/network_approval.rs | 62 ++++++++++++++++++-
+ 1 file changed, 61 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/core/tests/suite/network_approval.rs b/codex-rs/core/tests/suite/network_approval.rs
+index 2110015..adc016d 100644
+--- a/codex-rs/core/tests/suite/network_approval.rs
++++ b/codex-rs/core/tests/suite/network_approval.rs
+@@ -1338,6 +1338,11 @@ async fn user_network_approval_once_session_and_denial_semantics(
+                     trace.mark("session decision submitted");
+                     granted_for_session = true;
+                 }
++                EventMsg::ExecCommandOutputDelta(delta)
++                    if pending.contains(delta.call_id.as_str()) =>
++                {
++                    trace.mark("matching command output observed");
++                }
+                 EventMsg::ExecCommandEnd(end) => {
+                     trace.mark("matching command completion observed");
+                     trace.command_completions += 1;
+@@ -1360,6 +1365,24 @@ async fn user_network_approval_once_session_and_denial_semantics(
+     if !matches!(&completions, Ok(Ok(()))) {
+         trace.observed_model_requests = Some(responses.requests().len());
+     }
++    for id in matching_calls {
++        let path = test.cwd_path().join(format!(".{id}.fixture-probe"));
++        match fs::read_to_string(path) {
++            Ok(contents) => {
++                let stages = contents
++                    .lines()
++                    .filter(|stage| {
++                        matches!(
++                            *stage,
++                            "python started" | "status line received" | "python exiting"
++                        )
++                    })
++                    .collect::<Vec<_>>();
++                eprintln!("fixture client {id}: {stages:?}");
++            }
++            Err(err) => eprintln!("fixture client {id} marker read: {:?}", err.kind()),
++        }
++    }
+     completions.context("matching executions did not finish while port 81 was pending")??;
+     trace.mark("matching command completions received");
+     assert!(granted_for_session);
+@@ -3495,6 +3518,7 @@ async fn start_concurrent_network_requests(
+     ResponseMock,
+     HashMap<String, ExecApprovalRequestEvent>,
+ )> {
++    let trace_clients = trace.is_some();
+     let mut mark = |stage| {
+         if let Some(trace) = trace.as_deref_mut() {
+             trace.mark(stage);
+@@ -3507,10 +3531,11 @@ async fn start_concurrent_network_requests(
+     let mut calls = Vec::new();
+     for &(id, port) in requests {
+         // One request stays connected while the test finishes the other approvals.
+-        let command = network_proxy_request_command(
++        let command = network_proxy_request_command_with_trace(
+             &format!("{NETWORK_TEST_HOST}:{port}"),
+             "PROXY",
+             Duration::from_secs(60),
++            (trace_clients && port == 80).then_some(id),
+         );
+         let args = network_probe_args(&command, &environment.environment_id);
+         calls.push(ev_function_call(id, "exec_command", &args.to_string()));
+@@ -3536,6 +3561,11 @@ async fn start_concurrent_network_requests(
+     let mut prompts = HashMap::new();
+     wait_for_event(&test.codex, |event| {
+         match event {
++            EventMsg::ExecCommandBegin(begin)
++                if requests.iter().any(|(id, _)| *id == begin.call_id.as_str()) =>
++            {
++                mark("fixture command begin observed");
++            }
+             EventMsg::ExecApprovalRequest(approval) => {
+                 mark("observed initial review request");
+                 assert!(
+@@ -3691,7 +3721,37 @@ fn remote_network_proxy_request_command(marker: &str) -> String {
+ }
+ 
+ fn network_proxy_request_command(host: &str, marker: &str, read_timeout: Duration) -> String {
++    network_proxy_request_command_with_trace(host, marker, read_timeout, None)
++}
++
++fn network_proxy_request_command_with_trace(
++    host: &str,
++    marker: &str,
++    read_timeout: Duration,
++    trace_id: Option<&str>,
++) -> String {
+     let read_timeout_secs = read_timeout.as_secs();
++    if let Some(id) = trace_id {
++        return format!(
++            r#"python3 -c "import atexit,os,socket,urllib.parse
++def mark(stage):
++    try:
++        with open('.{id}.fixture-probe', 'a') as f:
++            f.write(stage + '\n')
++    except OSError:
++        pass
++mark('python started')
++atexit.register(mark, 'python exiting')
++proxy = urllib.parse.urlparse(os.environ['HTTP_PROXY'])
++sock = socket.create_connection((proxy.hostname, proxy.port), timeout=10)
++sock.settimeout({read_timeout_secs})
++sock.sendall(b'GET http://{host} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n')
++line = sock.makefile('rb').readline()
++if line:
++    mark('status line received')
++print('{marker}:' + line.decode(errors='replace'))""#
++        );
++    }
+     format!(
+         "python3 -c \"import os,socket,urllib.parse; proxy = urllib.parse.urlparse(os.environ['HTTP_PROXY']); sock = socket.create_connection((proxy.hostname, proxy.port), timeout=10); sock.settimeout({read_timeout_secs}); sock.sendall(b'GET http://{host} HTTP/1.1\\r\\nHost: {host}\\r\\nConnection: close\\r\\n\\r\\n'); print('{marker}:' + sock.makefile('rb').readline().decode(errors='replace'))\""
+     )
+-- 
+2.43.0
+

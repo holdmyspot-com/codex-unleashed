@@ -1,0 +1,41 @@
+From fefa0dbaccadab922739a4ca488fe422b5033f3a Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 30 Nov 2026 22:15:41 -0500
+Subject: [PATCH] Give the sidebar agent transcript test an explicit stack
+
+---
+ .../tui/src/app/sidebar_agent_status_tests.rs  | 18 ++++++++++++++++--
+ 1 file changed, 16 insertions(+), 2 deletions(-)
+
+diff --git a/codex-rs/tui/src/app/sidebar_agent_status_tests.rs b/codex-rs/tui/src/app/sidebar_agent_status_tests.rs
+index afabcbf..488bb17 100644
+--- a/codex-rs/tui/src/app/sidebar_agent_status_tests.rs
++++ b/codex-rs/tui/src/app/sidebar_agent_status_tests.rs
+@@ -297,8 +297,22 @@ async fn active_discovery_supersedes_restored_completion() -> color_eyre::Result
+     Ok(())
+ }
+ 
+-#[tokio::test]
+-async fn opens_agent_transcript_beside_parent_and_returns_to_chooser() -> color_eyre::Result<()> {
++#[test]
++fn opens_agent_transcript_beside_parent_and_returns_to_chooser() -> color_eyre::Result<()> {
++    // Transcript navigation and the embedded app server load full configurations on this thread.
++    std::thread::Builder::new()
++        .stack_size(16 * 1024 * 1024)
++        .spawn(|| {
++            tokio::runtime::Builder::new_current_thread()
++                .enable_all()
++                .build()?
++                .block_on(Box::pin(open_agent_transcript_scenario()))
++        })?
++        .join()
++        .expect("agent transcript test thread panicked")
++}
++
++async fn open_agent_transcript_scenario() -> color_eyre::Result<()> {
+     use crate::app::side_focus::SidebarTarget;
+     use crate::app::test_support::enable_side_retention;
+     use crate::app::test_support::side_frame;
+-- 
+2.43.0
+

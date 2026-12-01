@@ -1,0 +1,123 @@
+From 2560d9515a47986fc261ee99b1b206f0f3ae3178 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 18:05:32 -0500
+Subject: [PATCH] Reuse one app server across external editor test cases
+
+A cold embedded server can spend the model-readiness deadline initializing SQLite under runner contention. Launch one real app server from an isolated home and use a fresh PTY and thread for each editor case. The separate focus palette tests continue exercising fresh embedded startup.
+---
+ .../tui/tests/suite/external_editor_tests.rs  | 47 ++++++++++++-------
+ codex-rs/tui/tests/suite/unix_daemon.rs       | 10 +++-
+ 2 files changed, 39 insertions(+), 18 deletions(-)
+
+diff --git a/codex-rs/tui/tests/suite/external_editor_tests.rs b/codex-rs/tui/tests/suite/external_editor_tests.rs
+index c4ac0b6ea0..e2b01157e8 100644
+--- a/codex-rs/tui/tests/suite/external_editor_tests.rs
++++ b/codex-rs/tui/tests/suite/external_editor_tests.rs
+@@ -1,16 +1,28 @@
+ //! Exercise editor handoff through a terminal, including editors that switch screens.
+ 
++use super::super::unix_daemon;
+ use super::PtyCodex;
+ use super::write_test_config_with_bundled_models;
++use anyhow::Context;
+ use anyhow::Result;
+ use anyhow::ensure;
+ use std::os::fd::AsRawFd;
+ use std::time::Duration;
+ use std::time::Instant;
+ 
+-#[test]
+-fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
++#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++async fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+     let repo_root = codex_utils_cargo_bin::repo_root()?;
++    let daemon_home = tempfile::tempdir_in("/tmp")?;
++    write_test_config_with_bundled_models(daemon_home.path(), &repo_root)?;
++    // The cold app server can be slow on loaded workers, but the socket opens as soon as it is ready.
++    let (mut daemon, endpoint) = unix_daemon::start_with_timeout(
++        daemon_home.path(),
++        &["-c", "sandbox_mode=\"read-only\""],
++        Duration::from_secs(/*secs*/ 180),
++    )
++    .await
++    .context("start the external-editor test app server")?;
+     for (editor_output, fullscreen) in [
+         ("", true),
+         ("printf '\\033[?1049h\\033[2J\\033[Hterminal editor'", true),
+@@ -39,23 +51,23 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+                 },
+             ),
+         )?;
+-        // Give each editor its own app server and wait for the thread before sending Ctrl+G.
+-        let args = if fullscreen {
+-            vec!["--no-daemon", "-c", "sandbox_mode=\"read-only\""]
+-        } else {
+-            vec![
+-                "--no-daemon",
+-                "-c",
+-                "sandbox_mode=\"read-only\"",
+-                "-c",
+-                "tui.fullscreen_transcript=false",
+-            ]
+-        };
+-        let codex = codex_utils_cargo_bin::cargo_bin("codex-tui")
+-            .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
++        // Each PTY has its own home and starts a fresh thread on the live app server.
++        // Keeping the client home separate avoids reopening the daemon's state databases.
++        let mut args = vec![
++            "--remote",
++            endpoint.as_str(),
++            "-c",
++            "sandbox_mode=\"read-only\"",
++        ];
++        if !fullscreen {
++            args.extend(["-c", "tui.fullscreen_transcript=false"]);
++        }
++        let codex = codex_utils_cargo_bin::cargo_bin("codex")?;
+         let mut terminal = PtyCodex::start_binary(&codex, &repo_root, home, &args, Some(&editor))?;
+         terminal.wait_for_startup()?;
+-        terminal.wait_for_screen("GPT-5.6-Terra")?;
++        terminal.wait_for_screen("GPT-5.6-Terra").with_context(|| {
++            format!("wait for editor case fullscreen={fullscreen} output={editor_output:?}")
++        })?;
+         terminal.write_input(b"initial draft")?;
+         terminal.wait_for_screen("initial draft")?;
+         terminal.write_input(b"\x07")?;
+@@ -114,5 +126,6 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+             insta::assert_snapshot!("external_editor_visible_handoff", visible);
+         }
+     }
++    daemon.kill().await?;
+     Ok(())
+ }
+diff --git a/codex-rs/tui/tests/suite/unix_daemon.rs b/codex-rs/tui/tests/suite/unix_daemon.rs
+index 14bce09cb6..e1b0547af4 100644
+--- a/codex-rs/tui/tests/suite/unix_daemon.rs
++++ b/codex-rs/tui/tests/suite/unix_daemon.rs
+@@ -8,6 +8,14 @@ use std::time::Duration;
+ use tokio::process::Child;
+ 
+ pub(super) async fn start(home: &Path, extra_args: &[&str]) -> Result<(Child, String)> {
++    start_with_timeout(home, extra_args, Duration::from_secs(30)).await
++}
++
++pub(super) async fn start_with_timeout(
++    home: &Path,
++    extra_args: &[&str],
++    startup_timeout: Duration,
++) -> Result<(Child, String)> {
+     let socket = codex_app_server_client::app_server_control_socket_path(home)?;
+     let mut daemon = tokio::process::Command::new(codex_utils_cargo_bin::cargo_bin("codex")?)
+         .args(["app-server", "--listen", "unix://"])
+@@ -18,7 +26,7 @@ pub(super) async fn start(home: &Path, extra_args: &[&str]) -> Result<(Child, St
+         .stderr(Stdio::inherit())
+         .kill_on_drop(true)
+         .spawn()?;
+-    tokio::time::timeout(Duration::from_secs(30), async {
++    tokio::time::timeout(startup_timeout, async {
+         while tokio::net::UnixStream::connect(socket.as_path())
+             .await
+             .is_err()
+-- 
+2.43.0
+

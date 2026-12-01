@@ -1,0 +1,169 @@
+From 6e2a017d4731ee454e783d59b5fd89ddf0f59edf Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 22:14:36 -0500
+Subject: [PATCH] Record shell snapshot fixture stage durations
+
+---
+ codex-rs/core/src/shell_snapshot_tests.rs | 48 +++++++++++++++++++++++
+ 1 file changed, 48 insertions(+)
+
+diff --git a/codex-rs/core/src/shell_snapshot_tests.rs b/codex-rs/core/src/shell_snapshot_tests.rs
+index 24d305eabe..351de11dcd 100644
+--- a/codex-rs/core/src/shell_snapshot_tests.rs
++++ b/codex-rs/core/src/shell_snapshot_tests.rs
+@@ -1411,9 +1411,43 @@ async fn snapshot_protects_posix_startup_only_when_it_contains_credentials() ->
+ #[cfg(unix)]
+ #[tokio::test]
+ async fn snapshot_discovers_and_restores_inherited_credential_aliases() -> Result<()> {
++    use std::io::Write;
++    use std::time::Instant;
++
++    struct StageTiming {
++        stage: &'static str,
++        started: Instant,
++    }
++
++    impl StageTiming {
++        fn start(stage: &'static str) -> Self {
++            let _ = writeln!(
++                std::io::stderr().lock(),
++                "snapshot timing stage={stage} started"
++            );
++            Self {
++                stage,
++                started: Instant::now(),
++            }
++        }
++    }
++
++    impl Drop for StageTiming {
++        fn drop(&mut self) {
++            let stage = self.stage;
++            let millis = self.started.elapsed().as_millis();
++            let _ = writeln!(
++                std::io::stderr().lock(),
++                "snapshot timing stage={stage} elapsed_ms={millis}"
++            );
++        }
++    }
++
+     let dir = tempdir()?;
+     let startup = dir.path().join("startup.sh");
++    let timing = StageTiming::start("proxy_start");
+     let started_proxy = credential_snapshot_proxy().await?;
++    drop(timing);
+     let network_proxy = started_proxy.proxy();
+     let shell = Shell {
+         shell_type: ShellType::Bash,
+@@ -1445,6 +1479,7 @@ async fn snapshot_discovers_and_restores_inherited_credential_aliases() -> Resul
+         allow_login_shell: false,
+     };
+     let inherited_path = dir.path().join("inherited-snapshot.sh").abs();
++    let timing = StageTiming::start("inherited_capture");
+     let inherited_credentials = write_shell_snapshot(
+         &shell,
+         &inherited_path,
+@@ -1454,10 +1489,12 @@ async fn snapshot_discovers_and_restores_inherited_credential_aliases() -> Resul
+         /*sandbox*/ None,
+     )
+     .await?;
++    drop(timing);
+     let inherited_snapshot = fs::read_to_string(&inherited_path).await?;
+     assert!(!inherited_snapshot.contains("ghp_hidden_alias_secret"));
+     assert!(!inherited_snapshot.contains("ghp_0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefgh"));
+     assert!(!inherited_snapshot.contains("stripe_live_zyxwvutsrqponmlkjihgfedc"));
++    let timing = StageTiming::start("inherited_replay");
+     let inherited_replay = Command::new("/bin/bash")
+         .arg("-c")
+         .arg(". \"$1\" && printf '%s\\n%s\\n%s' \"${HIDDEN_HEADER-unset}\" \"${UNKNOWN_HEADER-unset}\" \"${STRIPE_HIDDEN_HEADER-unset}\"")
+@@ -1465,6 +1502,7 @@ async fn snapshot_discovers_and_restores_inherited_credential_aliases() -> Resul
+         .arg(inherited_path.as_path())
+         .env_clear()
+         .output()?;
++    drop(timing);
+     assert!(inherited_replay.status.success());
+     assert_eq!(
+         String::from_utf8(inherited_replay.stdout)?,
+@@ -1538,6 +1576,7 @@ async fn snapshot_discovers_and_restores_inherited_credential_aliases() -> Resul
+          credential_function() { printf '%s' 'ghp_hidden_alias_secret'; }\n\
+          unset GH_TOKEN\n",
+     )?;
++    let timing = StageTiming::start("residual_capture");
+     let residual_credential = capture_snapshot(
+         &shell,
+         &dir.path().abs(),
+@@ -1546,6 +1585,7 @@ async fn snapshot_discovers_and_restores_inherited_credential_aliases() -> Resul
+         /*sandbox*/ None,
+     )
+     .await;
++    drop(timing);
+     assert!(
+         residual_credential.is_err(),
+         "snapshot with a credential-bearing shell function must be rejected"
+@@ -1555,6 +1595,7 @@ async fn snapshot_discovers_and_restores_inherited_credential_aliases() -> Resul
+         &startup,
+         "unset PATH\nset -u\nexport GH_TOKEN='ghp_unset_path_secret'\n",
+     )?;
++    let timing = StageTiming::start("unset_path_capture");
+     let (unset_path_snapshot, _) = capture_snapshot(
+         &shell,
+         &dir.path().abs(),
+@@ -1563,6 +1604,7 @@ async fn snapshot_discovers_and_restores_inherited_credential_aliases() -> Resul
+         /*sandbox*/ None,
+     )
+     .await?;
++    drop(timing);
+     assert!(!unset_path_snapshot.contains("declare -x PATH="));
+     assert!(!unset_path_snapshot.contains("ghp_unset_path_secret"));
+ 
+@@ -1577,6 +1619,7 @@ async fn snapshot_discovers_and_restores_inherited_credential_aliases() -> Resul
+                 "unset GH_HOST\nexport GH_ENTERPRISE_TOKEN='{real}'\nexport AUTH_HEADER=\"Bearer $GH_ENTERPRISE_TOKEN\"\n"
+             ),
+         )?;
++        let timing = StageTiming::start("hostless_capture");
+         let (snapshot, credentials) = capture_snapshot(
+             &shell,
+             &dir.path().abs(),
+@@ -1585,6 +1628,7 @@ async fn snapshot_discovers_and_restores_inherited_credential_aliases() -> Resul
+             /*sandbox*/ None,
+         )
+         .await?;
++        drop(timing);
+         assert!(!snapshot.contains(real));
+         let snapshot_file = ShellSnapshotFile {
+             shell_environment_policy: ShellEnvironmentPolicy::default(),
+@@ -1635,6 +1679,7 @@ async fn snapshot_discovers_and_restores_inherited_credential_aliases() -> Resul
+                 shell_environment_policy: policy.clone(),
+                 allow_login_shell: false,
+             };
++            let timing = StageTiming::start("hostless_policy_capture");
+             let (snapshot, credentials) = capture_snapshot(
+                 &shell,
+                 &dir.path().abs(),
+@@ -1643,6 +1688,7 @@ async fn snapshot_discovers_and_restores_inherited_credential_aliases() -> Resul
+                 /*sandbox*/ None,
+             )
+             .await?;
++            drop(timing);
+             assert!(!snapshot.contains(real));
+             let snapshot_file = ShellSnapshotFile {
+                 shell_environment_policy: ShellEnvironmentPolicy::default(),
+@@ -1656,6 +1702,7 @@ async fn snapshot_discovers_and_restores_inherited_credential_aliases() -> Resul
+                 .prepare_child_environment(&network_proxy, env, /*environment_id*/ None)?
+                 .env;
+             snapshot_file.restore_fail_open_aliases(&mut env, /*environment_id*/ None);
++            let timing = StageTiming::start("hostless_policy_replay");
+             let replayed = Command::new("/bin/bash")
+                 .args([
+                     "-c",
+@@ -1666,6 +1713,7 @@ async fn snapshot_discovers_and_restores_inherited_credential_aliases() -> Resul
+                 .env_clear()
+                 .envs(env)
+                 .output()?;
++            drop(timing);
+             assert!(replayed.status.success());
+             let expected =
+                 if policy.exclude.is_empty() && !policy.r#set.contains_key("GH_ENTERPRISE_TOKEN") {
+-- 
+2.43.0
+
