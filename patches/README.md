@@ -155,6 +155,7 @@ The release applies these patches in this order:
 141. [release-test-fixtures/terminfo-snapshot-path.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/terminfo-snapshot-path.patch)
 142. [release-test-fixtures/registry-immediate-fixture.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/registry-immediate-fixture.patch)
 143. [release-test-fixtures/windows-stdio-exit-event.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/windows-stdio-exit-event.patch)
+144. [release-test-fixtures/package-smoke-session.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/package-smoke-session.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 
