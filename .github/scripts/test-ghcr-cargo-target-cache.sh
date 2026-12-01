@@ -97,11 +97,18 @@ JS
 printf executable > "$release/deps/codex-fixture"
 ln "$release/deps/codex-fixture" "$release/codex"
 if [[ "${CARGO_CACHE_PARTS:-}" == 1 ]]; then
-  python3 - "$release/deps" <<'PY'
+  python3 - "$release" <<'PY'
 from pathlib import Path
 import sys
-for index in range(32):
-    (Path(sys.argv[1]) / f"libdependency_{index}-{index:016x}.rlib").write_text("dependency")
+release = Path(sys.argv[1])
+# 32 packages, each with a library unit; the first also has a test unit, which joins its package's group.
+units = [(index, index) for index in range(32)] + [(0, 32)]
+for package, unit in units:
+    (release / "deps" / f"libdependency_{package}-{unit:016x}.rlib").write_text("dependency")
+    fingerprint = release / ".fingerprint" / f"dependency_{package}-{unit:016x}"
+    fingerprint.mkdir(parents=True)
+    (fingerprint / f"lib-dependency_{package}").write_text(f"{unit:016x}")
+    (fingerprint / f"lib-dependency_{package}.json").write_text('{"deps":[]}')
 PY
 fi
 
@@ -114,11 +121,11 @@ const fs = require('node:fs');
 const manifest = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 assert.equal(manifest.artifactType, 'application/vnd.codex-unleashed.cargo-target.v2');
 const groups = manifest.layers.map(layer => layer.annotations['io.holdmyspot.cargo.group']);
-const steps = groups.filter(group => !group.startsWith('unit-'));
+const steps = groups.filter(group => !group.startsWith('pkg-'));
 assert.ok(steps.length <= 2, 'one build step must share an archive across its executable and unhashed outputs, plus metadata');
-// Each hashed compilation unit forms its own group, named by its metadata hash.
-assert.equal(groups.length - steps.length, 32, 'each unit must have its own archive');
-assert.ok(groups.includes('unit-000000000000001f'), 'a unit group must be named by its metadata hash');
+// Each package forms one group, named by its fingerprints' package name, whatever its number of units.
+assert.equal(groups.length - steps.length, 32, 'each package must have its own archive');
+assert.ok(groups.includes('pkg-dependency_31'), 'a package group must be named by its package');
 JS
   bash "$cache" push-partial "$repository" "$tag" "$fixture/source target" rust-v0.164.0 > "$fixture/unchanged.log"
   grep -q 'transferred_bytes=0 ' "$fixture/unchanged.log"
@@ -292,7 +299,7 @@ const fs = require('node:fs');
 const layers = path => JSON.parse(fs.readFileSync(path, 'utf8')).layers;
 const before = new Map(layers(process.argv[2]).map(layer => [layer.annotations['io.holdmyspot.cargo.group'], layer.digest]));
 const after = new Map(layers(process.argv[3]).map(layer => [layer.annotations['io.holdmyspot.cargo.group'], layer.digest]));
-assert.equal([...after.keys()].filter(group => !group.startsWith('unit-')).length, 3, 'two build steps need two output archives and metadata');
+assert.equal([...after.keys()].filter(group => !group.startsWith('pkg-')).length, 3, 'two build steps need two output archives and metadata');
 assert.equal(after.get('bootstrap'), before.get('bootstrap'), 'new step must reuse earlier output archive');
 assert.ok(after.has('codex-app-server'));
 JS
@@ -359,12 +366,14 @@ ws_seed_tag="cargo-ws-v1-$target-$(layered_digest workspace-seed)"
 deps_tag="cargo-deps-v1-$target-$(layered_digest dependencies)"
 deps_seed_tag="cargo-deps-v1-$target-$(layered_digest dependency-seed)"
 layered="$fixture/layered target"
-mkdir -p "$layered/$target/ci-test/deps" "$layered/$target/ci-test/.fingerprint/serde-0123456789abcdef"
+mkdir -p "$layered/$target/ci-test/deps" "$layered/$target/ci-test/.fingerprint/serde-0123456789abcdef" \
+  "$layered/$target/ci-test/.fingerprint/codex-core-1111111111111111"
 printf serde > "$layered/$target/ci-test/deps/libserde-0123456789abcdef.rlib"
 printf fingerprint > "$layered/$target/ci-test/.fingerprint/serde-0123456789abcdef/lib-serde"
 printf core > "$layered/$target/ci-test/deps/libcodex_core-1111111111111111.rlib"
+printf fingerprint > "$layered/$target/ci-test/.fingerprint/codex-core-1111111111111111/lib-codex_core"
 printf 'os=fixture\n' > "$layered/.codex-native-abi"
-printf '{"packages":[{"name":"codex-core","targets":[{"name":"codex_core"}]}]}' > "$fixture/workspace.json"
+printf '{"packages":[{"name":"codex-core"}]}' > "$fixture/workspace.json"
 export CARGO_CACHE_WORKSPACE_METADATA="$fixture/workspace.json"
 bash "$cache" push "$repository" "$ws_tag" "$layered" rust-v0.164.0 "$ws_seed_tag"
 test "$(oras resolve "$repository:$ws_tag")" = "$(oras resolve "$repository:$ws_seed_tag")"
@@ -418,9 +427,12 @@ derive_state "$fixture/state-cold"
 bash "$layers" restore "$fixture/state-cold" "$fixture/orchestrated cold" "cargo-seed-v2-orchestrated-$(layered_digest legacy)"
 test "$(state_value "$fixture/state-cold" restored)" = none
 orchestrated="$fixture/orchestrated target"
-mkdir -p "$orchestrated/release/deps"
+mkdir -p "$orchestrated/release/deps" "$orchestrated/release/.fingerprint/serde-0123456789abcdef" \
+  "$orchestrated/release/.fingerprint/codex-core-1111111111111111"
 printf serde > "$orchestrated/release/deps/libserde-0123456789abcdef.rlib"
+printf fingerprint > "$orchestrated/release/.fingerprint/serde-0123456789abcdef/lib-serde"
 printf core > "$orchestrated/release/deps/libcodex_core-1111111111111111.rlib"
+printf fingerprint > "$orchestrated/release/.fingerprint/codex-core-1111111111111111/lib-codex_core"
 printf 'os=fixture\n' > "$orchestrated/.codex-native-abi"
 bash "$layers" save "$fixture/state-cold" "$orchestrated" true "$fixture/workspace.json" 2>&1 | tee "$fixture/layers-save.log"
 test "$(grep -c 'transferred_bytes=0 ' "$fixture/layers-save.log")" = 1

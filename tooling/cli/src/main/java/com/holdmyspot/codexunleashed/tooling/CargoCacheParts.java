@@ -39,13 +39,16 @@ import tools.jackson.databind.node.ObjectNode;
  * Transfers build-step output groups through the authenticated inherited ORAS environment
  * and GNU tar; {@link CargoCacheKeys} names them.
  * <p>
- * Each compilation unit's outputs (its {@code deps} files, {@code build} directory and {@code .fingerprint} directory,
- * all named by the unit's metadata hash) form one group of their own, so a rebuild changes only the groups of the units
- * it rebuilt, and every other group is reused by signature without an upload. With
- * {@code CARGO_CACHE_WORKSPACE_METADATA} naming the workspace's {@code cargo metadata --no-deps} output, third-party
- * units form {@code dep-} groups and workspace units {@code ws-} groups, and {@code --layer dependencies} publishes only
- * the {@code dep-} groups and the {@code native-abi} group, which holds the root {@code .codex-native-abi} record;
- * without it every unit forms a {@code unit-} group. Other paths keep their build-step group.
+ * Each package's compilation units (every unit's {@code deps} files, {@code build} directory and {@code .fingerprint}
+ * directory, all named by the unit's metadata hash) form one group, so a rebuild changes only the groups of the
+ * packages it rebuilt, and every other group is reused by signature without an upload. Cargo's fingerprints name each
+ * unit's package. With {@code CARGO_CACHE_WORKSPACE_METADATA} naming the workspace's
+ * {@code cargo metadata --no-deps} output, each workspace package forms a {@code ws-<package>} group and each
+ * third-party package, told apart by version and source through Cargo's package id hash, a
+ * {@code dep-<package>-<package id hash>} group; {@code --layer dependencies} publishes only the {@code dep-} groups
+ * and the {@code native-abi} group, which holds the root {@code .codex-native-abi} record. Without it every package
+ * forms a {@code pkg-} group named like a {@code dep-} group. Other paths, including the outputs of a unit that has
+ * no fingerprint, keep their build-step group.
  * <p>
  * Blobs move through {@code oras cp}, between the registry and a local OCI image layout, with
  * {@code CARGO_CACHE_CONCURRENCY} (default {@value #DEFAULT_CONCURRENCY}) blobs in flight. A push skips the blobs that
@@ -79,17 +82,23 @@ public final class CargoCacheParts
         "bootstrap", "bwrap", "codex-responses-api-proxy", "codex-code-mode-host", "codex",
         "codex-app-server", "codex-windows-sandbox-setup", "codex-windows-sandbox-service",
         "codex-command-runner", "final", "metadata");
-    /** Group prefix of third-party compilation units, followed by the unit's metadata hash. */
+    /**
+     * Group prefix of a third-party package's compilation units, followed by the package name and, when known, its
+     * package id hash.
+     */
     public static final String DEPENDENCY_GROUP = "dep-";
-    /** Group prefix of workspace compilation units, followed by the unit's metadata hash. */
+    /** Group prefix of a workspace package's compilation units, followed by the package name. */
     public static final String WORKSPACE_GROUP = "ws-";
     /**
      * Group of the native ABI record at the output directory's root, which a restore compares with the runner's own;
      * a dependency layer carries it beside the third-party groups.
      */
     public static final String NATIVE_ABI_GROUP = "native-abi";
-    /** Group prefix of compilation units when the workspace's crates are unknown, followed by the unit's hash. */
-    public static final String UNIT_GROUP = "unit-";
+    /**
+     * Group prefix of a package's compilation units when the workspace's packages are unknown, followed by the package
+     * name and, when known, its package id hash.
+     */
+    public static final String PACKAGE_GROUP = "pkg-";
     /** Blobs that one transfer moves at once unless {@code CARGO_CACHE_CONCURRENCY} says otherwise. */
     public static final int DEFAULT_CONCURRENCY = 16;
     /**
@@ -108,8 +117,8 @@ public final class CargoCacheParts
     private static final Pattern UNIT_DIRECTORY = Pattern.compile("([A-Za-z0-9_-]+)-([0-9a-f]{16})");
     /** A unit output file directly under {@code deps}: the crate name, the unit's metadata hash and any extension. */
     private static final Pattern UNIT_FILE = Pattern.compile("([A-Za-z0-9_-]+?)-([0-9a-f]{16})(\\.[A-Za-z0-9.]+)?");
-    /** Extensions whose files rustc names with a {@code lib} prefix before the crate name. */
-    private static final Pattern LIBRARY_EXTENSION = Pattern.compile("\\.(rlib|rmeta|so|dylib|a)");
+    /** A fingerprint's value as Cargo writes it beside the fingerprint: a 64-bit hash in little-endian hexadecimal. */
+    private static final Pattern FINGERPRINT_VALUE = Pattern.compile("[0-9a-f]{16}");
     /** A line of {@code oras cp} reporting a blob that the destination already held. */
     private static final Pattern EXISTING_BLOB = Pattern.compile("(?m)^Exists\\s+([0-9a-f]{12})\\s");
     /** Prevents construction. */
@@ -305,8 +314,8 @@ public final class CargoCacheParts
      * @param scope borrowed serialization and timestamp services
      * @param target idle existing output directory
      * @param step saving step for previously unseen files
-     * @return sorted groups of sorted content/metadata entries, with every compilation unit in its own {@code unit-}
-     *     group
+     * @return sorted groups of sorted content/metadata entries, with each package's compilation units in one
+     *     {@code pkg-} group
      * @throws IOException if stored owners, path types or filesystem operations are invalid
      */
     public static Map<String, List<List<Object>>> collect(ToolingScope scope, Path target, String step)
@@ -316,14 +325,14 @@ public final class CargoCacheParts
     }
 
     /**
-     * Describes all owned paths using the original level-by-level sorted traversal and exact metadata, putting each
-     * compilation unit's paths in a group of their own.
+     * Describes all owned paths using the original level-by-level sorted traversal and exact metadata, putting the
+     * paths of each package's compilation units in one group.
      *
      * @param scope borrowed serialization and timestamp services
      * @param target idle existing output directory
      * @param step saving step for previously unseen files
-     * @param workspace the normalized names of the workspace's packages and targets, which separate {@code ws-} from
-     *     {@code dep-} groups, or null to put every unit in a {@code unit-} group
+     * @param workspace the names of the workspace's packages, which separate {@code ws-} from {@code dep-} groups, or
+     *     null to put every package in a {@code pkg-} group
      * @return sorted groups of sorted content/metadata entries
      * @throws IOException if stored owners, path types or filesystem operations are invalid
      */
@@ -389,22 +398,14 @@ public final class CargoCacheParts
                 orElse(owners.get(paths.getFirst()));
             for (String path : paths) owners.put(path, owner);
         }
+        Map<String, CargoPackage> packages = packages(scope, target, entries.keySet());
         Map<String, String> units = new HashMap<>();
-        Set<String> workspaceUnits = new HashSet<>();
         for (String relative : entries.keySet())
         {
-            String unit = unitGroup(relative, workspace);
-            if (unit == null) continue;
-            units.put(relative, unit);
-            if (unit.startsWith(WORKSPACE_GROUP)) workspaceUnits.add(unit.substring(WORKSPACE_GROUP.length()));
+            CargoPackage owner = packages.get(unitHash(relative));
+            // A unit without a fingerprint cannot be attributed to a package, so it stays in its build-step group.
+            if (owner != null) units.put(relative, owner.group(workspace));
         }
-        // A unit is a workspace unit when any of its paths names a workspace crate, so its files never split.
-        units.replaceAll((relative, unit) ->
-        {
-            if (unit.startsWith(DEPENDENCY_GROUP) && workspaceUnits.contains(unit.substring(DEPENDENCY_GROUP.length())))
-                return WORKSPACE_GROUP + unit.substring(DEPENDENCY_GROUP.length());
-            return unit;
-        });
         if (entries.containsKey(".codex-native-abi")) units.put(".codex-native-abi", NATIVE_ABI_GROUP);
         // GNU tar archives a hard link as a link only to a member of the same archive, so a linked set stays together.
         for (List<String> paths : hardlinks.values())
@@ -433,61 +434,99 @@ public final class CargoCacheParts
     }
 
     /**
-     * Returns the group of a path inside a compilation unit: its {@code build} or {@code .fingerprint} directory, or one
-     * of its files directly under {@code deps}. The group is named by the unit's metadata hash, which every path of the
-     * unit carries, while its package and crate names may differ.
+     * Returns the metadata hash of the compilation unit that a path belongs to: the unit's {@code build} or
+     * {@code .fingerprint} directory and everything below it, or one of its files directly under {@code deps}.
      *
      * @param relative a target-relative path with {@code /} separators
-     * @param workspace normalized workspace package and target names, or null when they are unknown
-     * @return the unit's group, or null for a path outside every unit
+     * @return the unit's metadata hash, or null for a path outside every unit
      */
-    static String unitGroup(String relative, Set<String> workspace)
+    private static String unitHash(String relative)
     {
         String[] components = relative.split("/");
         for (int i = 0; i + 1 < components.length; ++i)
         {
-            // The unit's name as written, and its crate name.
-            String stem;
-            String crate;
-            String hash;
+            Matcher unit;
             if (components[i].equals("build") || components[i].equals(".fingerprint"))
-            {
-                Matcher unit = UNIT_DIRECTORY.matcher(components[i + 1]);
-                if (!unit.matches()) continue;
-                stem = unit.group(1);
-                crate = stem;
-                hash = unit.group(2);
-            }
+                unit = UNIT_DIRECTORY.matcher(components[i + 1]);
             else if (components[i].equals("deps") && i + 2 == components.length)
-            {
-                Matcher unit = UNIT_FILE.matcher(components[i + 1]);
-                if (!unit.matches()) continue;
-                stem = unit.group(1);
-                crate = stem;
-                hash = unit.group(2);
-                // rustc prefixes library files with "lib", so liblibc-<hash>.rlib belongs to the crate libc.
-                if (unit.group(3) != null && LIBRARY_EXTENSION.matcher(unit.group(3)).matches() &&
-                    stem.startsWith("lib") && stem.length() > 3)
-                    crate = stem.substring(3);
-            }
+                unit = UNIT_FILE.matcher(components[i + 1]);
             else
                 continue;
-            if (workspace == null) return UNIT_GROUP + hash;
-            // Package names keep their hyphens in build and .fingerprint; crate names in deps replace them.
-            if (workspace.contains(crate.replace('-', '_')) || workspace.contains(stem.replace('-', '_')))
-                return WORKSPACE_GROUP + hash;
-            return DEPENDENCY_GROUP + hash;
+            if (unit.matches()) return unit.group(2);
         }
         return null;
     }
 
     /**
-     * Reads the normalized package and target names from the workspace metadata that
-     * {@code CARGO_CACHE_WORKSPACE_METADATA} names.
+     * Identifies the package of each compilation unit that has a fingerprint directory.
+     * <p>
+     * Cargo names a unit's fingerprint directory {@code <package>-<metadata hash>}. Beside each {@code <kind>.json}
+     * fingerprint it writes a {@code <kind>} file holding the fingerprint's value in little-endian hexadecimal, and
+     * each fingerprint lists its dependencies as {@code [package id hash, crate name, public, fingerprint value]}. A
+     * unit's package id hash, which Cargo derives from the package's name, version and source, is therefore read from
+     * any fingerprint that depends on it; a unit that nothing depends on, such as a test binary, has none.
+     *
+     * @param scope borrowed JSON parser
+     * @param target the output directory
+     * @param relatives the output directory's target-relative paths
+     * @return each unit's metadata hash mapped to its package
+     * @throws IOException if a fingerprint file cannot be read
+     */
+    private static Map<String, CargoPackage> packages(ToolingScope scope, Path target, Set<String> relatives)
+        throws IOException
+    {
+        Map<String, String> names = new HashMap<>();
+        Map<Long, String> unitOfFingerprint = new HashMap<>();
+        Map<Long, Long> packageOfFingerprint = new HashMap<>();
+        for (String relative : relatives)
+        {
+            String[] components = relative.split("/");
+            int last = components.length - 1;
+            int directory = last;
+            while (directory >= 0 && !components[directory].equals(".fingerprint")) --directory;
+            if (directory < 0 || directory == last) continue;
+            Matcher unit = UNIT_DIRECTORY.matcher(components[directory + 1]);
+            if (!unit.matches()) continue;
+            names.put(unit.group(2), unit.group(1));
+            if (directory + 2 != last || !components[last].endsWith(".json")) continue;
+            String value = relative.substring(0, relative.length() - ".json".length());
+            if (!relatives.contains(value)) continue;
+            String text = Files.readString(target.resolve(value), StandardCharsets.ISO_8859_1).strip();
+            if (!FINGERPRINT_VALUE.matcher(text).matches()) continue;
+            unitOfFingerprint.put(Long.reverseBytes(Long.parseUnsignedLong(text, 16)), unit.group(2));
+            JsonNode fingerprint;
+            try
+            {
+                fingerprint = scope.getJsonMapper().readTree(Files.readString(target.resolve(relative)));
+            }
+            catch (tools.jackson.core.JacksonException unreadable)
+            {
+                // A fingerprint of a format that this helper does not know only leaves its dependencies unidentified.
+                continue;
+            }
+            for (JsonNode dependency : fingerprint.path("deps"))
+                if (dependency.path(0).isIntegralNumber() && dependency.path(3).isIntegralNumber())
+                    packageOfFingerprint.put(dependency.path(3).bigIntegerValue().longValue(),
+                        dependency.path(0).bigIntegerValue().longValue());
+        }
+        Map<String, String> ids = new HashMap<>();
+        for (Map.Entry<Long, Long> dependency : packageOfFingerprint.entrySet())
+        {
+            String hash = unitOfFingerprint.get(dependency.getKey());
+            if (hash != null) ids.put(hash, String.format(java.util.Locale.ROOT, "%016x", dependency.getValue()));
+        }
+        Map<String, CargoPackage> packages = new HashMap<>();
+        for (Map.Entry<String, String> unit : names.entrySet())
+            packages.put(unit.getKey(), new CargoPackage(unit.getValue(), ids.get(unit.getKey())));
+        return packages;
+    }
+
+    /**
+     * Reads the package names from the workspace metadata that {@code CARGO_CACHE_WORKSPACE_METADATA} names.
      *
      * @param scope borrowed JSON parser
      * @param environment inherited environment
-     * @return the names with {@code -} replaced by {@code _}, or null when the variable is unset or empty
+     * @return the workspace's package names, or null when the variable is unset or empty
      * @throws IOException if the metadata cannot be read or has no packages
      */
     private static Set<String> workspaceNames(ToolingScope scope, Map<String, String> environment) throws IOException
@@ -498,12 +537,7 @@ public final class CargoCacheParts
         if (!packages.isArray() || packages.isEmpty())
             throw new IOException("Workspace metadata lists no packages: " + metadata);
         Set<String> names = new HashSet<>();
-        for (JsonNode workspacePackage : packages)
-        {
-            names.add(workspacePackage.path("name").asString().replace('-', '_'));
-            for (JsonNode target : workspacePackage.path("targets"))
-                names.add(target.path("name").asString().replace('-', '_'));
-        }
+        for (JsonNode workspacePackage : packages) names.add(workspacePackage.path("name").asString());
         return names;
     }
 
@@ -1016,7 +1050,7 @@ public final class CargoCacheParts
             String group = layer.path("annotations").path(GROUP).asString();
             String signature = layer.path("annotations").path(INPUTS).asString();
             if (STEPS.contains(group) || group.startsWith(DEPENDENCY_GROUP) || group.startsWith(WORKSPACE_GROUP) ||
-                group.startsWith(UNIT_GROUP) || group.equals(NATIVE_ABI_GROUP))
+                group.startsWith(PACKAGE_GROUP) || group.equals(NATIVE_ABI_GROUP))
                 signatures.put(group, signature);
             if (present.contains(signature))
             {
@@ -1363,6 +1397,33 @@ public final class CargoCacheParts
      */
     private record Manifest(JsonNode content, String digest)
     {
+    }
+
+    /**
+     * A Cargo package that owns compilation units.
+     *
+     * @param name the package name
+     * @param id Cargo's package id hash in hexadecimal, or null when no fingerprint names it
+     */
+    private record CargoPackage(String name, String id)
+    {
+        /**
+         * Returns the group of the package's units.
+         *
+         * @param workspace the workspace's package names, or null when they are unknown
+         * @return the group's name
+         */
+        private String group(Set<String> workspace)
+        {
+            if (workspace != null && workspace.contains(name)) return WORKSPACE_GROUP + name;
+            String prefix;
+            if (workspace == null)
+                prefix = PACKAGE_GROUP;
+            else
+                prefix = DEPENDENCY_GROUP;
+            if (id == null) return prefix + name;
+            return prefix + name + "-" + id;
+        }
     }
 
     /**

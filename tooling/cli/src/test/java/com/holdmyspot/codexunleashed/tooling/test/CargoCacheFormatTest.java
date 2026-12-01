@@ -41,7 +41,8 @@ public final class CargoCacheFormatTest
     private static final Map<Integer, String> FINGERPRINTS =
         Map.of(1, "70fc06b320b818b9b9e350ce24818dd7c21c4ecf01c584f29c4352e445fadfde",
             2, "3b975555eddf784efdf38ff3a392f6cf8f31857a1a1ae37be7d474080c4eded7",
-            3, "307e257bf44457b444c2ff090cf0b3dd6e0d3ca26a805f7a9f84e9457b32f811");
+            3, "307e257bf44457b444c2ff090cf0b3dd6e0d3ca26a805f7a9f84e9457b32f811",
+            4, "9a5a2c5da68cffaf04196fa894c55ae9329c6df4ef4bd5523f0875e7662fc451");
     /** Digest-index field names and version for each format version; the index exists only on POSIX file systems. */
     private static final Map<Integer, String> INDEX_SHAPES = Map.of(
         1, "[files, format_version, hashed_at_nanos] " +
@@ -49,6 +50,8 @@ public final class CargoCacheFormatTest
         2, "[files, format_version, hashed_at_nanos] " +
             "[changed_nanos, digest, file_key, modified_nanos, size] format_version=1",
         3, "[files, format_version, hashed_at_nanos] " +
+            "[changed_nanos, digest, file_key, modified_nanos, size] format_version=1",
+        4, "[files, format_version, hashed_at_nanos] " +
             "[changed_nanos, digest, file_key, modified_nanos, size] format_version=1");
     /** A fixed modification time for every fixture path. */
     private static final FileTime FIXED = FileTime.from(Instant.parse("2026-01-02T03:04:05Z"));

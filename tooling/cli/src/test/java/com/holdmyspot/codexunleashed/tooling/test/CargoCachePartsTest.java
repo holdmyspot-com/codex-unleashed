@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -216,44 +217,49 @@ public final class CargoCachePartsTest
     }
 
     /**
-     * Puts each compilation unit's files, named by its metadata hash, in a group of their own, third-party units in
-     * {@code dep-} groups and workspace units in {@code ws-} groups, and leaves other paths in their build-step group.
+     * Puts the files of all of a package's compilation units in one group: third-party packages in {@code dep-}
+     * groups named by package and package id hash, workspace packages in {@code ws-} groups named by package, and paths
+     * outside every fingerprinted unit in their build-step group.
      *
      * @throws IOException if fixture storage fails
      */
-    @Test public void eachUnitFormsItsOwnGroup() throws IOException
+    @Test public void eachPackageFormsOneGroup() throws IOException
     {
         try (Fixture fixture = new Fixture())
         {
             fixture.writeUnits();
             Map<String, List<List<Object>>> groups = CargoCacheParts.collect(fixture.scope, fixture.target, "codex",
-                Set.of("codex_core", "all"));
+                Set.of("codex-core"));
             Map<String, String> groupOf = new HashMap<>();
             for (Map.Entry<String, List<List<Object>>> group : groups.entrySet())
                 for (List<Object> entry : group.getValue()) groupOf.put((String) entry.getFirst(), group.getKey());
-            String serde = CargoCacheParts.DEPENDENCY_GROUP + "0123456789abcdef";
-            for (String path : List.of("ci-test/deps/libserde-0123456789abcdef.rlib",
+            // The library, the build script and the build script's run are three units of one package.
+            String serde = CargoCacheParts.DEPENDENCY_GROUP + "serde-ffffffffffffffff";
+            List<String> serdePaths = List.of("ci-test/deps/libserde-0123456789abcdef.rlib",
                 "ci-test/deps/serde-0123456789abcdef.d", "ci-test/.fingerprint/serde-0123456789abcdef",
-                "ci-test/.fingerprint/serde-0123456789abcdef/lib-serde"))
-                requireThat(groupOf.get(path), path).isEqualTo(serde);
-            requireThat(groupOf.get("ci-test/build/serde-fedcba9876543210/output"), "buildScriptRunUnit").
-                isEqualTo(CargoCacheParts.DEPENDENCY_GROUP + "fedcba9876543210");
-            String libc = CargoCacheParts.DEPENDENCY_GROUP + "3333333333333333";
+                "ci-test/.fingerprint/serde-0123456789abcdef/lib-serde",
+                "ci-test/.fingerprint/serde-0123456789abcdef/lib-serde.json",
+                "ci-test/build/serde-aaaaaaaaaaaaaaaa/build-script-build",
+                "ci-test/.fingerprint/serde-aaaaaaaaaaaaaaaa/build-script-build-script-build.json",
+                "ci-test/build/serde-fedcba9876543210/output",
+                "ci-test/.fingerprint/serde-fedcba9876543210/run-build-script-build-script-build");
+            for (String path : serdePaths) requireThat(groupOf.get(path), path).isEqualTo(serde);
+            String libc = CargoCacheParts.DEPENDENCY_GROUP + "libc-0000000000000022";
             requireThat(groupOf.get("ci-test/deps/liblibc-3333333333333333.rlib"), "libcUnit").isEqualTo(libc);
             requireThat(groupOf.get("ci-test/deps/libc-3333333333333333.d"), "libcDependencyInfo").isEqualTo(libc);
             requireThat(groupOf.get("ci-test/.fingerprint/libc-3333333333333333/lib-libc"), "libcFingerprint").
                 isEqualTo(libc);
-            String core = CargoCacheParts.WORKSPACE_GROUP + "1111111111111111";
-            requireThat(groupOf.get("ci-test/deps/libcodex_core-1111111111111111.rlib"), "workspaceUnit").
+            String core = CargoCacheParts.WORKSPACE_GROUP + "codex-core";
+            requireThat(groupOf.get("ci-test/deps/libcodex_core-1111111111111111.rlib"), "workspaceLibrary").
                 isEqualTo(core);
             requireThat(groupOf.get("ci-test/.fingerprint/codex-core-1111111111111111/lib-codex_core"),
                 "workspaceFingerprint").isEqualTo(core);
-            String test = CargoCacheParts.WORKSPACE_GROUP + "2222222222222222";
-            requireThat(groupOf.get("ci-test/deps/all-2222222222222222"), "workspaceTest").isEqualTo(test);
-            // The fingerprint names a package outside the workspace names, but its unit's test binary is a workspace
-            // target, so the whole unit stays in one workspace group.
-            requireThat(groupOf.get("ci-test/.fingerprint/codex-tests-2222222222222222/test-integration-test-all"),
-                "unitNeverSplits").isEqualTo(test);
+            // A test binary that nothing depends on has no package id, but its fingerprint names its package.
+            requireThat(groupOf.get("ci-test/deps/codex_core-2222222222222222"), "workspaceTest").isEqualTo(core);
+            requireThat(groupOf.get("ci-test/.fingerprint/codex-core-2222222222222222/test-lib-codex_core"),
+                "workspaceTestFingerprint").isEqualTo(core);
+            requireThat(groupOf.get("ci-test/deps/liborphan-4444444444444444.rlib"), "unfingerprintedUnit").
+                isEqualTo("codex");
             requireThat(groupOf.get("ci-test/codex"), "outsideUnits").isEqualTo("codex");
             requireThat(groupOf.get("ci-test/deps"), "sharedDirectory").isEqualTo("metadata");
             requireThat(groupOf.get(".codex-native-abi"), "nativeAbi").isEqualTo(CargoCacheParts.NATIVE_ABI_GROUP);
@@ -262,8 +268,8 @@ public final class CargoCachePartsTest
             for (String group : unknown.keySet())
                 requireThat(group.startsWith(CargoCacheParts.DEPENDENCY_GROUP) ||
                     group.startsWith(CargoCacheParts.WORKSPACE_GROUP), "unclassifiedGroup").isFalse();
-            requireThat(unknown.get(CargoCacheParts.UNIT_GROUP + "0123456789abcdef").size(), "unclassifiedUnit").
-                isEqualTo(4);
+            requireThat(unknown.get(CargoCacheParts.PACKAGE_GROUP + "serde-ffffffffffffffff"), "unclassifiedPackage").
+                isEqualTo(groups.get(serde));
         }
     }
 
@@ -417,8 +423,7 @@ public final class CargoCachePartsTest
         {
             fixture.writeUnits();
             Path metadata = fixture.root.resolve("workspace.json");
-            Files.writeString(metadata, "{\"packages\":[{\"name\":\"codex-core\",\"targets\":[{\"name\":" +
-                "\"codex_core\"},{\"name\":\"all\"}]}]}");
+            Files.writeString(metadata, "{\"packages\":[{\"name\":\"codex-core\"}]}");
             fixture.environment.put("CARGO_CACHE_WORKSPACE_METADATA", metadata.toString());
             requireThat(fixture.run("push", "repo:all", "repo:all", "codex"), "fullPush").isEqualTo(0);
             JsonNode full = fixture.lastManifest();
@@ -444,7 +449,7 @@ public final class CargoCachePartsTest
             Files.writeString(fixture.target.resolve("ci-test/deps/liblibc-3333333333333333.rlib"), "rebuilt libc");
             fixture.output.reset();
             requireThat(fixture.run("push", "repo:next", "repo:all", "codex"), "changedPush").isEqualTo(0);
-            requireThat(fixture.output.toString(StandardCharsets.UTF_8), "onlyChangedUnitUploaded").
+            requireThat(fixture.output.toString(StandardCharsets.UTF_8), "onlyChangedPackageUploaded").
                 contains("skipped_blobs=" + (full.path("layers").size() - 1) + " ");
 
             fixture.environment.remove("CARGO_CACHE_WORKSPACE_METADATA");
@@ -584,38 +589,66 @@ public final class CargoCachePartsTest
             }
         }
         /**
-         * Writes the outputs of a third-party crate with a build script, a third-party crate whose name starts with
-         * {@code lib}, a workspace library and a workspace test, and a file outside every unit.
+         * Writes the outputs of a third-party package with a library, a build script and its run, a third-party
+         * package whose crate name starts with {@code lib}, a workspace library and its test, a unit without a
+         * fingerprint and a file outside every unit, with Cargo's fingerprints linking each unit to its package.
          *
          * @throws IOException if storage fails
          */
         private void writeUnits() throws IOException
         {
             Path profile = target.resolve("ci-test");
-            Map<String, String> files = Map.of(
-                "deps/libserde-0123456789abcdef.rlib", "serde",
-                "deps/serde-0123456789abcdef.d", "serde dependency info",
-                ".fingerprint/serde-0123456789abcdef/lib-serde", "serde fingerprint",
-                "build/serde-fedcba9876543210/output", "cargo:rerun-if-changed=build.rs",
-                "deps/liblibc-3333333333333333.rlib", "libc",
-                "deps/libc-3333333333333333.d", "libc dependency info",
-                ".fingerprint/libc-3333333333333333/lib-libc", "libc fingerprint",
-                "deps/libcodex_core-1111111111111111.rlib", "codex core",
-                ".fingerprint/codex-core-1111111111111111/lib-codex_core", "codex core fingerprint",
-                "deps/all-2222222222222222", "test binary");
+            Map<String, String> files = new LinkedHashMap<>();
+            files.put("deps/libserde-0123456789abcdef.rlib", "serde");
+            files.put("deps/serde-0123456789abcdef.d", "serde dependency info");
+            files.put("build/serde-aaaaaaaaaaaaaaaa/build-script-build", "serde build script");
+            files.put("build/serde-fedcba9876543210/output", "cargo:rerun-if-changed=build.rs");
+            files.put("deps/liblibc-3333333333333333.rlib", "libc");
+            files.put("deps/libc-3333333333333333.d", "libc dependency info");
+            files.put("deps/libcodex_core-1111111111111111.rlib", "codex core");
+            files.put("deps/codex_core-2222222222222222", "test binary");
+            files.put("deps/liborphan-4444444444444444.rlib", "orphan");
+            files.put("codex", "uplifted binary");
             for (Map.Entry<String, String> file : files.entrySet())
             {
                 Path path = profile.resolve(file.getKey());
                 Files.createDirectories(path.getParent());
                 Files.writeString(path, file.getValue());
             }
-            // A fingerprint whose package name is outside the workspace names, of a workspace target's unit.
-            Path testFingerprint =
-                profile.resolve(".fingerprint/codex-tests-2222222222222222/test-integration-test-all");
-            Files.createDirectories(testFingerprint.getParent());
-            Files.writeString(testFingerprint, "test fingerprint");
-            Files.writeString(profile.resolve("codex"), "uplifted binary");
+            // Package id hashes: serde's exceeds a signed 64-bit integer.
+            String serde = "18446744073709551615";
+            String libc = "34";
+            String core = "51";
+            fingerprint(profile, "serde-aaaaaaaaaaaaaaaa", "build-script-build-script-build", "a200000000000000");
+            fingerprint(profile, "serde-fedcba9876543210", "run-build-script-build-script-build", "a300000000000000",
+                "[" + serde + ",\"build_script_build\",false," + 0xa2 + "]");
+            fingerprint(profile, "serde-0123456789abcdef", "lib-serde", "a100000000000000",
+                "[" + serde + ",\"build_script_build\",false," + 0xa3 + "]");
+            fingerprint(profile, "libc-3333333333333333", "lib-libc", "a400000000000000");
+            fingerprint(profile, "codex-core-1111111111111111", "lib-codex_core", "a500000000000000",
+                "[" + serde + ",\"serde\",false," + 0xa1 + "]", "[" + libc + ",\"libc\",false," + 0xa4 + "]");
+            fingerprint(profile, "codex-core-2222222222222222", "test-lib-codex_core", "a600000000000000",
+                "[" + core + ",\"codex_core\",false," + 0xa5 + "]");
             Files.writeString(target.resolve(".codex-native-abi"), "os=fixture\n");
+        }
+        /**
+         * Writes one unit's fingerprint as Cargo does: its value in little-endian hexadecimal beside a JSON document
+         * listing its dependencies.
+         *
+         * @param profile the profile directory
+         * @param unit the unit's fingerprint directory name
+         * @param kind the fingerprint's file name
+         * @param value the fingerprint's value as Cargo writes it
+         * @param dependencies each dependency's JSON array
+         * @throws IOException if storage fails
+         */
+        private static void fingerprint(Path profile, String unit, String kind, String value, String... dependencies)
+            throws IOException
+        {
+            Path directory = Files.createDirectories(profile.resolve(".fingerprint").resolve(unit));
+            Files.writeString(directory.resolve(kind), value);
+            Files.writeString(directory.resolve(kind + ".json"), "{\"rustc\":1,\"deps\":[" +
+                String.join(",", dependencies) + "],\"local\":[]}");
         }
         /**
          * Reads the manifest that the registry last published.
