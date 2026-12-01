@@ -42,6 +42,11 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Build the tooling runtime
+        uses: ./restart-metadata/.github/actions/setup-tooling
+        with:
+          tooling-root: restart-metadata
+
       - name: Preserve restart inputs outside the source checkout
         id: inputs
         run: |
@@ -51,7 +56,6 @@ jobs:
           cargo_target_dir="$RUNNER_TEMP/baseline-target"
           mkdir -p "$evidence" "$cargo_home" "$cargo_target_dir"
           printf 'CARGO_HOME=%s\nCARGO_TARGET_DIR=%s\n' "$cargo_home" "$cargo_target_dir" >> "$GITHUB_ENV"
-          cp restart-metadata/.github/scripts/apt-install-with-fallback.py "$RUNNER_TEMP/apt-install-with-fallback.py"
           cp restart-metadata/.github/upstream-commit "$evidence/upstream-commit"
           cp restart-metadata/.github/upstream-ref "$evidence/upstream-ref"
           git -C restart-metadata rev-parse HEAD > "$evidence/restart-commit"
@@ -63,6 +67,17 @@ jobs:
           repository: openai/codex
           ref: ${{ steps.inputs.outputs.commit }}
           persist-credentials: false
+
+      # The upstream checkout cleaned the workspace, deleting restart-metadata that the local actions' post steps need at job
+      # end; check it out again beside the upstream source and keep it out of that source's untracked files.
+      - name: Restore restart inputs beside the upstream source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: restart-metadata
+          persist-credentials: false
+
+      - name: Exclude restart inputs from the upstream source status
+        run: printf '/restart-metadata/\n' >> .git/info/exclude
 
       - name: Verify pristine upstream source identity
         run: |
@@ -78,7 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           # Retries from a mirror outside ubuntu.com when the image's Ubuntu servers fail.
-          sudo python3 -I "$RUNNER_TEMP/apt-install-with-fallback.py" binutils pkg-config libcap-dev
+          sudo bash "$CODEX_TOOLING" apt-install-with-fallback binutils pkg-config libcap-dev
 
       - name: Read upstream's pinned Rust toolchain
         id: upstream-rust
@@ -209,3 +224,8 @@ jobs:
             ${{ runner.temp }}/baseline-target/**/cargo-timings
           retention-days: 3
           if-no-files-found: warn
+
+      - name: Remove the job-owned tooling runtime
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/codex-tooling"

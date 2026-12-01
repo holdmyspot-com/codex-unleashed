@@ -35,6 +35,11 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Set up the Java tooling runtime
+        uses: ./restart-metadata/.github/actions/setup-tooling
+        with:
+          tooling-root: ${{ github.workspace }}/restart-metadata
+
       - name: Preserve exact source identities
         id: inputs
         run: |
@@ -43,8 +48,6 @@ jobs:
           cp restart-metadata/.github/upstream-commit "$evidence/upstream-commit"
           cp restart-metadata/.github/upstream-ref "$evidence/upstream-ref"
           git -C restart-metadata rev-parse HEAD > "$evidence/restart-commit"
-          cp restart-metadata/.github/scripts/reclaim-baseline-macos-xcodes.py "$RUNNER_TEMP/reclaim-baseline-macos-xcodes.py"
-          cp restart-metadata/.github/scripts/test_reclaim_baseline_macos_xcodes.py "$RUNNER_TEMP/test_reclaim_baseline_macos_xcodes.py"
           printf 'commit=%s\n' "$(cat "$evidence/upstream-commit")" >> "$GITHUB_OUTPUT"
 
       - name: Retrieve the exact stable upstream source
@@ -53,6 +56,17 @@ jobs:
           repository: openai/codex
           ref: ${{ steps.inputs.outputs.commit }}
           persist-credentials: false
+
+      # The upstream checkout cleaned the workspace, deleting restart-metadata that the local actions' post steps need at job
+      # end; check it out again beside the upstream source and keep it out of that source's untracked files.
+      - name: Restore restart inputs beside the upstream source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: restart-metadata
+          persist-credentials: false
+
+      - name: Exclude restart inputs from the upstream source status
+        run: printf '/restart-metadata/\n' >> .git/info/exclude
 
       - name: Verify clean upstream source
         run: |
@@ -90,14 +104,11 @@ jobs:
           done
           df -k "$CI_BUILD_ROOT" "$RUNNER_TEMP" > "$evidence/disk-after-inventory.txt"
 
-      - name: Verify inactive Xcode selection
-        run: python3 "$RUNNER_TEMP/test_reclaim_baseline_macos_xcodes.py"
-
       - name: Reclaim inactive Xcode versions and verify selected native tools
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/baseline-macos-capacity"
-          python3 "$RUNNER_TEMP/reclaim-baseline-macos-xcodes.py" --evidence-directory "$evidence"
+          bash "$CODEX_TOOLING" reclaim-baseline-macos-xcodes --evidence-directory "$evidence"
           df -k "$CI_BUILD_ROOT" "$RUNNER_TEMP" > "$evidence/disk-after-cleanup.txt"
 
       - name: Retain capacity evidence for one day
@@ -108,3 +119,8 @@ jobs:
           path: ${{ runner.temp }}/baseline-macos-capacity
           retention-days: 3
           if-no-files-found: warn
+
+      - name: Remove the job-owned tooling runtime
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/codex-tooling"
