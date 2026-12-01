@@ -1,0 +1,180 @@
+From f4089a9e66a4ee49662e026409b49ca3e531b2f9 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 22:33:42 -0500
+Subject: [PATCH] Trace Windows ARM64 parser startup with one runner slot
+
+---
+ codex-rs/.config/nextest.toml                 |  9 +++
+ .../src/command_safety/powershell_parser.rs   | 55 ++++++++++++++++---
+ codex-rs/shell-command/src/powershell.rs      | 47 ++++++++++++++--
+ 3 files changed, 99 insertions(+), 12 deletions(-)
+
+diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
+index 300ebb5..7acb5f3 100644
+--- a/codex-rs/.config/nextest.toml
++++ b/codex-rs/.config/nextest.toml
+@@ -69,6 +69,15 @@ max-threads = 1
+ [test-groups.windows_process_heavy]
+ max-threads = 2
+ 
++[test-groups.windows_arm64_powershell_parser]
++max-threads = 1
++
++[[profile.default.overrides]]
++# These tests start both a PowerShell availability probe and a parser child.
++platform = { target = 'aarch64-pc-windows-msvc' }
++filter = 'package(=codex-shell-command) & test(/^command_safety::powershell_parser::tests::parser_process_/)'
++test-group = 'windows_arm64_powershell_parser'
++
+ [[profile.default.overrides]]
+ # Do not add new tests here
+ filter = 'test(rmcp_client) | test(humanlike_typing_1000_chars_appears_live_no_placeholder)'
+diff --git a/codex-rs/shell-command/src/command_safety/powershell_parser.rs b/codex-rs/shell-command/src/command_safety/powershell_parser.rs
+index f2628dc..3b654a5 100644
+--- a/codex-rs/shell-command/src/command_safety/powershell_parser.rs
++++ b/codex-rs/shell-command/src/command_safety/powershell_parser.rs
+@@ -98,20 +98,56 @@ fn encode_powershell_base64(script: &str) -> String {
+ }
+ 
+ fn encoded_parser_script() -> &'static str {
+-    static ENCODED: LazyLock<String> =
+-        LazyLock::new(|| encode_powershell_base64(POWERSHELL_PARSER_SCRIPT));
++    static ENCODED: LazyLock<String> = LazyLock::new(|| {
++        #[cfg(not(all(windows, test)))]
++        let script = POWERSHELL_PARSER_SCRIPT;
++        #[cfg(all(windows, test))]
++        let instrumented = instrument_parser_script();
++        #[cfg(all(windows, test))]
++        let script = instrumented.as_str();
++        encode_powershell_base64(script)
++    });
+     &ENCODED
+ }
+ 
++#[cfg(all(windows, test))]
++fn instrument_parser_script() -> String {
++    let prelude = r#"
++function Write-ParserTiming {
++    param($Stage)
++    [Console]::Error.WriteLine(
++        'powershell_parser child=' + $Stage + ' unix_ms=' +
++        [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
++    )
++}
++Write-ParserTiming 'script_entry'
++"#;
++    let script = POWERSHELL_PARSER_SCRIPT
++        .replace(
++            "while (($requestLine = $stdin.ReadLine()) -ne $null) {",
++            "while (($requestLine = $stdin.ReadLine()) -ne $null) {
++    Write-ParserTiming 'input_read'",
++        )
++        .replace(
++            "$stdout.WriteLine(($Response | ConvertTo-Json -Compress -Depth 3))",
++            "Write-ParserTiming 'response_write'
++    $stdout.WriteLine(($Response | ConvertTo-Json -Compress -Depth 3))
++    Write-ParserTiming 'response_flushed'",
++        );
++    format!("{prelude}{script}")
++}
++
+ fn parser_timing(stage: &str, result: &str, started: Instant) {
+-    static ENABLED: LazyLock<bool> = LazyLock::new(|| {
+-        cfg!(all(windows, test))
+-    });
++    static ENABLED: LazyLock<bool> = LazyLock::new(|| cfg!(all(windows, test)));
+     if *ENABLED {
+         let elapsed_us = started.elapsed().as_micros();
++        let unix_ms = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH)
++            .unwrap_or_default()
++            .as_millis();
+         let _ = writeln!(
+             std::io::stderr().lock(),
+-            "powershell_parser stage={stage} result={result} elapsed_us={elapsed_us}"
++            "powershell_parser stage={stage} result={result} elapsed_us={elapsed_us} unix_ms={unix_ms}"
+         );
+     }
+ }
+@@ -137,8 +173,11 @@ impl PowershellParserProcess {
+                 encoded_parser_script(),
+             ])
+             .stdin(Stdio::piped())
+-            .stdout(Stdio::piped())
+-            .stderr(Stdio::null());
++            .stdout(Stdio::piped());
++        #[cfg(not(all(windows, test)))]
++        command.stderr(Stdio::null());
++        #[cfg(all(windows, test))]
++        command.stderr(Stdio::inherit());
+         codex_protocol::shell_environment::scrub_non_inheritable_env_vars(&mut command);
+         let started = Instant::now();
+         parser_timing("spawn", "started", started);
+diff --git a/codex-rs/shell-command/src/powershell.rs b/codex-rs/shell-command/src/powershell.rs
+index 0b668eb..0fdb451 100644
+--- a/codex-rs/shell-command/src/powershell.rs
++++ b/codex-rs/shell-command/src/powershell.rs
+@@ -130,7 +130,16 @@ pub fn try_find_pwsh_executable_blocking() -> Option<AbsolutePathBuf> {
+ 
+ fn try_find_powershellish_executable_in_path(candidates: &[&str]) -> Option<AbsolutePathBuf> {
+     for candidate in candidates {
+-        let Ok(resolved_path) = which::which(candidate) else {
++        #[cfg(all(windows, test))]
++        let started = std::time::Instant::now();
++        let lookup = which::which(candidate);
++        #[cfg(all(windows, test))]
++        eprintln!(
++            "powershell_availability stage=lookup found={} elapsed_us={}",
++            lookup.is_ok(),
++            started.elapsed().as_micros()
++        );
++        let Ok(resolved_path) = lookup else {
+             continue;
+         };
+ 
+@@ -150,9 +159,39 @@ fn try_find_powershellish_executable_in_path(candidates: &[&str]) -> Option<Abso
+ 
+ fn is_powershellish_executable_available(powershell_or_pwsh_exe: &std::path::Path) -> bool {
+     // This test works for both powershell.exe and pwsh.exe.
+-    std::process::Command::new(powershell_or_pwsh_exe)
+-        .args(["-NoLogo", "-NoProfile", "-Command", "Write-Output ok"])
+-        .output()
++    let mut command = std::process::Command::new(powershell_or_pwsh_exe);
++    command.args(["-NoLogo", "-NoProfile", "-Command", "Write-Output ok"]);
++    #[cfg(not(all(windows, test)))]
++    let output = command.output();
++    #[cfg(all(windows, test))]
++    let output = {
++        use std::process::Stdio;
++        use std::time::Instant;
++
++        let spawn_started = Instant::now();
++        eprintln!("powershell_availability stage=spawn result=started");
++        let child = command
++            .stdin(Stdio::null())
++            .stdout(Stdio::piped())
++            .stderr(Stdio::piped())
++            .spawn();
++        eprintln!(
++            "powershell_availability stage=spawn ok={} elapsed_us={}",
++            child.is_ok(),
++            spawn_started.elapsed().as_micros()
++        );
++
++        let wait_started = Instant::now();
++        eprintln!("powershell_availability stage=wait result=started");
++        let output = child.and_then(std::process::Child::wait_with_output);
++        eprintln!(
++            "powershell_availability stage=wait ok={} elapsed_us={}",
++            output.as_ref().is_ok_and(|output| output.status.success()),
++            wait_started.elapsed().as_micros()
++        );
++        output
++    };
++    output
+         .map(|output| output.status.success())
+         .unwrap_or(false)
+ }
+-- 
+2.43.0
+
