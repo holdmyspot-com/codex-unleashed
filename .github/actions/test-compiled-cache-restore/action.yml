@@ -11,19 +11,13 @@ inputs:
   patches:
     description: Space-separated paths, relative to restart-root, of the patches applied to the source
     default: ""
-  workflow:
-    description: Path, relative to restart-root, of the workflow whose steps shape the compiled state
-    required: true
   command-line:
     description: The test build command line; a change to it changes the cache key
     required: true
 outputs:
-  tag:
-    description: Exact cache tag
-    value: ${{ steps.keys.outputs.tag }}
-  seed-tag:
-    description: Compatible seed tag
-    value: ${{ steps.keys.outputs.seed_tag }}
+  state:
+    description: State file that test-compiled-cache-save reads; it names the tags and what was restored
+    value: ${{ steps.keys.outputs.state }}
 runs:
   using: composite
   steps:
@@ -44,78 +38,76 @@ runs:
       env:
         RESTART_ROOT: ${{ inputs.restart-root }}
         PATCHES: ${{ inputs.patches }}
-        WORKFLOW: ${{ inputs.workflow }}
         COMMAND_LINE: ${{ inputs.command-line }}
       run: |
         set -euo pipefail
         run_codex_tooling() { bash "$CODEX_SOURCE_CACHE_TOOL" "$@"; }
         export PATH="$RUNNER_TEMP/shims:$PATH"
         evidence="$FOCUSED_RUNTIME/evidence"
+        source_root="$CODEX_REPO_ROOT/codex-rs"
         cd "$RESTART_ROOT"
         cp .github/upstream-commit "$evidence/upstream-commit"
-        cp "$CODEX_REPO_ROOT/codex-rs/Cargo.lock" "$evidence/upstream-Cargo.lock"
+        cp "$source_root/Cargo.lock" "$evidence/upstream-Cargo.lock"
         : > "$evidence/applied-patches.txt"
         read -r -d '' -a patch_paths <<< "$PATCHES" || true
         for patch in ${patch_paths[@]+"${patch_paths[@]}"}; do sha256sum "$patch" >> "$evidence/applied-patches.txt"; done
-        sha256sum "$WORKFLOW" .github/scripts/ghcr-cargo-target-cache.sh > "$evidence/wrappers.txt"
-        cat "$evidence/applied-patches.txt" >> "$evidence/wrappers.txt"
-        sha256sum .github/scripts/ghcr-cargo-target-cache.sh \
-          tooling/cli/src/main/java/com/holdmyspot/codexunleashed/tooling/{Main,CargoCacheKeys,CargoCacheParts,VerifyCargoLock}.java \
-          > "$evidence/helpers.txt"
+        environment() {
+          env | LC_ALL=C sort | grep -E '^(RUSTFLAGS|RUSTDOCFLAGS|RUSTC|RUSTC_WRAPPER|CARGO_INCREMENTAL|CARGO_PROFILE_[A-Z0-9_]+|CARGO_BUILD_RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CC|CXX|AR|CFLAGS|CXXFLAGS|LIBSQLITE3_FLAGS|INCLUDE|LIB|LIBPATH|WindowsSdkDir|WindowsSDKVersion|VCToolsInstallDir|VCToolsVersion|DEVELOPER_DIR|MACOSX_DEPLOYMENT_TARGET)=' || true
+        }
+        # Only what shapes the compiled outputs is keyed, so workflow and cache-script edits keep the cache. Neither
+        # the image version nor native toolchain versions are keyed: the restore step reuses state across image
+        # updates whose native ABI is compatible and discards it otherwise.
+        {
+          rustc -vV
+          cargo --version
+          printf 'profile=ci-test\ntarget=%s\n' "$TARGET"
+          printf '%s\n' "$RUNNER_OS" "$RUNNER_ARCH" "${ImageOS:-}"
+          environment
+          printf 'rust-toolchain.toml %s\n' "$(sha256sum < "$source_root/rust-toolchain.toml" | cut -d' ' -f1)"
+        } > "$evidence/cache-toolchain.txt"
+        {
+          printf 'Cargo.lock %s\n' "$(sha256sum < "$source_root/Cargo.lock" | cut -d' ' -f1)"
+          printf 'Cargo.toml %s\n' "$(sha256sum < "$source_root/Cargo.toml" | cut -d' ' -f1)"
+        } > "$evidence/cache-lockfile.txt"
+        printf '%s\n' "$COMMAND_LINE" > "$evidence/cache-selection.txt"
+        # The source is the upstream commit plus the patches: the save step proves that the build compiled exactly that.
+        cat "$evidence/upstream-commit" "$evidence/applied-patches.txt" > "$evidence/cache-source.txt"
+        state="$evidence/cache-state.txt"
+        bash .github/scripts/cargo-cache-layers.sh keys "$state" "$CARGO_CACHE_REPOSITORY" "$(cat .github/upstream-ref)" \
+          "$TARGET" "$evidence/cache-toolchain.txt" "$evidence/cache-lockfile.txt" "$evidence/cache-selection.txt" \
+          "$evidence/cache-source.txt"
+        # One transition reads the compatible tag of the previous format, whose compiler record this reproduces.
         {
           rustc -vV
           cargo --version
           cargo nextest --version
           printf 'profile=ci-test\ntarget=%s\n' "$TARGET"
           printf '%s\n' "$COMMAND_LINE"
-          # Neither the image version nor native toolchain versions are keyed: the restore step reuses state across
-          # image updates whose native ABI is compatible and discards it otherwise.
           printf '%s\n' "$RUNNER_OS" "$RUNNER_ARCH" "${ImageOS:-}"
-          env | LC_ALL=C sort | grep -E '^(RUSTFLAGS|RUSTDOCFLAGS|RUSTC|RUSTC_WRAPPER|CARGO_INCREMENTAL|CARGO_PROFILE_[A-Z0-9_]+|CARGO_BUILD_RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CC|CXX|AR|CFLAGS|CXXFLAGS|LIBSQLITE3_FLAGS|INCLUDE|LIB|LIBPATH|WindowsSdkDir|WindowsSDKVersion|VCToolsInstallDir|VCToolsVersion|DEVELOPER_DIR|MACOSX_DEPLOYMENT_TARGET)=' || true
-          sha256sum "$CODEX_REPO_ROOT/codex-rs/Cargo.lock" "$CODEX_REPO_ROOT/codex-rs/rust-toolchain.toml" "$CODEX_REPO_ROOT/codex-rs/Cargo.toml"
-        } > "$evidence/compiler.txt"
-        run_codex_tooling cargo-cache-keys "$TARGET" "$evidence/upstream-commit" "$evidence/wrappers.txt" "$evidence/helpers.txt" "$evidence/compiler.txt" \
-          | tee "$evidence/keys.txt" >> "$GITHUB_OUTPUT"
+          environment
+          sha256sum "$source_root/Cargo.lock" "$source_root/rust-toolchain.toml" "$source_root/Cargo.toml"
+        } > "$evidence/legacy-compiler.txt"
+        run_codex_tooling cargo-cache-keys "$TARGET" "$evidence/upstream-commit" "$evidence/applied-patches.txt" \
+          "$evidence/applied-patches.txt" "$evidence/legacy-compiler.txt" | sed -n 's/^seed_tag=/legacy_tag=/p' >> "$state"
+        tee "$evidence/keys.txt" < "$state"
+        printf 'state=%s\n' "$state" >> "$GITHUB_OUTPUT"
 
     - name: Restore verified or partial compiled state
       shell: bash
       env:
         RESTART_ROOT: ${{ inputs.restart-root }}
-        CACHE_TAG: ${{ steps.keys.outputs.tag }}
-        CACHE_SEED_TAG: ${{ steps.keys.outputs.seed_tag }}
+        CACHE_STATE: ${{ steps.keys.outputs.state }}
       run: |
         set -euo pipefail
         evidence="$FOCUSED_RUNTIME/evidence"
-        abi="$RESTART_ROOT/.github/scripts/native-abi.sh"
-        bash "$abi" identity > "$evidence/native-abi.txt"
-        for tag in "$CACHE_TAG" "$CACHE_SEED_TAG"; do
-          for operation in pull pull-partial; do
-            set +e
-            bash "$RESTART_ROOT/.github/scripts/ghcr-cargo-target-cache.sh" "$operation" "$CARGO_CACHE_REPOSITORY" "$tag" "$CARGO_TARGET_DIR" "$(cat "$RESTART_ROOT/.github/upstream-ref")" 2>&1 | tee -a "$evidence/restore.log"
-            result=${PIPESTATUS[0]}
-            set -e
-            case "$result" in
-              0)
-                if bash "$abi" compatible "$CARGO_TARGET_DIR/.codex-native-abi" "$evidence/native-abi.txt" | tee -a "$evidence/restore.log"; then
-                  printf 'restored=%s %s\n' "$operation" "$tag" | tee "$evidence/restored.txt"
-                  exit 0
-                fi
-                # Outputs built against an incompatible native ABI must not reach the build.
-                rm -rf "$CARGO_TARGET_DIR"
-                mkdir -p "$CARGO_TARGET_DIR"
-                ;;
-              3) ;;
-              *)
-                # A failed transfer or extraction costs a rebuild, not the job; clear what it left behind.
-                printf 'Cache %s of %s failed with %s; trying the next candidate.\n' "$operation" "$tag" "$result" | tee -a "$evidence/restore.log"
-                rm -rf "$CARGO_TARGET_DIR"
-                mkdir -p "$CARGO_TARGET_DIR"
-                ;;
-            esac
-          done
-        done
-        printf 'restored=none\n' | tee "$evidence/restored.txt"
-        printf 'No profile-compatible state exists; this build starts cold.\n'
+        export CARGO_CACHE_NATIVE_ABI="$RESTART_ROOT/.github/scripts/native-abi.sh"
+        export CARGO_CACHE_NATIVE_IDENTITY="$evidence/native-abi.txt"
+        bash "$CARGO_CACHE_NATIVE_ABI" identity > "$CARGO_CACHE_NATIVE_IDENTITY"
+        legacy_tags=()
+        while IFS= read -r legacy_tag; do legacy_tags+=("$legacy_tag"); done < <(sed -n 's/^legacy_tag=//p' "$CACHE_STATE")
+        bash "$RESTART_ROOT/.github/scripts/cargo-cache-layers.sh" restore "$CACHE_STATE" "$CARGO_TARGET_DIR" \
+          ${legacy_tags[@]+"${legacy_tags[@]}"} 2>&1 | tee -a "$evidence/restore.log"
+        grep '^restored=' "$CACHE_STATE" > "$evidence/restored.txt"
 
     - name: Prepare restored test-profile inputs
       shell: bash

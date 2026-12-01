@@ -311,7 +311,6 @@ jobs:
         uses: ./.github/actions/test-compiled-cache-restore
         with:
           patches: ${{ inputs.patches }}
-          workflow: .github/workflows/baseline-windows-tests.yml
           command-line: cargo nextest archive --target ${{ inputs.target }} --cargo-profile ci-test ${{ inputs.package }}
 
       # Cargo's download state is cached apart from the compiled state: without it the build fetches every crate
@@ -390,8 +389,7 @@ jobs:
         if: ${{ always() && steps.cache.outcome == 'success' }}
         uses: ./.github/actions/test-compiled-cache-save
         with:
-          tag: ${{ steps.cache.outputs.tag }}
-          seed-tag: ${{ steps.cache.outputs.seed-tag }}
+          state: ${{ steps.cache.outputs.state }}
           build-succeeded: ${{ steps.build-result.outputs.succeeded == 'true' }}
 
       - name: Save Cargo download state

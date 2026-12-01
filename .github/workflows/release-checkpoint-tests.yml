@@ -12,6 +12,7 @@ on:
       - tooling/cli/src/build/**
       - tooling/cli/src/test/**
       - .github/scripts/ghcr-cargo-target-cache.sh
+      - .github/scripts/cargo-cache-layers.sh
       - .github/scripts/test-build-upstream-release.py
       - .github/scripts/fail-on-cargo-warnings.sh
       - .github/scripts/test-fail-on-cargo-warnings.py

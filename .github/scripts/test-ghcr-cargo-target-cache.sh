@@ -388,4 +388,61 @@ test "$result" = 3
 test "$metadata_result" = 2
 unset CARGO_CACHE_WORKSPACE_METADATA
 
-printf 'PASS: archive bytes/timestamps/links, executable retention, compatible aliases, release association, successful/partial isolation, invalid alias rejection, changed-input miss, transport failure propagation, layered families\n'
+# The layered orchestration restores the closest layer and saves both layers, uploading nothing twice.
+layers="$script_root/cargo-cache-layers.sh"
+records="$fixture/records"
+mkdir -p "$records"
+printf 'rustc fixture\n' > "$records/toolchain"
+printf 'Cargo.lock one\n' > "$records/lockfile"
+printf 'cargo nextest archive\n' > "$records/selection"
+printf 'source one\n' > "$records/source"
+derive_state() {
+  bash "$layers" keys "$1" "$repository" rust-v0.164.0 orchestrated "$records/toolchain" "$records/lockfile" \
+    "$records/selection" "$records/source"
+}
+state_value() { sed -n "s/^$2=//p" "$1" | tail -n 1; }
+derive_state "$fixture/state-cold"
+bash "$layers" restore "$fixture/state-cold" "$fixture/orchestrated cold" "cargo-seed-v2-orchestrated-$(layered_digest legacy)"
+test "$(state_value "$fixture/state-cold" restored)" = none
+orchestrated="$fixture/orchestrated target"
+mkdir -p "$orchestrated/release/deps"
+printf serde > "$orchestrated/release/deps/libserde-0123456789abcdef.rlib"
+printf core > "$orchestrated/release/deps/libcodex_core-1111111111111111.rlib"
+printf 'os=fixture\n' > "$orchestrated/.codex-native-abi"
+bash "$layers" save "$fixture/state-cold" "$orchestrated" true "$fixture/workspace.json" 2>&1 | tee "$fixture/layers-save.log"
+test "$(grep -c 'uploaded_archive_bytes=0 ' "$fixture/layers-save.log")" = 1
+derive_state "$fixture/state-warm"
+bash "$layers" restore "$fixture/state-warm" "$fixture/orchestrated warm"
+test "$(state_value "$fixture/state-warm" restored)" = "pull $(state_value "$fixture/state-warm" tag)"
+test "$(state_value "$fixture/state-warm" exact_hit)" = true
+cmp "$orchestrated/release/deps/libcodex_core-1111111111111111.rlib" \
+  "$fixture/orchestrated warm/release/deps/libcodex_core-1111111111111111.rlib"
+bash "$layers" save "$fixture/state-warm" "$fixture/orchestrated warm" true "$fixture/workspace.json" \
+  | grep -q 'nothing to upload'
+printf 'source two\n' > "$records/source"
+derive_state "$fixture/state-source"
+bash "$layers" restore "$fixture/state-source" "$fixture/orchestrated source"
+test "$(state_value "$fixture/state-source" restored)" = "pull $(state_value "$fixture/state-source" seed_tag)"
+test "$(state_value "$fixture/state-source" exact_hit)" = false
+printf 'Cargo.lock two\n' > "$records/lockfile"
+derive_state "$fixture/state-lockfile"
+bash "$layers" restore "$fixture/state-lockfile" "$fixture/orchestrated lockfile"
+test "$(state_value "$fixture/state-lockfile" restored)" = "pull $(state_value "$fixture/state-lockfile" deps_seed_tag)"
+test -f "$fixture/orchestrated lockfile/release/deps/libserde-0123456789abcdef.rlib"
+test ! -e "$fixture/orchestrated lockfile/release/deps/libcodex_core-1111111111111111.rlib"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$fixture/incompatible-abi.sh"
+CARGO_CACHE_NATIVE_ABI="$fixture/incompatible-abi.sh" CARGO_CACHE_NATIVE_IDENTITY="$fixture/identity" \
+  bash "$layers" restore "$fixture/state-warm" "$fixture/orchestrated incompatible"
+test "$(state_value "$fixture/state-warm" restored)" = none
+test -z "$(ls -A "$fixture/orchestrated incompatible")"
+bash "$layers" save "$fixture/state-lockfile" "$orchestrated" false "$fixture/workspace.json"
+bash "$cache" pull-partial "$repository" "$(state_value "$fixture/state-lockfile" tag)" "$fixture/orchestrated partial" \
+  rust-v0.164.0
+set +e
+bash "$cache" pull "$repository" "$(state_value "$fixture/state-lockfile" deps_tag)" "$fixture/orchestrated no deps" \
+  rust-v0.164.0
+result=$?
+set -e
+test "$result" = 3
+
+printf 'PASS: archive bytes/timestamps/links, executable retention, compatible aliases, release association, successful/partial isolation, invalid alias rejection, changed-input miss, transport failure propagation, layered families, layered orchestration\n'

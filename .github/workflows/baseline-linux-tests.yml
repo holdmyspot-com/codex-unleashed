@@ -340,7 +340,6 @@ jobs:
         with:
           restart-root: ${{ github.workspace }}/restart-metadata
           patches: ${{ inputs.patches }}
-          workflow: .github/workflows/baseline-linux-tests.yml
           command-line: cargo nextest archive --target x86_64-unknown-linux-gnu --cargo-profile ci-test ${{ inputs.package }}
 
       # Cargo's download state is cached apart from the compiled state: without it the build fetches every crate
@@ -456,8 +455,7 @@ jobs:
         uses: ./restart-metadata/.github/actions/test-compiled-cache-save
         with:
           restart-root: ${{ github.workspace }}/restart-metadata
-          tag: ${{ steps.cache.outputs.tag }}
-          seed-tag: ${{ steps.cache.outputs.seed-tag }}
+          state: ${{ steps.cache.outputs.state }}
           build-succeeded: ${{ steps.archive.outcome == 'success' }}
 
       - name: Save Cargo download state
