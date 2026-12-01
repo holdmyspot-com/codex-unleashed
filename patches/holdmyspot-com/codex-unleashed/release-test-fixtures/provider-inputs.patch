@@ -1,0 +1,128 @@
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 21:43:31 -0500
+Subject: [PATCH] Isolate model and auth fixtures in provider tests
+
+diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
+index dbdf35ded4..173424cf0a 100644
+--- a/codex-rs/tui/tests/suite/focus_palette.rs
++++ b/codex-rs/tui/tests/suite/focus_palette.rs
+@@ -319,6 +319,20 @@ impl PtyCodex {
+             .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
+         Self::start_binary(
+             &codex, repo_root, codex_home, extra_args, /*editor*/ None,
++            /*signed_out*/ false,
++        )
++    }
++
++    pub(super) fn start_signed_out(
++        repo_root: &Path,
++        codex_home: TempDir,
++        extra_args: &[&str],
++    ) -> Result<Self> {
++        let codex = codex_utils_cargo_bin::cargo_bin("codex-tui")
++            .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
++        Self::start_binary(
++            &codex, repo_root, codex_home, extra_args, /*editor*/ None,
++            /*signed_out*/ true,
+         )
+     }
+ 
+@@ -332,6 +346,7 @@ impl PtyCodex {
+             .context("build codex-cli and set CARGO_BIN_EXE_codex to its executable")?;
+         Self::start_binary(
+             &codex, repo_root, codex_home, extra_args, /*editor*/ None,
++            /*signed_out*/ false,
+         )
+     }
+ 
+@@ -341,6 +356,7 @@ impl PtyCodex {
+         codex_home: TempDir,
+         extra_args: &[&str],
+         editor: Option<&Path>,
++        signed_out: bool,
+     ) -> Result<Self> {
+         let mut master_fd = -1;
+         let mut slave_fd = -1;
+@@ -377,6 +393,15 @@ impl PtyCodex {
+         if let Some(editor) = editor {
+             command.env("VISUAL", editor);
+         }
++        if signed_out {
++            command
++                .env_remove(codex_login::OPENAI_API_KEY_ENV_VAR)
++                .env_remove(codex_login::CODEX_API_KEY_ENV_VAR)
++                .env_remove(codex_login::CODEX_ACCESS_TOKEN_ENV_VAR);
++        } else {
++            command.env(codex_login::OPENAI_API_KEY_ENV_VAR, "focus-palette-test");
++        }
++
+         let child = command
+             .args(extra_args)
+             .arg("-C")
+@@ -391,7 +416,6 @@ impl PtyCodex {
+             // Exercise the fixture's login state even on hosts configured with workload identity.
+             .env_remove(codex_protocol::shell_environment::OPENAI_FEDERATION_RULE_ID_ENV_VAR)
+             .env_remove(codex_protocol::shell_environment::OPENAI_IDENTITY_TOKEN_FILE_ENV_VAR)
+-            .env("OPENAI_API_KEY", "focus-palette-test")
+             .env("CODEX_HOME", codex_home.path())
+             .stdin(stdin)
+             .stdout(stdout)
+diff --git a/codex-rs/tui/tests/suite/provider_defaults.rs b/codex-rs/tui/tests/suite/provider_defaults.rs
+index 2411ad3a92..a26c2d26fc 100644
+--- a/codex-rs/tui/tests/suite/provider_defaults.rs
++++ b/codex-rs/tui/tests/suite/provider_defaults.rs
+@@ -2,6 +2,7 @@
+ 
+ use super::focus_palette::PtyCodex;
+ use super::focus_palette::write_test_config;
++use super::focus_palette::write_test_config_with_bundled_models;
+ use anyhow::Context;
+ use anyhow::Result;
+ use anyhow::ensure;
+@@ -21,7 +22,7 @@ async fn resume_lists_all_providers_and_fork_keeps_provider_filter() -> Result<(
+             (false, false, true),
+         ] {
+             let home = tempfile::tempdir_in("/tmp")?;
+-            write_test_config(home.path(), &cwd)?;
++            write_test_config_with_bundled_models(home.path(), &cwd)?;
+             let config_path = home.path().join("config.toml");
+             let config = std::fs::read_to_string(&config_path)?;
+             std::fs::write(
+@@ -122,6 +123,12 @@ async fn selected_gateway_authenticates_before_its_first_chat() -> Result<()> {
+     let home = tempfile::tempdir()?;
+     let cwd = workspace.path().canonicalize()?;
+     let profile = home.path().join("work.config.toml");
++    let catalog = home.path().join("models.json");
++    std::fs::write(
++        &catalog,
++        serde_json::to_vec(&codex_models_manager::bundled_models_response()?)?,
++    )?;
++    let catalog = serde_json::to_string(&catalog)?;
+     let auth = home.path().join("auth.json");
+     let url = server.uri();
+     let trusted = toml::Value::String(cwd.display().to_string());
+@@ -131,6 +138,7 @@ async fn selected_gateway_authenticates_before_its_first_chat() -> Result<()> {
+             r#"
+ model_provider = "openai"
+ model = "gpt-5.1"
++model_catalog_json = {catalog}
+ forced_login_method = "api"
+ cli_auth_credentials_store = "file"
+ suppress_unstable_features_warning = true
+@@ -150,7 +158,7 @@ requires_openai_auth = true
+ "#
+         ),
+     )?;
+-    let mut terminal = PtyCodex::start(
++    let mut terminal = PtyCodex::start_signed_out(
+         &cwd,
+         home,
+         &["--profile", "work", "--no-daemon", "verify the gateway"],
+@@ -174,6 +182,7 @@ requires_openai_auth = true
+     terminal.wait_for_screen("Office gateway")?;
+     terminal.write_input(b"\x1b[H\r")?;
+     terminal.wait_for_screen("Paste or type your API key")?;
++    terminal.write_input(b"focus-palette-test")?;
+     let deadline = std::time::Instant::now() + Duration::from_secs(/*secs*/ 30);
+     while !auth.is_file() && terminal.screen_contains("Paste or type your API key") {
+         ensure!(

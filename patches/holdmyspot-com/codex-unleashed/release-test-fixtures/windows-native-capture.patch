@@ -1,0 +1,60 @@
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 21:43:04 -0500
+Subject: [PATCH] Use a native fixture to test Windows process capture
+
+diff --git a/codex-rs/core/src/exec_tests.rs b/codex-rs/core/src/exec_tests.rs
+index b2b0de6043..374e4cae4a 100644
+--- a/codex-rs/core/src/exec_tests.rs
++++ b/codex-rs/core/src/exec_tests.rs
+@@ -865,6 +865,30 @@ async fn full_buffer_expiration_preserves_successful_background_startup() -> any
+     Ok(())
+ }
+ 
++const FULL_BUFFER_FIXTURE_BYTES: usize = EXEC_OUTPUT_MAX_BYTES.saturating_add(128 * 1024);
++
++#[cfg(windows)]
++const FULL_BUFFER_FIXTURE_ARG: &str = "--codex-core-full-buffer-fixture";
++
++#[cfg(windows)]
++#[ctor::ctor(unsafe)]
++fn run_full_buffer_fixture_before_test_harness() {
++    use std::io::Write;
++
++    if std::env::args_os().nth(1).as_deref() != Some(std::ffi::OsStr::new(FULL_BUFFER_FIXTURE_ARG))
++    {
++        return;
++    }
++
++    std::thread::sleep(Duration::from_millis(50));
++    let mut stdout = std::io::stdout().lock();
++    let result = stdout
++        .write_all(&vec![b'a'; FULL_BUFFER_FIXTURE_BYTES])
++        .and_then(|()| stdout.flush());
++    drop(stdout);
++    std::process::exit(i32::from(result.is_err()));
++}
++
+ #[test_case(ExecCapturePolicy::FullBuffer, 1; "without_expiration")]
+ #[test_case(ExecCapturePolicy::FullBufferWithExpiration, 30_000; "with_expiration")]
+ #[tokio::test]
+@@ -872,14 +896,14 @@ async fn process_exec_tool_call_preserves_full_buffer_capture_policy(
+     capture_policy: ExecCapturePolicy,
+     timeout_ms: u64,
+ ) -> Result<()> {
+-    let byte_count = EXEC_OUTPUT_MAX_BYTES.saturating_add(128 * 1024);
++    let byte_count = FULL_BUFFER_FIXTURE_BYTES;
+     #[cfg(windows)]
+     let command = vec![
+-        "powershell.exe".to_string(),
+-        "-NonInteractive".to_string(),
+-        "-NoLogo".to_string(),
+-        "-Command".to_string(),
+-        format!("Start-Sleep -Milliseconds 50; [Console]::Out.Write('a' * {byte_count})"),
++        std::env::current_exe()?
++            .into_os_string()
++            .into_string()
++            .map_err(|_| anyhow::anyhow!("test executable path is not valid UTF-8"))?,
++        FULL_BUFFER_FIXTURE_ARG.to_string(),
+     ];
+     #[cfg(not(windows))]
+     let command = vec![
