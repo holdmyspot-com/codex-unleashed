@@ -24,6 +24,7 @@ import java.util.stream.Stream;
 import org.testng.SkipException;
 import org.testng.annotations.Test;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 import static io.github.cowwoc.requirements13.java.DefaultJavaValidators.requireThat;
 
@@ -199,7 +200,7 @@ public final class CargoCachePartsTest
             fixture.output.reset();
             requireThat(fixture.run("push", "repo:next", "repo:verified", "final"), "reusedPush").isEqualTo(0);
             requireThat(fixture.output.toString(StandardCharsets.UTF_8), "unchangedArchivesReused").
-                contains("reused_parts=2");
+                contains("transferred_bytes=0 skipped_blobs=2 ");
 
             Files.delete(fixture.target.resolve("release/deps/library"));
             Files.writeString(fixture.target.resolve("unrelated"), "retain me");
@@ -215,12 +216,12 @@ public final class CargoCachePartsTest
     }
 
     /**
-     * Puts each compilation unit's files in one bucket chosen by its crate name, third-party crates in {@code dep-}
-     * buckets and workspace crates in {@code ws-} buckets, and leaves other paths in their build-step group.
+     * Puts each compilation unit's files, named by its metadata hash, in a group of their own, third-party units in
+     * {@code dep-} groups and workspace units in {@code ws-} groups, and leaves other paths in their build-step group.
      *
      * @throws IOException if fixture storage fails
      */
-    @Test public void unitsGoToStableCrateBuckets() throws IOException
+    @Test public void eachUnitFormsItsOwnGroup() throws IOException
     {
         try (Fixture fixture = new Fixture())
         {
@@ -230,22 +231,29 @@ public final class CargoCachePartsTest
             Map<String, String> groupOf = new HashMap<>();
             for (Map.Entry<String, List<List<Object>>> group : groups.entrySet())
                 for (List<Object> entry : group.getValue()) groupOf.put((String) entry.getFirst(), group.getKey());
-            String serde = groupOf.get("ci-test/deps/libserde-0123456789abcdef.rlib");
-            requireThat(serde, "serdeBucket").startsWith(CargoCacheParts.DEPENDENCY_GROUP);
-            for (String path : List.of("ci-test/deps/serde-0123456789abcdef.d", "ci-test/.fingerprint/serde-0123456789abcdef",
-                "ci-test/.fingerprint/serde-0123456789abcdef/lib-serde", "ci-test/build/serde-fedcba9876543210/output"))
+            String serde = CargoCacheParts.DEPENDENCY_GROUP + "0123456789abcdef";
+            for (String path : List.of("ci-test/deps/libserde-0123456789abcdef.rlib",
+                "ci-test/deps/serde-0123456789abcdef.d", "ci-test/.fingerprint/serde-0123456789abcdef",
+                "ci-test/.fingerprint/serde-0123456789abcdef/lib-serde"))
                 requireThat(groupOf.get(path), path).isEqualTo(serde);
-            String libc = groupOf.get("ci-test/deps/liblibc-3333333333333333.rlib");
-            requireThat(libc, "libcBucket").startsWith(CargoCacheParts.DEPENDENCY_GROUP);
+            requireThat(groupOf.get("ci-test/build/serde-fedcba9876543210/output"), "buildScriptRunUnit").
+                isEqualTo(CargoCacheParts.DEPENDENCY_GROUP + "fedcba9876543210");
+            String libc = CargoCacheParts.DEPENDENCY_GROUP + "3333333333333333";
+            requireThat(groupOf.get("ci-test/deps/liblibc-3333333333333333.rlib"), "libcUnit").isEqualTo(libc);
             requireThat(groupOf.get("ci-test/deps/libc-3333333333333333.d"), "libcDependencyInfo").isEqualTo(libc);
             requireThat(groupOf.get("ci-test/.fingerprint/libc-3333333333333333/lib-libc"), "libcFingerprint").
                 isEqualTo(libc);
-            String core = groupOf.get("ci-test/deps/libcodex_core-1111111111111111.rlib");
-            requireThat(core, "workspaceBucket").startsWith(CargoCacheParts.WORKSPACE_GROUP);
+            String core = CargoCacheParts.WORKSPACE_GROUP + "1111111111111111";
+            requireThat(groupOf.get("ci-test/deps/libcodex_core-1111111111111111.rlib"), "workspaceUnit").
+                isEqualTo(core);
             requireThat(groupOf.get("ci-test/.fingerprint/codex-core-1111111111111111/lib-codex_core"),
                 "workspaceFingerprint").isEqualTo(core);
-            requireThat(groupOf.get("ci-test/deps/all-2222222222222222"), "workspaceTest").
-                startsWith(CargoCacheParts.WORKSPACE_GROUP);
+            String test = CargoCacheParts.WORKSPACE_GROUP + "2222222222222222";
+            requireThat(groupOf.get("ci-test/deps/all-2222222222222222"), "workspaceTest").isEqualTo(test);
+            // The fingerprint names a package outside the workspace names, but its unit's test binary is a workspace
+            // target, so the whole unit stays in one workspace group.
+            requireThat(groupOf.get("ci-test/.fingerprint/codex-tests-2222222222222222/test-integration-test-all"),
+                "unitNeverSplits").isEqualTo(test);
             requireThat(groupOf.get("ci-test/codex"), "outsideUnits").isEqualTo("codex");
             requireThat(groupOf.get("ci-test/deps"), "sharedDirectory").isEqualTo("metadata");
             requireThat(groupOf.get(".codex-native-abi"), "nativeAbi").isEqualTo(CargoCacheParts.NATIVE_ABI_GROUP);
@@ -254,18 +262,74 @@ public final class CargoCachePartsTest
             for (String group : unknown.keySet())
                 requireThat(group.startsWith(CargoCacheParts.DEPENDENCY_GROUP) ||
                     group.startsWith(CargoCacheParts.WORKSPACE_GROUP), "unclassifiedGroup").isFalse();
-            requireThat(unknown.keySet().stream().anyMatch(group -> group.startsWith(CargoCacheParts.UNIT_GROUP)),
-                "unitBuckets").isTrue();
+            requireThat(unknown.get(CargoCacheParts.UNIT_GROUP + "0123456789abcdef").size(), "unclassifiedUnit").
+                isEqualTo(4);
         }
     }
 
     /**
-     * Publishes a dependency layer with only third-party buckets, reusing the full layer's archives, re-uploads only
-     * the bucket of a changed crate, and restores dependencies without workspace outputs.
+     * Skips the groups that a pull's output directory already holds unchanged, and downloads only a changed one.
+     *
+     * @throws IOException if fixture storage or archive operations fail
+     * @throws SkipException if the file system has no POSIX change times, so no digest index is written
+     */
+    @Test public void pullSkipsGroupsAlreadyPresent() throws IOException
+    {
+        if (!FileSystems.getDefault().supportedFileAttributeViews().contains("unix"))
+            throw new SkipException("Comparing present groups requires the digest index");
+        try (Fixture fixture = new Fixture())
+        {
+            fixture.writeUnits();
+            requireThat(fixture.run("push", "repo:all", "repo:all", "codex"), "push").isEqualTo(0);
+            int layers = fixture.lastManifest().path("layers").size();
+            try (Stream<Path> paths = Files.walk(fixture.target))
+            {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList())
+                    if (!path.equals(fixture.target)) Files.delete(path);
+            }
+            fixture.output.reset();
+            requireThat(fixture.run("pull", "repo:all", "repo:all", "bootstrap"), "freshPull").isEqualTo(0);
+            requireThat(fixture.output.toString(StandardCharsets.UTF_8), "freshPullSkipsNothing").
+                contains("blobs=" + layers + " ").contains(" skipped_blobs=0 ");
+
+            Path libc = fixture.target.resolve("ci-test/deps/liblibc-3333333333333333.rlib");
+            Files.writeString(libc, "locally rebuilt");
+            fixture.output.reset();
+            requireThat(fixture.run("pull", "repo:all", "repo:all", "bootstrap"), "repeatedPull").isEqualTo(0);
+            requireThat(fixture.output.toString(StandardCharsets.UTF_8), "onlyChangedGroupDownloaded").
+                contains(" skipped_blobs=" + (layers - 1) + " ");
+            requireThat(Files.readString(libc), "changedGroupRestored").isEqualTo("libc");
+            requireThat(Files.readString(fixture.target.resolve("ci-test/deps/libserde-0123456789abcdef.rlib")),
+                "skippedGroupIntact").isEqualTo("serde");
+            requireThat(fixture.temporaryChildren(), "ownedTransferChildrenRemoved").isEqualTo(0L);
+        }
+    }
+
+    /**
+     * Rejects a transfer concurrency that is not a positive integer.
+     *
+     * @throws IOException if fixture allocation fails
+     */
+    @Test public void rejectsInvalidConcurrency() throws IOException
+    {
+        try (Fixture fixture = new Fixture())
+        {
+            fixture.environment.put("CARGO_CACHE_CONCURRENCY", "0");
+            requireThat(fixture.run("pull", "repo:missing", "repo:missing", "bootstrap"), "zeroConcurrency").
+                isEqualTo(2);
+            fixture.environment.put("CARGO_CACHE_CONCURRENCY", "4");
+            requireThat(fixture.run("pull", "repo:missing", "repo:missing", "bootstrap"), "explicitConcurrency").
+                isEqualTo(3);
+        }
+    }
+
+    /**
+     * Publishes a dependency layer with only third-party units, reusing the full layer's archives, re-uploads only
+     * the group of a changed unit, and restores dependencies without workspace outputs.
      *
      * @throws IOException if fixture storage or archive operations fail
      */
-    @Test public void dependencyLayerReusesUnchangedBuckets() throws IOException
+    @Test public void dependencyLayerReusesUnchangedUnits() throws IOException
     {
         try (Fixture fixture = new Fixture())
         {
@@ -281,7 +345,7 @@ public final class CargoCachePartsTest
                 "--layer", "dependencies"), "dependencyPush").isEqualTo(0);
             JsonNode dependencies = fixture.lastManifest();
             requireThat(fixture.output.toString(StandardCharsets.UTF_8), "dependencyArchivesReused").
-                contains("uploaded_archive_bytes=0 ");
+                contains("transferred_bytes=0 ");
             Set<String> dependencyGroups = new TreeSet<>();
             for (JsonNode layer : dependencies.path("layers"))
                 dependencyGroups.add(layer.path("annotations").path("io.holdmyspot.cargo.group").asString());
@@ -291,15 +355,15 @@ public final class CargoCachePartsTest
                 String group = layer.path("annotations").path("io.holdmyspot.cargo.group").asString();
                 if (group.startsWith(CargoCacheParts.DEPENDENCY_GROUP)) fullDependencyGroups.add(group);
             }
-            requireThat(fullDependencyGroups.isEmpty(), "noDependencyBuckets").isFalse();
+            requireThat(fullDependencyGroups.isEmpty(), "noDependencyUnits").isFalse();
             fullDependencyGroups.add(CargoCacheParts.NATIVE_ABI_GROUP);
-            requireThat(dependencyGroups, "onlyDependencyBucketsAndAbi").isEqualTo(fullDependencyGroups);
+            requireThat(dependencyGroups, "onlyDependencyUnitsAndAbi").isEqualTo(fullDependencyGroups);
 
             Files.writeString(fixture.target.resolve("ci-test/deps/liblibc-3333333333333333.rlib"), "rebuilt libc");
             fixture.output.reset();
             requireThat(fixture.run("push", "repo:next", "repo:all", "codex"), "changedPush").isEqualTo(0);
-            requireThat(fixture.output.toString(StandardCharsets.UTF_8), "onlyChangedBucketUploaded").
-                contains("reused_parts=" + (full.path("layers").size() - 1));
+            requireThat(fixture.output.toString(StandardCharsets.UTF_8), "onlyChangedUnitUploaded").
+                contains("skipped_blobs=" + (full.path("layers").size() - 1) + " ");
 
             fixture.environment.remove("CARGO_CACHE_WORKSPACE_METADATA");
             requireThat(fixture.run("push", "repo:none", "repo:none", "codex", "--layer", "dependencies"),
@@ -459,6 +523,10 @@ public final class CargoCachePartsTest
                 Files.createDirectories(path.getParent());
                 Files.writeString(path, file.getValue());
             }
+            // A fingerprint whose package name is outside the workspace names, of a workspace target's unit.
+            Path testFingerprint = profile.resolve(".fingerprint/codex-tests-2222222222222222/test-integration-test-all");
+            Files.createDirectories(testFingerprint.getParent());
+            Files.writeString(testFingerprint, "test fingerprint");
             Files.writeString(profile.resolve("codex"), "uplifted binary");
             Files.writeString(target.resolve(".codex-native-abi"), "os=fixture\n");
         }
@@ -482,7 +550,7 @@ public final class CargoCachePartsTest
             root = Files.createTempDirectory("parts-");
             target = Files.createDirectory(root.resolve("target"));
             temporary = Files.createDirectory(root.resolve("temporary"));
-            registry = new Registry(Files.createDirectory(root.resolve("registry")));
+            registry = new Registry(Files.createDirectory(root.resolve("registry")), scope.getJsonMapper());
         }
         /**
          * Invokes the production operation with the in-process registry.
@@ -519,68 +587,144 @@ public final class CargoCachePartsTest
         }
     }
 
-    /** Answers the ORAS commands that the production helper issues, storing everything under one owned root. */
+    /**
+     * Answers the ORAS commands that the production helper issues, storing everything under one owned root: each
+     * blob as {@code blob-<hex>}, each manifest as {@code manifest-<hex>} and each tag as a file of its name.
+     */
     private static final class Registry implements CargoCacheParts.Oras
     {
         /** Owned storage root. */
         private final Path root;
+        /** Borrowed manifest parser. */
+        private final JsonMapper mapper;
         /** Status that every command returns instead of running, or zero. */
         private int failAll;
-        /** Status that blob pushes return instead of storing, or zero. */
+        /** Status that copies to the registry return instead of storing, or zero. */
         private int failBlobPush;
         /**
          * Creates a registry over an owned root.
          *
          * @param root owned storage root
+         * @param mapper borrowed manifest parser
          */
-        private Registry(Path root)
+        private Registry(Path root, JsonMapper mapper)
         {
             this.root = root;
+            this.mapper = mapper;
         }
         @Override public CargoCacheParts.Result run(List<String> arguments) throws IOException
         {
             if (failAll != 0) return new CargoCacheParts.Result(failAll, "", "unauthorized\n");
-            String verb = arguments.get(0) + " " + arguments.get(1);
             String last = arguments.getLast();
-            switch (verb)
+            if (arguments.getFirst().equals("cp"))
+            {
+                if (arguments.contains("--from-oci-layout")) return upload(arguments);
+                return download(arguments);
+            }
+            switch (arguments.get(0) + " " + arguments.get(1))
             {
                 case "manifest fetch" ->
                 {
                     Path path = root.resolve(last.substring(last.lastIndexOf(':') + 1));
                     if (!Files.exists(path)) return new CargoCacheParts.Result(1, "", "MANIFEST_UNKNOWN\n");
-                    String content = "{\"content\":" + Files.readString(path) +
-                        ",\"digest\":\"sha256:fixture\"}";
+                    String content = "{\"content\":" + Files.readString(path) + ",\"digest\":\"sha256:" +
+                        hex(Files.readAllBytes(path)) + "\"}";
                     return new CargoCacheParts.Result(0, content, "");
-                }
-                case "blob push" ->
-                {
-                    if (failBlobPush != 0)
-                        return new CargoCacheParts.Result(failBlobPush, "", "fixture blob failure\n");
-                    byte[] bytes = Files.readAllBytes(Path.of(last));
-                    String digest = HexFormat.of().formatHex(CargoCacheKeys.digest().digest(bytes));
-                    Files.write(root.resolve("blob-" + digest), bytes);
-                    String descriptor = "{\"mediaType\":\"" + arguments.get(4) +
-                        "\",\"digest\":\"sha256:" + digest + "\",\"size\":" + bytes.length + "}";
-                    return new CargoCacheParts.Result(0, descriptor, "");
                 }
                 case "manifest push" ->
                 {
                     Path input = Path.of(arguments.get(3));
                     Files.copy(input, root.resolve("last-manifest"), StandardCopyOption.REPLACE_EXISTING);
+                    Files.copy(input, root.resolve("manifest-" + hex(Files.readAllBytes(input))),
+                        StandardCopyOption.REPLACE_EXISTING);
                     String reference = arguments.get(2);
                     for (String alias : reference.substring(reference.lastIndexOf(':') + 1).split(","))
                         Files.copy(input, root.resolve(alias), StandardCopyOption.REPLACE_EXISTING);
                     return new CargoCacheParts.Result(0, "published\n", "");
                 }
-                case "blob fetch" ->
-                {
-                    Files.copy(root.resolve("blob-" + last.substring(last.lastIndexOf(':') + 1)),
-                        Path.of(arguments.get(3)),
-                        StandardCopyOption.REPLACE_EXISTING);
-                    return new CargoCacheParts.Result(0, "", "");
-                }
                 default -> throw new IOException("Unexpected ORAS command: " + arguments);
             }
+        }
+
+        /**
+         * Copies a layout's tagged manifest to the registry by digest, uploading only the blobs the registry lacks.
+         *
+         * @param arguments {@code cp} arguments naming the source layout and the destination digest
+         * @return the command's result, listing each blob as copied or existing
+         * @throws IOException if storage fails
+         */
+        private CargoCacheParts.Result upload(List<String> arguments) throws IOException
+        {
+            String source = arguments.get(arguments.indexOf("--from-oci-layout") + 1);
+            Path layout = Path.of(source.substring(0, source.lastIndexOf(':')));
+            JsonNode index = mapper.readTree(Files.readString(layout.resolve("index.json")));
+            String manifestHex = index.path("manifests").get(0).path("digest").asString().substring(7);
+            byte[] manifest = Files.readAllBytes(layout.resolve("blobs/sha256/" + manifestHex));
+            StringBuilder report = new StringBuilder();
+            for (String digest : blobs(manifest))
+            {
+                Path stored = root.resolve("blob-" + digest);
+                if (Files.exists(stored))
+                {
+                    report.append("Exists  ").append(digest, 0, 12).append(" blob\n");
+                    continue;
+                }
+                if (failBlobPush != 0)
+                    return new CargoCacheParts.Result(failBlobPush, "", "fixture blob failure\n");
+                Files.copy(layout.resolve("blobs/sha256/" + digest), stored);
+                report.append("Copied  ").append(digest, 0, 12).append(" blob\n");
+            }
+            Files.write(root.resolve("manifest-" + manifestHex), manifest);
+            return new CargoCacheParts.Result(0, report.toString(), "");
+        }
+
+        /**
+         * Copies a manifest from the registry into a layout, downloading only the blobs the layout lacks.
+         *
+         * @param arguments {@code cp} arguments naming the source digest and the destination layout
+         * @return the command's result
+         * @throws IOException if storage fails or the manifest is unknown
+         */
+        private CargoCacheParts.Result download(List<String> arguments) throws IOException
+        {
+            String source = arguments.get(arguments.indexOf("--to-oci-layout") - 1);
+            String destination = arguments.get(arguments.indexOf("--to-oci-layout") + 1);
+            Path blobs = Files.createDirectories(
+                Path.of(destination.substring(0, destination.lastIndexOf(':'))).resolve("blobs/sha256"));
+            String manifestHex = source.substring(source.lastIndexOf(':') + 1);
+            byte[] manifest = Files.readAllBytes(root.resolve("manifest-" + manifestHex));
+            // Like oras, copy nothing below a manifest that the destination already holds.
+            if (Files.exists(blobs.resolve(manifestHex))) return new CargoCacheParts.Result(0, "", "");
+            for (String digest : blobs(manifest))
+                if (!Files.exists(blobs.resolve(digest))) Files.copy(root.resolve("blob-" + digest), blobs.resolve(digest));
+            Files.write(blobs.resolve(manifestHex), manifest);
+            return new CargoCacheParts.Result(0, "", "");
+        }
+
+        /**
+         * Lists a manifest's config and layer digests.
+         *
+         * @param manifest manifest bytes
+         * @return hexadecimal digests
+         */
+        private List<String> blobs(byte[] manifest)
+        {
+            JsonNode document = mapper.readTree(manifest);
+            List<String> digests = new ArrayList<>();
+            digests.add(document.path("config").path("digest").asString().substring(7));
+            for (JsonNode layer : document.path("layers")) digests.add(layer.path("digest").asString().substring(7));
+            return digests;
+        }
+
+        /**
+         * Hashes bytes with the registry's digest.
+         *
+         * @param bytes content
+         * @return lowercase hexadecimal digest
+         */
+        private static String hex(byte[] bytes)
+        {
+            return HexFormat.of().formatHex(CargoCacheKeys.digest().digest(bytes));
         }
     }
 }

@@ -11,8 +11,12 @@ set -euo pipefail
 # CARGO_CACHE_PARTS=1 selects build-step groups under -parts-v2 tags, reading
 # earlier -parts-v1 groups or legacy archives on a miss. CARGO_CACHE_STAGE names
 # the step owning new outputs; an unset stage defaults to bootstrap. It requires
-# CODEX_SOURCE_CACHE_TOOL to name the bundled codex-tooling launcher. Unchanged
-# groups require no archive uploads.
+# CODEX_SOURCE_CACHE_TOOL to name the bundled codex-tooling launcher. Each
+# compilation unit is its own group; unchanged groups require no archive uploads,
+# and a pull skips the groups an indexed target directory already holds. Parts
+# move CARGO_CACHE_CONCURRENCY blobs at once (default 16), and each transfer logs
+# a cache_transfer line with its blob count, total bytes, transferred bytes,
+# skipped blobs and seconds.
 # The layered families, cargo-ws-v1 (the whole output directory) and cargo-deps-v1
 # (third-party crate outputs only), are always transferred as parts under the
 # tag itself, with no legacy fallback; their seed alias must be of the same

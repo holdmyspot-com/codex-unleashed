@@ -18,7 +18,7 @@ public final class CargoCacheKeys
      * The layered tags hash this instead of the helper's source, so a helper change that keeps the format still
      * restores earlier state. {@code CargoCacheFormatTest} fails when the format changes without an increment.
      */
-    public static final int FORMAT_VERSION = 2;
+    public static final int FORMAT_VERSION = 3;
     /**
      * The format version that the earlier, unlayered compatible tags hash. Those tags are read for one transition, so
      * their derivation stays fixed while {@link #FORMAT_VERSION} moves on.

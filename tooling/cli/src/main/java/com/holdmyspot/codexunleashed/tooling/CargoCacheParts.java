@@ -39,14 +39,18 @@ import tools.jackson.databind.node.ObjectNode;
  * Transfers build-step output groups through the authenticated inherited ORAS environment
  * and GNU tar; {@link CargoCacheKeys} names them.
  * <p>
- * Each compilation unit's outputs (its {@code deps} files, {@code build} directory and {@code .fingerprint} directory)
- * go to a bucket chosen by its crate name, so a unit lands in the same bucket on every build. A lockfile or source
- * change then changes only the buckets of the units it rebuilt, and every other bucket is reused by signature without an
- * upload. With {@code CARGO_CACHE_WORKSPACE_METADATA} naming the workspace's {@code cargo metadata --no-deps} output,
- * third-party units go to {@code dep-} buckets and workspace units to {@code ws-} buckets, and
- * {@code --layer dependencies} publishes only the {@code dep-} buckets and the {@code native-abi} group, which holds
- * the root {@code .codex-native-abi} record; without it every unit goes to a {@code unit-} bucket. Other paths keep
- * their build-step group.
+ * Each compilation unit's outputs (its {@code deps} files, {@code build} directory and {@code .fingerprint} directory,
+ * all named by the unit's metadata hash) form one group of their own, so a rebuild changes only the groups of the units
+ * it rebuilt, and every other group is reused by signature without an upload. With
+ * {@code CARGO_CACHE_WORKSPACE_METADATA} naming the workspace's {@code cargo metadata --no-deps} output, third-party
+ * units form {@code dep-} groups and workspace units {@code ws-} groups, and {@code --layer dependencies} publishes only
+ * the {@code dep-} groups and the {@code native-abi} group, which holds the root {@code .codex-native-abi} record;
+ * without it every unit forms a {@code unit-} group. Other paths keep their build-step group.
+ * <p>
+ * Blobs move through one {@code oras cp} per transfer, between the registry and a local OCI image layout, with
+ * {@code CARGO_CACHE_CONCURRENCY} (default {@value #DEFAULT_CONCURRENCY}) blobs in flight. A push skips the blobs that
+ * the registry already holds; a pull skips the groups that the output directory already holds unchanged, when its
+ * digest index makes them cheap to compare.
  */
 public final class CargoCacheParts
 {
@@ -71,27 +75,32 @@ public final class CargoCacheParts
         "bootstrap", "bwrap", "codex-responses-api-proxy", "codex-code-mode-host", "codex",
         "codex-app-server", "codex-windows-sandbox-setup", "codex-windows-sandbox-service",
         "codex-command-runner", "final", "metadata");
-    /** Bucket group prefix of third-party compilation units. */
+    /** Group prefix of third-party compilation units, followed by the unit's metadata hash. */
     public static final String DEPENDENCY_GROUP = "dep-";
-    /** Bucket group prefix of workspace compilation units. */
+    /** Group prefix of workspace compilation units, followed by the unit's metadata hash. */
     public static final String WORKSPACE_GROUP = "ws-";
     /**
      * Group of the native ABI record at the output directory's root, which a restore compares with the runner's own;
-     * a dependency layer carries it beside the third-party buckets.
+     * a dependency layer carries it beside the third-party groups.
      */
     public static final String NATIVE_ABI_GROUP = "native-abi";
-    /** Bucket group prefix of compilation units when the workspace's crates are unknown. */
+    /** Group prefix of compilation units when the workspace's crates are unknown, followed by the unit's hash. */
     public static final String UNIT_GROUP = "unit-";
-    /** Number of buckets for third-party or unclassified units: a few crates each for a thousand-crate graph. */
-    private static final int DEPENDENCY_BUCKETS = 128;
-    /** Number of buckets for workspace units. */
-    private static final int WORKSPACE_BUCKETS = 32;
+    /** Blobs that one transfer moves at once unless {@code CARGO_CACHE_CONCURRENCY} says otherwise. */
+    public static final int DEFAULT_CONCURRENCY = 16;
+    /**
+     * Compressed bytes that a pull downloads before it extracts them; the disk holds at most two such batches beside
+     * the restored outputs, one being extracted while the next downloads.
+     */
+    private static final long PULL_BATCH_BYTES = 1L << 30;
     /** A unit directory under {@code build} or {@code .fingerprint}: the package name and the unit's metadata hash. */
-    private static final Pattern UNIT_DIRECTORY = Pattern.compile("([A-Za-z0-9_-]+)-[0-9a-f]{16}");
+    private static final Pattern UNIT_DIRECTORY = Pattern.compile("([A-Za-z0-9_-]+)-([0-9a-f]{16})");
     /** A unit output file directly under {@code deps}: the crate name, the unit's metadata hash and any extension. */
-    private static final Pattern UNIT_FILE = Pattern.compile("([A-Za-z0-9_-]+?)-[0-9a-f]{16}(\\.[A-Za-z0-9.]+)?");
+    private static final Pattern UNIT_FILE = Pattern.compile("([A-Za-z0-9_-]+?)-([0-9a-f]{16})(\\.[A-Za-z0-9.]+)?");
     /** Extensions whose files rustc names with a {@code lib} prefix before the crate name. */
     private static final Pattern LIBRARY_EXTENSION = Pattern.compile("\\.(rlib|rmeta|so|dylib|a)");
+    /** A line of {@code oras cp} reporting a blob that the destination already held. */
+    private static final Pattern EXISTING_BLOB = Pattern.compile("(?m)^Exists\\s+([0-9a-f]{12})\\s");
     /** Prevents construction. */
     private CargoCacheParts()
     {
@@ -282,7 +291,8 @@ public final class CargoCacheParts
      * @param scope borrowed serialization and timestamp services
      * @param target idle existing output directory
      * @param step saving step for previously unseen files
-     * @return sorted groups of sorted content/metadata entries, with every compilation unit in a {@code unit-} bucket
+     * @return sorted groups of sorted content/metadata entries, with every compilation unit in its own {@code unit-}
+     *     group
      * @throws IOException if stored owners, path types or filesystem operations are invalid
      */
     public static Map<String, List<List<Object>>> collect(ToolingScope scope, Path target, String step)
@@ -293,13 +303,13 @@ public final class CargoCacheParts
 
     /**
      * Describes all owned paths using the original level-by-level sorted traversal and exact metadata, putting each
-     * compilation unit's paths in its crate's bucket.
+     * compilation unit's paths in a group of their own.
      *
      * @param scope borrowed serialization and timestamp services
      * @param target idle existing output directory
      * @param step saving step for previously unseen files
      * @param workspace the normalized names of the workspace's packages and targets, which separate {@code ws-} from
-     *     {@code dep-} buckets, or null to put every unit in a {@code unit-} bucket
+     *     {@code dep-} groups, or null to put every unit in a {@code unit-} group
      * @return sorted groups of sorted content/metadata entries
      * @throws IOException if stored owners, path types or filesystem operations are invalid
      */
@@ -365,18 +375,28 @@ public final class CargoCacheParts
                 orElse(owners.get(paths.getFirst()));
             for (String path : paths) owners.put(path, owner);
         }
-        Map<String, String> buckets = new HashMap<>();
+        Map<String, String> units = new HashMap<>();
+        Set<String> workspaceUnits = new HashSet<>();
         for (String relative : entries.keySet())
         {
-            String bucket = unitGroup(relative, workspace);
-            if (bucket != null) buckets.put(relative, bucket);
+            String unit = unitGroup(relative, workspace);
+            if (unit == null) continue;
+            units.put(relative, unit);
+            if (unit.startsWith(WORKSPACE_GROUP)) workspaceUnits.add(unit.substring(WORKSPACE_GROUP.length()));
         }
-        if (entries.containsKey(".codex-native-abi")) buckets.put(".codex-native-abi", NATIVE_ABI_GROUP);
+        // A unit is a workspace unit when any of its paths names a workspace crate, so its files never split.
+        units.replaceAll((relative, unit) ->
+        {
+            if (unit.startsWith(DEPENDENCY_GROUP) && workspaceUnits.contains(unit.substring(DEPENDENCY_GROUP.length())))
+                return WORKSPACE_GROUP + unit.substring(DEPENDENCY_GROUP.length());
+            return unit;
+        });
+        if (entries.containsKey(".codex-native-abi")) units.put(".codex-native-abi", NATIVE_ABI_GROUP);
         // GNU tar archives a hard link as a link only to a member of the same archive, so a linked set stays together.
         for (List<String> paths : hardlinks.values())
         {
-            String bucket = paths.stream().map(buckets::get).filter(java.util.Objects::nonNull).findFirst().orElse(null);
-            if (bucket != null) for (String path : paths) buckets.put(path, bucket);
+            String unit = paths.stream().map(units::get).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+            if (unit != null) for (String path : paths) units.put(path, unit);
         }
         byte[] record = json(scope, Map.of(PATHS, owners), true, true).getBytes(StandardCharsets.UTF_8);
         if (!Files.exists(ownership) || !java.util.Arrays.equals(Files.readAllBytes(ownership), record))
@@ -393,18 +413,19 @@ public final class CargoCacheParts
         owners.put(OWNERS, "metadata");
         Map<String, List<List<Object>>> groups = new TreeMap<>();
         for (Map.Entry<String, List<Object>> entry : entries.entrySet())
-            groups.computeIfAbsent(buckets.getOrDefault(entry.getKey(), owners.get(entry.getKey())),
+            groups.computeIfAbsent(units.getOrDefault(entry.getKey(), owners.get(entry.getKey())),
                 ignored -> new ArrayList<>()).add(entry.getValue());
         return groups;
     }
 
     /**
-     * Returns the bucket group of a path inside a compilation unit: its {@code build} or {@code .fingerprint} directory,
-     * or one of its files directly under {@code deps}.
+     * Returns the group of a path inside a compilation unit: its {@code build} or {@code .fingerprint} directory, or one
+     * of its files directly under {@code deps}. The group is named by the unit's metadata hash, which every path of the
+     * unit carries, while its package and crate names may differ.
      *
      * @param relative a target-relative path with {@code /} separators
      * @param workspace normalized workspace package and target names, or null when they are unknown
-     * @return the bucket group, or null for a path outside every unit
+     * @return the unit's group, or null for a path outside every unit
      */
     static String unitGroup(String relative, Set<String> workspace)
     {
@@ -414,12 +435,14 @@ public final class CargoCacheParts
             // The unit's name as written, and its crate name.
             String stem;
             String crate;
+            String hash;
             if (components[i].equals("build") || components[i].equals(".fingerprint"))
             {
                 Matcher unit = UNIT_DIRECTORY.matcher(components[i + 1]);
                 if (!unit.matches()) continue;
                 stem = unit.group(1);
                 crate = stem;
+                hash = unit.group(2);
             }
             else if (components[i].equals("deps") && i + 2 == components.length)
             {
@@ -427,35 +450,21 @@ public final class CargoCacheParts
                 if (!unit.matches()) continue;
                 stem = unit.group(1);
                 crate = stem;
+                hash = unit.group(2);
                 // rustc prefixes library files with "lib", so liblibc-<hash>.rlib belongs to the crate libc.
-                if (unit.group(2) != null && LIBRARY_EXTENSION.matcher(unit.group(2)).matches() &&
+                if (unit.group(3) != null && LIBRARY_EXTENSION.matcher(unit.group(3)).matches() &&
                     stem.startsWith("lib") && stem.length() > 3)
                     crate = stem.substring(3);
             }
             else
                 continue;
+            if (workspace == null) return UNIT_GROUP + hash;
             // Package names keep their hyphens in build and .fingerprint; crate names in deps replace them.
-            crate = crate.replace('-', '_');
-            stem = stem.replace('-', '_');
-            if (workspace == null) return UNIT_GROUP + bucket(crate, DEPENDENCY_BUCKETS);
-            if (workspace.contains(crate) || workspace.contains(stem))
-                return WORKSPACE_GROUP + bucket(crate, WORKSPACE_BUCKETS);
-            return DEPENDENCY_GROUP + bucket(crate, DEPENDENCY_BUCKETS);
+            if (workspace.contains(crate.replace('-', '_')) || workspace.contains(stem.replace('-', '_')))
+                return WORKSPACE_GROUP + hash;
+            return DEPENDENCY_GROUP + hash;
         }
         return null;
-    }
-
-    /**
-     * Chooses a stable bucket for a crate name.
-     *
-     * @param name normalized crate name
-     * @param buckets power-of-two bucket count, at most 256
-     * @return the bucket number as two lowercase hexadecimal digits
-     */
-    private static String bucket(String name, int buckets)
-    {
-        byte first = CargoCacheKeys.digest().digest(name.getBytes(StandardCharsets.UTF_8))[0];
-        return HexFormat.of().toHexDigits((byte) (first & (buckets - 1)));
     }
 
     /**
@@ -567,7 +576,8 @@ public final class CargoCacheParts
     }
 
     /**
-     * Uploads missing groups concurrently and publishes aliases only after every required blob succeeds.
+     * Archives the groups that no earlier manifest holds, uploads them in one {@code oras cp} and publishes aliases
+     * only after every required blob succeeds.
      *
      * @param scope borrowed JSON services
      * @param command executes one ORAS command
@@ -579,7 +589,7 @@ public final class CargoCacheParts
      * @param temporary owned scratch parent
      * @param step current saving step
      * @param reuse additional compatible references
-     * @param dependenciesOnly true to publish only the third-party unit buckets
+     * @param dependenciesOnly true to publish only the third-party unit groups
      * @param environment inherited authenticated environment
      * @param out progress output
      * @param err subprocess diagnostics
@@ -589,6 +599,8 @@ public final class CargoCacheParts
         String previous, Path target, Path temporary, String step, List<String> reuse, boolean dependenciesOnly,
         Map<String, String> environment, PrintStream out, PrintStream err) throws IOException
     {
+        long started = System.nanoTime();
+        int concurrency = concurrency(environment);
         Set<String> workspace = workspaceNames(scope, environment);
         if (dependenciesOnly && workspace == null)
             throw new IllegalArgumentException("A dependency layer needs CARGO_CACHE_WORKSPACE_METADATA");
@@ -616,67 +628,145 @@ public final class CargoCacheParts
         if (dependenciesOnly)
             groups.keySet().removeIf(group -> !group.startsWith(DEPENDENCY_GROUP) && !group.equals(NATIVE_ABI_GROUP));
         Path lists = target.resolve(PART_ENTRIES);
-        List<Callable<Uploaded>> tasks = new ArrayList<>();
-        for (Map.Entry<String, List<List<Object>>> group : groups.entrySet()) tasks.add(() ->
+        try (OwnedDirectory scratch = new OwnedDirectory(temporary, "cargo-push-"))
         {
-            byte[] entries = json(scope, group.getValue(), false, false).getBytes(StandardCharsets.UTF_8);
-            String signature = HexFormat.of().formatHex(CargoCacheKeys.digest().digest(entries));
-            JsonNode retained = reusable.get(group.getKey() + ":" + signature);
-            if (retained != null) return new Uploaded(retained, 0);
-            try (OwnedDirectory scratch = new OwnedDirectory(temporary, "cargo-part-"))
+            OciLayout layout = new OciLayout(scratch.path.resolve("layout"));
+            List<Callable<Uploaded>> tasks = new ArrayList<>();
+            for (Map.Entry<String, List<List<Object>>> group : groups.entrySet()) tasks.add(() ->
             {
-                // Archive the part's entry list, digests included, so a restore can index the files without hashing.
-                String list = PART_ENTRIES + "/" + group.getKey() + ".json";
-                Files.write(target.resolve(list), entries);
-                Path paths = scratch.path.resolve("paths");
-                StringBuilder names = new StringBuilder();
-                for (List<Object> entry : group.getValue()) names.append(entry.getFirst()).append('\0');
-                names.append(list).append('\0');
-                Files.writeString(paths, names, StandardCharsets.UTF_8);
-                Path archive = scratch.path.resolve("part.tar.zst");
-                checked(List.of(tar, "--format=pax", "--zstd", "--no-recursion", "--null", "-T",
-                    paths.toString(), "-cf", "-"),
-                    target, environment, null, archive, err);
-                ObjectNode layer = (ObjectNode) scope.getJsonMapper().readTree(oras(command, err, "blob", "push",
-                    "--descriptor", "--media-type", LAYER, repository, archive.toString()));
-                layer.set("annotations", scope.getJsonMapper().valueToTree(Map.of(
-                    GROUP, group.getKey(), INPUTS, signature, "org.opencontainers.image.title",
-                    signature + ".tar.zst")));
-                return new Uploaded(layer, layer.path("size").longValue());
-            }
-        });
-        List<Uploaded> uploaded;
-        Files.createDirectories(lists);
-        try
-        {
-            uploaded = completeAll(tasks, 5, "cache upload");
-        }
-        finally
-        {
-            try (Stream<Path> paths = Files.walk(lists))
+                byte[] entries = json(scope, group.getValue(), false, false).getBytes(StandardCharsets.UTF_8);
+                String signature = HexFormat.of().formatHex(CargoCacheKeys.digest().digest(entries));
+                JsonNode retained = reusable.get(group.getKey() + ":" + signature);
+                if (retained != null) return new Uploaded(retained, false);
+                try (OwnedDirectory part = new OwnedDirectory(temporary, "cargo-part-"))
+                {
+                    // Archive the part's entry list, digests included, so a restore can index the files without hashing.
+                    String list = PART_ENTRIES + "/" + group.getKey() + ".json";
+                    Files.write(target.resolve(list), entries);
+                    Path paths = part.path.resolve("paths");
+                    StringBuilder names = new StringBuilder();
+                    for (List<Object> entry : group.getValue()) names.append(entry.getFirst()).append('\0');
+                    names.append(list).append('\0');
+                    Files.writeString(paths, names, StandardCharsets.UTF_8);
+                    Path archive = part.path.resolve("part.tar.zst");
+                    checked(List.of(tar, "--format=pax", "--zstd", "--no-recursion", "--null", "-T",
+                        paths.toString(), "-cf", "-"),
+                        target, environment, null, archive, err);
+                    ObjectNode layer = scope.getJsonMapper().createObjectNode();
+                    layer.put("mediaType", LAYER);
+                    layer.put("digest", layout.add(archive));
+                    layer.put("size", Files.size(layout.blob(layer.path("digest").asString())));
+                    layer.set("annotations", scope.getJsonMapper().valueToTree(Map.of(
+                        GROUP, group.getKey(), INPUTS, signature)));
+                    return new Uploaded(layer, true);
+                }
+            });
+            List<Uploaded> uploaded;
+            Files.createDirectories(lists);
+            try
             {
-                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
+                // Compression dominates archiving, so archive on every processor.
+                uploaded = completeAll(tasks, Runtime.getRuntime().availableProcessors(), "cache archiving");
             }
-        }
-        try (OwnedDirectory scratch = new OwnedDirectory(temporary, "cargo-manifest-"))
-        {
-            Path config = scratch.path.resolve("config.json");
-            Files.writeString(config, "{}");
-            JsonNode descriptor = scope.getJsonMapper().readTree(oras(command, err, "blob", "push", "--descriptor",
-                "--media-type", "application/vnd.oci.empty.v1+json", repository, config.toString()));
-            Path manifest = scratch.path.resolve("manifest.json");
+            finally
+            {
+                try (Stream<Path> paths = Files.walk(lists))
+                {
+                    for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
+                }
+            }
+            byte[] config = "{}".getBytes(StandardCharsets.UTF_8);
+            Map<String, Object> configDescriptor = new LinkedHashMap<>();
+            configDescriptor.put("mediaType", "application/vnd.oci.empty.v1+json");
+            configDescriptor.put("digest", layout.add(config));
+            configDescriptor.put("size", config.length);
             Map<String, Object> document = new LinkedHashMap<>();
             document.put("schemaVersion", 2);
             document.put("mediaType", "application/vnd.oci.image.manifest.v1+json");
             document.put("artifactType", ARTIFACT);
-            document.put("config", descriptor);
+            document.put("config", configDescriptor);
             document.put("layers", uploaded.stream().map(Uploaded::layer).toList());
-            Files.writeString(manifest, json(scope, document, true, false));
-            out.print(oras(command, err, "manifest", "push", reference, manifest.toString()));
+            byte[] manifest = json(scope, document, true, false).getBytes(StandardCharsets.UTF_8);
+            String manifestDigest = layout.add(manifest);
+            Set<String> existing = Set.of();
+            if (uploaded.stream().anyMatch(Uploaded::created))
+            {
+                layout.tag(manifestDigest, manifest.length);
+                // Untagged until the aliases below; oras copies only the blobs the registry lacks.
+                Result copied = orasResult(command, err, "cp", "--concurrency", String.valueOf(concurrency),
+                    "--from-oci-layout", layout.root + ":" + OciLayout.TAG, repository + "@" + manifestDigest);
+                existing = existingBlobs(copied);
+            }
+            // GHCR can answer not found for a tag just pushed, so every alias is published from the local manifest.
+            Path manifestFile = scratch.path.resolve("manifest.json");
+            Files.write(manifestFile, manifest);
+            out.print(oras(command, err, "manifest", "push", reference, manifestFile.toString()));
+            long bytes = 0;
+            long transferred = 0;
+            int skipped = 0;
+            for (Uploaded part : uploaded)
+            {
+                long size = part.layer.path("size").longValue();
+                bytes += size;
+                String digest = part.layer.path("digest").asString();
+                if (part.created && !existing.contains(digest.substring(digest.indexOf(':') + 1, digest.indexOf(':') + 13)))
+                    transferred += size;
+                else
+                    ++skipped;
+            }
+            out.println(summary("push", uploaded.size(), bytes, transferred, skipped, started));
         }
-        out.println("cache_parts=" + uploaded.size() + " uploaded_archive_bytes=" +
-            uploaded.stream().mapToLong(Uploaded::bytes).sum() + " reused_parts=" +
-            uploaded.stream().filter(value -> value.bytes == 0).count());
+    }
+
+    /**
+     * Reads the number of blobs that one transfer moves at once.
+     *
+     * @param environment inherited environment, whose {@code CARGO_CACHE_CONCURRENCY} may override
+     *     {@link #DEFAULT_CONCURRENCY}
+     * @return a positive blob count
+     * @throws IllegalArgumentException if {@code CARGO_CACHE_CONCURRENCY} is set but is not a positive integer
+     */
+    private static int concurrency(Map<String, String> environment)
+    {
+        String value = environment.getOrDefault("CARGO_CACHE_CONCURRENCY", "");
+        if (value.isEmpty()) return DEFAULT_CONCURRENCY;
+        if (!value.matches("[1-9][0-9]{0,3}"))
+            throw new IllegalArgumentException("CARGO_CACHE_CONCURRENCY must be a positive integer: " + value);
+        return Integer.parseInt(value);
+    }
+
+    /**
+     * Returns the short digests of the blobs that an {@code oras cp} found already present at its destination.
+     *
+     * @param copied the command's result
+     * @return the first twelve hexadecimal digits of each such blob's digest
+     */
+    private static Set<String> existingBlobs(Result copied)
+    {
+        Set<String> existing = new HashSet<>();
+        Matcher line = EXISTING_BLOB.matcher(copied.output);
+        while (line.find()) existing.add(line.group(1));
+        return existing;
+    }
+
+    /**
+     * Formats the line that every save and restore logs.
+     *
+     * @param operation push or pull
+     * @param blobs the manifest's blob count
+     * @param bytes the manifest's total blob bytes
+     * @param transferred the blob bytes this transfer moved
+     * @param skipped the blobs this transfer did not move: on a push, those the registry already held; on a pull,
+     *     those the output directory already held
+     * @param started {@link System#nanoTime()} when the transfer began
+     * @return the summary line
+     */
+    private static String summary(String operation, int blobs, long bytes, long transferred, int skipped,
+        long started)
+    {
+        return String.format(java.util.Locale.ROOT,
+            "cache_transfer operation=%s blobs=%d bytes=%d transferred_bytes=%d skipped_blobs=%d seconds=%.1f",
+            operation, blobs, bytes, transferred, skipped, (System.nanoTime() - started) / 1e9);
     }
 
     /**
@@ -712,7 +802,8 @@ public final class CargoCacheParts
     }
 
     /**
-     * Downloads and extracts layers in manifest order, preserving unrelated existing target files.
+     * Downloads layers in batches through {@code oras cp} and extracts each batch while the next one downloads,
+     * preserving unrelated existing target files and skipping the groups that the target already holds unchanged.
      *
      * @param scope borrowed JSON services
      * @param command executes one ORAS command
@@ -731,48 +822,192 @@ public final class CargoCacheParts
         Path target, Path temporary, Map<String, String> environment, PrintStream out, PrintStream err)
         throws IOException
     {
+        long started = System.nanoTime();
+        int concurrency = concurrency(environment);
         Manifest manifest = fetch(scope, command, reference);
         if (manifest == null) return 3;
         if (!Set.of(ARTIFACT, "application/vnd.codex-unleashed.cargo-target.v1").
             contains(manifest.content.path("artifactType").asString()))
             return 4;
         Files.createDirectories(target);
+        Set<String> present = presentSignatures(scope, target);
         Map<String, String> signatures = new HashMap<>();
-        List<Callable<Void>> extractions = new ArrayList<>();
-        List<Callable<Void>> directories = new ArrayList<>();
+        Map<String, JsonNode> wanted = new LinkedHashMap<>();
+        JsonNode directories = null;
+        long bytes = 0;
+        int skipped = 0;
         for (JsonNode layer : manifest.content.path("layers"))
         {
+            bytes += layer.path("size").longValue();
             String group = layer.path("annotations").path(GROUP).asString();
+            String signature = layer.path("annotations").path(INPUTS).asString();
             if (STEPS.contains(group) || group.startsWith(DEPENDENCY_GROUP) || group.startsWith(WORKSPACE_GROUP) ||
                 group.startsWith(UNIT_GROUP) || group.equals(NATIVE_ABI_GROUP))
-                signatures.put(group, layer.path("annotations").path(INPUTS).asString());
-            // Groups hold disjoint paths, so they extract concurrently; each archive is deleted once extracted, so the
-            // disk holds at most a few archives beside the restored outputs. The metadata group holds the shared
-            // directories, so it extracts last: creating files in a directory would otherwise change its restored time.
-            List<Callable<Void>> phase;
-            if (group.equals("metadata"))
-                phase = directories;
-            else
-                phase = extractions;
-            phase.add(() ->
+                signatures.put(group, signature);
+            if (present.contains(signature))
             {
-                try (OwnedDirectory scratch = new OwnedDirectory(temporary, "cargo-part-"))
-                {
-                    Path archive = scratch.path.resolve("part.tar.zst");
-                    oras(command, err, "blob", "fetch", "--output", archive.toString(),
-                        repository + "@" + layer.path("digest").asString());
-                    checked(List.of(tar, "--zstd", "-xf", "-"), target, environment, archive, null, err);
-                }
-                return null;
-            });
+                ++skipped;
+                continue;
+            }
+            // The metadata group holds the shared directories, so it extracts last: creating files in a directory
+            // would otherwise change its restored time.
+            if (group.equals("metadata"))
+                directories = layer;
+            else
+                wanted.put(layer.path("digest").asString(), layer);
         }
-        completeAll(extractions, 5, "cache download");
-        completeAll(directories, 1, "cache download");
+        List<List<JsonNode>> batches = new ArrayList<>();
+        long batchBytes = PULL_BATCH_BYTES;
+        for (JsonNode layer : wanted.values())
+        {
+            if (batchBytes + layer.path("size").longValue() > PULL_BATCH_BYTES)
+            {
+                batches.add(new ArrayList<>());
+                batchBytes = 0;
+            }
+            batches.getLast().add(layer);
+            batchBytes += layer.path("size").longValue();
+        }
+        if (directories != null) batches.add(List.of(directories));
+        long transferred = 0;
+        try (OwnedDirectory scratch = new OwnedDirectory(temporary, "cargo-pull-");
+            ExecutorService extractor = Executors.newSingleThreadExecutor())
+        {
+            OciLayout layout = new OciLayout(scratch.path.resolve("layout"));
+            // oras copies only the blobs its destination lacks, so every blob outside the batch being downloaded
+            // stands in the layout as an empty placeholder.
+            for (JsonNode layer : manifest.content.path("layers")) layout.placeholder(layer.path("digest").asString());
+            Future<Void> extraction = null;
+            for (List<JsonNode> batch : batches)
+            {
+                for (JsonNode layer : batch) layout.remove(layer.path("digest").asString());
+                // oras copies nothing below a manifest that its destination holds, so each batch copies it again.
+                layout.remove(manifest.digest);
+                download(command, err, concurrency, repository + "@" + manifest.digest, layout);
+                for (JsonNode layer : batch)
+                {
+                    if (Files.size(layout.blob(layer.path("digest").asString())) != layer.path("size").longValue())
+                        throw new IOException("Downloaded cache blob has the wrong size: " + layer.path("digest"));
+                    transferred += layer.path("size").longValue();
+                }
+                // Batches extract in order, one while the next downloads, so the metadata batch extracts last.
+                await(extraction, "cache extraction");
+                extraction = extractor.submit(() ->
+                {
+                    List<Callable<Void>> extractions = new ArrayList<>();
+                    for (JsonNode layer : batch) extractions.add(() ->
+                    {
+                        String digest = layer.path("digest").asString();
+                        checked(List.of(tar, "--zstd", "-xf", "-"), target, environment, layout.blob(digest), null, err);
+                        // An extracted blob keeps only its placeholder, so the disk holds few archives at once.
+                        layout.placeholder(digest);
+                        return null;
+                    });
+                    // Groups hold disjoint paths, so a batch extracts on every processor.
+                    completeAll(extractions, Runtime.getRuntime().availableProcessors(), "cache extraction");
+                    return null;
+                });
+            }
+            await(extraction, "cache extraction");
+        }
         new CargoOutputDigests(scope, target).restore(scope, target, signatures);
         if (!Files.exists(target.resolve(OWNERS))) collect(scope, target, "bootstrap");
-        out.println("cache_result=hit digest=" + manifest.digest + " cache_parts=" +
-            manifest.content.path("layers").size());
+        out.println("cache_result=hit digest=" + manifest.digest);
+        out.println(summary("pull", manifest.content.path("layers").size(), bytes, transferred, skipped, started));
         return 0;
+    }
+
+    /**
+     * Returns the signatures of the groups that the output directory already holds, which a pull need not download.
+     * <p>
+     * Only a directory with a digest index is compared: its index spares rehashing the files that a restore or
+     * checkpoint already hashed, so the comparison costs little beside a download. An empty directory, such as a fresh
+     * restore's, has none.
+     *
+     * @param scope borrowed JSON and timestamp services
+     * @param target output directory
+     * @return each present group's signature, the digest of its exact entry list
+     * @throws IOException if the directory's index or ownership record is invalid or cannot be read
+     */
+    private static Set<String> presentSignatures(ToolingScope scope, Path target) throws IOException
+    {
+        if (!Files.exists(target.resolve(DIGESTS), LinkOption.NOFOLLOW_LINKS)) return Set.of();
+        Set<String> present = new HashSet<>();
+        for (List<List<Object>> entries : collect(scope, target, "bootstrap").values())
+        {
+            byte[] list = json(scope, entries, false, false).getBytes(StandardCharsets.UTF_8);
+            present.add(HexFormat.of().formatHex(CargoCacheKeys.digest().digest(list)));
+        }
+        return present;
+    }
+
+    /**
+     * Copies a manifest's missing blobs into the layout, retrying a failed copy; each retry copies only what is still
+     * missing.
+     *
+     * @param command executes one ORAS command
+     * @param err borrowed diagnostics
+     * @param concurrency blobs in flight
+     * @param source the manifest's digest reference
+     * @param layout destination layout
+     * @throws IOException if the last attempt fails or the wait is interrupted
+     */
+    private static void download(Oras command, PrintStream err, int concurrency, String source, OciLayout layout)
+        throws IOException
+    {
+        // GHCR occasionally resets a blob stream mid-download (HTTP/2 PROTOCOL_ERROR, run 45930574103).
+        for (int attempt = 1; ; ++attempt)
+        {
+            try
+            {
+                oras(command, err, "cp", "--concurrency", String.valueOf(concurrency), source, "--to-oci-layout",
+                    layout.root + ":" + OciLayout.TAG);
+                return;
+            }
+            catch (CommandFailure failure)
+            {
+                if (attempt == 3) throw failure;
+                err.print(failure.diagnostic);
+                err.println("Cache download attempt " + attempt + " failed; retrying.");
+            }
+            try
+            {
+                Thread.sleep(attempt * 10_000L);
+            }
+            catch (InterruptedException interrupted)
+            {
+                Thread.currentThread().interrupt();
+                throw new IOException("Interrupted cache download", interrupted);
+            }
+        }
+    }
+
+    /**
+     * Waits for a task and rethrows its failure.
+     *
+     * @param task the task, or null for none
+     * @param operation operation name for interruption and checked-failure diagnostics
+     * @throws IOException if the wait is interrupted or the task fails; a task's own {@link IOException} or
+     *     {@link RuntimeException} propagates unchanged
+     */
+    private static void await(Future<Void> task, String operation) throws IOException
+    {
+        if (task == null) return;
+        try
+        {
+            task.get();
+        }
+        catch (InterruptedException failure)
+        {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted " + operation, failure);
+        }
+        catch (ExecutionException failure)
+        {
+            if (failure.getCause() instanceof IOException original) throw original;
+            if (failure.getCause() instanceof RuntimeException original) throw original;
+            throw new IOException("Failed " + operation, failure.getCause());
+        }
     }
 
     /**
@@ -831,10 +1066,24 @@ public final class CargoCacheParts
      */
     private static String oras(Oras oras, PrintStream err, String... arguments) throws IOException
     {
+        return orasResult(oras, err, arguments).output;
+    }
+
+    /**
+     * Invokes ORAS and returns its result, failing with its original status.
+     *
+     * @param oras executes one ORAS command
+     * @param err borrowed diagnostic output, which receives the command's stderr
+     * @param arguments literal ORAS arguments
+     * @return the successful result
+     * @throws IOException if ORAS fails
+     */
+    private static Result orasResult(Oras oras, PrintStream err, String... arguments) throws IOException
+    {
         Result result = oras.run(List.of(arguments));
         if (result.status != 0) throw new CommandFailure(result.status, result.error);
         err.print(result.error);
-        return result.output;
+        return result;
     }
 
     /**
@@ -945,12 +1194,12 @@ public final class CargoCacheParts
     {
     }
     /**
-     * Retains one uploaded or reused layer.
+     * Retains one archived or reused layer.
      *
-     * @param layer actual ORAS descriptor
-     * @param bytes newly uploaded archive bytes, zero for reused
+     * @param layer the layer's descriptor
+     * @param created true when this push archived the layer, false when an earlier manifest holds it
      */
-    private record Uploaded(JsonNode layer, long bytes)
+    private record Uploaded(JsonNode layer, boolean created)
     {
     }
     /**
@@ -1026,8 +1275,137 @@ public final class CargoCacheParts
         {
             try (Stream<Path> paths = Files.walk(path))
             {
-                for (Path entry : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(entry);
+                for (Path entry : paths.sorted(Comparator.reverseOrder()).toList()) delete(entry);
             }
+        }
+    }
+
+    /**
+     * Deletes a path that ORAS may have written read-only, which Windows refuses to delete.
+     *
+     * @param path a file or empty directory that this helper owns
+     * @throws IOException if deletion fails
+     */
+    private static void delete(Path path) throws IOException
+    {
+        if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && !Files.isWritable(path))
+            path.toFile().setWritable(true);
+        Files.deleteIfExists(path);
+    }
+
+    /**
+     * An OCI image layout that {@code oras cp} reads blobs from or writes them to.
+     * <p>
+     * A blob that ORAS should treat as present without moving it, because the other side holds it or because it was
+     * already extracted, stands in the layout as an empty placeholder: ORAS checks a layout blob's presence, not its
+     * content, before copying it.
+     */
+    private static final class OciLayout
+    {
+        /** Tag of the one manifest the layout holds. */
+        private static final String TAG = "cache";
+        /** A blob digest; a manifest supplies it, so it is checked before naming a file. */
+        private static final Pattern DIGEST = Pattern.compile("sha256:([0-9a-f]{64})");
+        /** Layout directory. */
+        private final Path root;
+        /** Blob directory. */
+        private final Path blobs;
+
+        /**
+         * Creates an empty layout.
+         *
+         * @param root layout directory, which must not exist
+         * @throws IOException if the layout cannot be written
+         */
+        private OciLayout(Path root) throws IOException
+        {
+            this.root = Files.createDirectory(root);
+            this.blobs = Files.createDirectories(root.resolve("blobs/sha256"));
+            Files.writeString(root.resolve("oci-layout"), "{\"imageLayoutVersion\":\"1.0.0\"}");
+        }
+
+        /**
+         * Returns a blob's file.
+         *
+         * @param digest the blob's digest
+         * @return its path in the layout
+         * @throws IOException if the digest is not a SHA-256 digest
+         */
+        private Path blob(String digest) throws IOException
+        {
+            Matcher valid = DIGEST.matcher(digest);
+            if (!valid.matches()) throw new IOException("Unsupported cache blob digest: " + digest);
+            return blobs.resolve(valid.group(1));
+        }
+
+        /**
+         * Moves a file into the layout as a blob.
+         *
+         * @param file a file on the layout's file system, which this call consumes
+         * @return the blob's digest
+         * @throws IOException if the file cannot be read or moved
+         */
+        private String add(Path file) throws IOException
+        {
+            String digest = "sha256:" + CargoOutputDigests.hash(file);
+            Path blob = blob(digest);
+            if (Files.exists(blob, LinkOption.NOFOLLOW_LINKS))
+                Files.delete(file);
+            else
+                Files.move(file, blob);
+            return digest;
+        }
+
+        /**
+         * Writes bytes into the layout as a blob.
+         *
+         * @param bytes blob content
+         * @return the blob's digest
+         * @throws IOException if the blob cannot be written
+         */
+        private String add(byte[] bytes) throws IOException
+        {
+            String digest = "sha256:" + HexFormat.of().formatHex(CargoCacheKeys.digest().digest(bytes));
+            Files.write(blob(digest), bytes);
+            return digest;
+        }
+
+        /**
+         * Replaces a blob, if any, with an empty placeholder.
+         *
+         * @param digest the blob's digest
+         * @throws IOException if the placeholder cannot be written
+         */
+        private void placeholder(String digest) throws IOException
+        {
+            Path blob = blob(digest);
+            delete(blob);
+            Files.createFile(blob);
+        }
+
+        /**
+         * Removes a blob or its placeholder, so that ORAS copies it.
+         *
+         * @param digest the blob's digest
+         * @throws IOException if it cannot be removed
+         */
+        private void remove(String digest) throws IOException
+        {
+            delete(blob(digest));
+        }
+
+        /**
+         * Tags the layout's manifest.
+         *
+         * @param digest the manifest blob's digest
+         * @param size its size
+         * @throws IOException if the index cannot be written
+         */
+        private void tag(String digest, long size) throws IOException
+        {
+            Files.writeString(root.resolve("index.json"), "{\"schemaVersion\":2,\"manifests\":[{\"mediaType\":" +
+                "\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"" + digest + "\",\"size\":" + size +
+                ",\"annotations\":{\"org.opencontainers.image.ref.name\":\"" + TAG + "\"}}]}");
         }
     }
 }

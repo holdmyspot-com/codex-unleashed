@@ -44,6 +44,15 @@ case "$operation" in
     shift
     exec "$CODEX_TEST_ORAS" "$operation" "$subcommand" --oci-layout "$@"
     ;;
+  cp)
+    # The helper names its own local layout; the registry is the other side.
+    for argument in "$@"; do
+      if [[ "$argument" == --from-oci-layout ]]; then
+        exec "$CODEX_TEST_ORAS" cp --to-oci-layout "$@"
+      fi
+    done
+    exec "$CODEX_TEST_ORAS" cp --from-oci-layout "$@"
+    ;;
 esac
 exec "$CODEX_TEST_ORAS" "$operation" --oci-layout "$@"
 WRAPPER
@@ -107,11 +116,12 @@ assert.equal(manifest.artifactType, 'application/vnd.codex-unleashed.cargo-targe
 const groups = manifest.layers.map(layer => layer.annotations['io.holdmyspot.cargo.group']);
 const steps = groups.filter(group => !group.startsWith('unit-'));
 assert.ok(steps.length <= 2, 'one build step must share an archive across its executable and unhashed outputs, plus metadata');
-// Each hashed compilation unit goes to its crate's bucket, a fixed set however many crates there are.
-assert.ok(groups.length - steps.length > 1 && groups.length - steps.length <= 32, 'units must spread over crate buckets');
+// Each hashed compilation unit forms its own group, named by its metadata hash.
+assert.equal(groups.length - steps.length, 32, 'each unit must have its own archive');
+assert.ok(groups.includes('unit-000000000000001f'), 'a unit group must be named by its metadata hash');
 JS
   bash "$cache" push-partial "$repository" "$tag" "$fixture/source target" rust-v0.164.0 > "$fixture/unchanged.log"
-  grep -q 'uploaded_archive_bytes=0' "$fixture/unchanged.log"
+  grep -q 'transferred_bytes=0 ' "$fixture/unchanged.log"
   printf 'updated dependency report' > "$release/codex.d"
   node - "$release/codex.d" <<'JS'
 const fs = require('node:fs');
@@ -289,29 +299,29 @@ JS
   bash "$cache" pull-partial "$repository" "$next_tag" "$fixture/restored next step" rust-v0.164.0
   cmp "$release/deps/libnext_step.rlib" "$fixture/restored next step/$target/release/deps/libnext_step.rlib"
   CARGO_CACHE_STAGE=final bash "$cache" push "$repository" "$next_tag" "$fixture/source target" rust-v0.164.0 > "$fixture/final-save.log"
-  grep 'cache_parts=' "$fixture/final-save.log"
-  grep -q 'uploaded_archive_bytes=0' "$fixture/final-save.log"
+  grep 'cache_transfer operation=push' "$fixture/final-save.log"
+  grep -q 'transferred_bytes=0 ' "$fixture/final-save.log"
 
   mv "$fixture/restored next step" "$fixture/moved target"
   CARGO_CACHE_STAGE=final bash "$cache" push-partial "$repository" "$next_tag" "$fixture/moved target" rust-v0.164.0 > "$fixture/moved-save.log"
-  grep -q 'uploaded_archive_bytes=0' "$fixture/moved-save.log"
+  grep -q 'transferred_bytes=0 ' "$fixture/moved-save.log"
 
   printf updated-next-step > "$release/deps/libnext_step.rlib"
   CARGO_CACHE_STAGE=final bash "$cache" push "$repository" "$next_tag" "$fixture/source target" rust-v0.164.0 > "$fixture/updated-final.log"
   CARGO_CACHE_STAGE=final bash "$cache" push "$repository" "$next_tag" "$fixture/source target" rust-v0.164.0 > "$fixture/repeated-final.log"
-  grep 'cache_parts=' "$fixture/repeated-final.log"
-  grep -q 'uploaded_archive_bytes=0' "$fixture/repeated-final.log"
+  grep 'cache_transfer operation=push' "$fixture/repeated-final.log"
+  grep -q 'transferred_bytes=0 ' "$fixture/repeated-final.log"
 
   CARGO_CACHE_STAGE=final bash "$cache" push-partial "$repository" "$next_tag" "$fixture/source target" rust-v0.164.0 > "$fixture/verified-to-partial.log"
-  grep 'cache_parts=' "$fixture/verified-to-partial.log"
-  grep -q 'uploaded_archive_bytes=0' "$fixture/verified-to-partial.log"
+  grep 'cache_transfer operation=push' "$fixture/verified-to-partial.log"
+  grep -q 'transferred_bytes=0 ' "$fixture/verified-to-partial.log"
 
   CARGO_CACHE_STAGE=final bash "$cache" push "$repository" "$next_tag" "$fixture/source target" rust-v0.164.0 "$seed_tag" > "$fixture/seed-publication.log"
   migrated_identity="$(printf migrated-wrapper | sha256sum | cut -d ' ' -f 1)"
   migrated_tag="cargo-v3-$target-$migrated_identity"
   CARGO_CACHE_STAGE=final bash "$cache" push-partial "$repository" "$migrated_tag" "$fixture/source target" rust-v0.164.0 "$seed_tag" > "$fixture/seed-reuse.log"
-  grep 'cache_parts=' "$fixture/seed-reuse.log"
-  grep -q 'uploaded_archive_bytes=0' "$fixture/seed-reuse.log"
+  grep 'cache_transfer operation=push' "$fixture/seed-reuse.log"
+  grep -q 'transferred_bytes=0 ' "$fixture/seed-reuse.log"
 
   fallback_identity="$(printf old-parts-fixture | sha256sum | cut -d ' ' -f 1)"
   fallback_tag="cargo-v3-$target-$fallback_identity"
@@ -360,9 +370,12 @@ bash "$cache" push "$repository" "$ws_tag" "$layered" rust-v0.164.0 "$ws_seed_ta
 test "$(oras resolve "$repository:$ws_tag")" = "$(oras resolve "$repository:$ws_seed_tag")"
 CARGO_CACHE_REUSE_TAGS="$ws_tag" bash "$cache" push "$repository" "$deps_tag" "$layered" rust-v0.164.0 "$deps_seed_tag" \
   > "$fixture/dependency-layer.log"
-grep 'cache_parts=' "$fixture/dependency-layer.log"
-grep -q 'uploaded_archive_bytes=0 ' "$fixture/dependency-layer.log"
-bash "$cache" pull "$repository" "$deps_seed_tag" "$fixture/layered dependencies" rust-v0.164.0
+grep 'cache_transfer operation=push' "$fixture/dependency-layer.log"
+grep -q 'transferred_bytes=0 ' "$fixture/dependency-layer.log"
+bash "$cache" pull "$repository" "$deps_seed_tag" "$fixture/layered dependencies" rust-v0.164.0 \
+  > "$fixture/dependency-restore.log"
+grep -E '^cache_transfer operation=pull blobs=[0-9]+ bytes=[0-9]+ transferred_bytes=[1-9][0-9]* skipped_blobs=0 seconds=' \
+  "$fixture/dependency-restore.log"
 cmp "$layered/$target/ci-test/deps/libserde-0123456789abcdef.rlib" \
   "$fixture/layered dependencies/$target/ci-test/deps/libserde-0123456789abcdef.rlib"
 cmp "$layered/.codex-native-abi" "$fixture/layered dependencies/.codex-native-abi"
@@ -410,7 +423,7 @@ printf serde > "$orchestrated/release/deps/libserde-0123456789abcdef.rlib"
 printf core > "$orchestrated/release/deps/libcodex_core-1111111111111111.rlib"
 printf 'os=fixture\n' > "$orchestrated/.codex-native-abi"
 bash "$layers" save "$fixture/state-cold" "$orchestrated" true "$fixture/workspace.json" 2>&1 | tee "$fixture/layers-save.log"
-test "$(grep -c 'uploaded_archive_bytes=0 ' "$fixture/layers-save.log")" = 1
+test "$(grep -c 'transferred_bytes=0 ' "$fixture/layers-save.log")" = 1
 derive_state "$fixture/state-warm"
 bash "$layers" restore "$fixture/state-warm" "$fixture/orchestrated warm"
 test "$(state_value "$fixture/state-warm" restored)" = "pull $(state_value "$fixture/state-warm" tag)"
