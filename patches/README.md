@@ -138,6 +138,9 @@ The release applies these patches in this order:
 124. [flaky-tests/tui-mode-picker-readiness-timeout.patch](holdmyspot-com/codex-unleashed/flaky-tests/tui-mode-picker-readiness-timeout.patch)
 125. [flaky-tests/windows-arm64-cli-stream-timeout.patch](holdmyspot-com/codex-unleashed/flaky-tests/windows-arm64-cli-stream-timeout.patch)
 126. [flaky-tests/child-idle-eviction-completion-timeout.patch](holdmyspot-com/codex-unleashed/flaky-tests/child-idle-eviction-completion-timeout.patch)
+127. [flaky-tests/tui-external-editor-shared-daemon.patch](holdmyspot-com/codex-unleashed/flaky-tests/tui-external-editor-shared-daemon.patch)
+128. [flaky-tests/windows-arm64-installer-fixtures.patch](holdmyspot-com/codex-unleashed/flaky-tests/windows-arm64-installer-fixtures.patch)
+129. [flaky-tests/guardian-mcp-required-startup.patch](holdmyspot-com/codex-unleashed/flaky-tests/guardian-mcp-required-startup.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 
