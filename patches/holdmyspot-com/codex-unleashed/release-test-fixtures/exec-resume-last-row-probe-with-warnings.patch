@@ -1,0 +1,59 @@
+From 765ac6edcf0be9b1b11bd2f6b21f4b4f43b381c6 Mon Sep 17 00:00:00 2001
+From: Codex <codex@example.com>
+Date: Tue, 1 Dec 2026 02:30:25 -0500
+Subject: [PATCH] Report SQLite row presence and warnings in the exec resume
+ last fixture
+
+---
+ codex-rs/exec/tests/suite/resume.rs | 21 ++++++++++++++++++++-
+ 1 file changed, 20 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/exec/tests/suite/resume.rs b/codex-rs/exec/tests/suite/resume.rs
+index 69c4bd8145..9c22e22bee 100644
+--- a/codex-rs/exec/tests/suite/resume.rs
++++ b/codex-rs/exec/tests/suite/resume.rs
+@@ -333,14 +333,31 @@ async fn exec_resume_last_trusts_usable_state_db_candidate() -> anyhow::Result<(
+         .mark_backfill_complete(/*last_watermark*/ None)
+         .await?;
+ 
++    let older_thread_id = ThreadId::from_string(&extract_conversation_id(&older_path))?;
++    let older_present = state_db
++        .get_thread(older_thread_id)
++        .await
++        .ok()
++        .map(|row| row.is_some());
++    let newer_present = state_db
++        .get_thread(newer_thread_id)
++        .await
++        .ok()
++        .map(|row| row.is_some());
++
+     let resumed_marker = format!("resume-last-authoritative-{}", Uuid::new_v4());
+-    test.cmd_with_server(&server)
++    let resume = test
++        .cmd_with_server(&server)
++        .env("RUST_LOG", "error,codex_rollout::state_db=warn")
+         .arg("--skip-git-repo-check")
+         .arg("resume")
+         .arg("--last")
+         .arg(format!("echo {resumed_marker}"))
+         .assert()
+         .success();
++    let stderr = String::from_utf8_lossy(&resume.get_output().stderr);
++    let startup_warning = stderr.contains("failed to initialize state runtime:");
++    let read_repair_warning = stderr.contains("discrepancy during read_repair_rollout_path");
+ 
+     let resumed_path = find_session_file_containing_marker(&sessions_dir, &resumed_marker)
+         .expect("no resumed session file after SQLite lookup");
+@@ -353,6 +370,8 @@ async fn exec_resume_last_trusts_usable_state_db_candidate() -> anyhow::Result<(
+                 .map(|metadata| metadata.id),
+         ),
+         (older_path, None),
++        "before resume: older_present={older_present:?}, newer_present={newer_present:?}; \
++         resume stderr: startup_warning={startup_warning}, read_repair_warning={read_repair_warning}",
+     );
+     Ok(())
+ }
+-- 
+2.43.0
+
