@@ -1,0 +1,184 @@
+From b2fe200e4ada5f1651955bae80d2c2a07123aa21 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 22:18:09 -0500
+Subject: [PATCH] Trace aggregate proxy milestones in the Linux approval
+ fixture
+
+---
+ codex-rs/core/tests/common/tracing.rs         | 23 ++++++-
+ codex-rs/core/tests/suite/network_approval.rs | 67 ++++++++++++++++++-
+ 2 files changed, 86 insertions(+), 4 deletions(-)
+
+diff --git a/codex-rs/core/tests/common/tracing.rs b/codex-rs/core/tests/common/tracing.rs
+index 79e576f..684d41e 100644
+--- a/codex-rs/core/tests/common/tracing.rs
++++ b/codex-rs/core/tests/common/tracing.rs
+@@ -15,11 +15,23 @@ pub struct NamedTraceEvents {
+ 
+ impl NamedTraceEvents {
+     pub fn subscribe(name: &'static str) -> Self {
+-        struct EventLayer {
++        Self::subscribe_with_observer(name, |_| {})
++    }
++
++    pub fn subscribe_with_observer(
++        name: &'static str,
++        observe: impl Fn(&tracing::Event<'_>) + Send + Sync + 'static,
++    ) -> Self {
++        struct EventLayer<F> {
+             name: &'static str,
+             sender: tokio::sync::mpsc::UnboundedSender<()>,
++            observe: F,
+         }
+-        impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for EventLayer {
++        impl<S, F> tracing_subscriber::Layer<S> for EventLayer<F>
++        where
++            S: tracing::Subscriber,
++            F: Fn(&tracing::Event<'_>) + Send + Sync + 'static,
++        {
+             fn on_event(
+                 &self,
+                 event: &tracing::Event<'_>,
+@@ -28,12 +40,17 @@ impl NamedTraceEvents {
+                 if event.metadata().name() == self.name {
+                     let _ = self.sender.send(());
+                 }
++                (self.observe)(event);
+             }
+         }
+ 
+         let (sender, events) = tokio::sync::mpsc::unbounded_channel();
+         let subscriber = tracing_subscriber::registry()
+-            .with(EventLayer { name, sender })
++            .with(EventLayer {
++                name,
++                sender,
++                observe,
++            })
+             .set_default();
+         Self {
+             events,
+diff --git a/codex-rs/core/tests/suite/network_approval.rs b/codex-rs/core/tests/suite/network_approval.rs
+index 90ebdc5..316480e 100644
+--- a/codex-rs/core/tests/suite/network_approval.rs
++++ b/codex-rs/core/tests/suite/network_approval.rs
+@@ -106,6 +106,7 @@ use std::collections::HashSet;
+ use std::fs;
+ use std::path::PathBuf;
+ use std::sync::Arc;
++use std::sync::Mutex;
+ use std::time::Duration;
+ use std::time::Instant;
+ use tempfile::TempDir;
+@@ -1140,11 +1141,57 @@ async fn background_network_approval_uses_current_review_settings_and_original_e
+     Ok(())
+ }
+ 
++#[derive(Default)]
++struct FixtureProxyStages {
++    requests_allowed: usize,
++    upstream_routes_selected: usize,
++    upstream_dials_finished: usize,
++    upstream_responses_finished: usize,
++}
++
++impl FixtureProxyStages {
++    fn observe(&mut self, event: &tracing::Event<'_>) {
++        let target = event.metadata().target();
++        if !matches!(
++            target,
++            "codex_network_proxy::http_proxy" | "codex_network_proxy::upstream"
++        ) {
++            return;
++        }
++
++        struct MessagePrefix(Option<String>);
++        impl tracing::field::Visit for MessagePrefix {
++            fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
++                if field.name() == "message" {
++                    self.0 = Some(format!("{value:?}"));
++                }
++            }
++        }
++
++        let mut message = MessagePrefix(None);
++        event.record(&mut message);
++        let Some(message) = message.0 else {
++            return;
++        };
++        let message = message.trim_start_matches('"');
++        if message.starts_with("request allowed (") {
++            self.requests_allowed += 1;
++        } else if message.starts_with("HTTP upstream route selected (") {
++            self.upstream_routes_selected += 1;
++        } else if message.starts_with("HTTP upstream connection ") {
++            self.upstream_dials_finished += 1;
++        } else if message.starts_with("HTTP upstream response headers ") {
++            self.upstream_responses_finished += 1;
++        }
++    }
++}
++
+ struct UserNetworkApprovalFixtureTrace {
+     started: Instant,
+     stages: Vec<(&'static str, u128)>,
+     command_completions: usize,
+     observed_model_requests: Option<usize>,
++    proxy_stages: Arc<Mutex<FixtureProxyStages>>,
+ }
+ 
+ impl UserNetworkApprovalFixtureTrace {
+@@ -1164,6 +1211,14 @@ impl Drop for UserNetworkApprovalFixtureTrace {
+             self.command_completions,
+             self.observed_model_requests,
+         );
++        let stages = self.proxy_stages.lock().expect("proxy stages poisoned");
++        eprintln!(
++            "fixture proxy stages: requests allowed: {}, upstream routes selected: {}, upstream dials finished: {}, upstream responses finished: {}",
++            stages.requests_allowed,
++            stages.upstream_routes_selected,
++            stages.upstream_dials_finished,
++            stages.upstream_responses_finished,
++        );
+     }
+ }
+ 
+@@ -1194,10 +1249,18 @@ async fn user_network_approval_once_session_and_denial_semantics(
+         stages: Vec::new(),
+         command_completions: 0,
+         observed_model_requests: None,
++        proxy_stages: Arc::default(),
+     };
+     trace.mark("mock server ready");
+     // Keep the test's trace subscriber installed until the queued tool tasks finish.
+-    let mut queued = NamedTraceEvents::subscribe("codex.network_approval.queued");
++    let proxy_stages = Arc::clone(&trace.proxy_stages);
++    let mut queued =
++        NamedTraceEvents::subscribe_with_observer("codex.network_approval.queued", move |event| {
++            proxy_stages
++                .lock()
++                .expect("proxy stages poisoned")
++                .observe(event)
++        });
+     let requirements = CloudConfigBundleFixture::loader_with_enterprise_requirement(format!(
+         "[{requirements_table}]\nenabled = true\nallow_local_binding = true\n"
+     ));
+@@ -1244,6 +1307,7 @@ async fn user_network_approval_once_session_and_denial_semantics(
+             decision: ReviewDecision::Approved,
+         })
+         .await?;
++    trace.mark("one-time decision submitted");
+     // The first execution may finish before or after the next manual prompt arrives.
+     trace.mark("waiting for matching command completions");
+     let mut pending = HashSet::from(matching_calls);
+@@ -1268,6 +1332,7 @@ async fn user_network_approval_once_session_and_denial_semantics(
+                             decision: ReviewDecision::ApprovedForSession,
+                         })
+                         .await?;
++                    trace.mark("session decision submitted");
+                     granted_for_session = true;
+                 }
+                 EventMsg::ExecCommandEnd(end) => {
+-- 
+2.43.0
+
