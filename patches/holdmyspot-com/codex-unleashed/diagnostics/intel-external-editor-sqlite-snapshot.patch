@@ -1,0 +1,129 @@
+From e1640a643055c978d628dd1f2f8a8786f73020a1 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 13:44:19 -0500
+Subject: [PATCH] Reuse closed SQLite snapshots in isolated external editor
+ fixtures
+
+---
+ .../tui/tests/suite/external_editor_tests.rs  | 85 +++++++++++++++++++
+ 1 file changed, 85 insertions(+)
+
+diff --git a/codex-rs/tui/tests/suite/external_editor_tests.rs b/codex-rs/tui/tests/suite/external_editor_tests.rs
+index c4ac0b6..1ad57dd 100644
+--- a/codex-rs/tui/tests/suite/external_editor_tests.rs
++++ b/codex-rs/tui/tests/suite/external_editor_tests.rs
+@@ -2,15 +2,33 @@
+ 
+ use super::PtyCodex;
+ use super::write_test_config_with_bundled_models;
++use anyhow::Context;
+ use anyhow::Result;
+ use anyhow::ensure;
+ use std::os::fd::AsRawFd;
++use std::path::Path;
+ use std::time::Duration;
+ use std::time::Instant;
+ 
+ #[test]
+ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+     let repo_root = codex_utils_cargo_bin::repo_root()?;
++    // This invocation owns the snapshot. A rebuilt test always migrates a new seed
++    // using the bundled schema and the same default SQLite layout as these fixtures.
++    let snapshot = tempfile::tempdir()?;
++    let seed = sqlite_config(snapshot.path())?;
++    let runtime = tokio::runtime::Builder::new_current_thread()
++        .enable_all()
++        .build()?;
++    runtime.block_on(async {
++        let state = codex_state::StateRuntime::init(seed.clone(), "openai".to_owned()).await?;
++        state.close().await;
++        if let Some(error) = state.diagnostic_logs_error() {
++            anyhow::bail!("failed to initialize snapshot logs: {error}");
++        }
++        Ok::<_, anyhow::Error>(())
++    })?;
++
+     for (editor_output, fullscreen) in [
+         ("", true),
+         ("printf '\\033[?1049h\\033[2J\\033[Hterminal editor'", true),
+@@ -20,6 +38,14 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+     ] {
+         let home = tempfile::tempdir()?;
+         write_test_config_with_bundled_models(home.path(), &repo_root)?;
++        let config_path = home.path().join("config.toml");
++        let config = std::fs::read_to_string(&config_path)?;
++        let sqlite_home = toml::Value::String(home.path().to_string_lossy().into_owned());
++        std::fs::write(
++            &config_path,
++            format!("sqlite_home = {sqlite_home}\n{config}"),
++        )?;
++        copy_sqlite_snapshot(&seed, &sqlite_config(home.path())?)?;
+         let editor = home.path().join("editor.sh");
+         codex_utils_cargo_bin::write_executable(
+             &editor,
+@@ -116,3 +142,62 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+     }
+     Ok(())
+ }
++
++fn sqlite_config(home: &Path) -> Result<codex_state::SqliteConfig> {
++    let home = codex_utils_absolute_path::AbsolutePathBuf::from_absolute_path(home)?;
++    Ok(codex_state::SqliteConfig::new_for_testing(home))
++}
++
++fn copy_sqlite_snapshot(
++    seed: &codex_state::SqliteConfig,
++    target: &codex_state::SqliteConfig,
++) -> Result<()> {
++    for (source, destination) in [
++        (seed.state_db_path(), target.state_db_path()),
++        (seed.logs_db_path(), target.logs_db_path()),
++        (seed.goals_db_path(), target.goals_db_path()),
++        (seed.memories_db_path(), target.memories_db_path()),
++        (seed.queue_db_path(), target.queue_db_path()),
++    ] {
++        // The last close checkpoints WAL contents. Refuse to copy a seed with
++        // pending WAL data or a rollback journal.
++        let mut wal = source.as_os_str().to_os_string();
++        wal.push("-wal");
++        match std::fs::metadata(&wal) {
++            Ok(metadata) => ensure!(
++                metadata.len() == 0,
++                "uncheckpointed SQLite seed: {source:?}"
++            ),
++            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
++            Err(error) => return Err(error.into()),
++        }
++        let mut journal = source.as_os_str().to_os_string();
++        journal.push("-journal");
++        ensure!(
++            !Path::new(&journal).try_exists()?,
++            "SQLite seed has a rollback journal: {source:?}"
++        );
++        std::fs::copy(&source, &destination)
++            .with_context(|| format!("copy SQLite snapshot {source:?} to {destination:?}"))?;
++    }
++    Ok(())
++}
++
++#[test]
++fn external_editor_embedded_startup_smoke() -> Result<()> {
++    let repo_root = codex_utils_cargo_bin::repo_root()?;
++    let home = tempfile::tempdir()?;
++    write_test_config_with_bundled_models(home.path(), &repo_root)?;
++    let codex = codex_utils_cargo_bin::cargo_bin("codex-tui")
++        .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
++    let mut terminal = PtyCodex::start_binary(
++        &codex,
++        &repo_root,
++        home,
++        &["--no-daemon", "-c", "sandbox_mode=\"read-only\""],
++        /*editor*/ None,
++    )?;
++    terminal.wait_for_startup()?;
++    terminal.wait_for_screen("GPT-5.6-Terra")?;
++    Ok(())
++}
+-- 
+2.43.0
+

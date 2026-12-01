@@ -1,8 +1,8 @@
 # Old-main test fixes (T9)
 
-- Applies to: the queue through `flaky-tests/focus-palette.patch` (patch 38), which sits on upstream `openai/codex` tag `rust-v0.167.0`, commit `086ccc833bc9cf01024ad2dd6af7dbd421b6bf9a`.
-- Prerequisites: every earlier patch in the queue. The patches below apply in the order listed. `conpty-lifecycle-input-fixture.patch` needs `windows-capture-reader-drain.patch` and `legacy-powershell-environment.patch`, and `legacy-powershell-environment.patch` needs `windows-capture-reader-drain.patch`; the others do not depend on each other.
-- Patches: the 16 files listed under "What changed", in that order.
+- Applies to: the queue through `flaky-tests/focus-palette.patch` (patch 34), which sits on upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`.
+- Prerequisites: every earlier patch in the queue. The patches below apply in the order listed. `legacy-powershell-environment.patch` needs `windows-capture-reader-drain.patch`; the others do not depend on each other.
+- Patches: the 14 files listed under "What changed", in that order. Three more patches, `windows-test-executable-extensions.patch`, `gov-cloud-quit-closed-pty.patch` and `windows-profile-unload-polling.patch`, apply later in the queue (entries 105 to 107, after `rmcp-stdio/close-after-oversized-line.patch`) and are listed under "Owner-approved additions (2026-11-25)".
 
 ## Intent
 
@@ -15,9 +15,7 @@ All runs are on `holdmyspot-com/codex-unleashed`, from scratch branches `t9-wind
 Windows (x64 unless noted):
 - `windows-capture-reader-drain.patch`: legacy Windows capture finishes after the root process exits, even when a surviving descendant still holds the output pipe. Without it, `legacy_capture_emits_output_and_preserves_descendant_after_normal_exit` fails after about 45 s. Red/green run `42837979896`.
 - `legacy-powershell-environment.patch`: the legacy PowerShell sandbox fixtures get their own temp directory and executor environment (`SystemRoot`, `TEMP`) and write markers inside writable directories. Without it, `legacy_capture_cancellation_terminates_descendants_without_timeout` fails after 31 s. Run `42840897950`.
-- `conpty-lifecycle-input-fixture.patch`: the descendant lifecycle fixture keeps ConPTY input open. With input closed, `legacy_tty_job_terminates_and_preserves_descendants` fails with "Terminate descendant did not start". Run `42840911796`, stacked on the two patches above. Unstacked run `42837997853` failed in both phases because the environment fix was missing.
 - `windows-shell-policy-system-root.patch`: the installed Windows shell policy fixture keeps `SystemRoot`. On ARM64 only, `exec_command_uses_installed_environment_shell_policy_with_explicit_overrides` fails with PowerShell `GetSaferPolicy` Win32Exception 126. ARM64 run `42838009679`; on x64 the red phase passes (run `42838003635`).
-- `conpty-interrupt-readiness-fixture.patch`: the ConPTY interrupt fixture isolates Ctrl+C state and waits for PowerShell to resume instead of a fixed delay. Without it, `conpty_ctrl_c_interrupts_powershell_foreground_child` times out after about 11 s. Run `42838014729`.
 - `windows-mouse-capture-initialization.patch`: native mouse-capture cleanup is armed only after Crossterm has saved the console mode. Without it, releasing input during the scroll write fails with "Initial console modes not set". Run `42838035115`.
 
 Linux:
@@ -46,3 +44,22 @@ Linux:
 ## Rebase onto rust-v0.167.0
 
 Eighteen of the twenty patches apply with `git am -3` unchanged. `interrupt-host-cwd-fixtures.patch` conflicted in `codex-rs/core/tests/common/test_codex.rs`: upstream added `with_apps_tools_cache` where the patch adds `with_separate_host_cwd`, and the merged file keeps both. None of the patches is upstream at `rust-v0.167.0`: each reverse-applies nowhere and applies to a non-empty change. Upstream already contains the old-main patches 53897, 55693 and 0079, which stay omitted, and 0077 is obsolete.
+
+## Rebase onto rust-v0.171.0
+
+- `conpty-lifecycle-input-fixture.patch` is dropped: upstream #60872 made the same fix.
+- `conpty-interrupt-readiness-fixture.patch` is dropped: upstream #59369 rewrote the fixture around a Python child that resets its own Ctrl+C disposition and waits for `READY` and then the returning `PS ` prompt, so the patch's prompt detection has nothing to key on.
+- `windows-capture-reader-drain.patch`: upstream replaced the PowerShell capture test with a native re-exec fixture. The patch moves its checks into that fixture's capture role: stdout and stderr longer than one read buffer, matched with `contains` because libtest also writes to them, and no timeout. The capture role keeps its pipes inheritable so that the descendant holds them.
+- `legacy-powershell-environment.patch`: upstream runs the normal-capture and ConPTY lifecycle tests as native fixtures, so the patch keeps `powershell_env` only for the three remaining PowerShell fixtures and no longer adds `publish_pid_command`.
+- `local-stdio-mcp-fixtures.patch`: the Guardian elicitation fixture keeps upstream's `GuardianNestedApprovalContext` switch and registers its servers with upstream's `set_host_stdio_servers`.
+- `host-loopback-mcp-fixtures.patch`: the hook fixture uses upstream's `configure_hook_mcp` helper with `DEFAULT_MCP_SERVER_ENVIRONMENT_ID` instead of inline JSON.
+- The red/green runs above are on older bases. No native build or test has run on the rebased queue.
+
+## Owner-approved additions (2026-11-25)
+
+The owner approved migrating three more old-main test fixes in the per-item review of 2026-11-25. Each fails in the recorded Windows or macOS Bazel baseline at `rust-v0.167.0` (`docs/test-baselines/086ccc833b.../*.json`; no `rust-v0.171.0` baseline exists). None has run on a native runner at `rust-v0.171.0`.
+
+- Applies to: the queue through `rmcp-stdio/close-after-oversized-line.patch` (entry 104), on upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`. The patches apply in the order listed and do not depend on each other.
+- `windows-test-executable-extensions.patch`: forwards `PATHEXT` into Bazel's Windows test environment (`.bazelrc`) and adds a diagnostic message to the `git.environment` assertion of `doctor_path_safety`. The baseline fails `cli-doctor_path_safety-test` on Windows Bazel (gnullvm shard 4, msvc shard 1). Verify by re-running that target on Windows Bazel (MSVC and gnullvm).
+- `gov-cloud-quit-closed-pty.patch`: `gov_cloud_startup_persists_only_acknowledgment` accepts a quit whose repeated input reaches a PTY that already closed (EIO), only after an earlier input succeeded and the child exits successfully within the original deadline. Other write errors and unsuccessful exits still fail. The baseline fails this test on macOS x86 Bazel. Verify by re-running `tui` `gov_cloud_guidance_tests` on Intel macOS Bazel.
+- `windows-profile-unload-polling.patch`: the profile fixture keeps polling while the profile hive is marked deleted (`ERROR_KEY_DELETED`) instead of failing; the deadline and every other error still fail. The `use` lines are re-based on upstream's imports. The baseline fails `profile_cleanup_preserves_account_until_profile_can_be_deleted` on Windows Bazel. Verify by re-running that test on Windows Bazel.
