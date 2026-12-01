@@ -1,18 +1,18 @@
-From e645ae68ef613c115b3ceac46608424b47ca5930 Mon Sep 17 00:00:00 2001
+From e91b8bcb2d3d899221bbaa444690a7b215453eb0 Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Mon, 30 Nov 2026 19:17:04 -0500
 Subject: [PATCH] Overlap independent Windows installer fixture startup
 
 ---
- codex-rs/app-server-daemon/src/update_loop.rs |  9 +++++-
- .../src/update_loop_tests.rs                  | 31 ++++++++-----------
- 2 files changed, 21 insertions(+), 19 deletions(-)
+ codex-rs/app-server-daemon/src/update_loop.rs | 14 +++++++-
+ .../src/update_loop_tests.rs                  | 32 ++++++++-----------
+ 2 files changed, 27 insertions(+), 19 deletions(-)
 
 diff --git a/codex-rs/app-server-daemon/src/update_loop.rs b/codex-rs/app-server-daemon/src/update_loop.rs
-index 0c82381..b7aab35 100644
+index 0c82381..689a4cc 100644
 --- a/codex-rs/app-server-daemon/src/update_loop.rs
 +++ b/codex-rs/app-server-daemon/src/update_loop.rs
-@@ -604,9 +604,16 @@ async fn run_installer_script(
+@@ -604,9 +604,21 @@ async fn run_installer_script(
      #[cfg(all(windows, test))]
      let installer_started = std::time::Instant::now();
      #[cfg(all(windows, test))]
@@ -21,7 +21,12 @@ index 0c82381..b7aab35 100644
 +        .nth(2)
 +        .and_then(Path::file_name)
 +        .and_then(std::ffi::OsStr::to_str)
-+        .unwrap_or("unknown");
++        .map(|name| match name {
++            name if name.starts_with("installer-success-") => "success",
++            name if name.starts_with("installer-failure-") => "failure",
++            _ => "other",
++        })
++        .unwrap_or("other");
 +    #[cfg(all(windows, test))]
      let trace_installer_stage = move |stage: &str| {
          eprintln!(
@@ -31,10 +36,10 @@ index 0c82381..b7aab35 100644
          );
      };
 diff --git a/codex-rs/app-server-daemon/src/update_loop_tests.rs b/codex-rs/app-server-daemon/src/update_loop_tests.rs
-index a986e0f..c4f7775 100644
+index a986e0f..9a6bc9b 100644
 --- a/codex-rs/app-server-daemon/src/update_loop_tests.rs
 +++ b/codex-rs/app-server-daemon/src/update_loop_tests.rs
-@@ -1201,29 +1201,24 @@ Test-Installer
+@@ -1201,29 +1201,25 @@ Test-Installer
      let script = super::fetch_installer_script(&valid)
          .await
          .expect("fetch installer");
@@ -63,8 +68,9 @@ index a986e0f..c4f7775 100644
 -    .err()
 -    .expect("installer should fail");
 +    let success_home =
-+        TempDir::with_prefix("installer-success-").expect("successful installer home");
-+    let failure_home = TempDir::with_prefix("installer-failure-").expect("failing installer home");
++        tempfile::TempDir::with_prefix("installer-success-").expect("successful installer home");
++    let failure_home =
++        tempfile::TempDir::with_prefix("installer-failure-").expect("failing installer home");
 +    let success_package = success_home.path().join("packages/app-server-daemon");
 +    let failure_package = failure_home.path().join("packages/app-server-daemon");
 +    let restore_mode = || super::InstallerMode::RestoreProduction("0.150.0-x86_64-pc-windows-msvc");
