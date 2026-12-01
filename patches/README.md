@@ -146,6 +146,9 @@ The release applies these patches in this order:
 132. [release-test-fixtures/windows-native-capture.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/windows-native-capture.patch)
 133. [release-test-fixtures/sidebar-agent-transcript-test-stack.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/sidebar-agent-transcript-test-stack.patch)
 134. [release-test-fixtures/rollout-writer-lock-lifetime.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/rollout-writer-lock-lifetime.patch)
+135. [release-test-fixtures/windows-arm64-parser-group.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/windows-arm64-parser-group.patch)
+136. [release-test-fixtures/windows-parser-archive-scheduling.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/windows-parser-archive-scheduling.patch)
+137. [release-test-fixtures/windows-capture-cancellation-latency.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/windows-capture-cancellation-latency.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 
