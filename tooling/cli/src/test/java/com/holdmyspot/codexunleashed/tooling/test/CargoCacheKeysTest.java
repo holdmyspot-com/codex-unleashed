@@ -12,8 +12,12 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.testng.annotations.Test;
 import static io.github.cowwoc.requirements13.java.DefaultJavaValidators.requireThat;
 
@@ -47,7 +51,7 @@ public final class CargoCacheKeysTest
             MessageDigest exact = MessageDigest.getInstance("SHA-256");
             MessageDigest seed = MessageDigest.getInstance("SHA-256");
             for (byte[] value : bytes) exact.update(value);
-            seed.update(("cargo-cache-format=" + CargoCacheKeys.FORMAT_VERSION + "\n").getBytes(
+            seed.update(("cargo-cache-format=" + CargoCacheKeys.LEGACY_FORMAT_VERSION + "\n").getBytes(
                 StandardCharsets.UTF_8));
             seed.update(bytes[3]);
             requireThat(fixture.output.toString(StandardCharsets.UTF_8), "orderedIdentityBytes").isEqualTo(
@@ -136,6 +140,78 @@ public final class CargoCacheKeysTest
         }
     }
 
+    /**
+     * Each layered tag changes with exactly the inputs that determine its outputs: the dependency tags ignore the
+     * selection and the source tree, the seeds ignore the lockfile or the source tree, and the exact workspace tag
+     * changes with every input.
+     *
+     * @throws IOException if fixture storage fails
+     */
+    @Test public void layeredTagsFollowOnlyTheirInputs() throws IOException
+    {
+        try (Fixture fixture = new Fixture())
+        {
+            Map<String, String> original = fixture.layered("target");
+            requireThat(original.keySet(), "layeredTagNames").
+                isEqualTo(Set.of("deps_tag", "deps_seed_tag", "tag", "seed_tag"));
+            requireThat(original.get("deps_tag"), "dependencyTag").startsWith("cargo-deps-v1-target-");
+            requireThat(original.get("deps_seed_tag"), "dependencySeed").startsWith("cargo-deps-v1-target-");
+            requireThat(original.get("tag"), "workspaceTag").startsWith("cargo-ws-v1-target-");
+            requireThat(original.get("seed_tag"), "workspaceSeed").startsWith("cargo-ws-v1-target-");
+            requireThat(new HashSet<>(original.values()).size(), "distinctTags").isEqualTo(4);
+            // toolchain, lockfile, selection, source: which tags each input changes
+            Map<Integer, Set<String>> changes = Map.of(
+                0, Set.of("deps_tag", "deps_seed_tag", "tag", "seed_tag"),
+                1, Set.of("deps_tag", "tag", "seed_tag"),
+                2, Set.of("tag", "seed_tag"),
+                3, Set.of("tag"));
+            for (Map.Entry<Integer, Set<String>> change : changes.entrySet())
+            {
+                Path input = fixture.inputs.get(change.getKey());
+                byte[] before = Files.readAllBytes(input);
+                Files.writeString(input, "changed", StandardCharsets.UTF_8);
+                Map<String, String> changed = fixture.layered("target");
+                Files.write(input, before);
+                Set<String> differing = new HashSet<>();
+                for (String name : original.keySet())
+                    if (!original.get(name).equals(changed.get(name))) differing.add(name);
+                requireThat(differing, "tagsChangedByInput" + change.getKey()).isEqualTo(change.getValue());
+            }
+            // Moving a byte from one input to the next changes the tags, because every input is framed by its length.
+            Files.writeString(fixture.inputs.get(0), "upstreamw", StandardCharsets.UTF_8);
+            Files.writeString(fixture.inputs.get(1), "rappers", StandardCharsets.UTF_8);
+            Files.writeString(fixture.inputs.get(0), "upstream", StandardCharsets.UTF_8);
+            Files.writeString(fixture.inputs.get(1), "wrappers", StandardCharsets.UTF_8);
+            requireThat(fixture.layered("target"), "restoredInputs").isEqualTo(original);
+            Files.writeString(fixture.inputs.get(0), "upstreamw", StandardCharsets.UTF_8);
+            Files.writeString(fixture.inputs.get(1), "rappers", StandardCharsets.UTF_8);
+            requireThat(fixture.layered("target").get("deps_tag").equals(original.get("deps_tag")),
+                "framedInputs").isFalse();
+        }
+    }
+
+    /**
+     * A layered tag holds at most 128 characters, the longest being a dependency tag with the {@code -partial} suffix,
+     * and a target that would exceed it returns two before publishing any tag.
+     *
+     * @throws IOException if fixture storage fails
+     */
+    @Test public void tooLongLayeredTargetPublishesNoTags() throws IOException
+    {
+        try (Fixture fixture = new Fixture())
+        {
+            String longest = "a".repeat(128 - "cargo-deps-v1-".length() - 1 - 64 - "-partial".length());
+            Map<String, String> tags = fixture.layered(longest);
+            requireThat((tags.get("deps_tag") + "-partial").length(), "longestLayeredTag").isEqualTo(128);
+            fixture.output.reset();
+            requireThat(fixture.runLayered(longest + "a"), "tooLongStatus").isEqualTo(2);
+            requireThat(fixture.output.size(), "noTooLongOutputs").isEqualTo(0);
+            Files.delete(fixture.inputs.getLast());
+            requireThat(fixture.runLayered("target"), "missingInput").isEqualTo(2);
+            requireThat(fixture.output.size(), "noPartialOutputs").isEqualTo(0);
+        }
+    }
+
     /** Owns independent recorded input bytes and borrowed command output. */
     private static final class Fixture implements AutoCloseable
     {
@@ -174,6 +250,36 @@ public final class CargoCacheKeysTest
             inputs.forEach(path -> args.add(path.toString()));
             for (Path path : extra) args.add(path.toString());
             return Main.run(args.toArray(String[]::new), new ByteArrayInputStream(new byte[0]), out, err);
+        }
+        /**
+         * Invokes the public layered command with the four inputs as toolchain, lockfile, selection and source.
+         *
+         * @param target supplied target name
+         * @return public status
+         */
+        private int runLayered(String target)
+        {
+            List<String> args = new ArrayList<>(List.of("cargo-cache-keys", "layered", target));
+            inputs.forEach(path -> args.add(path.toString()));
+            return Main.run(args.toArray(String[]::new), new ByteArrayInputStream(new byte[0]), out, err);
+        }
+        /**
+         * Derives the layered tags and parses them.
+         *
+         * @param target supplied target name
+         * @return each tag by its output name
+         */
+        private Map<String, String> layered(String target)
+        {
+            output.reset();
+            requireThat(runLayered(target), "layeredStatus").isEqualTo(0);
+            Map<String, String> tags = new HashMap<>();
+            for (String line : output.toString(StandardCharsets.UTF_8).lines().toList())
+            {
+                int separator = line.indexOf('=');
+                tags.put(line.substring(0, separator), line.substring(separator + 1));
+            }
+            return tags;
         }
         /**
          * Deletes only the owned fixture.

@@ -39,10 +39,13 @@ public final class CargoCacheFormatTest
 {
     /** Fingerprint of the platform-neutral format for each format version. */
     private static final Map<Integer, String> FINGERPRINTS =
-        Map.of(1, "70fc06b320b818b9b9e350ce24818dd7c21c4ecf01c584f29c4352e445fadfde");
+        Map.of(1, "70fc06b320b818b9b9e350ce24818dd7c21c4ecf01c584f29c4352e445fadfde",
+            2, "3b975555eddf784efdf38ff3a392f6cf8f31857a1a1ae37be7d474080c4eded7");
     /** Digest-index field names and version for each format version; the index exists only on POSIX file systems. */
-    private static final Map<Integer, String> INDEX_SHAPES = Map.of(1,
-        "[files, format_version, hashed_at_nanos] " +
+    private static final Map<Integer, String> INDEX_SHAPES = Map.of(
+        1, "[files, format_version, hashed_at_nanos] " +
+            "[changed_nanos, digest, file_key, modified_nanos, size] format_version=1",
+        2, "[files, format_version, hashed_at_nanos] " +
             "[changed_nanos, digest, file_key, modified_nanos, size] format_version=1");
     /** A fixed modification time for every fixture path. */
     private static final FileTime FIXED = FileTime.from(Instant.parse("2026-01-02T03:04:05Z"));
@@ -144,7 +147,7 @@ public final class CargoCacheFormatTest
         private final Path target;
 
         /**
-         * Writes a library, its dependency file and a fingerprint, all with fixed times.
+         * Writes a library, its dependency file, its fingerprint and an uplifted copy, all with fixed times.
          *
          * @throws IOException if storage fails
          */
@@ -153,10 +156,12 @@ public final class CargoCacheFormatTest
             root = Files.createTempDirectory("cache-format-");
             target = Files.createDirectory(root.resolve("target"));
             Path deps = Files.createDirectories(target.resolve("release/deps"));
-            Path fingerprint = Files.createDirectories(target.resolve("release/.fingerprint/a-0123"));
-            Files.writeString(deps.resolve("liba-0123.rlib"), "library");
-            Files.writeString(deps.resolve("a-0123.d"), "release/deps/liba-0123.rlib: src/lib.rs\n");
+            Path fingerprint = Files.createDirectories(target.resolve("release/.fingerprint/a-0123456789abcdef"));
+            Files.writeString(deps.resolve("liba-0123456789abcdef.rlib"), "library");
+            Files.writeString(deps.resolve("a-0123456789abcdef.d"),
+                "release/deps/liba-0123456789abcdef.rlib: src/lib.rs\n");
             Files.writeString(fingerprint.resolve("lib-a"), "0123456789abcdef");
+            Files.writeString(target.resolve("release/a"), "uplifted");
             try (Stream<Path> paths = Files.walk(target))
             {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList())

@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,6 +25,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import tools.jackson.core.util.DefaultPrettyPrinter;
 import tools.jackson.core.util.Separators;
@@ -35,6 +38,15 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * Transfers build-step output groups through the authenticated inherited ORAS environment
  * and GNU tar; {@link CargoCacheKeys} names them.
+ * <p>
+ * Each compilation unit's outputs (its {@code deps} files, {@code build} directory and {@code .fingerprint} directory)
+ * go to a bucket chosen by its crate name, so a unit lands in the same bucket on every build. A lockfile or source
+ * change then changes only the buckets of the units it rebuilt, and every other bucket is reused by signature without an
+ * upload. With {@code CARGO_CACHE_WORKSPACE_METADATA} naming the workspace's {@code cargo metadata --no-deps} output,
+ * third-party units go to {@code dep-} buckets and workspace units to {@code ws-} buckets, and
+ * {@code --layer dependencies} publishes only the {@code dep-} buckets and the {@code native-abi} group, which holds
+ * the root {@code .codex-native-abi} record; without it every unit goes to a {@code unit-} bucket. Other paths keep
+ * their build-step group.
  */
 public final class CargoCacheParts
 {
@@ -59,6 +71,27 @@ public final class CargoCacheParts
         "bootstrap", "bwrap", "codex-responses-api-proxy", "codex-code-mode-host", "codex",
         "codex-app-server", "codex-windows-sandbox-setup", "codex-windows-sandbox-service",
         "codex-command-runner", "final", "metadata");
+    /** Bucket group prefix of third-party compilation units. */
+    public static final String DEPENDENCY_GROUP = "dep-";
+    /** Bucket group prefix of workspace compilation units. */
+    public static final String WORKSPACE_GROUP = "ws-";
+    /**
+     * Group of the native ABI record at the output directory's root, which a restore compares with the runner's own;
+     * a dependency layer carries it beside the third-party buckets.
+     */
+    public static final String NATIVE_ABI_GROUP = "native-abi";
+    /** Bucket group prefix of compilation units when the workspace's crates are unknown. */
+    public static final String UNIT_GROUP = "unit-";
+    /** Number of buckets for third-party or unclassified units: a few crates each for a thousand-crate graph. */
+    private static final int DEPENDENCY_BUCKETS = 128;
+    /** Number of buckets for workspace units. */
+    private static final int WORKSPACE_BUCKETS = 32;
+    /** A unit directory under {@code build} or {@code .fingerprint}: the package name and the unit's metadata hash. */
+    private static final Pattern UNIT_DIRECTORY = Pattern.compile("([A-Za-z0-9_-]+)-[0-9a-f]{16}");
+    /** A unit output file directly under {@code deps}: the crate name, the unit's metadata hash and any extension. */
+    private static final Pattern UNIT_FILE = Pattern.compile("([A-Za-z0-9_-]+?)-[0-9a-f]{16}(\\.[A-Za-z0-9.]+)?");
+    /** Extensions whose files rustc names with a {@code lib} prefix before the crate name. */
+    private static final Pattern LIBRARY_EXTENSION = Pattern.compile("\\.(rlib|rmeta|so|dylib|a)");
     /** Prevents construction. */
     private CargoCacheParts()
     {
@@ -127,18 +160,21 @@ public final class CargoCacheParts
         if (arguments.length < 6 || (!arguments[0].equals("push") && !arguments[0].equals("pull")))
         {
             err.println("Expected push|pull repository reference previous-reference target temporary [--step STEP] " +
-                "[--reuse-reference REF]");
+                "[--reuse-reference REF] [--layer all|dependencies]");
             return 2;
         }
         try
         {
             String step = environment.getOrDefault("CARGO_CACHE_STAGE", "bootstrap");
             List<String> reuse = new ArrayList<>();
+            boolean dependenciesOnly = false;
             for (int i = 6; i < arguments.length; i += 2)
             {
                 if (i + 1 == arguments.length) throw new IllegalArgumentException("Missing cache option value");
                 if (arguments[i].equals("--step")) step = arguments[i + 1];
                 else if (arguments[i].equals("--reuse-reference")) reuse.add(arguments[i + 1]);
+                else if (arguments[i].equals("--layer") && Set.of("all", "dependencies").contains(arguments[i + 1]))
+                    dependenciesOnly = arguments[i + 1].equals("dependencies");
                 else throw new IllegalArgumentException("Unknown cache option: " + arguments[i]);
             }
             if (!STEPS.contains(step)) throw new IllegalArgumentException("Unsupported saving step: " + step);
@@ -148,7 +184,7 @@ public final class CargoCacheParts
             if (arguments[0].equals("push"))
             {
                 push(scope, oras, tar, arguments[1], arguments[2], arguments[3], target, temporary, step, reuse,
-                    environment, out, err);
+                    dependenciesOnly, environment, out, err);
                 return 0;
             }
             return pull(scope, oras, tar, arguments[1], arguments[2], target, temporary, environment, out, err);
@@ -246,11 +282,29 @@ public final class CargoCacheParts
      * @param scope borrowed serialization and timestamp services
      * @param target idle existing output directory
      * @param step saving step for previously unseen files
-     * @return sorted groups of sorted content/metadata entries
+     * @return sorted groups of sorted content/metadata entries, with every compilation unit in a {@code unit-} bucket
      * @throws IOException if stored owners, path types or filesystem operations are invalid
      */
     public static Map<String, List<List<Object>>> collect(ToolingScope scope, Path target, String step)
         throws IOException
+    {
+        return collect(scope, target, step, null);
+    }
+
+    /**
+     * Describes all owned paths using the original level-by-level sorted traversal and exact metadata, putting each
+     * compilation unit's paths in its crate's bucket.
+     *
+     * @param scope borrowed serialization and timestamp services
+     * @param target idle existing output directory
+     * @param step saving step for previously unseen files
+     * @param workspace the normalized names of the workspace's packages and targets, which separate {@code ws-} from
+     *     {@code dep-} buckets, or null to put every unit in a {@code unit-} bucket
+     * @return sorted groups of sorted content/metadata entries
+     * @throws IOException if stored owners, path types or filesystem operations are invalid
+     */
+    public static Map<String, List<List<Object>>> collect(ToolingScope scope, Path target, String step,
+        Set<String> workspace) throws IOException
     {
         Path ownership = target.resolve(OWNERS);
         Map<String, String> previous = new HashMap<>();
@@ -311,6 +365,19 @@ public final class CargoCacheParts
                 orElse(owners.get(paths.getFirst()));
             for (String path : paths) owners.put(path, owner);
         }
+        Map<String, String> buckets = new HashMap<>();
+        for (String relative : entries.keySet())
+        {
+            String bucket = unitGroup(relative, workspace);
+            if (bucket != null) buckets.put(relative, bucket);
+        }
+        if (entries.containsKey(".codex-native-abi")) buckets.put(".codex-native-abi", NATIVE_ABI_GROUP);
+        // GNU tar archives a hard link as a link only to a member of the same archive, so a linked set stays together.
+        for (List<String> paths : hardlinks.values())
+        {
+            String bucket = paths.stream().map(buckets::get).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+            if (bucket != null) for (String path : paths) buckets.put(path, bucket);
+        }
         byte[] record = json(scope, Map.of(PATHS, owners), true, true).getBytes(StandardCharsets.UTF_8);
         if (!Files.exists(ownership) || !java.util.Arrays.equals(Files.readAllBytes(ownership), record))
         {
@@ -326,8 +393,95 @@ public final class CargoCacheParts
         owners.put(OWNERS, "metadata");
         Map<String, List<List<Object>>> groups = new TreeMap<>();
         for (Map.Entry<String, List<Object>> entry : entries.entrySet())
-            groups.computeIfAbsent(owners.get(entry.getKey()), ignored -> new ArrayList<>()).add(entry.getValue());
+            groups.computeIfAbsent(buckets.getOrDefault(entry.getKey(), owners.get(entry.getKey())),
+                ignored -> new ArrayList<>()).add(entry.getValue());
         return groups;
+    }
+
+    /**
+     * Returns the bucket group of a path inside a compilation unit: its {@code build} or {@code .fingerprint} directory,
+     * or one of its files directly under {@code deps}.
+     *
+     * @param relative a target-relative path with {@code /} separators
+     * @param workspace normalized workspace package and target names, or null when they are unknown
+     * @return the bucket group, or null for a path outside every unit
+     */
+    static String unitGroup(String relative, Set<String> workspace)
+    {
+        String[] components = relative.split("/");
+        for (int i = 0; i + 1 < components.length; ++i)
+        {
+            // The unit's name as written, and its crate name.
+            String stem;
+            String crate;
+            if (components[i].equals("build") || components[i].equals(".fingerprint"))
+            {
+                Matcher unit = UNIT_DIRECTORY.matcher(components[i + 1]);
+                if (!unit.matches()) continue;
+                stem = unit.group(1);
+                crate = stem;
+            }
+            else if (components[i].equals("deps") && i + 2 == components.length)
+            {
+                Matcher unit = UNIT_FILE.matcher(components[i + 1]);
+                if (!unit.matches()) continue;
+                stem = unit.group(1);
+                crate = stem;
+                // rustc prefixes library files with "lib", so liblibc-<hash>.rlib belongs to the crate libc.
+                if (unit.group(2) != null && LIBRARY_EXTENSION.matcher(unit.group(2)).matches() &&
+                    stem.startsWith("lib") && stem.length() > 3)
+                    crate = stem.substring(3);
+            }
+            else
+                continue;
+            // Package names keep their hyphens in build and .fingerprint; crate names in deps replace them.
+            crate = crate.replace('-', '_');
+            stem = stem.replace('-', '_');
+            if (workspace == null) return UNIT_GROUP + bucket(crate, DEPENDENCY_BUCKETS);
+            if (workspace.contains(crate) || workspace.contains(stem))
+                return WORKSPACE_GROUP + bucket(crate, WORKSPACE_BUCKETS);
+            return DEPENDENCY_GROUP + bucket(crate, DEPENDENCY_BUCKETS);
+        }
+        return null;
+    }
+
+    /**
+     * Chooses a stable bucket for a crate name.
+     *
+     * @param name normalized crate name
+     * @param buckets power-of-two bucket count, at most 256
+     * @return the bucket number as two lowercase hexadecimal digits
+     */
+    private static String bucket(String name, int buckets)
+    {
+        byte first = CargoCacheKeys.digest().digest(name.getBytes(StandardCharsets.UTF_8))[0];
+        return HexFormat.of().toHexDigits((byte) (first & (buckets - 1)));
+    }
+
+    /**
+     * Reads the normalized package and target names from the workspace metadata that
+     * {@code CARGO_CACHE_WORKSPACE_METADATA} names.
+     *
+     * @param scope borrowed JSON parser
+     * @param environment inherited environment
+     * @return the names with {@code -} replaced by {@code _}, or null when the variable is unset or empty
+     * @throws IOException if the metadata cannot be read or has no packages
+     */
+    private static Set<String> workspaceNames(ToolingScope scope, Map<String, String> environment) throws IOException
+    {
+        String metadata = environment.getOrDefault("CARGO_CACHE_WORKSPACE_METADATA", "");
+        if (metadata.isEmpty()) return null;
+        JsonNode packages = scope.getJsonMapper().readTree(Files.readString(Path.of(metadata))).path("packages");
+        if (!packages.isArray() || packages.isEmpty())
+            throw new IOException("Workspace metadata lists no packages: " + metadata);
+        Set<String> names = new HashSet<>();
+        for (JsonNode workspacePackage : packages)
+        {
+            names.add(workspacePackage.path("name").asString().replace('-', '_'));
+            for (JsonNode target : workspacePackage.path("targets"))
+                names.add(target.path("name").asString().replace('-', '_'));
+        }
+        return names;
     }
 
     /**
@@ -425,15 +579,19 @@ public final class CargoCacheParts
      * @param temporary owned scratch parent
      * @param step current saving step
      * @param reuse additional compatible references
+     * @param dependenciesOnly true to publish only the third-party unit buckets
      * @param environment inherited authenticated environment
      * @param out progress output
      * @param err subprocess diagnostics
      * @throws IOException if any collection, upload or publication fails
      */
     private static void push(ToolingScope scope, Oras command, String tar, String repository, String reference,
-        String previous, Path target, Path temporary, String step, List<String> reuse, Map<String, String> environment,
-        PrintStream out, PrintStream err) throws IOException
+        String previous, Path target, Path temporary, String step, List<String> reuse, boolean dependenciesOnly,
+        Map<String, String> environment, PrintStream out, PrintStream err) throws IOException
     {
+        Set<String> workspace = workspaceNames(scope, environment);
+        if (dependenciesOnly && workspace == null)
+            throw new IllegalArgumentException("A dependency layer needs CARGO_CACHE_WORKSPACE_METADATA");
         if (!Files.isDirectory(target)) throw new IOException("Cargo output directory does not exist: " + target);
         Map<String, JsonNode> reusable = new HashMap<>();
         Set<String> candidates = new java.util.LinkedHashSet<>();
@@ -454,7 +612,9 @@ public final class CargoCacheParts
                     reusable.put(layer.path("annotations").path(GROUP).asString() + ":" +
                         layer.path("annotations").path(INPUTS).asString(), layer);
         }
-        Map<String, List<List<Object>>> groups = collect(scope, target, step);
+        Map<String, List<List<Object>>> groups = collect(scope, target, step, workspace);
+        if (dependenciesOnly)
+            groups.keySet().removeIf(group -> !group.startsWith(DEPENDENCY_GROUP) && !group.equals(NATIVE_ABI_GROUP));
         Path lists = target.resolve(PART_ENTRIES);
         List<Callable<Uploaded>> tasks = new ArrayList<>();
         for (Map.Entry<String, List<List<Object>>> group : groups.entrySet()) tasks.add(() ->
@@ -578,18 +738,28 @@ public final class CargoCacheParts
             return 4;
         Files.createDirectories(target);
         Map<String, String> signatures = new HashMap<>();
+        List<Callable<Void>> extractions = new ArrayList<>();
         for (JsonNode layer : manifest.content.path("layers"))
         {
             String group = layer.path("annotations").path(GROUP).asString();
-            if (STEPS.contains(group)) signatures.put(group, layer.path("annotations").path(INPUTS).asString());
-            try (OwnedDirectory scratch = new OwnedDirectory(temporary, "cargo-part-"))
+            if (STEPS.contains(group) || group.startsWith(DEPENDENCY_GROUP) || group.startsWith(WORKSPACE_GROUP) ||
+                group.startsWith(UNIT_GROUP) || group.equals(NATIVE_ABI_GROUP))
+                signatures.put(group, layer.path("annotations").path(INPUTS).asString());
+            // Groups hold disjoint paths, so they extract concurrently; each archive is deleted once extracted, so the
+            // disk holds at most a few archives beside the restored outputs.
+            extractions.add(() ->
             {
-                Path archive = scratch.path.resolve("part.tar.zst");
-                oras(command, err, "blob", "fetch", "--output", archive.toString(),
-                    repository + "@" + layer.path("digest").asString());
-                checked(List.of(tar, "--zstd", "-xf", "-"), target, environment, archive, null, err);
-            }
+                try (OwnedDirectory scratch = new OwnedDirectory(temporary, "cargo-part-"))
+                {
+                    Path archive = scratch.path.resolve("part.tar.zst");
+                    oras(command, err, "blob", "fetch", "--output", archive.toString(),
+                        repository + "@" + layer.path("digest").asString());
+                    checked(List.of(tar, "--zstd", "-xf", "-"), target, environment, archive, null, err);
+                }
+                return null;
+            });
         }
+        completeAll(extractions, 5, "cache download");
         new CargoOutputDigests(scope, target).restore(scope, target, signatures);
         if (!Files.exists(target.resolve(OWNERS))) collect(scope, target, "bootstrap");
         out.println("cache_result=hit digest=" + manifest.digest + " cache_parts=" +

@@ -426,6 +426,7 @@ public final class Main
 			" --bep PATH --expected-patterns PATH --bazel-exit-code INTEGER [--interrupted]");
 		err.println("       codex-tooling " + UPSTREAM_AUTO_RELEASE_COMMAND + " <operation> [options]");
 		err.println("       codex-tooling cargo-cache-keys <target> <upstream> <wrappers> <helper> <compiler> [<patches>]");
+		err.println("       codex-tooling cargo-cache-keys layered <target> <toolchain> <lockfile> <selection> <source>");
 		err.println("       codex-tooling verify-cargo-lock <original> <current> <workspace-metadata>");
 		err.println("       codex-tooling " + VerifyTuiCoreBoundary.NAME + " <repository-root>");
 		err.println("       codex-tooling " + VerifyBazelClippyLints.NAME +

@@ -12,11 +12,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.testng.SkipException;
 import org.testng.annotations.Test;
@@ -212,6 +215,114 @@ public final class CargoCachePartsTest
     }
 
     /**
+     * Puts each compilation unit's files in one bucket chosen by its crate name, third-party crates in {@code dep-}
+     * buckets and workspace crates in {@code ws-} buckets, and leaves other paths in their build-step group.
+     *
+     * @throws IOException if fixture storage fails
+     */
+    @Test public void unitsGoToStableCrateBuckets() throws IOException
+    {
+        try (Fixture fixture = new Fixture())
+        {
+            fixture.writeUnits();
+            Map<String, List<List<Object>>> groups = CargoCacheParts.collect(fixture.scope, fixture.target, "codex",
+                Set.of("codex_core", "all"));
+            Map<String, String> groupOf = new HashMap<>();
+            for (Map.Entry<String, List<List<Object>>> group : groups.entrySet())
+                for (List<Object> entry : group.getValue()) groupOf.put((String) entry.getFirst(), group.getKey());
+            String serde = groupOf.get("ci-test/deps/libserde-0123456789abcdef.rlib");
+            requireThat(serde, "serdeBucket").startsWith(CargoCacheParts.DEPENDENCY_GROUP);
+            for (String path : List.of("ci-test/deps/serde-0123456789abcdef.d", "ci-test/.fingerprint/serde-0123456789abcdef",
+                "ci-test/.fingerprint/serde-0123456789abcdef/lib-serde", "ci-test/build/serde-fedcba9876543210/output"))
+                requireThat(groupOf.get(path), path).isEqualTo(serde);
+            String libc = groupOf.get("ci-test/deps/liblibc-3333333333333333.rlib");
+            requireThat(libc, "libcBucket").startsWith(CargoCacheParts.DEPENDENCY_GROUP);
+            requireThat(groupOf.get("ci-test/deps/libc-3333333333333333.d"), "libcDependencyInfo").isEqualTo(libc);
+            requireThat(groupOf.get("ci-test/.fingerprint/libc-3333333333333333/lib-libc"), "libcFingerprint").
+                isEqualTo(libc);
+            String core = groupOf.get("ci-test/deps/libcodex_core-1111111111111111.rlib");
+            requireThat(core, "workspaceBucket").startsWith(CargoCacheParts.WORKSPACE_GROUP);
+            requireThat(groupOf.get("ci-test/.fingerprint/codex-core-1111111111111111/lib-codex_core"),
+                "workspaceFingerprint").isEqualTo(core);
+            requireThat(groupOf.get("ci-test/deps/all-2222222222222222"), "workspaceTest").
+                startsWith(CargoCacheParts.WORKSPACE_GROUP);
+            requireThat(groupOf.get("ci-test/codex"), "outsideUnits").isEqualTo("codex");
+            requireThat(groupOf.get("ci-test/deps"), "sharedDirectory").isEqualTo("metadata");
+            requireThat(groupOf.get(".codex-native-abi"), "nativeAbi").isEqualTo(CargoCacheParts.NATIVE_ABI_GROUP);
+
+            Map<String, List<List<Object>>> unknown = CargoCacheParts.collect(fixture.scope, fixture.target, "codex");
+            for (String group : unknown.keySet())
+                requireThat(group.startsWith(CargoCacheParts.DEPENDENCY_GROUP) ||
+                    group.startsWith(CargoCacheParts.WORKSPACE_GROUP), "unclassifiedGroup").isFalse();
+            requireThat(unknown.keySet().stream().anyMatch(group -> group.startsWith(CargoCacheParts.UNIT_GROUP)),
+                "unitBuckets").isTrue();
+        }
+    }
+
+    /**
+     * Publishes a dependency layer with only third-party buckets, reusing the full layer's archives, re-uploads only
+     * the bucket of a changed crate, and restores dependencies without workspace outputs.
+     *
+     * @throws IOException if fixture storage or archive operations fail
+     */
+    @Test public void dependencyLayerReusesUnchangedBuckets() throws IOException
+    {
+        try (Fixture fixture = new Fixture())
+        {
+            fixture.writeUnits();
+            Path metadata = fixture.root.resolve("workspace.json");
+            Files.writeString(metadata, "{\"packages\":[{\"name\":\"codex-core\",\"targets\":[{\"name\":" +
+                "\"codex_core\"},{\"name\":\"all\"}]}]}");
+            fixture.environment.put("CARGO_CACHE_WORKSPACE_METADATA", metadata.toString());
+            requireThat(fixture.run("push", "repo:all", "repo:all", "codex"), "fullPush").isEqualTo(0);
+            JsonNode full = fixture.lastManifest();
+            fixture.output.reset();
+            requireThat(fixture.run("push", "repo:deps", "repo:deps", "codex", "--reuse-reference", "repo:all",
+                "--layer", "dependencies"), "dependencyPush").isEqualTo(0);
+            JsonNode dependencies = fixture.lastManifest();
+            requireThat(fixture.output.toString(StandardCharsets.UTF_8), "dependencyArchivesReused").
+                contains("uploaded_archive_bytes=0 ");
+            Set<String> dependencyGroups = new TreeSet<>();
+            for (JsonNode layer : dependencies.path("layers"))
+                dependencyGroups.add(layer.path("annotations").path("io.holdmyspot.cargo.group").asString());
+            Set<String> fullDependencyGroups = new TreeSet<>();
+            for (JsonNode layer : full.path("layers"))
+            {
+                String group = layer.path("annotations").path("io.holdmyspot.cargo.group").asString();
+                if (group.startsWith(CargoCacheParts.DEPENDENCY_GROUP)) fullDependencyGroups.add(group);
+            }
+            requireThat(fullDependencyGroups.isEmpty(), "noDependencyBuckets").isFalse();
+            fullDependencyGroups.add(CargoCacheParts.NATIVE_ABI_GROUP);
+            requireThat(dependencyGroups, "onlyDependencyBucketsAndAbi").isEqualTo(fullDependencyGroups);
+
+            Files.writeString(fixture.target.resolve("ci-test/deps/liblibc-3333333333333333.rlib"), "rebuilt libc");
+            fixture.output.reset();
+            requireThat(fixture.run("push", "repo:next", "repo:all", "codex"), "changedPush").isEqualTo(0);
+            requireThat(fixture.output.toString(StandardCharsets.UTF_8), "onlyChangedBucketUploaded").
+                contains("reused_parts=" + (full.path("layers").size() - 1));
+
+            fixture.environment.remove("CARGO_CACHE_WORKSPACE_METADATA");
+            requireThat(fixture.run("push", "repo:none", "repo:none", "codex", "--layer", "dependencies"),
+                "dependencyLayerNeedsMetadata").isEqualTo(2);
+
+            try (Stream<Path> paths = Files.walk(fixture.target))
+            {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList())
+                    if (!path.equals(fixture.target)) Files.delete(path);
+            }
+            requireThat(fixture.run("pull", "repo:deps", "repo:deps", "bootstrap"), "dependencyRestore").
+                isEqualTo(0);
+            requireThat(Files.readString(fixture.target.resolve(".codex-native-abi")), "restoredAbi").
+                isEqualTo("os=fixture\n");
+            requireThat(Files.readString(fixture.target.resolve("ci-test/deps/libserde-0123456789abcdef.rlib")),
+                "restoredDependency").isEqualTo("serde");
+            requireThat(Files.exists(fixture.target.resolve("ci-test/deps/libcodex_core-1111111111111111.rlib")),
+                "workspaceOutputsExcluded").isFalse();
+            requireThat(fixture.temporaryChildren(), "ownedTransferChildrenRemoved").isEqualTo(0L);
+        }
+    }
+
+    /**
      * Carries prior hardlink owners across changed bytes, keeps symlinks opaque and uses Unicode code-point ordering.
      *
      * @throws IOException if supported fixture filesystem operations fail
@@ -323,6 +434,45 @@ public final class CargoCachePartsTest
             }
         }
         /**
+         * Writes the outputs of a third-party crate with a build script, a third-party crate whose name starts with
+         * {@code lib}, a workspace library and a workspace test, and a file outside every unit.
+         *
+         * @throws IOException if storage fails
+         */
+        private void writeUnits() throws IOException
+        {
+            Path profile = target.resolve("ci-test");
+            Map<String, String> files = Map.of(
+                "deps/libserde-0123456789abcdef.rlib", "serde",
+                "deps/serde-0123456789abcdef.d", "serde dependency info",
+                ".fingerprint/serde-0123456789abcdef/lib-serde", "serde fingerprint",
+                "build/serde-fedcba9876543210/output", "cargo:rerun-if-changed=build.rs",
+                "deps/liblibc-3333333333333333.rlib", "libc",
+                "deps/libc-3333333333333333.d", "libc dependency info",
+                ".fingerprint/libc-3333333333333333/lib-libc", "libc fingerprint",
+                "deps/libcodex_core-1111111111111111.rlib", "codex core",
+                ".fingerprint/codex-core-1111111111111111/lib-codex_core", "codex core fingerprint",
+                "deps/all-2222222222222222", "test binary");
+            for (Map.Entry<String, String> file : files.entrySet())
+            {
+                Path path = profile.resolve(file.getKey());
+                Files.createDirectories(path.getParent());
+                Files.writeString(path, file.getValue());
+            }
+            Files.writeString(profile.resolve("codex"), "uplifted binary");
+            Files.writeString(target.resolve(".codex-native-abi"), "os=fixture\n");
+        }
+        /**
+         * Reads the manifest that the registry last published.
+         *
+         * @return the manifest
+         * @throws IOException if it cannot be read
+         */
+        private JsonNode lastManifest() throws IOException
+        {
+            return scope.getJsonMapper().readTree(Files.readString(registry.root.resolve("last-manifest")));
+        }
+        /**
          * Allocates only method-owned trees.
          *
          * @throws IOException if allocation fails
@@ -341,14 +491,15 @@ public final class CargoCachePartsTest
          * @param reference publication or read reference
          * @param previous preceding snapshot
          * @param step current saving step
+         * @param options further command options
          * @return original production status
          */
-        private int run(String operation, String reference, String previous, String step)
+        private int run(String operation, String reference, String previous, String step, String... options)
         {
-            return CargoCacheParts.run(scope,
-                new String[]{operation, "repo", reference, previous, target.toString(), temporary.toString(),
-                    "--step", step},
-                environment, registry, out, err);
+            List<String> arguments = new ArrayList<>(List.of(operation, "repo", reference, previous,
+                target.toString(), temporary.toString(), "--step", step));
+            arguments.addAll(List.of(options));
+            return CargoCacheParts.run(scope, arguments.toArray(String[]::new), environment, registry, out, err);
         }
         /**
          * Deletes only this method's registry, target and transient trees.
