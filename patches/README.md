@@ -142,6 +142,7 @@ The release applies these patches in this order:
 128. [flaky-tests/windows-arm64-installer-fixtures.patch](holdmyspot-com/codex-unleashed/flaky-tests/windows-arm64-installer-fixtures.patch)
 129. [flaky-tests/guardian-mcp-required-startup.patch](holdmyspot-com/codex-unleashed/flaky-tests/guardian-mcp-required-startup.patch)
 130. [release-test-fixtures/provider-inputs.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/provider-inputs.patch)
+131. [release-test-fixtures/linux-network-approval-pause-fixture-remedy.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/linux-network-approval-pause-fixture-remedy.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 
