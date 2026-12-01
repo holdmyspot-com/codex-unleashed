@@ -213,6 +213,9 @@ jobs:
         with:
           version: 1.3.1
 
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/lint-cache/fit-build-resources.sh" apply check "$CARGO_TARGET_DIR"
+
       - name: Restore compiled dependencies from GHCR
         id: lint_cache
         env:

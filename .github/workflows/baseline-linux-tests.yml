@@ -120,7 +120,7 @@ jobs:
           # The upstream checkout below cleans the workspace, removing restart-metadata.
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           cp restart-metadata/.github/scripts/fail-on-cargo-warnings.sh "$RUNNER_TEMP/fail-on-cargo-warnings.sh"
-          cp restart-metadata/.github/scripts/run-memory-limited.sh restart-metadata/.github/scripts/fit-linux-build-memory.sh \
+          cp restart-metadata/.github/scripts/run-memory-limited.sh restart-metadata/.github/scripts/fit-build-resources.sh \
             "$RUNNER_TEMP/"
           cp restart-metadata/.github/cargo-cache-package "$evidence/cargo-cache-package"
           git -C restart-metadata rev-parse HEAD > "$evidence/restart-commit"
@@ -201,19 +201,16 @@ jobs:
       - name: Prepare upstream's native test host
         uses: ./.github/actions/setup-ci
 
-      - name: Reclaim unused hosted-image toolchains and record capacity
+      # Before the cache restore, which needs the disk too. Under its memory limit the full-workspace test build ran out of
+      # memory with four Cargo jobs and the hosted image's 3 GB of swap (run 46186000214, while optimizing a codegen
+      # unit); the runner was lost the same way before the limit existed (job 141040061181). The script removes unused
+      # hosted-image toolchains only when the disk lacks room for a cold build, adds swap and sizes the Cargo jobs.
+      - name: Size Cargo to this runner's memory and disk
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          evidence="$RUNNER_TEMP/baseline-test-evidence"
-          df -h / "$RUNNER_TEMP" | tee "$evidence/disk-before.txt"
-          for unused in /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift /opt/ghc; do
-            if [[ -d "$unused" ]]; then
-              sudo du -sh "$unused" | tee -a "$evidence/reclaimed-toolchains.txt"
-              sudo rm -rf -- "$unused"
-            fi
-          done
-          df -h / "$RUNNER_TEMP" | tee "$evidence/disk-after.txt"
+          bash "$RUNNER_TEMP/fit-build-resources.sh" apply test "$GITHUB_WORKSPACE" \
+            | tee "$RUNNER_TEMP/baseline-test-evidence/build-resources.txt"
 
       # Upstream's setup-ci action: Ubuntu 24.04's AppArmor blocks unprivileged user namespaces, which bubblewrap needs, so
       # without this the sandbox tests that find the installed bwrap fail instead of exercising the sandbox.
@@ -418,14 +415,6 @@ jobs:
       # Mirrors upstream's rust-ci-full-nextest-platform.yml: the debug codex binary runs `codex exec-server` in a
       # privileged ubuntu container. Each shard starts its own container, so this job builds the binary once for all of
       # them to download.
-      # Under its memory limit the full-workspace test build ran out of memory with four Cargo jobs and the hosted
-      # image's 3 GB of swap (run 46186000214, while optimizing a codegen unit); the runner was lost the same way
-      # before the limit existed (job 141040061181). Swap and three jobs fit it, as for the release builds.
-      - name: Fit the test build into the runner's memory
-        env:
-          SWAP_GB: '8'
-        run: bash "$RUNNER_TEMP/fit-linux-build-memory.sh"
-
       - name: Build the codex binary for the remote test environment
         if: steps.lanes.outputs.remote == 'true'
         working-directory: codex-rs

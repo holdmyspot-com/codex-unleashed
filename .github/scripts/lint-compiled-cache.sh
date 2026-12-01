@@ -6,8 +6,8 @@ set -euo pipefail
 # the tags. This script only sequences those tools for a lint job.
 #
 #   preserve <restart-directory> <workflow-path> [input-file ...]
-#       Run before the upstream checkout cleans the workspace. Copies the transport, the helper sources and the cache
-#       package name out of the restart checkout, and records the hashes of the files that determine the cache tags:
+#       Run before the upstream checkout cleans the workspace. Copies the transport, the helper sources, the cache
+#       package name and fit-build-resources.sh, which the job runs from there before Cargo, out of the restart checkout, and records the hashes of the files that determine the cache tags:
 #       the workflow, both scripts, the helper and each extra input file (relative to the restart directory).
 #   restore <evidence-directory> <cache-name> <target-directory> <command>
 #       Run after the toolchain and build environment are final and before Cargo. Builds the helper once, derives the
@@ -63,7 +63,8 @@ preserve() {
   command -v sha256sum > /dev/null 2>&1 || hasher=(shasum -a 256)
   mkdir -p "$cache_root" "$TMPDIR"
   cp "$restart/.github/scripts/ghcr-cargo-target-cache.sh" "$restart/.github/scripts/lint-compiled-cache.sh" \
-    "$restart/.github/scripts/maven-retry.sh" "$restart/.github/cargo-cache-package" "$cache_root/"
+    "$restart/.github/scripts/maven-retry.sh" "$restart/.github/scripts/fit-build-resources.sh" \
+    "$restart/.github/scripts/add-windows-page-file.ps1" "$restart/.github/cargo-cache-package" "$cache_root/"
   cp -R "$restart/tooling/cli" "$cache_root/source-cache-helper"
   (
     cd "$restart"

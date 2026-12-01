@@ -240,6 +240,9 @@ jobs:
           url: ${{ runner.os == 'Windows' && 'https://github.com/oras-project/oras/releases/download/v1.3.1/oras_1.3.1_windows_amd64.zip' || '' }}
           checksum: ${{ runner.os == 'Windows' && '8cf69e46f966e592ad36261c05b8f59c02125743b7261c03f6badc3919b40cb0' || '' }}
 
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/lint-cache/fit-build-resources.sh" apply check "$CARGO_TARGET_DIR"
+
       - name: Restore compiled dependencies from GHCR
         id: lint_cache
         env:

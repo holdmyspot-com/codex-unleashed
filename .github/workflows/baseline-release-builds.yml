@@ -255,6 +255,8 @@ jobs:
           # The upstream checkout below cleans the workspace, removing restart-metadata.
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           cp restart-metadata/.github/scripts/ghcr-cargo-target-cache.sh "$RUNNER_TEMP/ghcr-cargo-target-cache.sh"
+          cp restart-metadata/.github/scripts/fit-build-resources.sh restart-metadata/.github/scripts/add-windows-page-file.ps1 \
+            "$RUNNER_TEMP/"
           cp restart-metadata/.github/scripts/checkpoint-upstream-release.sh "$RUNNER_TEMP/checkpoint-upstream-release.sh"
           chmod +x "$RUNNER_TEMP/checkpoint-upstream-release.sh"
           cp restart-metadata/.github/scripts/test-build-upstream-release.py "$RUNNER_TEMP/test-build-upstream-release.py"
@@ -410,6 +412,14 @@ jobs:
             Get-CimInstance Win32_ComputerSystem | Format-List Manufacturer, Model, NumberOfLogicalProcessors, TotalPhysicalMemory
             Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
           } | Out-String | Tee-Object -FilePath "$env:RUNNER_TEMP/baseline-evidence/runner-capacity.log"
+
+      # Before the cache restore, which needs the disk too: adds swap on Linux and sets CARGO_BUILD_JOBS from the measured
+      # memory. The script records the measured job counts that its per-job sizes reproduce.
+      - name: Size Cargo to this runner's memory and disk
+        run: |
+          set -euo pipefail
+          bash "$RUNNER_TEMP/fit-build-resources.sh" apply release "$CARGO_TARGET_DIR" \
+            | tee "$RUNNER_TEMP/baseline-evidence/build-resources.log"
 
       - name: Install Linux bwrap prerequisites
         if: runner.os == 'Linux'
@@ -683,21 +693,11 @@ jobs:
           if [[ "$CACHE_ENABLED" == true ]]; then
             export RELEASE_CHECKPOINT_COMMAND="$RUNNER_TEMP/checkpoint-upstream-release.sh"
           fi
-          # Cold rebuilds of the heaviest libraries, with swap on, set these limits. Both Linux targets
-          # finished fastest with three jobs and ran out of memory with four; ARM Linux took 982 s with two
-          # and 719 s with three. ARM macOS (three CPUs, 7 GB) took 2,842 s with two jobs and 6,007 s with
-          # three. Windows and Intel macOS were fastest at Cargo's default of one job per CPU. The x86-64 macOS
-          # target cross-compiles on the same ARM macOS runner, so it takes the ARM limit.
-          case "$RUNNER_OS:$RUNNER_ARCH" in
-            Linux:*)
-              export CARGO_BUILD_JOBS=3
-              printf 'Limiting Linux Cargo compilation to three concurrent jobs, the fastest measured count.\n'
-              ;;
-            macOS:ARM64)
-              export CARGO_BUILD_JOBS=2
-              printf 'Limiting ARM macOS Cargo compilation to two concurrent jobs, the fastest measured count.\n'
-              ;;
-          esac
+          # fit-build-resources.sh set CARGO_BUILD_JOBS from this runner's measured memory. Cold rebuilds of the heaviest
+          # libraries, with swap on, measured the counts it reproduces: both Linux targets finished fastest with three
+          # jobs and ran out of memory with four; ARM Linux took 982 s with two and 719 s with three. ARM macOS (three
+          # CPUs, 7 GB) took 2,842 s with two jobs and 6,007 s with three. Windows and Intel macOS were fastest at one
+          # job per CPU. The x86-64 macOS target cross-compiles on the same ARM macOS runner, so it takes the ARM count.
           printf 'cargo_build_jobs=%s\n' "${CARGO_BUILD_JOBS:-default}" \
             | tee "$RUNNER_TEMP/baseline-evidence/cargo-concurrency.log"
           release_command=(bash "$RUNNER_TEMP/build-upstream-release.sh")

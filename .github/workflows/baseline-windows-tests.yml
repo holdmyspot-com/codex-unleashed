@@ -149,8 +149,6 @@ jobs:
     env:
       TARGET: ${{ inputs.target }}
       CARGO_CACHE_PARTS: '1'
-      # Focused archives can also exceed the hosted runner's memory limit when Cargo compiles in parallel.
-      CARGO_BUILD_JOBS: '2'
       TEST_PACKAGE: ${{ inputs.package }}
       TEST_FILTER: ${{ inputs.filter }}
       TEST_SCRIPT: ${{ inputs.script }}
@@ -287,6 +285,11 @@ jobs:
       - name: Prepare verified V8 and bundled freshness tooling
         uses: ./.github/actions/focused-runtime-cache-setup
 
+      # Two Cargo jobs exhausted the default commit limit of a workspace archive (run 46199293172); the script adds paging
+      # capacity on the system drive, leaving the Dev Drive for build outputs, and sizes the Cargo jobs to the result.
+      - name: Size Cargo to this runner's memory and disk
+        run: bash .github/scripts/fit-build-resources.sh apply test "$CARGO_TARGET_DIR"
+
       - name: Set up the compiled-state cache transport
         uses: oras-project/setup-oras@1d808f7d7f6995cc68b7bf507bfe5c5446e1dc9d
         with:
@@ -332,16 +335,6 @@ jobs:
             printf 'CARGO_BIN_EXE_codex_windows_sandbox_setup=%s\n' "$(cygpath -w "$target_dir/codex-windows-sandbox-setup.exe")"
             printf 'CARGO_BIN_EXE_codex_command_runner=%s\n' "$(cygpath -w "$target_dir/codex-command-runner.exe")"
           } >> "$GITHUB_ENV"
-
-      - name: Prepare Windows resources for workspace archives
-        if: inputs.package == '--workspace'
-        shell: pwsh
-        run: |
-          # Keep room on the system drive and leave the Dev Drive available for build outputs.
-          if ((Get-PSDrive C).Free -lt 20GB) {
-            throw 'The system drive needs 20 GiB free to add 8 GiB of paging capacity.'
-          }
-          ./.github/scripts/add-windows-page-file.ps1 -Path 'C:\pagefile-nextest.sys' -MinimumMiB 8192 -MaximumMiB 8192
 
       - name: Require the selection to fail without the production changes
         if: inputs.red_restore != ''

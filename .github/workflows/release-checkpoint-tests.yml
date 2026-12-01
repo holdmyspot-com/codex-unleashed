@@ -20,6 +20,8 @@ on:
       - .github/scripts/buildbuddy-cache.sh
       - .github/scripts/test-buildbuddy-cache.py
       - .github/scripts/test-ghcr-cargo-target-cache.sh
+      - .github/scripts/fit-build-resources.sh
+      - .github/scripts/test-fit-build-resources.sh
       - .github/scripts/release-debug-session.sh
       - .github/scripts/test-release-debug-session.py
       - .github/scripts/maven-retry.sh
@@ -141,6 +143,8 @@ jobs:
           fi
           CODEX_TEST_ORAS="$(command -v oras)" bash .github/scripts/test-ghcr-cargo-target-cache.sh \
             2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/transport.log"
+          bash .github/scripts/test-fit-build-resources.sh \
+            2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/build-resources.log"
           python3 .github/scripts/test-build-upstream-release.py \
             2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/stages.log"
           python3 .github/scripts/test-fail-on-cargo-warnings.py \

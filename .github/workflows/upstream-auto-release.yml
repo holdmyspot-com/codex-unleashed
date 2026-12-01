@@ -608,8 +608,10 @@ jobs:
           TOOLING_ROOT: restart-metadata
         run: bash restart-metadata/.github/scripts/setup-tooling.sh
 
-      - name: Keep the patch queue outside the upstream checkout
-        run: cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
+      - name: Keep the patch queue and the build sizing script outside the upstream checkout
+        run: |
+          cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
+          cp restart-metadata/.github/scripts/fit-build-resources.sh "$RUNNER_TEMP/"
 
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -666,14 +668,9 @@ jobs:
         run: |
           set -euo pipefail
           echo 'MACOSX_DEPLOYMENT_TARGET=14.0' >> "$GITHUB_ENV"
-          # ARM macOS (three CPUs, 7 GB) took 2,842 s with two jobs and 6,007 s with three in cold rebuilds of the
-          # heaviest libraries. The x86-64 target cross-compiles on this runner, so it takes the ARM limit.
-          case "$RUNNER_OS:$RUNNER_ARCH" in
-            macOS:ARM64)
-              echo 'CARGO_BUILD_JOBS=2' >> "$GITHUB_ENV"
-              printf 'Limiting ARM macOS Cargo compilation to two concurrent jobs, the fastest measured count.\n'
-              ;;
-          esac
+          # Sets CARGO_BUILD_JOBS from the measured memory: two on this ARM runner (three CPUs, 7 GB), which took 2,842 s
+          # with two jobs and 6,007 s with three in cold rebuilds of the heaviest libraries.
+          bash "$RUNNER_TEMP/fit-build-resources.sh" apply release "$GITHUB_WORKSPACE"
 
       - name: Select release binaries
         run: |
