@@ -1,0 +1,35 @@
+From 4d7d0bc9886a222a5a971af95bd38bfd2c66a3b3 Mon Sep 17 00:00:00 2001
+From: Codex <codex@example.com>
+Date: Tue, 1 Dec 2026 02:25:24 -0500
+Subject: [PATCH] Allow the step settings PTY fixture to deliver its first
+ output
+
+---
+ codex-rs/core/tests/suite/step_settings.rs | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/core/tests/suite/step_settings.rs b/codex-rs/core/tests/suite/step_settings.rs
+index fef673a526..5f7db8c72f 100644
+--- a/codex-rs/core/tests/suite/step_settings.rs
++++ b/codex-rs/core/tests/suite/step_settings.rs
+@@ -2702,6 +2702,8 @@ async fn captured_step_controls_exec_completion_and_write_stdin_output() -> Resu
+     let server = start_mock_server().await;
+     let output = "abcdefghij".repeat(100);
+     let command = format!("stty -echo; printf '{output}'; read line; printf '{output}'; exit 7");
++    // The first response must include output from the PTY. The command waits for write_stdin
++    // before it can exit, so give PTY setup and the first print time to complete.
+     let responses = mount_sse_sequence(
+         &server,
+         vec![
+@@ -2712,7 +2714,7 @@ async fn captured_step_controls_exec_completion_and_write_stdin_output() -> Resu
+                     "exec-b",
+                     "exec_command",
+                     &json!({
+-                        "cmd": command, "tty": true, "yield_time_ms": 10,
++                        "cmd": command, "tty": true, "yield_time_ms": 2000,
+                     })
+                     .to_string(),
+                 ),
+-- 
+2.43.0
+
