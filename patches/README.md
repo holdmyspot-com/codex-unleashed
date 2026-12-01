@@ -150,6 +150,9 @@ The release applies these patches in this order:
 136. [release-test-fixtures/windows-parser-archive-scheduling.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/windows-parser-archive-scheduling.patch)
 137. [release-test-fixtures/windows-capture-cancellation-latency.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/windows-capture-cancellation-latency.patch)
 138. [release-test-fixtures/selected-mcp-pid-startup-budget.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/selected-mcp-pid-startup-budget.patch)
+139. [release-test-fixtures/step-settings-pty-initial-yield.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/step-settings-pty-initial-yield.patch)
+140. [release-test-fixtures/skill-warmup-fixture.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/skill-warmup-fixture.patch)
+141. [release-test-fixtures/terminfo-snapshot-path.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/terminfo-snapshot-path.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 

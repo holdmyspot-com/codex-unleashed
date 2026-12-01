@@ -1,0 +1,70 @@
+From b6365a2d28dba17baf0da26a39cca4d2a1c2e520 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Tue, 1 Dec 2026 02:29:25 -0500
+Subject: [PATCH] Warm the skill registry before testing an unreadable skill
+
+---
+ codex-rs/core/tests/suite/skills_extension.rs | 38 +++++++------------
+ 1 file changed, 13 insertions(+), 25 deletions(-)
+
+diff --git a/codex-rs/core/tests/suite/skills_extension.rs b/codex-rs/core/tests/suite/skills_extension.rs
+index 53ef91f958..839d92f2a9 100644
+--- a/codex-rs/core/tests/suite/skills_extension.rs
++++ b/codex-rs/core/tests/suite/skills_extension.rs
+@@ -3399,7 +3399,7 @@ async fn production_turn_suppresses_only_the_superseded_host_skill_prompt() -> R
+ #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+ async fn production_turn_warns_and_omits_unreadable_host_skill() -> Result<()> {
+     let server = responses::start_mock_server().await;
+-    let response = mount_sse_once(
++    let warmup_response = mount_sse_once(
+         &server,
+         sse(vec![ev_response_created("resp-1"), ev_completed("resp-1")]),
+     )
+@@ -3425,32 +3425,20 @@ async fn production_turn_warns_and_omits_unreadable_host_skill() -> Result<()> {
+         .with_config(configure_catalog_test);
+     let test = builder.build_with_auto_env(&server).await?;
+ 
+-    // Capture the catalog before deleting a known skill; session availability precedes discovery.
+-    let plugins = test.thread_manager.plugins_manager();
+-    let plugins_input = test.config.plugins_config_input();
+-    let plugin_outcome = plugins.plugins_for_config(&plugins_input).await;
+-    let skills_input = HostSkillsLoadInput::new(
+-        test.config.cwd.clone(),
+-        plugin_outcome.effective_plugin_skill_roots(),
+-        test.config.config_layer_stack.clone(),
+-    )
+-    .with_plugin_skill_snapshots(plugins.plugin_skill_snapshots_for_config(&plugins_input));
+-    let skill_fs = test.fs();
+-    let open = FileSystemEnvironmentAccessor::unrestricted(&skill_fs);
+-    let snapshot = test
+-        .thread_manager
+-        .skills_service()
+-        .snapshot_for_config(&skills_input, Some(&open))
+-        .await;
+-    assert!(
+-        snapshot
+-            .outcome()
+-            .skills
+-            .iter()
+-            .any(|skill| skill.name == "missing-host")
+-    );
++    // Populate the catalog using the same executor and access as the next turn.
++    test.submit_text_turn("List the available skills.").await?;
++    let developer_texts = warmup_response
++        .single_request()
++        .message_input_texts("developer");
++    assert!(catalog_text(&developer_texts, "missing").contains("- missing-host:"));
++    assert!(catalog_text(&developer_texts, "available").contains("- available-host:"));
+ 
+     std::fs::remove_file(&missing_skill_path)?;
++    let response = mount_sse_once(
++        &server,
++        sse(vec![ev_response_created("resp-2"), ev_completed("resp-2")]),
++    )
++    .await;
+     test.codex
+         .start_or_steer_turn(TurnInputRequest::user_input(vec![
+             UserInput::Skill {
+-- 
+2.43.0
+

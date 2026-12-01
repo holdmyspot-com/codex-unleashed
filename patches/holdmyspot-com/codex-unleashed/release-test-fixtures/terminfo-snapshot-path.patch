@@ -1,0 +1,61 @@
+From 72de4283ce8da72f5d19fb36eb7d7ac8ac7077ea Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Tue, 1 Dec 2026 02:29:25 -0500
+Subject: [PATCH] Use a deterministic temporary path in the terminfo snapshot
+
+---
+ codex-rs/cli/src/doctor.rs | 38 +++++++++++++++++++++++---------------
+ 1 file changed, 23 insertions(+), 15 deletions(-)
+
+diff --git a/codex-rs/cli/src/doctor.rs b/codex-rs/cli/src/doctor.rs
+index 22f4b83f06..087233b4ec 100644
+--- a/codex-rs/cli/src/doctor.rs
++++ b/codex-rs/cli/src/doctor.rs
+@@ -4645,21 +4645,29 @@ mod tests {
+             check.issues[0].remedy.as_deref(),
+             Some("check that $TERMINFO points to a readable directory")
+         );
+-        insta::assert_snapshot!(render_human_report(
+-            &DoctorReport {
+-                schema_version: 1,
+-                generated_at: "0s since unix epoch".to_string(),
+-                overall_status: check.status,
+-                codex_version: "0.0.0".to_string(),
+-                checks: vec![check],
+-            },
+-            HumanOutputOptions {
+-                show_details: false,
+-                show_all: false,
+-                ascii: true,
+-                color_enabled: false,
+-            }
+-        ));
++        let snapshot = codex_utils_cargo_bin::find_resource!(
++            "src/snapshots/codex__doctor__tests__terminal_check_prioritizes_unreadable_terminfo_over_warnings.snap"
++        )
++        .expect("resolve terminal check snapshot");
++        let mut settings = insta::Settings::clone_current();
++        settings.set_snapshot_path(snapshot.parent().expect("snapshot directory"));
++        settings.bind(|| {
++            insta::assert_snapshot!(render_human_report(
++                &DoctorReport {
++                    schema_version: 1,
++                    generated_at: "0s since unix epoch".to_string(),
++                    overall_status: check.status,
++                    codex_version: "0.0.0".to_string(),
++                    checks: vec![check],
++                },
++                HumanOutputOptions {
++                    show_details: false,
++                    show_all: false,
++                    ascii: true,
++                    color_enabled: false,
++                }
++            ));
++        });
+     }
+ 
+     #[test]
+-- 
+2.43.0
+
