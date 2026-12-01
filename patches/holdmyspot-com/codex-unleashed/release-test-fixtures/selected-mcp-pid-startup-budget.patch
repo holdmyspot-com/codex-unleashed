@@ -1,0 +1,73 @@
+From 1971eff125f0f50b924daf0f4b328f552e06d45e Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Mon, 30 Nov 2026 22:01:52 -0500
+Subject: [PATCH] Allow selected MCP fixture process startup within its
+ configured budget
+
+---
+ .../tests/suite/v2/selected_capability_stack.rs          | 7 +++++--
+ codex-rs/core/tests/common/process.rs                    | 9 ++++++++-
+ 2 files changed, 13 insertions(+), 3 deletions(-)
+
+diff --git a/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs b/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
+index 13c983a..ab333a8 100644
+--- a/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
++++ b/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
+@@ -29,6 +29,7 @@ use codex_protocol::protocol::PLUGINS_INSTRUCTIONS_OPEN_TAG;
+ use codex_utils_absolute_path::AbsolutePathBuf;
+ use codex_utils_path_uri::PathUri;
+ use core_test_support::process::wait_for_pid_file;
++use core_test_support::process::wait_for_pid_file_with_timeout;
+ use core_test_support::responses;
+ use core_test_support::responses::ResponsesRequest;
+ use core_test_support::stdio_server_bin;
+@@ -49,6 +50,7 @@ use super::app_list::connector_tool;
+ use super::app_list::start_apps_server_with_delays;
+ 
+ const READ_TIMEOUT: Duration = Duration::from_secs(20);
++const SELECTED_MCP_STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
+ const EXECUTOR_ID: &str = "executor-1";
+ const EXECUTOR_ENV_NAME: &str = "MCP_EXECUTOR_MARKER";
+ const EXECUTOR_ENV_VALUE: &str = "executor-only";
+@@ -155,7 +157,8 @@ async fn selected_plugin_mcp_startup_respects_explicit_mentions(
+     )
+     .await??;
+     let TurnStartResponse { turn } = to_response(response)?;
+-    wait_for_pid_file(&fixture.pid_file).await?;
++    // The executor can still be discovering and starting the server after turn/start.
++    wait_for_pid_file_with_timeout(&fixture.pid_file, SELECTED_MCP_STARTUP_TIMEOUT).await?;
+     if explicitly_mentioned {
+         // An explicit mention must outwait the optional one-second grace.
+         tokio::time::sleep(Duration::from_secs(3)).await;
+@@ -611,7 +614,7 @@ fn selected_capability_fixture(
+                         "MCP_TEST_PID_FILE": pid_file.to_string_lossy(),
+                     },
+                     "env_vars": [EXECUTOR_ENV_NAME],
+-                    "startup_timeout_sec": 10,
++                    "startup_timeout_sec": SELECTED_MCP_STARTUP_TIMEOUT.as_secs(),
+                 }
+             }
+         }))?,
+diff --git a/codex-rs/core/tests/common/process.rs b/codex-rs/core/tests/common/process.rs
+index 710164d..a832d9e 100644
+--- a/codex-rs/core/tests/common/process.rs
++++ b/codex-rs/core/tests/common/process.rs
+@@ -4,7 +4,14 @@ use std::path::Path;
+ use std::time::Duration;
+ 
+ pub async fn wait_for_pid_file(path: &Path) -> anyhow::Result<String> {
+-    let pid = tokio::time::timeout(Duration::from_secs(2), async {
++    wait_for_pid_file_with_timeout(path, Duration::from_secs(2)).await
++}
++
++pub async fn wait_for_pid_file_with_timeout(
++    path: &Path,
++    timeout: Duration,
++) -> anyhow::Result<String> {
++    let pid = tokio::time::timeout(timeout, async {
+         loop {
+             if let Ok(contents) = fs::read_to_string(path) {
+                 let trimmed = contents.trim();
+-- 
+2.43.0
+

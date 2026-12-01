@@ -149,6 +149,7 @@ The release applies these patches in this order:
 135. [release-test-fixtures/windows-arm64-parser-group.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/windows-arm64-parser-group.patch)
 136. [release-test-fixtures/windows-parser-archive-scheduling.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/windows-parser-archive-scheduling.patch)
 137. [release-test-fixtures/windows-capture-cancellation-latency.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/windows-capture-cancellation-latency.patch)
+138. [release-test-fixtures/selected-mcp-pid-startup-budget.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/selected-mcp-pid-startup-budget.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 
