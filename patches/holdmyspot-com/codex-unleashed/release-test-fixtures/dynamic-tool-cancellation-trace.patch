@@ -1,0 +1,169 @@
+From 5623614dae9889cddcf6279def2919deb7e7a25d Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Tue, 1 Dec 2026 00:59:13 -0500
+Subject: [PATCH] Trace cancellation milestones in the hosted test fixture
+
+---
+ codex-rs/core/src/tasks/mod.rs                 | 18 +++++++++++++++++-
+ codex-rs/core/src/tools/parallel.rs            |  9 +++++++++
+ codex-rs/core/src/tools/registry.rs            | 14 ++++++++++++--
+ .../tests/suite/dynamic_tool_cancellation.rs   | 12 ++++++++++++
+ 4 files changed, 50 insertions(+), 3 deletions(-)
+
+diff --git a/codex-rs/core/src/tasks/mod.rs b/codex-rs/core/src/tasks/mod.rs
+index 9cd5218519..e9f4bbd819 100644
+--- a/codex-rs/core/src/tasks/mod.rs
++++ b/codex-rs/core/src/tasks/mod.rs
+@@ -85,6 +85,16 @@ pub(crate) use user_shell::UserShellCommandTask;
+ pub(crate) use user_shell::execute_user_shell_command;
+ 
+ pub(crate) const GRACEFULL_INTERRUPTION_TIMEOUT_MS: u64 = 100;
++
++pub(crate) fn trace_dynamic_tool_interrupt(stage: &str) {
++    use std::time::SystemTime;
++    use std::time::UNIX_EPOCH;
++
++    let elapsed = SystemTime::now()
++        .duration_since(UNIX_EPOCH)
++        .unwrap_or_default();
++    eprintln!("DYNAMIC_TOOL_INTERRUPT_TRACE {} {stage}", elapsed.as_micros());
++}
+ const TASK_COMPACT_METRIC: &str = "codex.task.compact";
+ static ACTIVE_TURNS: Gauge = Gauge::new("core.turns.active");
+ 
+@@ -1291,6 +1301,7 @@ impl Session {
+         }
+ 
+         trace!(task_kind = ?task.kind, sub_id, "aborting running task");
++        trace_dynamic_tool_interrupt("turn_cancel_requested");
+         task.cancellation_token.cancel();
+         if reason == TurnAbortReason::Interrupted
+             && task
+@@ -1312,8 +1323,12 @@ impl Session {
+         let mut handle = task.handle;
+         let grace = Duration::from_millis(GRACEFULL_INTERRUPTION_TIMEOUT_MS);
+         let joined = match tokio::time::timeout(grace, &mut handle).await {
+-            Ok(joined) => joined,
++            Ok(joined) => {
++                trace_dynamic_tool_interrupt("turn_joined_within_grace");
++                joined
++            }
+             Err(_) => {
++                trace_dynamic_tool_interrupt("turn_grace_elapsed");
+                 handle.abort();
+                 handle.await
+             }
+@@ -1428,6 +1443,7 @@ impl Session {
+             duration_ms,
+         });
+         self.finish_turn_diff(&task.turn_context, &event).await;
++        trace_dynamic_tool_interrupt("turn_aborted_emit");
+         self.send_event(task.turn_context.as_ref(), event).await;
+         // Regular items were flushed before this terminal event was appended; buffering
+         // thread writers may not flush it without another explicit barrier.
+diff --git a/codex-rs/core/src/tools/parallel.rs b/codex-rs/core/src/tools/parallel.rs
+index 26acb5add3..5d0332e60a 100644
+--- a/codex-rs/core/src/tools/parallel.rs
++++ b/codex-rs/core/src/tools/parallel.rs
+@@ -447,6 +447,9 @@ impl ToolCallRuntime {
+                     }
+                 },
+             };
++            if call.call_id == "gate-call" {
++                crate::tasks::trace_dynamic_tool_interrupt("dispatch_join_observed");
++            }
+             let _reservation = call_state.invocation.take();
+             // Cancellation outside the handler can return before the registry reports an outcome.
+             if cancellation_token.is_cancelled()
+@@ -462,6 +465,9 @@ impl ToolCallRuntime {
+                 Err(ToolDispatchError::Call(error)) => Err(error),
+                 Err(ToolDispatchError::Aborted(stop)) => {
+                     if call_state.terminal_outcome.set(ToolCallOutcome::Aborted).is_ok() {
++                        if call.call_id == "gate-call" {
++                            crate::tasks::trace_dynamic_tool_interrupt("aborted_claimed");
++                        }
+                         notify_tool_aborted(
+                             &abort_session,
+                             &abort_turn,
+@@ -470,6 +476,9 @@ impl ToolCallRuntime {
+                             abort_source,
+                         )
+                         .await;
++                        if call.call_id == "gate-call" {
++                            crate::tasks::trace_dynamic_tool_interrupt("aborted_callback_returned");
++                        }
+                     }
+                     Ok(Self::stopped_response(&call, stop))
+                 }
+diff --git a/codex-rs/core/src/tools/registry.rs b/codex-rs/core/src/tools/registry.rs
+index 0fb085f522..bda4433cf5 100644
+--- a/codex-rs/core/src/tools/registry.rs
++++ b/codex-rs/core/src/tools/registry.rs
+@@ -918,7 +918,12 @@ impl ToolRegistry {
+             Err(PreToolUseError::Failed(err)) => {
+                 return Err(fail_before_execution(dispatch_trace, &invocation, err).await);
+             }
+-            Err(PreToolUseError::Cancelled(err)) => return Err(err),
++            Err(PreToolUseError::Cancelled(err)) => {
++                if invocation.call_id == "gate-call" {
++                    crate::tasks::trace_dynamic_tool_interrupt("pre_hook_future_cancelled");
++                }
++                return Err(err);
++            }
+         }
+ 
+         if let Some(assessment) = &invocation.step_context.serving_assessment {
+@@ -1044,7 +1049,12 @@ impl ToolRegistry {
+                     &invocation.environments.hook_ids(),
+                 )
+                 .or_cancel_tool(&cancellation_token)
+-                .await?,
++                .await
++                .inspect_err(|_| {
++                    if invocation.call_id == "gate-call" {
++                        crate::tasks::trace_dynamic_tool_interrupt("post_hook_future_cancelled");
++                    }
++                })?,
+             )
+         } else {
+             None
+diff --git a/codex-rs/core/tests/suite/dynamic_tool_cancellation.rs b/codex-rs/core/tests/suite/dynamic_tool_cancellation.rs
+index f187b8a83d..21763b0f64 100644
+--- a/codex-rs/core/tests/suite/dynamic_tool_cancellation.rs
++++ b/codex-rs/core/tests/suite/dynamic_tool_cancellation.rs
+@@ -37,6 +37,16 @@ use serde_json::json;
+ use std::sync::Arc;
+ use std::sync::Mutex;
+ 
++fn trace_interrupt_fixture(stage: &str) {
++    use std::time::SystemTime;
++    use std::time::UNIX_EPOCH;
++
++    let elapsed = SystemTime::now()
++        .duration_since(UNIX_EPOCH)
++        .unwrap_or_default();
++    eprintln!("DYNAMIC_TOOL_INTERRUPT_TRACE {} {stage}", elapsed.as_micros());
++}
++
+ #[derive(Default)]
+ struct ToolOutcomes(Mutex<Vec<ToolCallOutcome>>);
+ 
+@@ -140,6 +150,7 @@ async fn interrupt_completes_cancelled_dynamic_call(hook: Option<HookEventName>)
+         )
+         .await;
+     }
++    trace_interrupt_fixture("fixture_interrupt_submit");
+     thread.submit(Op::Interrupt).await?;
+     if hook.is_none() {
+         let item = wait_for_event_match(&thread, |event| match event {
+@@ -162,6 +173,7 @@ async fn interrupt_completes_cancelled_dynamic_call(hook: Option<HookEventName>)
+         );
+     }
+     wait_for_event(&thread, |event| matches!(event, EventMsg::TurnAborted(_))).await;
++    trace_interrupt_fixture("fixture_turn_aborted_observed");
+     // Forced turn abort would drop dispatch without its tool callback. Cancellation
+     // must finish before that fallback even while the hook stays blocked.
+     assert_eq!(
+-- 
+2.43.0
+

@@ -1,0 +1,90 @@
+From ac5ab5ee773e0146c0411f4c3089fcd158513ebb Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Tue, 1 Dec 2026 00:43:24 -0500
+Subject: [PATCH] Trace Windows stdio handshake and runtime shutdown in the
+ test
+
+---
+ codex-rs/exec-server/src/client.rs | 65 +++++++++++++++++++++---------
+ 1 file changed, 45 insertions(+), 20 deletions(-)
+
+diff --git a/codex-rs/exec-server/src/client.rs b/codex-rs/exec-server/src/client.rs
+index 1ad75b28bc..e8cad5effa 100644
+--- a/codex-rs/exec-server/src/client.rs
++++ b/codex-rs/exec-server/src/client.rs
+@@ -2398,27 +2398,52 @@ mod tests {
+     }
+ 
+     #[cfg(windows)]
+-    #[tokio::test]
+-    async fn connect_stdio_command_initializes_json_rpc_client_on_windows() {
+-        let client = ExecServerClient::connect_stdio_command(StdioExecServerConnectArgs {
+-            command: StdioExecServerCommand {
+-                program: "powershell".to_string(),
+-                args: vec![
+-                    "-NoProfile".to_string(),
+-                    "-Command".to_string(),
+-                    "$null = [Console]::In.ReadLine(); [Console]::Out.WriteLine('{\"id\":1,\"result\":{\"sessionId\":\"stdio-test\"}}'); $null = [Console]::In.ReadLine(); Start-Sleep -Seconds 60".to_string(),
+-                ],
+-                env: HashMap::new(),
+-                cwd: None,
+-            },
+-            client_name: "stdio-test-client".to_string(),
+-            initialize_timeout: DEFAULT_REMOTE_EXEC_SERVER_INITIALIZE_TIMEOUT,
+-            resume_session_id: None,
+-        })
+-        .await
+-        .expect("stdio client should connect");
++    #[test]
++    fn connect_stdio_command_initializes_json_rpc_client_on_windows() {
++        use std::io::Write as _;
++
++        let started = std::time::Instant::now();
++        let trace = |stage: &str| {
++            let _ = writeln!(
++                std::io::stderr().lock(),
++                "windows_exec_stdio stage={stage} elapsed_ms={}",
++                started.elapsed().as_millis()
++            );
++        };
+ 
+-        assert_eq!(client.session_id().as_deref(), Some("stdio-test"));
++        trace("runtime_build_begin");
++        let runtime = tokio::runtime::Builder::new_current_thread()
++            .enable_all()
++            .build()
++            .expect("stdio test runtime");
++        runtime.block_on(async {
++            trace("connect_begin");
++            let client = ExecServerClient::connect_stdio_command(StdioExecServerConnectArgs {
++                command: StdioExecServerCommand {
++                    program: "powershell".to_string(),
++                    args: vec![
++                        "-NoProfile".to_string(),
++                        "-Command".to_string(),
++                        "$null = [Console]::In.ReadLine(); [Console]::Out.WriteLine('{\"id\":1,\"result\":{\"sessionId\":\"stdio-test\"}}'); $null = [Console]::In.ReadLine(); Start-Sleep -Seconds 60".to_string(),
++                    ],
++                    env: HashMap::new(),
++                    cwd: None,
++                },
++                client_name: "stdio-test-client".to_string(),
++                initialize_timeout: DEFAULT_REMOTE_EXEC_SERVER_INITIALIZE_TIMEOUT,
++                resume_session_id: None,
++            })
++            .await
++            .expect("stdio client should connect");
++
++            trace("connect_ok");
++            assert_eq!(client.session_id().as_deref(), Some("stdio-test"));
++            drop(client);
++            trace("client_dropped");
++        });
++        trace("runtime_drop_begin");
++        drop(runtime);
++        trace("runtime_dropped");
+     }
+ 
+     #[cfg(unix)]
+-- 
+2.43.0
+
