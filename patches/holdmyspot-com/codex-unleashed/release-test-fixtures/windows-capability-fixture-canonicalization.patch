@@ -1,0 +1,104 @@
+From 672f6fc3a54d1ca1989c1e5613d3ecb99a7c0d0c Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Tue, 1 Dec 2026 03:00:02 -0500
+Subject: [PATCH] Compare Windows discovery fixture canonicalization by target
+ type
+
+---
+ .../exec-server/tests/capability_discovery.rs | 81 +++++++++++++++++++
+ 1 file changed, 81 insertions(+)
+
+diff --git a/codex-rs/exec-server/tests/capability_discovery.rs b/codex-rs/exec-server/tests/capability_discovery.rs
+index 9efb983..ffa4ab8 100644
+--- a/codex-rs/exec-server/tests/capability_discovery.rs
++++ b/codex-rs/exec-server/tests/capability_discovery.rs
+@@ -1150,2 +1150,6 @@ async fn sandboxed_discovery_batches_roots_without_combining_different_permissio
+     .await?;
++    #[cfg(windows)]
++    if response.roots.iter().any(|root| root.error.is_some()) {
++        log_windows_fixture_canonicalization(&mut server, &shared_sandbox, &first_root).await;
++    }
+     assert_eq!(
+@@ -1282,2 +1286,79 @@ async fn sandboxed_discovery_batches_roots_without_combining_different_permissio
+ 
++#[cfg(windows)]
++async fn log_windows_fixture_canonicalization(
++    server: &mut common::exec_server::ExecServerHarness,
++    sandbox: &FileSystemSandboxContext,
++    directory: &std::path::Path,
++) {
++    use codex_exec_server_protocol::FS_CANONICALIZE_METHOD;
++    use codex_exec_server_protocol::FsCanonicalizeParams;
++    use std::io::Write;
++    use std::os::windows::fs::MetadataExt;
++    use std::time::Duration;
++
++    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
++    let mut reparse_count = 0;
++    let mut ancestry_read_failures = 0;
++    for ancestor in directory.ancestors().filter(|path| path.has_root()) {
++        match std::fs::symlink_metadata(ancestor) {
++            Ok(metadata) => {
++                reparse_count +=
++                    usize::from(metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0);
++            }
++            Err(_) => ancestry_read_failures += 1,
++        }
++    }
++    let _ = writeln!(
++        std::io::stderr().lock(),
++        "capability canonicalize ancestry reparse_count={reparse_count} read_failures={ancestry_read_failures}"
++    );
++
++    let file = directory.join("skills/first/SKILL.md");
++    for (target, path) in [("directory", directory), ("file", file.as_path())] {
++        let host = std::fs::canonicalize(path);
++        let host_ok = host.is_ok();
++        let host_os_code = host.err().and_then(|error| error.raw_os_error());
++        let _ = writeln!(
++            std::io::stderr().lock(),
++            "capability canonicalize host target={target} ok={host_ok} os_code={host_os_code:?}"
++        );
++
++        let probe = async {
++            let path = PathUri::from_host_native_path(path)?;
++            let params = serde_json::to_value(FsCanonicalizeParams {
++                path,
++                sandbox: Some(sandbox.clone()),
++            })?;
++            let request_id = server.send_request(FS_CANONICALIZE_METHOD, params).await?;
++            let response = server
++                .wait_for_event(|event| match event {
++                    JSONRPCMessage::Response(response) => response.id == request_id,
++                    JSONRPCMessage::Error(response) => response.id == request_id,
++                    _ => false,
++                })
++                .await?;
++            Ok::<_, anyhow::Error>(response)
++        };
++        let (status, rpc_code, os_code) =
++            match tokio::time::timeout(Duration::from_secs(2), probe).await {
++                Ok(Ok(JSONRPCMessage::Response(_))) => ("ok", None, None),
++                Ok(Ok(JSONRPCMessage::Error(response))) => {
++                    let os_code = response
++                        .error
++                        .message
++                        .rsplit_once(" (os error ")
++                        .and_then(|(_, suffix)| suffix.strip_suffix(')'))
++                        .and_then(|code| code.parse::<i32>().ok());
++                    ("error", Some(response.error.code), os_code)
++                }
++                Ok(_) => ("probe_error", None, None),
++                Err(_) => ("probe_timeout", None, None),
++            };
++        let _ = writeln!(
++            std::io::stderr().lock(),
++            "capability canonicalize sandbox target={target} status={status} rpc_code={rpc_code:?} os_code={os_code:?}"
++        );
++    }
++}
++
+ #[cfg(unix)]
+-- 
+2.43.0
+
