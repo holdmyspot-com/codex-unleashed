@@ -324,6 +324,88 @@ public final class CargoCachePartsTest
     }
 
     /**
+     * Moves blobs in batches that fit in half the free disk, uploading and deleting each push batch before archiving
+     * the next, and restores the batched artifact.
+     *
+     * @throws IOException if fixture storage or archive operations fail
+     */
+    @Test public void transfersInDiskSizedBatches() throws IOException
+    {
+        try (Fixture fixture = new Fixture())
+        {
+            fixture.writeUnits();
+            // Every archive's bound exceeds 64 KiB, so each batch holds one blob.
+            fixture.free = 200_000;
+            requireThat(fixture.run("push", "repo:all", "repo:all", "codex"), "batchedPush").isEqualTo(0);
+            JsonNode manifest = fixture.lastManifest();
+            int layers = manifest.path("layers").size();
+            requireThat(fixture.registry.uploads, "copyPerBlob").isEqualTo(layers);
+            for (JsonNode layer : manifest.path("layers"))
+                requireThat(Files.exists(fixture.registry.root.resolve(
+                    "blob-" + layer.path("digest").asString().substring(7))), "everyLayerUploaded").isTrue();
+            try (Stream<Path> paths = Files.walk(fixture.target))
+            {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList())
+                    if (!path.equals(fixture.target)) Files.delete(path);
+            }
+            // Each layer is far smaller than half the free disk, so one batch holds them all.
+            fixture.free = 1L << 40;
+            requireThat(fixture.run("pull", "repo:all", "repo:all", "bootstrap"), "singleBatchPull").isEqualTo(0);
+            requireThat(fixture.registry.downloads, "metadataDownloadedLast").isEqualTo(2);
+            fixture.registry.downloads = 0;
+            try (Stream<Path> paths = Files.walk(fixture.target))
+            {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList())
+                    if (!path.equals(fixture.target)) Files.delete(path);
+            }
+            long largest = 0;
+            for (JsonNode layer : manifest.path("layers")) largest = Math.max(largest, layer.path("size").asLong());
+            fixture.free = largest + 1;
+            requireThat(fixture.run("pull", "repo:all", "repo:all", "bootstrap"), "batchedPull").isEqualTo(0);
+            requireThat(fixture.registry.downloads, "severalPullBatches").isGreaterThan(2);
+            requireThat(Files.readString(fixture.target.resolve("ci-test/deps/libserde-0123456789abcdef.rlib")),
+                "batchedRestore").isEqualTo("serde");
+            requireThat(fixture.temporaryChildren(), "ownedTransferChildrenRemoved").isEqualTo(0L);
+        }
+    }
+
+    /**
+     * Fails a transfer, before it moves any blob, when one blob cannot fit on the free disk, naming the numbers in a
+     * workflow error annotation.
+     *
+     * @throws IOException if fixture storage or archive operations fail
+     */
+    @Test public void failsEarlyWithoutDiskForOneBlob() throws IOException
+    {
+        try (Fixture fixture = new Fixture())
+        {
+            fixture.writeUnits();
+            fixture.free = 1000;
+            requireThat(fixture.run("push", "repo:all", "repo:all", "codex"), "pushWithoutDisk").isEqualTo(1);
+            requireThat(fixture.errors.toString(StandardCharsets.UTF_8), "pushDiagnostic").
+                startsWith("::error::The cache push needs ").contains(" but only 1000 bytes are free.");
+            requireThat(fixture.registry.uploads, "nothingUploaded").isEqualTo(0);
+            requireThat(Files.exists(fixture.registry.root.resolve("all")), "nothingPublished").isFalse();
+
+            fixture.free = 1L << 40;
+            requireThat(fixture.run("push", "repo:all", "repo:all", "codex"), "push").isEqualTo(0);
+            // A target that holds the groups would skip them, so the pull starts empty.
+            try (Stream<Path> paths = Files.walk(fixture.target))
+            {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList())
+                    if (!path.equals(fixture.target)) Files.delete(path);
+            }
+            fixture.errors.reset();
+            fixture.free = 10;
+            requireThat(fixture.run("pull", "repo:all", "repo:all", "bootstrap"), "pullWithoutDisk").isEqualTo(1);
+            requireThat(fixture.errors.toString(StandardCharsets.UTF_8), "pullDiagnostic").
+                startsWith("::error::The cache pull needs ").contains(" but only 10 bytes are free.");
+            requireThat(fixture.registry.downloads, "nothingDownloaded").isEqualTo(0);
+            requireThat(fixture.temporaryChildren(), "ownedTransferChildrenRemoved").isEqualTo(0L);
+        }
+    }
+
+    /**
      * Publishes a dependency layer with only third-party units, reusing the full layer's archives, re-uploads only
      * the group of a changed unit, and restores dependencies without workspace outputs.
      *
@@ -482,8 +564,12 @@ public final class CargoCachePartsTest
         private final ByteArrayOutputStream output = new ByteArrayOutputStream();
         /** Borrowed progress stream. */
         private final PrintStream out = new PrintStream(output, true, StandardCharsets.UTF_8);
+        /** Captured diagnostics. */
+        private final ByteArrayOutputStream errors = new ByteArrayOutputStream();
         /** Borrowed diagnostic stream. */
-        private final PrintStream err = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+        private final PrintStream err = new PrintStream(errors, true, StandardCharsets.UTF_8);
+        /** Free bytes that the transfer's disk reports. */
+        private long free = 1L << 40;
         /**
          * Counts retained transfers without retaining a directory descriptor.
          *
@@ -524,7 +610,8 @@ public final class CargoCachePartsTest
                 Files.writeString(path, file.getValue());
             }
             // A fingerprint whose package name is outside the workspace names, of a workspace target's unit.
-            Path testFingerprint = profile.resolve(".fingerprint/codex-tests-2222222222222222/test-integration-test-all");
+            Path testFingerprint =
+                profile.resolve(".fingerprint/codex-tests-2222222222222222/test-integration-test-all");
             Files.createDirectories(testFingerprint.getParent());
             Files.writeString(testFingerprint, "test fingerprint");
             Files.writeString(profile.resolve("codex"), "uplifted binary");
@@ -567,7 +654,8 @@ public final class CargoCachePartsTest
             List<String> arguments = new ArrayList<>(List.of(operation, "repo", reference, previous,
                 target.toString(), temporary.toString(), "--step", step));
             arguments.addAll(List.of(options));
-            return CargoCacheParts.run(scope, arguments.toArray(String[]::new), environment, registry, out, err);
+            return CargoCacheParts.run(scope, arguments.toArray(String[]::new), environment, registry,
+                directory -> free, out, err);
         }
         /**
          * Deletes only this method's registry, target and transient trees.
@@ -601,6 +689,10 @@ public final class CargoCachePartsTest
         private int failAll;
         /** Status that copies to the registry return instead of storing, or zero. */
         private int failBlobPush;
+        /** Copies to the registry. */
+        private int uploads;
+        /** Copies from the registry. */
+        private int downloads;
         /**
          * Creates a registry over an owned root.
          *
@@ -655,6 +747,7 @@ public final class CargoCachePartsTest
          */
         private CargoCacheParts.Result upload(List<String> arguments) throws IOException
         {
+            ++uploads;
             String source = arguments.get(arguments.indexOf("--from-oci-layout") + 1);
             Path layout = Path.of(source.substring(0, source.lastIndexOf(':')));
             JsonNode index = mapper.readTree(Files.readString(layout.resolve("index.json")));
@@ -687,6 +780,7 @@ public final class CargoCachePartsTest
          */
         private CargoCacheParts.Result download(List<String> arguments) throws IOException
         {
+            ++downloads;
             String source = arguments.get(arguments.indexOf("--to-oci-layout") - 1);
             String destination = arguments.get(arguments.indexOf("--to-oci-layout") + 1);
             Path blobs = Files.createDirectories(

@@ -47,10 +47,14 @@ import tools.jackson.databind.node.ObjectNode;
  * the {@code dep-} groups and the {@code native-abi} group, which holds the root {@code .codex-native-abi} record;
  * without it every unit forms a {@code unit-} group. Other paths keep their build-step group.
  * <p>
- * Blobs move through one {@code oras cp} per transfer, between the registry and a local OCI image layout, with
+ * Blobs move through {@code oras cp}, between the registry and a local OCI image layout, with
  * {@code CARGO_CACHE_CONCURRENCY} (default {@value #DEFAULT_CONCURRENCY}) blobs in flight. A push skips the blobs that
  * the registry already holds; a pull skips the groups that the output directory already holds unchanged, when its
  * digest index makes them cheap to compare.
+ * <p>
+ * Neither direction holds every archive on disk at once. Both move blobs in batches that fit in half the free disk,
+ * deleting each batch's archives before the next batch, and fail before writing any blob that the free disk cannot
+ * hold.
  */
 public final class CargoCacheParts
 {
@@ -89,10 +93,17 @@ public final class CargoCacheParts
     /** Blobs that one transfer moves at once unless {@code CARGO_CACHE_CONCURRENCY} says otherwise. */
     public static final int DEFAULT_CONCURRENCY = 16;
     /**
-     * Compressed bytes that a pull downloads before it extracts them; the disk holds at most two such batches beside
-     * the restored outputs, one being extracted while the next downloads.
+     * Most compressed bytes that a pull downloads before it extracts them; the disk holds at most two such batches
+     * beside the restored outputs, one being extracted while the next downloads.
      */
     private static final long PULL_BATCH_BYTES = 1L << 30;
+    /**
+     * Most bytes of archives that a push holds on disk at once, estimated from their uncompressed inputs; each batch is
+     * uploaded and deleted before the next is archived.
+     */
+    private static final long PUSH_BATCH_BYTES = 2L << 30;
+    /** Most blobs that one batch moves. */
+    private static final int BATCH_BLOBS = 512;
     /** A unit directory under {@code build} or {@code .fingerprint}: the package name and the unit's metadata hash. */
     private static final Pattern UNIT_DIRECTORY = Pattern.compile("([A-Za-z0-9_-]+)-([0-9a-f]{16})");
     /** A unit output file directly under {@code deps}: the crate name, the unit's metadata hash and any extension. */
@@ -147,7 +158,8 @@ public final class CargoCacheParts
             err.println(failure.getMessage());
             return 2;
         }
-        return run(scope, arguments, environment, oras(launcher, environment), out, err);
+        return run(scope, arguments, environment, oras(launcher, environment),
+            directory -> Files.getFileStore(directory).getUsableSpace(), out, err);
     }
 
     /**
@@ -158,13 +170,14 @@ public final class CargoCacheParts
      *     and optional reuse/step pairs
      * @param environment inherited environment for tar and the saving-step default
      * @param oras executes one ORAS command
+     * @param disk reports the free space that bounds each batch of archives on disk
      * @param out borrowed progress output
      * @param err borrowed diagnostics
      * @return zero on success, three for a missing reference, four for an unsupported format,
-     *     two for invalid arguments, or the failed command's status
+     *     two for invalid arguments, or the failed command's status; one when a blob cannot fit on the free disk
      */
     public static int run(ToolingScope scope, String[] arguments, Map<String, String> environment, Oras oras,
-        PrintStream out, PrintStream err)
+        DiskSpace disk, PrintStream out, PrintStream err)
     {
         if (arguments.length < 6 || (!arguments[0].equals("push") && !arguments[0].equals("pull")))
         {
@@ -192,11 +205,12 @@ public final class CargoCacheParts
             String tar = executable(environment, "gtar", "tar");
             if (arguments[0].equals("push"))
             {
-                push(scope, oras, tar, arguments[1], arguments[2], arguments[3], target, temporary, step, reuse,
-                    dependenciesOnly, environment, out, err);
+                push(scope, oras, disk, tar, arguments[1], arguments[2], arguments[3], target, temporary, step,
+                    reuse, dependenciesOnly, environment, out, err);
                 return 0;
             }
-            return pull(scope, oras, tar, arguments[1], arguments[2], target, temporary, environment, out, err);
+            return pull(scope, oras, disk, tar, arguments[1], arguments[2], target, temporary, environment, out,
+                err);
         }
         catch (CommandFailure failure)
         {
@@ -576,11 +590,13 @@ public final class CargoCacheParts
     }
 
     /**
-     * Archives the groups that no earlier manifest holds, uploads them in one {@code oras cp} and publishes aliases
-     * only after every required blob succeeds.
+     * Archives the groups that no earlier manifest holds and uploads them through {@code oras cp} in batches that fit
+     * on the free disk, deleting each batch's archives before archiving the next, then publishes aliases only after
+     * every required blob succeeds.
      *
      * @param scope borrowed JSON services
      * @param command executes one ORAS command
+     * @param disk reports the free space that bounds each batch
      * @param tar resolved GNU tar executable
      * @param repository blob repository
      * @param reference publication aliases
@@ -593,11 +609,12 @@ public final class CargoCacheParts
      * @param environment inherited authenticated environment
      * @param out progress output
      * @param err subprocess diagnostics
-     * @throws IOException if any collection, upload or publication fails
+     * @throws IOException if any collection, upload or publication fails, or a group's archive cannot fit on the free
+     *     disk
      */
-    private static void push(ToolingScope scope, Oras command, String tar, String repository, String reference,
-        String previous, Path target, Path temporary, String step, List<String> reuse, boolean dependenciesOnly,
-        Map<String, String> environment, PrintStream out, PrintStream err) throws IOException
+    private static void push(ToolingScope scope, Oras command, DiskSpace disk, String tar, String repository,
+        String reference, String previous, Path target, Path temporary, String step, List<String> reuse,
+        boolean dependenciesOnly, Map<String, String> environment, PrintStream out, PrintStream err) throws IOException
     {
         long started = System.nanoTime();
         int concurrency = concurrency(environment);
@@ -627,46 +644,93 @@ public final class CargoCacheParts
         Map<String, List<List<Object>>> groups = collect(scope, target, step, workspace);
         if (dependenciesOnly)
             groups.keySet().removeIf(group -> !group.startsWith(DEPENDENCY_GROUP) && !group.equals(NATIVE_ABI_GROUP));
+        List<String> names = new ArrayList<>(groups.keySet());
+        JsonNode[] layers = new JsonNode[names.size()];
+        List<Integer> pending = new ArrayList<>();
+        List<Long> estimates = new ArrayList<>();
+        Map<Integer, byte[]> pendingEntries = new HashMap<>();
+        Map<Integer, String> pendingSignatures = new HashMap<>();
+        int skipped = 0;
+        for (int i = 0; i < names.size(); ++i)
+        {
+            List<List<Object>> entries = groups.get(names.get(i));
+            byte[] list = json(scope, entries, false, false).getBytes(StandardCharsets.UTF_8);
+            String signature = HexFormat.of().formatHex(CargoCacheKeys.digest().digest(list));
+            JsonNode retained = reusable.get(names.get(i) + ":" + signature);
+            if (retained != null)
+            {
+                layers[i] = retained;
+                ++skipped;
+                continue;
+            }
+            pending.add(i);
+            pendingEntries.put(i, list);
+            pendingSignatures.put(i, signature);
+            estimates.add(archiveBound(entries, list.length));
+        }
         Path lists = target.resolve(PART_ENTRIES);
+        long transferred = 0;
         try (OwnedDirectory scratch = new OwnedDirectory(temporary, "cargo-push-"))
         {
             OciLayout layout = new OciLayout(scratch.path.resolve("layout"));
-            List<Callable<Uploaded>> tasks = new ArrayList<>();
-            for (Map.Entry<String, List<List<Object>>> group : groups.entrySet()) tasks.add(() ->
-            {
-                byte[] entries = json(scope, group.getValue(), false, false).getBytes(StandardCharsets.UTF_8);
-                String signature = HexFormat.of().formatHex(CargoCacheKeys.digest().digest(entries));
-                JsonNode retained = reusable.get(group.getKey() + ":" + signature);
-                if (retained != null) return new Uploaded(retained, false);
-                try (OwnedDirectory part = new OwnedDirectory(temporary, "cargo-part-"))
-                {
-                    // Archive the part's entry list, digests included, so a restore can index the files without hashing.
-                    String list = PART_ENTRIES + "/" + group.getKey() + ".json";
-                    Files.write(target.resolve(list), entries);
-                    Path paths = part.path.resolve("paths");
-                    StringBuilder names = new StringBuilder();
-                    for (List<Object> entry : group.getValue()) names.append(entry.getFirst()).append('\0');
-                    names.append(list).append('\0');
-                    Files.writeString(paths, names, StandardCharsets.UTF_8);
-                    Path archive = part.path.resolve("part.tar.zst");
-                    checked(List.of(tar, "--format=pax", "--zstd", "--no-recursion", "--null", "-T",
-                        paths.toString(), "-cf", "-"),
-                        target, environment, null, archive, err);
-                    ObjectNode layer = scope.getJsonMapper().createObjectNode();
-                    layer.put("mediaType", LAYER);
-                    layer.put("digest", layout.add(archive));
-                    layer.put("size", Files.size(layout.blob(layer.path("digest").asString())));
-                    layer.set("annotations", scope.getJsonMapper().valueToTree(Map.of(
-                        GROUP, group.getKey(), INPUTS, signature)));
-                    return new Uploaded(layer, true);
-                }
-            });
-            List<Uploaded> uploaded;
+            byte[] config = "{}".getBytes(StandardCharsets.UTF_8);
+            Map<String, Object> configDescriptor = new LinkedHashMap<>();
+            configDescriptor.put("mediaType", "application/vnd.oci.empty.v1+json");
+            configDescriptor.put("digest", layout.add(config));
+            configDescriptor.put("size", config.length);
+            requireSpace(disk, temporary, estimates, "push");
+            byte[] manifest = null;
+            String manifestDigest = null;
             Files.createDirectories(lists);
             try
             {
-                // Compression dominates archiving, so archive on every processor.
-                uploaded = completeAll(tasks, Runtime.getRuntime().availableProcessors(), "cache archiving");
+                for (int start = 0; start < pending.size(); )
+                {
+                    int end = batchEnd(disk, temporary, estimates, start, PUSH_BATCH_BYTES, "push");
+                    List<Integer> batch = pending.subList(start, end);
+                    List<Callable<Void>> tasks = new ArrayList<>();
+                    for (int index : batch) tasks.add(() ->
+                    {
+                        layers[index] = archive(scope, tar, target, temporary, layout, names.get(index),
+                            groups.get(names.get(index)), pendingEntries.get(index), pendingSignatures.get(index),
+                            environment, err);
+                        return null;
+                    });
+                    // Compression dominates archiving, so archive on every processor.
+                    completeAll(tasks, Runtime.getRuntime().availableProcessors(), "cache archiving");
+                    List<JsonNode> batchLayers = batch.stream().map(index -> layers[index]).toList();
+                    boolean last = end == pending.size();
+                    byte[] copied;
+                    if (last)
+                    {
+                        manifest = manifest(scope, configDescriptor, List.of(layers));
+                        copied = manifest;
+                    }
+                    else
+                    {
+                        // An earlier batch travels under a manifest of its own, since a registry accepts a manifest
+                        // only after its blobs; the retention workflow deletes such untagged manifests.
+                        copied = manifest(scope, configDescriptor, batchLayers);
+                    }
+                    String copiedDigest = layout.add(copied);
+                    if (last) manifestDigest = copiedDigest;
+                    layout.tag(copiedDigest, copied.length);
+                    // Untagged until the aliases below; oras copies only the blobs the registry lacks, and the blobs
+                    // of earlier batches, already uploaded, need not stay in the layout.
+                    Set<String> existing = existingBlobs(orasResult(command, err, "cp", "--concurrency",
+                        String.valueOf(concurrency), "--from-oci-layout", layout.root + ":" + OciLayout.TAG,
+                        repository + "@" + copiedDigest));
+                    for (JsonNode layer : batchLayers)
+                    {
+                        String digest = layer.path("digest").asString();
+                        if (existing.contains(digest.substring(digest.indexOf(':') + 1, digest.indexOf(':') + 13)))
+                            ++skipped;
+                        else
+                            transferred += layer.path("size").longValue();
+                        layout.remove(digest);
+                    }
+                    start = end;
+                }
             }
             finally
             {
@@ -675,47 +739,155 @@ public final class CargoCacheParts
                     for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
                 }
             }
-            byte[] config = "{}".getBytes(StandardCharsets.UTF_8);
-            Map<String, Object> configDescriptor = new LinkedHashMap<>();
-            configDescriptor.put("mediaType", "application/vnd.oci.empty.v1+json");
-            configDescriptor.put("digest", layout.add(config));
-            configDescriptor.put("size", config.length);
-            Map<String, Object> document = new LinkedHashMap<>();
-            document.put("schemaVersion", 2);
-            document.put("mediaType", "application/vnd.oci.image.manifest.v1+json");
-            document.put("artifactType", ARTIFACT);
-            document.put("config", configDescriptor);
-            document.put("layers", uploaded.stream().map(Uploaded::layer).toList());
-            byte[] manifest = json(scope, document, true, false).getBytes(StandardCharsets.UTF_8);
-            String manifestDigest = layout.add(manifest);
-            Set<String> existing = Set.of();
-            if (uploaded.stream().anyMatch(Uploaded::created))
+            if (manifest == null)
             {
-                layout.tag(manifestDigest, manifest.length);
-                // Untagged until the aliases below; oras copies only the blobs the registry lacks.
-                Result copied = orasResult(command, err, "cp", "--concurrency", String.valueOf(concurrency),
-                    "--from-oci-layout", layout.root + ":" + OciLayout.TAG, repository + "@" + manifestDigest);
-                existing = existingBlobs(copied);
+                manifest = manifest(scope, configDescriptor, List.of(layers));
+                manifestDigest = layout.add(manifest);
             }
             // GHCR can answer not found for a tag just pushed, so every alias is published from the local manifest.
             Path manifestFile = scratch.path.resolve("manifest.json");
             Files.write(manifestFile, manifest);
             out.print(oras(command, err, "manifest", "push", reference, manifestFile.toString()));
             long bytes = 0;
-            long transferred = 0;
-            int skipped = 0;
-            for (Uploaded part : uploaded)
-            {
-                long size = part.layer.path("size").longValue();
-                bytes += size;
-                String digest = part.layer.path("digest").asString();
-                if (part.created && !existing.contains(digest.substring(digest.indexOf(':') + 1, digest.indexOf(':') + 13)))
-                    transferred += size;
-                else
-                    ++skipped;
-            }
-            out.println(summary("push", uploaded.size(), bytes, transferred, skipped, started));
+            for (JsonNode layer : layers) bytes += layer.path("size").longValue();
+            out.println(summary("push", layers.length, bytes, transferred, skipped, started));
         }
+    }
+
+    /**
+     * Archives one group into the layout.
+     *
+     * @param scope borrowed JSON services
+     * @param tar resolved GNU tar executable
+     * @param target idle existing output tree
+     * @param temporary owned scratch parent
+     * @param layout the layout that receives the archive
+     * @param group the group's name
+     * @param entries the group's entries
+     * @param list the group's serialized entry list
+     * @param signature the digest of {@code list}
+     * @param environment inherited environment for tar
+     * @param err subprocess diagnostics
+     * @return the archive's layer descriptor
+     * @throws IOException if archiving fails
+     */
+    private static JsonNode archive(ToolingScope scope, String tar, Path target, Path temporary, OciLayout layout,
+        String group, List<List<Object>> entries, byte[] list, String signature, Map<String, String> environment,
+        PrintStream err) throws IOException
+    {
+        try (OwnedDirectory part = new OwnedDirectory(temporary, "cargo-part-"))
+        {
+            // Archive the part's entry list, digests included, so a restore can index the files without hashing.
+            String listPath = PART_ENTRIES + "/" + group + ".json";
+            Files.write(target.resolve(listPath), list);
+            Path paths = part.path.resolve("paths");
+            StringBuilder names = new StringBuilder();
+            for (List<Object> entry : entries) names.append(entry.getFirst()).append('\0');
+            names.append(listPath).append('\0');
+            Files.writeString(paths, names, StandardCharsets.UTF_8);
+            Path archive = part.path.resolve("part.tar.zst");
+            checked(List.of(tar, "--format=pax", "--zstd", "--no-recursion", "--null", "-T", paths.toString(), "-cf",
+                "-"), target, environment, null, archive, err);
+            ObjectNode layer = scope.getJsonMapper().createObjectNode();
+            layer.put("mediaType", LAYER);
+            layer.put("digest", layout.add(archive));
+            layer.put("size", Files.size(layout.blob(layer.path("digest").asString())));
+            layer.set("annotations", scope.getJsonMapper().valueToTree(Map.of(GROUP, group, INPUTS, signature)));
+            return layer;
+        }
+    }
+
+    /**
+     * Serializes a cache manifest.
+     *
+     * @param scope borrowed JSON services
+     * @param config the config blob's descriptor
+     * @param layers the layer descriptors, in order
+     * @return the manifest's bytes
+     */
+    private static byte[] manifest(ToolingScope scope, Map<String, Object> config, List<JsonNode> layers)
+    {
+        Map<String, Object> document = new LinkedHashMap<>();
+        document.put("schemaVersion", 2);
+        document.put("mediaType", "application/vnd.oci.image.manifest.v1+json");
+        document.put("artifactType", ARTIFACT);
+        document.put("config", config);
+        document.put("layers", layers);
+        return json(scope, document, true, false).getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Bounds the size of a group's archive: its file bytes with a margin for incompressible content, plus tar headers.
+     *
+     * @param entries the group's entries
+     * @param listBytes the size of its archived entry list
+     * @return an upper bound of the archive's size
+     */
+    private static long archiveBound(List<List<Object>> entries, long listBytes)
+    {
+        long bound = listBytes + 65_536;
+        for (List<Object> entry : entries) bound += ((Number) entry.get(3)).longValue() * 65 / 64 + 2048;
+        return bound;
+    }
+
+    /**
+     * Fails before a transfer starts if one of its blobs cannot fit on the free disk at all.
+     *
+     * @param disk reports free space
+     * @param directory the directory that holds the transfer's archives
+     * @param sizes each blob's size or size bound
+     * @param operation push or pull
+     * @throws IOException if the free space cannot be read or the largest blob exceeds it
+     */
+    private static void requireSpace(DiskSpace disk, Path directory, List<Long> sizes, String operation)
+        throws IOException
+    {
+        long largest = 0;
+        for (long size : sizes) largest = Math.max(largest, size);
+        if (largest > 0) requireSpace(disk.usable(directory), directory, largest, operation);
+    }
+
+    /**
+     * Fails if a blob cannot fit on the free disk.
+     *
+     * @param usable the free bytes
+     * @param directory the directory that holds the transfer's archives
+     * @param needed the blob's size or size bound
+     * @param operation push or pull
+     * @throws IOException if {@code needed} exceeds {@code usable}
+     */
+    private static void requireSpace(long usable, Path directory, long needed, String operation) throws IOException
+    {
+        if (needed > usable)
+            throw new IOException("::error::The cache " + operation + " needs " + needed + " bytes free in " +
+                directory + " for one blob, but only " + usable + " bytes are free.");
+    }
+
+    /**
+     * Chooses the next batch: up to {@value #BATCH_BLOBS} blobs that fit in the smaller of a limit and half the free
+     * disk, and always at least one blob.
+     *
+     * @param disk reports free space
+     * @param directory the directory that holds the transfer's archives
+     * @param sizes each pending blob's size or size bound
+     * @param start the batch's first index in {@code sizes}
+     * @param limit most bytes in one batch
+     * @param operation push or pull
+     * @return the index after the batch's last blob
+     * @throws IOException if the free space cannot be read or the first blob exceeds it
+     */
+    private static int batchEnd(DiskSpace disk, Path directory, List<Long> sizes, int start, long limit,
+        String operation) throws IOException
+    {
+        long usable = disk.usable(directory);
+        long total = sizes.get(start);
+        requireSpace(usable, directory, total, operation);
+        // Half the free disk leaves room for what else writes during the transfer, such as an extraction.
+        long budget = Math.min(limit, usable / 2);
+        int end = start + 1;
+        while (end < sizes.size() && end - start < BATCH_BLOBS && total + sizes.get(end) <= budget)
+            total += sizes.get(end++);
+        return end;
     }
 
     /**
@@ -802,11 +974,13 @@ public final class CargoCacheParts
     }
 
     /**
-     * Downloads layers in batches through {@code oras cp} and extracts each batch while the next one downloads,
-     * preserving unrelated existing target files and skipping the groups that the target already holds unchanged.
+     * Downloads layers in batches that fit on the free disk through {@code oras cp} and extracts each batch while the
+     * next one downloads, deleting each archive once extracted, preserving unrelated existing target files and skipping
+     * the groups that the target already holds unchanged.
      *
      * @param scope borrowed JSON services
      * @param command executes one ORAS command
+     * @param disk reports the free space that bounds each batch
      * @param tar resolved GNU tar
      * @param repository blob repository
      * @param reference selected artifact
@@ -816,11 +990,11 @@ public final class CargoCacheParts
      * @param out borrowed progress
      * @param err borrowed diagnostics
      * @return zero for restored, three for missing, four for unsupported artifact format
-     * @throws IOException if download, parse or extraction fails
+     * @throws IOException if download, parse or extraction fails, or a blob cannot fit on the free disk
      */
-    private static int pull(ToolingScope scope, Oras command, String tar, String repository, String reference,
-        Path target, Path temporary, Map<String, String> environment, PrintStream out, PrintStream err)
-        throws IOException
+    private static int pull(ToolingScope scope, Oras command, DiskSpace disk, String tar, String repository,
+        String reference, Path target, Path temporary, Map<String, String> environment, PrintStream out,
+        PrintStream err) throws IOException
     {
         long started = System.nanoTime();
         int concurrency = concurrency(environment);
@@ -856,19 +1030,11 @@ public final class CargoCacheParts
             else
                 wanted.put(layer.path("digest").asString(), layer);
         }
-        List<List<JsonNode>> batches = new ArrayList<>();
-        long batchBytes = PULL_BATCH_BYTES;
-        for (JsonNode layer : wanted.values())
-        {
-            if (batchBytes + layer.path("size").longValue() > PULL_BATCH_BYTES)
-            {
-                batches.add(new ArrayList<>());
-                batchBytes = 0;
-            }
-            batches.getLast().add(layer);
-            batchBytes += layer.path("size").longValue();
-        }
-        if (directories != null) batches.add(List.of(directories));
+        List<JsonNode> ordered = new ArrayList<>(wanted.values());
+        List<Long> sizes = new ArrayList<>();
+        for (JsonNode layer : ordered) sizes.add(layer.path("size").longValue());
+        if (directories != null) sizes.add(directories.path("size").longValue());
+        requireSpace(disk, temporary, sizes, "pull");
         long transferred = 0;
         try (OwnedDirectory scratch = new OwnedDirectory(temporary, "cargo-pull-");
             ExecutorService extractor = Executors.newSingleThreadExecutor())
@@ -878,8 +1044,24 @@ public final class CargoCacheParts
             // stands in the layout as an empty placeholder.
             for (JsonNode layer : manifest.content.path("layers")) layout.placeholder(layer.path("digest").asString());
             Future<Void> extraction = null;
-            for (List<JsonNode> batch : batches)
+            for (int start = 0; start <= ordered.size(); )
             {
+                List<JsonNode> batch;
+                if (start < ordered.size())
+                {
+                    int end = batchEnd(disk, temporary, sizes.subList(0, ordered.size()), start, PULL_BATCH_BYTES,
+                        "pull");
+                    batch = ordered.subList(start, end);
+                    start = end;
+                }
+                else
+                {
+                    // After the other batches, the metadata group forms a batch of its own.
+                    ++start;
+                    if (directories == null) continue;
+                    requireSpace(disk.usable(temporary), temporary, directories.path("size").longValue(), "pull");
+                    batch = List.of(directories);
+                }
                 for (JsonNode layer : batch) layout.remove(layer.path("digest").asString());
                 // oras copies nothing below a manifest that its destination holds, so each batch copies it again.
                 layout.remove(manifest.digest);
@@ -1194,15 +1376,6 @@ public final class CargoCacheParts
     {
     }
     /**
-     * Retains one archived or reused layer.
-     *
-     * @param layer the layer's descriptor
-     * @param created true when this push archived the layer, false when an earlier manifest holds it
-     */
-    private record Uploaded(JsonNode layer, boolean created)
-    {
-    }
-    /**
      * Retains one command's completion and pipe text.
      *
      * @param status original exit status
@@ -1211,6 +1384,20 @@ public final class CargoCacheParts
      */
     public record Result(int status, String output, String error)
     {
+    }
+
+    /** Reports free disk space. */
+    @FunctionalInterface
+    public interface DiskSpace
+    {
+        /**
+         * Returns the bytes that a directory's file system can still store.
+         *
+         * @param directory an existing directory
+         * @return the usable bytes
+         * @throws IOException if the file system cannot be queried
+         */
+        long usable(Path directory) throws IOException;
     }
 
     /** Executes one ORAS command. */

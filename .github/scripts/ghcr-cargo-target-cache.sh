@@ -14,9 +14,11 @@ set -euo pipefail
 # CODEX_SOURCE_CACHE_TOOL to name the bundled codex-tooling launcher. Each
 # compilation unit is its own group; unchanged groups require no archive uploads,
 # and a pull skips the groups an indexed target directory already holds. Parts
-# move CARGO_CACHE_CONCURRENCY blobs at once (default 16), and each transfer logs
-# a cache_transfer line with its blob count, total bytes, transferred bytes,
-# skipped blobs and seconds.
+# move CARGO_CACHE_CONCURRENCY blobs at once (default 16), in batches that fit in
+# half the free disk, each batch's archives deleted before the next; a transfer
+# fails with an ::error:: annotation before moving a blob the free disk cannot
+# hold. Each transfer logs a cache_transfer line with its blob count, total
+# bytes, transferred bytes, skipped blobs and seconds.
 # The layered families, cargo-ws-v1 (the whole output directory) and cargo-deps-v1
 # (third-party crate outputs only), are always transferred as parts under the
 # tag itself, with no legacy fallback; their seed alias must be of the same
