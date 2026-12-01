@@ -53,7 +53,7 @@ index b2b0de6043..374e4cae4a 100644
 +        std::env::current_exe()?
 +            .into_os_string()
 +            .into_string()
-+            .map_err(|_| anyhow::anyhow!("test executable path is not valid UTF-8"))?,
++            .map_err(|_| std::io::Error::other("test executable path is not valid UTF-8"))?,
 +        FULL_BUFFER_FIXTURE_ARG.to_string(),
      ];
      #[cfg(not(windows))]
