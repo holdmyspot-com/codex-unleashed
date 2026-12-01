@@ -1,0 +1,82 @@
+From e645ae68ef613c115b3ceac46608424b47ca5930 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 30 Nov 2026 19:17:04 -0500
+Subject: [PATCH] Overlap independent Windows installer fixture startup
+
+---
+ codex-rs/app-server-daemon/src/update_loop.rs |  9 +++++-
+ .../src/update_loop_tests.rs                  | 31 ++++++++-----------
+ 2 files changed, 21 insertions(+), 19 deletions(-)
+
+diff --git a/codex-rs/app-server-daemon/src/update_loop.rs b/codex-rs/app-server-daemon/src/update_loop.rs
+index 0c82381..b7aab35 100644
+--- a/codex-rs/app-server-daemon/src/update_loop.rs
++++ b/codex-rs/app-server-daemon/src/update_loop.rs
+@@ -604,9 +604,16 @@ async fn run_installer_script(
+     #[cfg(all(windows, test))]
+     let installer_started = std::time::Instant::now();
+     #[cfg(all(windows, test))]
++    let fixture_home = package_root
++        .ancestors()
++        .nth(2)
++        .and_then(Path::file_name)
++        .and_then(std::ffi::OsStr::to_str)
++        .unwrap_or("unknown");
++    #[cfg(all(windows, test))]
+     let trace_installer_stage = move |stage: &str| {
+         eprintln!(
+-            "installer timing +{:?} {stage}",
++            "installer timing {fixture_home} +{:?} {stage}",
+             installer_started.elapsed()
+         );
+     };
+diff --git a/codex-rs/app-server-daemon/src/update_loop_tests.rs b/codex-rs/app-server-daemon/src/update_loop_tests.rs
+index a986e0f..c4f7775 100644
+--- a/codex-rs/app-server-daemon/src/update_loop_tests.rs
++++ b/codex-rs/app-server-daemon/src/update_loop_tests.rs
+@@ -1201,29 +1201,24 @@ Test-Installer
+     let script = super::fetch_installer_script(&valid)
+         .await
+         .expect("fetch installer");
+-    eprintln!("installer timing successful fixture");
+-    super::run_installer_script(
+-        &script,
+-        super::InstallerMode::RestoreProduction("0.150.0-x86_64-pc-windows-msvc"),
+-        std::path::Path::new("packages/app-server-daemon"),
+-    )
+-    .await
+-    .expect("installer succeeds");
+     let failing = FakeInstallerHttp::new(InstallerResponse::Success(
+         b"[Console]::Error.WriteLine('installer fixture entered'); throw ([string][char]0x00E9 + 'chec installation')".to_vec(),
+     ));
+-    let script = super::fetch_installer_script(&failing)
++    let failing_script = super::fetch_installer_script(&failing)
+         .await
+         .expect("fetch failing installer");
+-    eprintln!("installer timing failing fixture");
+-    let error = super::run_installer_script(
+-        &script,
+-        super::InstallerMode::RestoreProduction("0.150.0-x86_64-pc-windows-msvc"),
+-        std::path::Path::new("packages/app-server-daemon"),
+-    )
+-    .await
+-    .err()
+-    .expect("installer should fail");
++    let success_home =
++        TempDir::with_prefix("installer-success-").expect("successful installer home");
++    let failure_home = TempDir::with_prefix("installer-failure-").expect("failing installer home");
++    let success_package = success_home.path().join("packages/app-server-daemon");
++    let failure_package = failure_home.path().join("packages/app-server-daemon");
++    let restore_mode = || super::InstallerMode::RestoreProduction("0.150.0-x86_64-pc-windows-msvc");
++    let (success, failure) = tokio::join!(
++        super::run_installer_script(&script, restore_mode(), &success_package),
++        super::run_installer_script(&failing_script, restore_mode(), &failure_package),
++    );
++    success.expect("installer succeeds");
++    let error = failure.err().expect("installer should fail");
+     assert!(error.to_string().contains("échec installation"));
+ }
+ 
+-- 
+2.43.0
+
