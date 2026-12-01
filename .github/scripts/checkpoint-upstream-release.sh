@@ -6,8 +6,10 @@
 # source-commit, upstream-ref and source-Cargo.lock from the release workflow; the
 # source commit is the pinned upstream commit with any downstream patches applied.
 # CARGO_CACHE_REPOSITORY, CACHE_TAG and CARGO_TARGET_DIR select the registry, exact
-# alias and idle Cargo outputs to save. A non-empty CACHE_SEED_TAG also publishes the
-# compatible alias, which every build with the same compiler inputs shares.
+# workspace-layer alias and idle Cargo outputs to save. A non-empty CACHE_SEED_TAG also
+# publishes the workspace seed alias, which every build with the same toolchain,
+# lockfile and build command shares. CARGO_CACHE_WORKSPACE_METADATA, when set, groups
+# the outputs as the final save does, so that save reuses the checkpoint's parts.
 # CODEX_SOURCE_CACHE_TOOL names the bundled codex-tooling launcher.
 # Require the recorded source commit, unchanged tracked sources except Cargo.lock and
 # permitted workspace-version lockfile synchronization before uploading.

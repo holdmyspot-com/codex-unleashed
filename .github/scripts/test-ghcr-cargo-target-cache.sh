@@ -415,6 +415,7 @@ derive_state "$fixture/state-warm"
 bash "$layers" restore "$fixture/state-warm" "$fixture/orchestrated warm"
 test "$(state_value "$fixture/state-warm" restored)" = "pull $(state_value "$fixture/state-warm" tag)"
 test "$(state_value "$fixture/state-warm" exact_hit)" = true
+test "$(state_value "$fixture/state-warm" restored_kind)" = exact
 cmp "$orchestrated/release/deps/libcodex_core-1111111111111111.rlib" \
   "$fixture/orchestrated warm/release/deps/libcodex_core-1111111111111111.rlib"
 bash "$layers" save "$fixture/state-warm" "$fixture/orchestrated warm" true "$fixture/workspace.json" \
@@ -424,16 +425,26 @@ derive_state "$fixture/state-source"
 bash "$layers" restore "$fixture/state-source" "$fixture/orchestrated source"
 test "$(state_value "$fixture/state-source" restored)" = "pull $(state_value "$fixture/state-source" seed_tag)"
 test "$(state_value "$fixture/state-source" exact_hit)" = false
+test "$(state_value "$fixture/state-source" restored_kind)" = seed
 printf 'Cargo.lock two\n' > "$records/lockfile"
 derive_state "$fixture/state-lockfile"
 bash "$layers" restore "$fixture/state-lockfile" "$fixture/orchestrated lockfile"
 test "$(state_value "$fixture/state-lockfile" restored)" = "pull $(state_value "$fixture/state-lockfile" deps_seed_tag)"
+test "$(state_value "$fixture/state-lockfile" restored_kind)" = dependency-seed
 test -f "$fixture/orchestrated lockfile/release/deps/libserde-0123456789abcdef.rlib"
 test ! -e "$fixture/orchestrated lockfile/release/deps/libcodex_core-1111111111111111.rlib"
+# Another build's workspace seed comes before this build's dependency layer.
+printf 'cargo build -p another\n' > "$records/selection"
+derive_state "$fixture/state-related"
+printf 'related_seed_tag=%s\n' "$(state_value "$fixture/state-warm" seed_tag)" >> "$fixture/state-related"
+bash "$layers" restore "$fixture/state-related" "$fixture/orchestrated related"
+test "$(state_value "$fixture/state-related" restored_kind)" = related
+test -f "$fixture/orchestrated related/release/deps/libcodex_core-1111111111111111.rlib"
 printf '#!/usr/bin/env bash\nexit 1\n' > "$fixture/incompatible-abi.sh"
 CARGO_CACHE_NATIVE_ABI="$fixture/incompatible-abi.sh" CARGO_CACHE_NATIVE_IDENTITY="$fixture/identity" \
   bash "$layers" restore "$fixture/state-warm" "$fixture/orchestrated incompatible"
 test "$(state_value "$fixture/state-warm" restored)" = none
+test "$(state_value "$fixture/state-warm" restored_kind)" = none
 test -z "$(ls -A "$fixture/orchestrated incompatible")"
 bash "$layers" save "$fixture/state-lockfile" "$orchestrated" false "$fixture/workspace.json"
 bash "$cache" pull-partial "$repository" "$(state_value "$fixture/state-lockfile" tag)" "$fixture/orchestrated partial" \

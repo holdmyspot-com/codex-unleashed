@@ -17,7 +17,9 @@ on:
         type: boolean
         default: false
       require_cache_hit:
-        description: Requires cache=true; fail before compilation if all compiled-cache lookups miss
+        description: >-
+          Requires cache=true; fail before compilation unless this build's own workspace layer (exact or seed, for the
+          same toolchain, lockfile and build command) is restored
         type: boolean
         default: false
       prune:
@@ -256,6 +258,7 @@ jobs:
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           cp restart-metadata/.github/scripts/ghcr-cargo-target-cache.sh "$RUNNER_TEMP/ghcr-cargo-target-cache.sh"
           cp restart-metadata/.github/scripts/fit-build-resources.sh restart-metadata/.github/scripts/add-windows-page-file.ps1 \
+            restart-metadata/.github/scripts/cargo-cache-layers.sh restart-metadata/.github/scripts/native-abi.sh \
             "$RUNNER_TEMP/"
           cp restart-metadata/.github/scripts/checkpoint-upstream-release.sh "$RUNNER_TEMP/checkpoint-upstream-release.sh"
           chmod +x "$RUNNER_TEMP/checkpoint-upstream-release.sh"
@@ -551,6 +554,9 @@ jobs:
       - name: Identify exact and compatible compiled-cache inputs
         id: cache_inputs
         if: inputs.cache
+        env:
+          SELECTED_PACKAGES: ${{ inputs.packages }}
+          VERIFY_CLI_UNITS_INPUT: ${{ inputs.verify_cli_units }}
         run: |
           set -euo pipefail
           run_codex_tooling() {
@@ -562,85 +568,103 @@ jobs:
             fi
           }
           evidence="$RUNNER_TEMP/baseline-evidence"
+          release_environment() {
+            env | LC_ALL=C sort | grep -E '^(RUSTC|RUSTC_WRAPPER|RUSTFLAGS|RUSTDOCFLAGS|RUSTY_V8_[A-Z_]+|CARGO_INCREMENTAL|CARGO_BUILD_TARGET|CARGO_BUILD_RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_PROFILE_RELEASE_[A-Z_]+|CARGO_TARGET_[A-Z0-9_]+_LINKER|CC(_[A-Za-z0-9_]+)?|CXX(_[A-Za-z0-9_]+)?|AR(_[A-Za-z0-9_]+)?|TARGET_CC|TARGET_CXX|CFLAGS(_[A-Za-z0-9_]+)?|CXXFLAGS(_[A-Za-z0-9_]+)?|CMAKE_[A-Z_]+|([A-Z0-9_]+_)?OPENSSL_[A-Z_]+|AWS_LC_SYS_NO_JITTER_ENTROPY[A-Za-z0-9_]*|LIBSQLITE3_FLAGS|MACOSX_DEPLOYMENT_TARGET|PKG_CONFIG_[A-Za-z0-9_]+)='
+          }
+          # Only what shapes the compiled outputs is keyed, so workflow and script edits keep the cache. The runner
+          # image version is not keyed: the restore step discards state whose native ABI this runner cannot use.
+          {
+            rustc -vV
+            cargo --version
+            printf 'profile=release\ntarget=%s\n' "$TARGET"
+            printf '%s\n' "$RUNNER_OS" "$RUNNER_ARCH" "${ImageOS:-}"
+            release_environment
+            printf 'rust-toolchain.toml %s\n' "$(sha256sum < codex-rs/rust-toolchain.toml | cut -d' ' -f1)"
+          } > "$evidence/cache-toolchain.txt"
+          {
+            printf 'Cargo.lock %s\n' "$(sha256sum < codex-rs/Cargo.lock | cut -d' ' -f1)"
+            printf 'Cargo.toml %s\n' "$(sha256sum < codex-rs/Cargo.toml | cut -d' ' -f1)"
+          } > "$evidence/cache-lockfile.txt"
+          # The build command: the bundle's binaries, a package selection, and the CLI unit tests on the primary bundle.
+          selection() {
+            printf 'bundle=%s\npackages=%s\nverify_cli_units=%s\n' "$1" "$SELECTED_PACKAGES" "$2"
+          }
+          verify_cli_units=false
+          [[ "$VERIFY_CLI_UNITS_INPUT" == true && "$RELEASE_BUNDLE" == primary ]] && verify_cli_units=true
+          selection "$RELEASE_BUNDLE" "$verify_cli_units" > "$evidence/cache-selection.txt"
+          cat "$evidence/upstream-commit" "$evidence/applied-patches.txt" > "$evidence/cache-source.txt"
+          (cd codex-rs && cargo metadata --no-deps --format-version 1) > "$evidence/cache-workspace.json"
+          printf 'CARGO_CACHE_WORKSPACE_METADATA=%s\n' "$evidence/cache-workspace.json" >> "$GITHUB_ENV"
+          # Each bundle keeps its own cache line; the primary line keeps the bare target name and the app-server line
+          # adds "-app", short enough for the registry's 128-character tags. The app-server bundle falls back to the
+          # primary bundle's workspace seed, which already holds every library it links.
+          cache_target="$TARGET"
+          if [[ "$RELEASE_BUNDLE" == app-server ]]; then
+            cache_target="$TARGET-app"
+          fi
+          state="$evidence/cache-state.txt"
+          bash "$RUNNER_TEMP/cargo-cache-layers.sh" keys "$state" "$CARGO_CACHE_REPOSITORY" \
+            "$(cat "$evidence/upstream-ref")" "$cache_target" "$evidence/cache-toolchain.txt" \
+            "$evidence/cache-lockfile.txt" "$evidence/cache-selection.txt" "$evidence/cache-source.txt"
+          if [[ "$RELEASE_BUNDLE" != primary ]]; then
+            selection primary "$VERIFY_CLI_UNITS_INPUT" > "$evidence/cache-primary-selection.txt"
+            bash "$RUNNER_TEMP/cargo-cache-layers.sh" keys "$evidence/cache-primary-state.txt" "$CARGO_CACHE_REPOSITORY" \
+              "$(cat "$evidence/upstream-ref")" "$TARGET" "$evidence/cache-toolchain.txt" \
+              "$evidence/cache-lockfile.txt" "$evidence/cache-primary-selection.txt" "$evidence/cache-source.txt"
+            sed -n 's/^seed_tag=/related_seed_tag=/p' "$evidence/cache-primary-state.txt" >> "$state"
+          fi
+          # One transition reads the compatible tags of the previous format, whose compiler record this reproduces.
           {
             rustc -vV
             cargo --version
             cat "$evidence/build-command-inputs.sha256"
             printf '%s\n' "$TARGET" "$RUNNER_OS" "$RUNNER_ARCH" "${ImageOS:-}" "${ImageVersion:-}"
-            env | LC_ALL=C sort | grep -E '^(RUSTC|RUSTC_WRAPPER|RUSTFLAGS|RUSTDOCFLAGS|RUSTY_V8_[A-Z_]+|CARGO_INCREMENTAL|CARGO_BUILD_TARGET|CARGO_BUILD_RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_PROFILE_RELEASE_[A-Z_]+|CARGO_TARGET_[A-Z0-9_]+_LINKER|CC(_[A-Za-z0-9_]+)?|CXX(_[A-Za-z0-9_]+)?|AR(_[A-Za-z0-9_]+)?|TARGET_CC|TARGET_CXX|CFLAGS(_[A-Za-z0-9_]+)?|CXXFLAGS(_[A-Za-z0-9_]+)?|CMAKE_[A-Z_]+|([A-Z0-9_]+_)?OPENSSL_[A-Z_]+|AWS_LC_SYS_NO_JITTER_ENTROPY[A-Za-z0-9_]*|LIBSQLITE3_FLAGS|MACOSX_DEPLOYMENT_TARGET|PKG_CONFIG_[A-Za-z0-9_]+)='
+            release_environment
             sha256sum codex-rs/Cargo.lock codex-rs/rust-toolchain.toml
           } > "$evidence/compiler-cache-inputs.txt"
-          cat "$evidence/upstream-commit" "$evidence/cache-wrapper-inputs.sha256" "$evidence/cache-helper-inputs.sha256" "$evidence/compiler-cache-inputs.txt" "$evidence/applied-patches.txt" > "$evidence/compiled-cache-inputs.txt"
-          # Each bundle keeps its own cache line; the primary line keeps the bare target name and the app-server line
-          # adds "-app", short enough for the registry's 128-character tags. The app-server bundle falls back to the
-          # primary bundle's compatible state, which already holds every library it links.
-          cache_target="$TARGET"
-          if [[ "$RELEASE_BUNDLE" == app-server ]]; then
-            cache_target="$TARGET-app"
-          fi
-          run_codex_tooling cargo-cache-keys "$cache_target" \
-            "$evidence/upstream-commit" "$evidence/cache-wrapper-inputs.sha256" \
-            "$evidence/cache-helper-inputs.sha256" "$evidence/compiler-cache-inputs.txt" \
-            "$evidence/applied-patches.txt" \
-            | tee "$evidence/cache-keys.txt" >> "$GITHUB_OUTPUT"
-          if [[ "$RELEASE_BUNDLE" != primary ]]; then
-            run_codex_tooling cargo-cache-keys "$TARGET" \
+          legacy_keys() {
+            run_codex_tooling cargo-cache-keys "$1" \
               "$evidence/upstream-commit" "$evidence/cache-wrapper-inputs.sha256" \
               "$evidence/cache-helper-inputs.sha256" "$evidence/compiler-cache-inputs.txt" \
-              "$evidence/applied-patches.txt" \
-              | sed -n 's/^seed_tag=/primary_seed_tag=/p' | tee -a "$evidence/cache-keys.txt" >> "$GITHUB_OUTPUT"
+              "$evidence/applied-patches.txt" | sed -n 's/^seed_tag=/legacy_tag=/p' >> "$state"
+          }
+          legacy_keys "$cache_target"
+          if [[ "$RELEASE_BUNDLE" != primary ]]; then
+            legacy_keys "$TARGET"
           fi
+          tee "$evidence/cache-keys.txt" < "$state"
+          {
+            printf 'state=%s\n' "$state"
+            grep -E '^(tag|seed_tag)=' "$state"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Restore compiled Cargo outputs from GHCR
         if: inputs.cache
         env:
-          CACHE_TAG: ${{ steps.cache_inputs.outputs.tag }}
-          CACHE_SEED_TAG: ${{ steps.cache_inputs.outputs.seed_tag }}
-          PRIMARY_SEED_TAG: ${{ steps.cache_inputs.outputs.primary_seed_tag }}
+          CACHE_STATE: ${{ steps.cache_inputs.outputs.state }}
           CACHE_HIT_REQUIRED: ${{ inputs.require_cache_hit }}
         run: |
           set -euo pipefail
-          set +e
-          bash "$RUNNER_TEMP/ghcr-cargo-target-cache.sh" pull "${CARGO_CACHE_REPOSITORY}" "$CACHE_TAG" "$CARGO_TARGET_DIR" "$(cat "$RUNNER_TEMP/baseline-evidence/upstream-ref")" 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/compiled-cache-restore.log"
-          result=${PIPESTATUS[0]}
-          set -e
-          if [[ "$result" == 3 ]]; then
-            printf 'Verified cache absent; trying unverified partial build state.\n'
-            set +e
-            bash "$RUNNER_TEMP/ghcr-cargo-target-cache.sh" pull-partial "${CARGO_CACHE_REPOSITORY}" "$CACHE_TAG" "$CARGO_TARGET_DIR" "$(cat "$RUNNER_TEMP/baseline-evidence/upstream-ref")" 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/partial-cache-restore.log"
-            result=${PIPESTATUS[0]}
-            set -e
-          fi
-          if [[ "$result" == 3 ]]; then
-            printf 'Exact state absent; trying compatible state. Cargo and all acceptance checks still run.\n'
-            set +e
-            bash "$RUNNER_TEMP/ghcr-cargo-target-cache.sh" pull "${CARGO_CACHE_REPOSITORY}" "$CACHE_SEED_TAG" "$CARGO_TARGET_DIR" "$(cat "$RUNNER_TEMP/baseline-evidence/upstream-ref")" 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/compatible-cache-restore.log"
-            result=${PIPESTATUS[0]}
-            set -e
-          fi
-          if [[ "$result" == 3 ]]; then
-            set +e
-            bash "$RUNNER_TEMP/ghcr-cargo-target-cache.sh" pull-partial "${CARGO_CACHE_REPOSITORY}" "$CACHE_SEED_TAG" "$CARGO_TARGET_DIR" "$(cat "$RUNNER_TEMP/baseline-evidence/upstream-ref")" 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/compatible-partial-cache-restore.log"
-            result=${PIPESTATUS[0]}
-            set -e
-          fi
-          if [[ "$result" == 3 && -n "$PRIMARY_SEED_TAG" ]]; then
-            printf 'This bundle has no compatible state; trying the primary bundle'"'"'s compatible state.\n'
-            set +e
-            bash "$RUNNER_TEMP/ghcr-cargo-target-cache.sh" pull "${CARGO_CACHE_REPOSITORY}" "$PRIMARY_SEED_TAG" "$CARGO_TARGET_DIR" "$(cat "$RUNNER_TEMP/baseline-evidence/upstream-ref")" 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/primary-compatible-cache-restore.log"
-            result=${PIPESTATUS[0]}
-            set -e
-          fi
-          case "$result" in
-            0) ;;
-            3)
-              if [[ "$CACHE_HIT_REQUIRED" == true ]]; then
-                printf 'All compiled-cache lookups missed; require_cache_hit=true prevents a cold build.\n' >&2
+          evidence="$RUNNER_TEMP/baseline-evidence"
+          export CARGO_CACHE_NATIVE_ABI="$RUNNER_TEMP/native-abi.sh"
+          export CARGO_CACHE_NATIVE_IDENTITY="$evidence/native-abi.txt"
+          bash "$CARGO_CACHE_NATIVE_ABI" identity > "$CARGO_CACHE_NATIVE_IDENTITY"
+          legacy_tags=()
+          while IFS= read -r legacy_tag; do legacy_tags+=("$legacy_tag"); done < <(sed -n 's/^legacy_tag=//p' "$CACHE_STATE")
+          bash "$RUNNER_TEMP/cargo-cache-layers.sh" restore "$CACHE_STATE" "$CARGO_TARGET_DIR" \
+            ${legacy_tags[@]+"${legacy_tags[@]}"} 2>&1 | tee "$evidence/compiled-cache-restore.log"
+          # Every checkpoint and save of this directory records the native ABI it was built under.
+          cp "$CARGO_CACHE_NATIVE_IDENTITY" "$CARGO_TARGET_DIR/.codex-native-abi"
+          kind="$(sed -n 's/^restored_kind=//p' "$CACHE_STATE" | tail -n 1)"
+          if [[ "$CACHE_HIT_REQUIRED" == true ]]; then
+            case "$kind" in
+              exact|exact-partial|seed|seed-partial) ;;
+              *)
+                printf 'require_cache_hit=true needs this build'"'"'s workspace layer, for the same toolchain, lockfile and build command; the restore found %s, so the build stops before compiling.\n' "$kind" >&2
                 exit 1
-              fi
-              ;;
-            *) exit "$result" ;;
-          esac
+                ;;
+            esac
+          fi
 
       - name: Prepare content-checked cached source freshness
         id: cache_prepare
@@ -829,23 +853,23 @@ jobs:
         if: success() && inputs.cache
         env:
           CARGO_CACHE_STAGE: final
-          CACHE_TAG: ${{ steps.cache_inputs.outputs.tag }}
-          CACHE_SEED_TAG: ${{ steps.cache_inputs.outputs.seed_tag }}
+          CACHE_STATE: ${{ steps.cache_inputs.outputs.state }}
         run: |
           set -euo pipefail
-          bash "$RUNNER_TEMP/ghcr-cargo-target-cache.sh" push "${CARGO_CACHE_REPOSITORY}" "$CACHE_TAG" "$CARGO_TARGET_DIR" "$(cat "$RUNNER_TEMP/baseline-evidence/upstream-ref")" ${CACHE_SEED_TAG:+"$CACHE_SEED_TAG"} 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/compiled-cache-save.log"
+          bash "$RUNNER_TEMP/cargo-cache-layers.sh" save "$CACHE_STATE" "$CARGO_TARGET_DIR" true \
+            "$CARGO_CACHE_WORKSPACE_METADATA" 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/compiled-cache-save.log"
 
       - name: Save unverified partial compilation state for retry
         id: partial_save
         if: failure() && inputs.cache && steps.cache_prepare.outcome == 'success' && steps.source_guard.outcome == 'success' && steps.dependency_guard.outcome == 'success'
         env:
           CARGO_CACHE_STAGE: final
-          CACHE_TAG: ${{ steps.cache_inputs.outputs.tag }}
-          CACHE_SEED_TAG: ${{ steps.cache_inputs.outputs.seed_tag }}
+          CACHE_STATE: ${{ steps.cache_inputs.outputs.state }}
         run: |
           set -euo pipefail
           printf 'Saving unverified compilation state after completed preparation and source/dependency verification; this run remains failed.\n'
-          bash "$RUNNER_TEMP/ghcr-cargo-target-cache.sh" push-partial "${CARGO_CACHE_REPOSITORY}" "$CACHE_TAG" "$CARGO_TARGET_DIR" "$(cat "$RUNNER_TEMP/baseline-evidence/upstream-ref")" ${CACHE_SEED_TAG:+"$CACHE_SEED_TAG"} 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/partial-cache-save.log"
+          bash "$RUNNER_TEMP/cargo-cache-layers.sh" save "$CACHE_STATE" "$CARGO_TARGET_DIR" false \
+            "$CARGO_CACHE_WORKSPACE_METADATA" 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/partial-cache-save.log"
 
       - name: Report the macOS binary's unwind tables and walk its stack
         # The patch queue lets ld's notice that __eh_frame exceeds compact unwind's 16 MB reach through
@@ -1002,6 +1026,7 @@ jobs:
           PATCHES: ${{ inputs.patches }}
           PRUNE: ${{ inputs.prune }}
           QUIET_STOP_MINUTES: ${{ inputs.quiet_stop_minutes }}
+          VERIFY_CLI_UNITS: ${{ inputs.verify_cli_units }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -1010,9 +1035,11 @@ jobs:
             target="$(jq -r .target "$request")"
             bundle="$(jq -r .bundle "$request")"
             printf 'Continuing %s %s as continuation %s.\n' "$target" "$bundle" "$next"
+            # The continuation repeats this run's build command, so its cache key finds the saved partial state.
             gh workflow run baseline-release-builds.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
               -f cache=true -f require_cache_hit=true -f target="$target" -f bundle="$bundle" -f continuation="$next" \
-              -f patches="$PATCHES" -f prune="$PRUNE" -f quiet_stop_minutes="$QUIET_STOP_MINUTES"
+              -f patches="$PATCHES" -f prune="$PRUNE" -f quiet_stop_minutes="$QUIET_STOP_MINUTES" \
+              -f verify_cli_units="$VERIFY_CLI_UNITS"
           done
 
   prune-caches:

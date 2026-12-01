@@ -10,8 +10,11 @@ set -euo pipefail
 #       state file with them, the repository and the upstream ref.
 #   restore <state> <target-directory> [legacy-tag ...]
 #       Restore the first accepted candidate, in this order: workspace exact, exact partial, workspace seed, seed
-#       partial, dependency exact, dependency seed, then each legacy tag verified and partial. Appends restored= and
-#       exact_hit= to the state. Returns 0 on a cold start too; a candidate whose transfer fails is cleared and skipped.
+#       partial, each related_seed_tag= in the state (the workspace seed of another build that shares this one's
+#       outputs), dependency exact, dependency seed, then each legacy tag verified and partial. Appends restored=,
+#       restored_kind= and exact_hit= to the state. restored_kind is exact, exact-partial, seed, seed-partial, related,
+#       dependencies, dependency-seed, legacy or none; only the first four restore this build's own workspace layer.
+#       Returns 0 on a cold start too; a candidate whose transfer fails is cleared and skipped.
 #   save <state> <target-directory> <verified> <workspace-metadata>
 #       Publish the target directory. A verified run (true) pushes the workspace layer with its seed alias, then the
 #       dependency layer, whose push reuses the parts just uploaded and so transfers nothing new; a verified exact hit
@@ -77,27 +80,29 @@ restore() {
   seed_tag="$(read_state "$state" seed_tag)"
   deps_tag="$(read_state "$state" deps_tag)"
   deps_seed_tag="$(read_state "$state" deps_seed_tag)"
-  local candidates=("pull $tag" "pull-partial $tag" "pull $seed_tag" "pull-partial $seed_tag" "pull $deps_tag"
-    "pull $deps_seed_tag")
-  local legacy_tag
+  local candidates=("exact pull $tag" "exact-partial pull-partial $tag" "seed pull $seed_tag"
+    "seed-partial pull-partial $seed_tag")
+  local related_tag legacy_tag
+  while IFS= read -r related_tag; do
+    candidates+=("related pull $related_tag")
+  done < <(sed -n 's/^related_seed_tag=//p' "$state")
+  candidates+=("dependencies pull $deps_tag" "dependency-seed pull $deps_seed_tag")
   for legacy_tag in "$@"; do
-    candidates+=("pull $legacy_tag" "pull-partial $legacy_tag")
+    candidates+=("legacy pull $legacy_tag" "legacy pull-partial $legacy_tag")
   done
   mkdir -p "$target_directory"
-  local index operation candidate result legacy
-  for index in "${!candidates[@]}"; do
-    read -r operation candidate <<< "${candidates[$index]}"
-    legacy=false
-    [[ $index -lt 6 ]] || legacy=true
+  local entry kind operation candidate result
+  for entry in "${candidates[@]}"; do
+    read -r kind operation candidate <<< "$entry"
     set +e
     bash "$transport" "$operation" "$repository" "$candidate" "$target_directory" "$upstream_ref"
     result=$?
     set -e
     case "$result" in
       0)
-        if accepted "$target_directory" "$legacy"; then
-          printf 'restored=%s %s\nexact_hit=%s\n' "$operation" "$candidate" "$([[ $index == 0 ]] && echo true || echo false)" \
-            | tee -a "$state"
+        if accepted "$target_directory" "$([[ $kind == legacy ]] && echo true || echo false)"; then
+          printf 'restored=%s %s\nrestored_kind=%s\nexact_hit=%s\n' "$operation" "$candidate" "$kind" \
+            "$([[ $kind == exact ]] && echo true || echo false)" | tee -a "$state"
           return 0
         fi
         # Outputs built against an incompatible native ABI must not reach the build.
@@ -112,7 +117,7 @@ restore() {
     rm -rf -- "$target_directory"
     mkdir -p "$target_directory"
   done
-  printf 'restored=none\nexact_hit=false\n' | tee -a "$state"
+  printf 'restored=none\nrestored_kind=none\nexact_hit=false\n' | tee -a "$state"
   printf 'No compatible compiled state exists; this build starts cold.\n'
 }
 
