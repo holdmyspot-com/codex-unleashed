@@ -1,0 +1,43 @@
+From 97e92f2282246a4061856c797e577397253b55fb Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Tue, 1 Dec 2026 02:24:10 -0500
+Subject: [PATCH] Label Windows filesystem walk setup errors
+
+---
+ codex-rs/exec-server/src/local_file_system.rs | 18 ++++++++++++++++--
+ 1 file changed, 16 insertions(+), 2 deletions(-)
+
+diff --git a/codex-rs/exec-server/src/local_file_system.rs b/codex-rs/exec-server/src/local_file_system.rs
+index fc7f710..86c08af 100644
+--- a/codex-rs/exec-server/src/local_file_system.rs
++++ b/codex-rs/exec-server/src/local_file_system.rs
+@@ -775,3 +775,4 @@ impl DirectFileSystem {
+         check_walk_cancelled(cancelled)?;
+-        let (root_metadata, root_is_symlink) = walk_metadata(root)?;
++        let (root_metadata, root_is_symlink) =
++            walk_metadata(root).map_err(|error| walk_setup_error("root_metadata", error))?;
+         if !root_metadata.is_dir() || (root_is_symlink && !options.follow_directory_symlinks) {
+@@ -782,3 +783,4 @@ impl DirectFileSystem {
+             check_walk_cancelled(cancelled)?;
+-            walk_canonicalize(root)?
++            walk_canonicalize(root)
++                .map_err(|error| walk_setup_error("root_canonicalization", error))?
+         } else {
+@@ -1113,2 +1115,14 @@ fn check_walk_cancelled(cancelled: &CancellationToken) -> io::Result<()> {
+ 
++fn walk_setup_error(stage: &str, error: io::Error) -> io::Error {
++    if cfg!(windows) {
++        let raw_os_error = error.raw_os_error();
++        io::Error::new(
++            error.kind(),
++            format!("walk_setup stage={stage} os_code={raw_os_error:?}"),
++        )
++    } else {
++        error
++    }
++}
++
+ fn walk_metadata(path: &PathUri) -> io::Result<(std::fs::Metadata, bool)> {
+-- 
+2.43.0
+
