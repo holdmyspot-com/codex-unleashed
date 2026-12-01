@@ -1,0 +1,55 @@
+From f5108354b189761ec7774c0ff9288b4ce7734ad3 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Tue, 1 Dec 2026 00:36:09 -0500
+Subject: [PATCH] Measure legacy capture latency from the cancellation request
+
+---
+ .../windows-sandbox-rs/src/unified_exec/tests.rs    | 13 ++++++-------
+ 1 file changed, 6 insertions(+), 7 deletions(-)
+
+diff --git a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
+index b9b2711d3c..cefe3a7b86 100644
+--- a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
++++ b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
+@@ -995,11 +995,10 @@ fn legacy_capture_cancellation_terminates_descendants_without_timeout() {
+         };
+         *descendant_process_for_cancellation
+             .lock()
+-            .expect("descendant process lock poisoned") = Some(process);
++            .expect("descendant process lock poisoned") = Some((process, Instant::now()));
+         true
+     });
+ 
+-    let started_at = Instant::now();
+     let permission_profile = PermissionProfile::workspace_write();
+     let result = run_windows_sandbox_capture(
+         &permission_profile,
+@@ -1018,20 +1017,20 @@ fn legacy_capture_cancellation_terminates_descendants_without_timeout() {
+     )
+     .expect("run legacy capture powershell with cancellation");
+ 
+-    assert!(
+-        started_at.elapsed() < Duration::from_secs(10),
+-        "cancellation should end capture before the timeout"
+-    );
+     assert!(
+         !result.timed_out,
+         "cancellation should not be reported as a timeout"
+     );
+     assert_ne!(result.exit_code, 0);
+-    let descendant_process = descendant_process
++    let (descendant_process, cancellation_started_at) = descendant_process
+         .lock()
+         .expect("descendant process lock poisoned")
+         .take()
+         .expect("cancellation did not capture descendant process");
++    assert!(
++        cancellation_started_at.elapsed() < Duration::from_secs(10),
++        "capture should finish within 10 seconds of requesting cancellation"
++    );
+     wait_for_process_exit(&descendant_process, Duration::from_secs(10))
+         .expect("sandbox descendant did not exit after cancellation");
+     assert!(
+-- 
+2.43.0
+

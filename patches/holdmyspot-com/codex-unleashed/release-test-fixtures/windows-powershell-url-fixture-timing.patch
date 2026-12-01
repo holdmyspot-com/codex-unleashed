@@ -1,0 +1,79 @@
+From e4d4d1889afad484eb376bde208d0fc73459d311 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Tue, 1 Dec 2026 00:36:06 -0500
+Subject: [PATCH] Trace Windows fixture setup and command turn timing
+
+---
+ codex-rs/core/tests/suite/exec_policy.rs | 24 ++++++++++++++++++++++--
+ 1 file changed, 22 insertions(+), 2 deletions(-)
+
+diff --git a/codex-rs/core/tests/suite/exec_policy.rs b/codex-rs/core/tests/suite/exec_policy.rs
+index 65895a9..c2de8e8 100644
+--- a/codex-rs/core/tests/suite/exec_policy.rs
++++ b/codex-rs/core/tests/suite/exec_policy.rs
+@@ -542,11 +542,20 @@ async fn unified_exec_disabled_windows_sandbox_rejects_managed_read_only_command
+ #[cfg_attr(not(windows), ignore = "requires native Windows PowerShell execution")]
+ async fn powershell_independent_literal_commands_preserve_url_launch_checks() -> Result<()> {
+     core_test_support::skip_if_remote!(Ok(()), "requires local Windows PowerShell execution");
++    let started = std::time::Instant::now();
++    let mark = |case: usize, stage: &str| {
++        eprintln!(
++            "PowerShell fixture case {case} {stage} at {} ms",
++            started.elapsed().as_millis()
++        );
++    };
++    mark(0, "shell discovery started");
+     let shell_path = codex_shell_command::powershell::try_find_powershell_executable_blocking()
+         .ok_or_else(|| anyhow::anyhow!("Windows PowerShell is unavailable"))?
+         .to_path_buf();
++    mark(0, "shell discovered");
+ 
+-    for (script, expected_output) in [
++    for (index, (script, expected_output)) in [
+         (
+             "Write-Output start 'https://example.invalid/diagnostic'",
+             Some("https://example.invalid/diagnostic"),
+@@ -568,8 +577,14 @@ async fn powershell_independent_literal_commands_preserve_url_launch_checks() ->
+             "$target = 'https://example.invalid/diagnostic'; Start-Process $target",
+             None,
+         ),
+-    ] {
++    ]
++    .into_iter()
++    .enumerate()
++    {
++        let case = index + 1;
++        mark(case, "mock setup started");
+         let server = start_mock_server().await;
++        mark(case, "mock listening");
+         let user_shell = codex_shell_command::shell_detect::DetectedShell {
+             shell_type: codex_shell_command::shell_detect::ShellType::PowerShell,
+             shell_path: shell_path.clone(),
+@@ -583,7 +598,9 @@ async fn powershell_independent_literal_commands_preserve_url_launch_checks() ->
+                     .enable(Feature::UnifiedExec)
+                     .expect("test config should allow feature update");
+             });
++        mark(case, "session construction started");
+         let test = builder.build_with_auto_env(&server).await?;
++        mark(case, "session ready");
+         let call_id = "powershell-policy";
+         let args = json!({ "cmd": script, "login": false, "yield_time_ms": 10_000 });
+         mount_sse_once(
+@@ -604,11 +621,14 @@ async fn powershell_independent_literal_commands_preserve_url_launch_checks() ->
+         )
+         .await;
+ 
++        mark(case, "turn submission started");
+         test.submit_turn("run the PowerShell command").await?;
++        mark(case, "turn complete");
+         let output = results_mock
+             .single_request()
+             .function_call_output_text(call_id)
+             .expect("shell call should produce a tool response");
++        mark(case, "tool result observed");
+         match expected_output {
+             Some(expected_output) => {
+                 assert!(
+-- 
+2.43.0
+
