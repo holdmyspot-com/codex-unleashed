@@ -91,8 +91,11 @@ A change to the test environment that every test shares, such as TEMP, HOME, PAT
 parallelism, is a fix for the whole suite, not for the failing test. Before making it, confirm its premise on each
 runner type it affects, for example the drive's file system or Dev Drive status, rather than generalizing from one
 runner. Keep paths in the shape the tests already use (same drive, no new separators or characters such as hyphens or
-spaces), and prove the change with a full-suite run on each affected platform compared with the baseline, not only with
-the failing tests.
+spaces). While debugging, iterate with focused runs of the failing tests plus a sample of the tests most exposed to
+the change, such as those that create files, spawn processes or open pipes and sockets under a changed TEMP. Before
+relying on the change, compare one full-suite run on each affected platform, and only those platforms, with the
+baseline. Make that run test-only by reusing a compiled archive from an earlier run, or let a full run that is already
+scheduled, such as the next release rehearsal, serve as it.
 
 When a script decides between behaviours from a probe command, base the decision on what the probe reports, not on its
 exit status unless its documentation defines the status for that question, and check both outcomes on a real runner
