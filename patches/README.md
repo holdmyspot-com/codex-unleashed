@@ -163,6 +163,7 @@ The release applies these patches in this order:
 149. [flaky-tests/git-enrichment-wait.patch](holdmyspot-com/codex-unleashed/flaky-tests/git-enrichment-wait.patch)
 150. [flaky-tests/daemon-startup-timeout-diagnostics.patch](holdmyspot-com/codex-unleashed/flaky-tests/daemon-startup-timeout-diagnostics.patch)
 151. [flaky-tests/config-panel-notification-timer-start.patch](holdmyspot-com/codex-unleashed/flaky-tests/config-panel-notification-timer-start.patch)
+152. [flaky-tests/tui-startup-input-readable-wait.patch](holdmyspot-com/codex-unleashed/flaky-tests/tui-startup-input-readable-wait.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 
