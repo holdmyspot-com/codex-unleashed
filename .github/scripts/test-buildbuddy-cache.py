@@ -2,12 +2,15 @@
 """Exercise buildbuddy-cache.sh: which runs receive the key, what it writes, and that finish removes and redacts it."""
 
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
 SCRIPT = Path(__file__).with_name("buildbuddy-cache.sh")
+# Windows resolves a bare "bash" in System32 before PATH, which names the WSL launcher rather than Git Bash.
+BASH = shutil.which("bash") or "bash"
 KEY = "abcDEF0123456789"
 TRUSTED = {
     "GITHUB_ACTIONS": "true",
@@ -30,7 +33,7 @@ class BuildBuddyCacheTest(unittest.TestCase):
         env = {name: value for name, value in os.environ.items() if not name.startswith(("GITHUB_", "BUILDBUDDY_"))}
         env["RUNNER_TEMP"] = str(self.root)
         env.update(environment)
-        return subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, check=False)
+        return subprocess.run([BASH, str(SCRIPT), *args], env=env, capture_output=True, text=True, check=False)
 
     def configure(self, **environment):
         return self.run_script("configure", str(self.source), **environment)
