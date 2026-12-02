@@ -1,0 +1,358 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Wed, 2 Dec 2026 09:34:23 +0000
+Subject: [PATCH] Read terminal input on a thread of the TUI's own instead of
+ polling crossterm's event stream
+
+On a macOS host whose CPU cores are all busy, the TUI main thread barely ran
+during startup: a sample of a stuck process had it in StartupDraftPump::run_until
+-> TuiEventStream::poll_crossterm_event -> crossterm EventStream::poll_next ->
+try_lock_event_reader_for -> parking_lot lock_slow -> SpinWait::spin ->
+thread_yield -> swtch_pri, for 385 of 389 samples. EventStream::poll_next begins
+every poll with a zero-timeout lock of the global event reader, and the reader
+thread holds that lock while it waits in kevent, so each poll spins and yields.
+Each yield depresses the thread's priority under load, and the tui-all-test
+startup tests missed their 30 second readiness wait. Unmodified upstream fails
+the same way.
+
+CrosstermEventSource now owns an InputReader: one thread that waits for input in
+20 ms slices with crossterm::event::poll, takes each event with try_read, and
+sends it through a bounded tokio channel. The event stream only polls that
+channel, so no consumer takes the event reader's lock and tokio's receiver
+guarantees the wakeup. Gating polls of crossterm's EventStream on its own wake
+removed the startup stall, but the PTY trust test then lost keystrokes. The
+EventStream's hand-off of a waker to a background task and its mio waker, which
+fires on drop even when no thread is waiting, are not used any more.
+
+Dropping the source stops the thread within one slice and drops the channel, so
+pausing input still hands stdin off. At most two events already taken from the
+terminal are lost at a pause, and callers discard or flush typeahead then.
+---
+ codex-rs/tui/src/tui.rs              |   1 +
+ codex-rs/tui/src/tui/event_stream.rs |  20 ++-
+ codex-rs/tui/src/tui/input_reader.rs | 253 +++++++++++++++++++++++++++
+ 3 files changed, 269 insertions(+), 5 deletions(-)
+ create mode 100644 codex-rs/tui/src/tui/input_reader.rs
+
+diff --git a/codex-rs/tui/src/tui.rs b/codex-rs/tui/src/tui.rs
+index d6e5a8fd21..b750774dd3 100644
+--- a/codex-rs/tui/src/tui.rs
++++ b/codex-rs/tui/src/tui.rs
+@@ -69,6 +69,7 @@ mod frame_rate_limiter;
+ mod frame_requester;
+ mod history_tail;
+ mod input_boundary;
++mod input_reader;
+ #[cfg(unix)]
+ mod job_control;
+ mod keyboard_modes;
+diff --git a/codex-rs/tui/src/tui/event_stream.rs b/codex-rs/tui/src/tui/event_stream.rs
+index 391ed7b0ce..834041b142 100644
+--- a/codex-rs/tui/src/tui/event_stream.rs
++++ b/codex-rs/tui/src/tui/event_stream.rs
+@@ -35,6 +35,8 @@ use tokio_stream::wrappers::WatchStream;
+ use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
+ 
+ use super::TuiEvent;
++use super::input_reader::CrosstermInput;
++use super::input_reader::InputReader;
+ use super::size_monitor::SizeMonitor;
+ 
+ /// Result type produced by an event source.
+@@ -126,15 +128,23 @@ impl<S: EventSource + Default> EventBroker<S> {
+ 
+ /// Real crossterm-backed event source.
+ pub struct CrosstermEventSource {
++    // Crossterm's `EventStream` spins and yields every thread that polls it while its reader
++    // thread holds the event reader, so a thread of our own reads the events and the stream only
++    // receives them.
+     #[cfg(not(windows))]
+-    events: crossterm::event::EventStream,
++    events: InputReader,
+     #[cfg(windows)]
+-    events: super::windows_key_sequence::WindowsKeySequence<crossterm::event::EventStream>,
++    events: super::windows_key_sequence::WindowsKeySequence<InputReader>,
+ }
+ 
+ impl Default for CrosstermEventSource {
+     fn default() -> Self {
+-        let events = crossterm::event::EventStream::new();
++        // The reader thread starts reading at once, so the console must already deliver input
++        // records.
++        #[cfg(windows)]
++        let _ = super::windows_console::ensure_input_record_mode();
++
++        let events = InputReader::spawn(CrosstermInput);
+         Self {
+             #[cfg(not(windows))]
+             events,
+@@ -153,8 +163,8 @@ impl EventSource for CrosstermEventSource {
+ 
+         let result = Pin::new(&mut self.get_mut().events).poll_next(cx);
+ 
+-        // EventStream starts its blocking reader before returning Pending, so reassert the mode
+-        // after that transition as well.
++        // The reader thread keeps reading while this stream is pending, so reassert the mode after
++        // that transition as well.
+         #[cfg(windows)]
+         if result.is_pending() {
+             let _ = super::windows_console::ensure_input_record_mode();
+diff --git a/codex-rs/tui/src/tui/input_reader.rs b/codex-rs/tui/src/tui/input_reader.rs
+new file mode 100644
+index 0000000000..e2ecf4a977
+--- /dev/null
++++ b/codex-rs/tui/src/tui/input_reader.rs
+@@ -0,0 +1,253 @@
++//! Reads terminal input on a dedicated thread and delivers it to async consumers through a channel.
++//!
++//! Crossterm's `EventStream` begins every `poll_next` by locking its global event reader with a
++//! zero timeout. Its own reader thread holds that lock while it waits for input, so each attempt
++//! spins and yields the polling thread before it gives up. When every CPU core is busy, each of
++//! those yields lowers the priority of the thread that drives startup, and the TUI misses its
++//! readiness deadline.
++//!
++//! [`InputReader`] moves all event-reader access to one thread of its own. That thread waits for
++//! input in short slices, so it never holds the reader for long, and passes each event to the
++//! consumer through a channel. A consumer polls only the channel and never touches the reader, so
++//! it can neither contend for the reader's lock nor miss a wakeup.
++//!
++//! Dropping the reader stops its thread within one slice. At most two events that the thread had
++//! already taken from the terminal input are lost, which matches the hand-off the TUI performs when
++//! it pauses input: callers discard typeahead or flush the terminal input queue afterwards.
++
++use std::io;
++use std::pin::Pin;
++use std::sync::Arc;
++use std::sync::atomic::AtomicBool;
++use std::sync::atomic::Ordering;
++use std::task::Context;
++use std::task::Poll;
++use std::thread;
++use std::time::Duration;
++
++use crossterm::event::Event;
++use tokio::sync::mpsc;
++use tokio_stream::Stream;
++
++/// How long the reader thread waits for input before it checks whether it should stop.
++const READ_SLICE: Duration = Duration::from_millis(/*millis*/ 20);
++
++/// Events the reader thread holds ahead of the consumer. One keeps typeahead lost at a pause small.
++const QUEUE_CAPACITY: usize = 1;
++
++/// Terminal input as the reader thread consumes it.
++pub(super) trait InputSource: Send + 'static {
++    /// Wait up to `timeout` for an event to become available.
++    fn poll(&mut self, timeout: Duration) -> io::Result<bool>;
++
++    /// Take an available event without blocking.
++    fn try_read(&mut self) -> Option<Event>;
++}
++
++/// Crossterm's process-wide event reader.
++pub(super) struct CrosstermInput;
++
++impl InputSource for CrosstermInput {
++    fn poll(&mut self, timeout: Duration) -> io::Result<bool> {
++        crossterm::event::poll(timeout)
++    }
++
++    fn try_read(&mut self) -> Option<Event> {
++        crossterm::event::try_read()
++    }
++}
++
++/// Stream of the events that a dedicated thread reads from an [`InputSource`].
++pub(super) struct InputReader {
++    events: mpsc::Receiver<io::Result<Event>>,
++    stop: Arc<AtomicBool>,
++}
++
++impl InputReader {
++    /// Start the reader thread. The thread ends after the first error or when the reader is dropped.
++    pub(super) fn spawn(input: impl InputSource) -> Self {
++        let (sender, events) = mpsc::channel(QUEUE_CAPACITY);
++        let stop = Arc::new(AtomicBool::new(false));
++        let thread_stop = Arc::clone(&stop);
++        thread::spawn(move || read_input(input, &sender, &thread_stop));
++        Self { events, stop }
++    }
++}
++
++impl Stream for InputReader {
++    type Item = io::Result<Event>;
++
++    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
++        self.get_mut().events.poll_recv(cx)
++    }
++}
++
++impl Drop for InputReader {
++    fn drop(&mut self) {
++        // The receiver drops after this returns, which also releases a thread blocked on a full queue.
++        self.stop.store(true, Ordering::Release);
++    }
++}
++
++fn read_input(
++    mut input: impl InputSource,
++    events: &mpsc::Sender<io::Result<Event>>,
++    stop: &AtomicBool,
++) {
++    while !stop.load(Ordering::Acquire) {
++        let event = match input.poll(READ_SLICE) {
++            Ok(false) => continue,
++            Ok(true) if stop.load(Ordering::Acquire) => return,
++            // Another reader can take the event between the poll and this call.
++            Ok(true) => match input.try_read() {
++                Some(event) => Ok(event),
++                None => continue,
++            },
++            Err(err) => Err(err),
++        };
++        let failed = event.is_err();
++        if events.blocking_send(event).is_err() || failed {
++            return;
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crossterm::event::KeyCode;
++    use crossterm::event::KeyEvent;
++    use pretty_assertions::assert_eq;
++    use std::collections::VecDeque;
++    use std::sync::mpsc as std_mpsc;
++    use tokio::time::timeout;
++    use tokio_stream::StreamExt;
++
++    const DEADLINE: Duration = Duration::from_secs(/*secs*/ 10);
++
++    fn key(c: char) -> Event {
++        Event::Key(KeyEvent::from(KeyCode::Char(c)))
++    }
++
++    /// What the scripted input does on its next poll.
++    enum Step {
++        Event(Event),
++        Error,
++    }
++
++    /// Input double fed through a channel; it tells the test when its thread has finished with it.
++    struct ScriptedInput {
++        steps: std_mpsc::Receiver<Step>,
++        available: VecDeque<Event>,
++        finished: std_mpsc::Sender<()>,
++    }
++
++    impl InputSource for ScriptedInput {
++        fn poll(&mut self, timeout: Duration) -> io::Result<bool> {
++            if !self.available.is_empty() {
++                return Ok(true);
++            }
++            match self.steps.recv_timeout(timeout) {
++                Ok(Step::Event(event)) => {
++                    self.available.push_back(event);
++                    Ok(true)
++                }
++                Ok(Step::Error) => Err(io::Error::other("scripted failure")),
++                Err(_) => Ok(false),
++            }
++        }
++
++        fn try_read(&mut self) -> Option<Event> {
++            self.available.pop_front()
++        }
++    }
++
++    impl Drop for ScriptedInput {
++        fn drop(&mut self) {
++            let _ = self.finished.send(());
++        }
++    }
++
++    fn scripted_reader() -> (InputReader, std_mpsc::Sender<Step>, std_mpsc::Receiver<()>) {
++        let (steps_tx, steps) = std_mpsc::channel();
++        let (finished, finished_rx) = std_mpsc::channel();
++        let reader = InputReader::spawn(ScriptedInput {
++            steps,
++            available: VecDeque::new(),
++            finished,
++        });
++        (reader, steps_tx, finished_rx)
++    }
++
++    #[tokio::test]
++    async fn an_event_that_arrives_after_a_pending_poll_wakes_the_consumer() {
++        let (mut reader, steps, _finished) = scripted_reader();
++
++        let first_poll =
++            std::future::poll_fn(|cx| Poll::Ready(Pin::new(&mut reader).poll_next(cx))).await;
++        assert!(first_poll.is_pending());
++        steps.send(Step::Event(key('a'))).unwrap();
++
++        let next = timeout(DEADLINE, reader.next())
++            .await
++            .expect("the consumer was not woken");
++        assert_eq!(next.unwrap().unwrap(), key('a'));
++    }
++
++    #[tokio::test]
++    async fn events_that_arrive_before_the_first_poll_are_delivered_in_order() {
++        let (mut reader, steps, _finished) = scripted_reader();
++        for c in ['a', 'b', 'c'] {
++            steps.send(Step::Event(key(c))).unwrap();
++        }
++
++        for c in ['a', 'b', 'c'] {
++            let next = timeout(DEADLINE, reader.next())
++                .await
++                .expect("an event was lost");
++            assert_eq!(next.unwrap().unwrap(), key(c));
++        }
++    }
++
++    #[tokio::test]
++    async fn an_input_error_is_delivered_and_ends_the_stream() {
++        let (mut reader, steps, finished) = scripted_reader();
++        steps.send(Step::Error).unwrap();
++
++        let error = timeout(DEADLINE, reader.next())
++            .await
++            .expect("the error was not delivered");
++        assert_eq!(error.unwrap().unwrap_err().to_string(), "scripted failure");
++        assert!(timeout(DEADLINE, reader.next()).await.unwrap().is_none());
++        finished
++            .recv_timeout(DEADLINE)
++            .expect("the thread kept running");
++    }
++
++    #[test]
++    fn dropping_an_idle_reader_stops_its_thread() {
++        let (reader, _steps, finished) = scripted_reader();
++
++        drop(reader);
++
++        finished
++            .recv_timeout(DEADLINE)
++            .expect("the thread kept running");
++    }
++
++    #[test]
++    fn dropping_a_reader_whose_queue_is_full_stops_its_thread() {
++        let (reader, steps, finished) = scripted_reader();
++        for c in ['a', 'b', 'c', 'd'] {
++            steps.send(Step::Event(key(c))).unwrap();
++        }
++        // The thread holds one event and has queued another, then waits for room in the queue.
++        std::thread::sleep(Duration::from_millis(/*millis*/ 200));
++
++        drop(reader);
++
++        finished
++            .recv_timeout(DEADLINE)
++            .expect("the thread kept running");
++    }
++}
