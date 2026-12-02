@@ -74,8 +74,13 @@ from a focused run. A missing helper makes that test run inconclusive.
 
 Use the repository's `.github/scripts/run-memory-limited.sh` for a build that can exhaust runner memory.
 
-When the same test fails a gate in two consecutive rehearsals, raising its timeout in the platform's load-timeouts
-patch is an acceptable fix for its cause.
+When a test fails under load or on a slow runner, including when it fails on pristine upstream as well, fix its
+readiness logic rather than its timeout: replace a fixed sleep or a check that races the work with a wait on the
+actual marker, event or state the test asserts. Keep a timeout on every such wait so that a broken test fails instead of
+hanging, and set it well above the slowest observed passing time, several times that time, because it is only a
+fallback. Raising a timeout is not a fix for a race or a fixed sleep. When the root cause is genuinely slow work rather
+than a wait, report it instead of raising the timeout. Prove a race fix with a stress run of the test that failed
+within that run's repeat count before the fix.
 
 For a named test, the workflow's stress input can repeat only that test under load.
 
