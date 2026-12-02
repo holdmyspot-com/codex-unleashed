@@ -156,6 +156,8 @@ The release applies these patches in this order:
 142. [release-test-fixtures/registry-immediate-fixture.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/registry-immediate-fixture.patch)
 143. [release-test-fixtures/windows-stdio-exit-event.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/windows-stdio-exit-event.patch)
 144. [release-test-fixtures/package-smoke-session.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/package-smoke-session.patch)
+145. [flaky-tests/fork-child-turn-start-hold.patch](holdmyspot-com/codex-unleashed/flaky-tests/fork-child-turn-start-hold.patch)
+146. [flaky-tests/non-tty-ctrl-c-readiness-polls.patch](holdmyspot-com/codex-unleashed/flaky-tests/non-tty-ctrl-c-readiness-polls.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 

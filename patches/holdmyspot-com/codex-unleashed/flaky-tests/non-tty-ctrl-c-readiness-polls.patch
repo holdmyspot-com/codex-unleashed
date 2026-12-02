@@ -1,0 +1,186 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Wed, 2 Dec 2026 04:06:00 +0000
+Subject: [PATCH] Poll the non-TTY session until it is ready before sending
+ Ctrl+C
+
+write_stdin_ctrl_c_interrupts_non_tty_session starts a shell that installs an
+interrupt trap and then prints READY, and expected READY in the output of the
+exec_command call, which yields after 250 ms. On a loaded Linux runner the
+shell had not printed READY by then ("start output should include command
+readiness marker, got \"\""), so Ctrl+C could reach it before the trap.
+
+The mock model now answers dynamically: until READY appears in the session's
+output, it polls the session with an empty write_stdin, which waits at least
+five seconds for output, and only then sends Ctrl+C. Twelve polls bound the
+wait, so a shell that never becomes ready fails the readiness assertion
+instead of hanging.
+---
+ codex-rs/core/tests/suite/unified_exec.rs | 114 ++++++++++++++++------
+ 1 file changed, 86 insertions(+), 28 deletions(-)
+
+diff --git a/codex-rs/core/tests/suite/unified_exec.rs b/codex-rs/core/tests/suite/unified_exec.rs
+index 63bc31722f..c16357b332 100644
+--- a/codex-rs/core/tests/suite/unified_exec.rs
++++ b/codex-rs/core/tests/suite/unified_exec.rs
+@@ -46,8 +46,10 @@ use core_test_support::responses::ev_assistant_message;
+ use core_test_support::responses::ev_completed;
+ use core_test_support::responses::ev_function_call;
+ use core_test_support::responses::ev_response_created;
++use core_test_support::responses::mount_response_handler;
+ use core_test_support::responses::mount_sse_sequence;
+ use core_test_support::responses::sse;
++use core_test_support::responses::sse_response;
+ use core_test_support::responses::start_mock_server;
+ use core_test_support::skip_if_host_windows;
+ use core_test_support::skip_if_no_network;
+@@ -2590,6 +2592,9 @@ async fn write_stdin_ctrl_c_default_interrupt_reports_130_for_non_tty_session()
+     .await
+ }
+ 
++/// Empty `write_stdin` polls that may wait for a non-TTY session to print READY.
++const MAX_READINESS_POLLS: usize = 12;
++
+ async fn assert_write_stdin_ctrl_c_interrupts_non_tty_session(
+     test_name: &str,
+     command: &str,
+@@ -2611,6 +2616,7 @@ async fn assert_write_stdin_ctrl_c_interrupts_non_tty_session(
+ 
+     let start_call_id = format!("uexec-non-tty-interrupt-{test_name}-start");
+     let interrupt_call_id = format!("uexec-non-tty-interrupt-{test_name}");
++    let poll_call_id_prefix = format!("uexec-non-tty-interrupt-{test_name}-poll-");
+ 
+     let start_args = serde_json::json!({
+         "cmd": command,
+@@ -2618,37 +2624,83 @@ async fn assert_write_stdin_ctrl_c_interrupts_non_tty_session(
+         "tty": false,
+         "sandbox_permissions": "require_escalated",
+     });
++    let poll_args = serde_json::json!({
++        "chars": "",
++        "session_id": 1000,
++        "yield_time_ms": 1000,
++    });
+     let interrupt_args = serde_json::json!({
+         "chars": "\u{3}",
+         "session_id": 1000,
+         "yield_time_ms": 1000,
+     });
+ 
+-    let responses = vec![
+-        sse(vec![
+-            ev_response_created("resp-1"),
+-            ev_function_call(
+-                &start_call_id,
+-                "exec_command",
+-                &serde_json::to_string(&start_args)?,
+-            ),
+-            ev_completed("resp-1"),
+-        ]),
+-        sse(vec![
+-            ev_response_created("resp-2"),
+-            ev_function_call(
+-                &interrupt_call_id,
+-                "write_stdin",
+-                &serde_json::to_string(&interrupt_args)?,
+-            ),
+-            ev_completed("resp-2"),
+-        ]),
+-        sse(vec![
+-            ev_assistant_message("msg-1", "done"),
+-            ev_completed("resp-3"),
+-        ]),
+-    ];
+-    let request_log = mount_sse_sequence(&server, responses).await;
++    let start_response = sse(vec![
++        ev_response_created("resp-start"),
++        ev_function_call(
++            &start_call_id,
++            "exec_command",
++            &serde_json::to_string(&start_args)?,
++        ),
++        ev_completed("resp-start"),
++    ]);
++    let interrupt_response = sse(vec![
++        ev_response_created("resp-interrupt"),
++        ev_function_call(
++            &interrupt_call_id,
++            "write_stdin",
++            &serde_json::to_string(&interrupt_args)?,
++        ),
++        ev_completed("resp-interrupt"),
++    ]);
++    let done_response = sse(vec![
++        ev_assistant_message("msg-1", "done"),
++        ev_completed("resp-done"),
++    ]);
++    let poll_args = serde_json::to_string(&poll_args)?;
++    // A loaded runner can start the shell after the first 250 ms yield has ended. The shell prints
++    // READY once its trap is installed, so poll the session until READY appears and only then send
++    // Ctrl+C. Each empty poll waits at least five seconds; the poll bound only stops a shell that
++    // never becomes ready.
++    let handler_start_call_id = start_call_id.clone();
++    let handler_interrupt_call_id = interrupt_call_id.clone();
++    let handler_poll_call_id_prefix = poll_call_id_prefix.clone();
++    let request_log = mount_response_handler(&server, move |request| {
++        let output_of = |call_id: &str| {
++            request.input().iter().find_map(|item| {
++                if item.get("type").and_then(Value::as_str) != Some("function_call_output")
++                    || item.get("call_id").and_then(Value::as_str) != Some(call_id)
++                {
++                    return None;
++                }
++                let text = extract_output_text(item)?;
++                parse_unified_exec_output(text)
++                    .ok()
++                    .map(|parsed| parsed.output)
++            })
++        };
++        if output_of(&handler_interrupt_call_id).is_some() {
++            return sse_response(done_response.clone());
++        }
++        let Some(mut readiness_output) = output_of(&handler_start_call_id) else {
++            return sse_response(start_response.clone());
++        };
++        let mut polls = 0;
++        while let Some(poll_output) = output_of(&format!("{handler_poll_call_id_prefix}{polls}")) {
++            readiness_output.push_str(&poll_output);
++            polls += 1;
++        }
++        if readiness_output.contains("READY") || polls == MAX_READINESS_POLLS {
++            return sse_response(interrupt_response.clone());
++        }
++        let poll_call_id = format!("{handler_poll_call_id_prefix}{polls}");
++        sse_response(sse(vec![
++            ev_response_created(&format!("resp-{poll_call_id}")),
++            ev_function_call(&poll_call_id, "write_stdin", &poll_args),
++            ev_completed(&format!("resp-{poll_call_id}")),
++        ]))
++    })
++    .await;
+ 
+     test.codex
+         .start_or_steer_turn(
+@@ -2709,10 +2761,16 @@ async fn assert_write_stdin_ctrl_c_interrupts_non_tty_session(
+         start_output.exit_code.is_none(),
+         "initial exec_command should not include exit_code while session is running"
+     );
++    let mut readiness_output = start_output.output.clone();
++    for poll in 0..MAX_READINESS_POLLS {
++        let Some(poll_output) = outputs.get(&format!("{poll_call_id_prefix}{poll}")) else {
++            break;
++        };
++        readiness_output.push_str(&poll_output.output);
++    }
+     assert!(
+-        start_output.output.contains("READY"),
+-        "start output should include command readiness marker, got {:?}",
+-        start_output.output
++        readiness_output.contains("READY"),
++        "session output before the interrupt should include the command readiness marker, got {readiness_output:?}"
+     );
+ 
+     let interrupt_output = outputs
+-- 
+2.43.0
+

@@ -1,0 +1,151 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Wed, 2 Dec 2026 04:05:00 +0000
+Subject: [PATCH] Hold the forked child's turn until the fork test reads its
+ history
+
+spawn_agent_can_fork_parent_thread_history_with_sanitized_items spawns a forked
+child with the message "child task" and then compares the child's history,
+reference context and world-state baseline with the parent's. Spawning starts
+the child's first turn, and that turn records its permissions and persistent
+mode context and moves the baseline. On a loaded Windows x64 runner the turn
+did this before the test took its snapshot, so the history held an extra
+developer item from the child's turn.
+
+The test now installs a turn lifecycle contributor that reports each regular
+turn's start and holds it there, before the turn records any context, until
+the test releases it. The test waits for the child's turn to start, takes its
+snapshot and then releases the turn. The 60 second bound on that wait only
+stops a test whose turn never starts.
+---
+ codex-rs/core/src/agent/control_tests.rs | 67 +++++++++++++++++++++++-
+ 1 file changed, 65 insertions(+), 2 deletions(-)
+
+diff --git a/codex-rs/core/src/agent/control_tests.rs b/codex-rs/core/src/agent/control_tests.rs
+index eb46069cb2..c60422c3a1 100644
+--- a/codex-rs/core/src/agent/control_tests.rs
++++ b/codex-rs/core/src/agent/control_tests.rs
+@@ -43,11 +43,17 @@ use crate::tools::handlers::multi_agents_common::thread_spawn_source;
+ use crate::tools::handlers::multi_agents_v2::SendMessageHandler;
+ use crate::tools::registry::ToolExecutor;
+ use assert_matches::assert_matches;
++use codex_extension_api::ExtensionData;
+ use codex_extension_api::ExtensionDataInit;
++use codex_extension_api::ExtensionFuture;
++use codex_extension_api::ExtensionRegistryBuilder;
+ use codex_extension_api::Instructions;
+ use codex_extension_api::LoadInstructionsFuture;
+ use codex_extension_api::LoadedUserInstructions;
+ use codex_extension_api::ThreadInstructionsProvider;
++use codex_extension_api::TurnLifecycleContributor;
++use codex_extension_api::TurnStartInput;
++use codex_extension_api::TurnStartPhase;
+ use codex_extension_api::empty_extension_registry;
+ use codex_features::Feature;
+ use codex_history::CompactedItem;
+@@ -287,14 +293,30 @@ impl AgentControlHarness {
+     }
+ 
+     async fn new_with_config(home: TempDir, config: Config) -> Self {
++        Self::new_with_turn_lifecycle_contributor(home, config, /*contributor*/ None).await
++    }
++
++    /// Builds a harness whose threads also run `contributor` when one is given.
++    async fn new_with_turn_lifecycle_contributor(
++        home: TempDir,
++        config: Config,
++        contributor: Option<Arc<dyn TurnLifecycleContributor>>,
++    ) -> Self {
+         let state_db = init_state_db(&config).await;
+-        let manager = ThreadManager::with_models_provider_home_and_state_for_tests(
++        let mut manager = ThreadManager::with_models_provider_home_and_state_for_tests(
+             CodexAuth::from_api_key("dummy"),
+             config.model_provider.clone(),
+             config.codex_home.to_path_buf(),
+             std::sync::Arc::new(codex_exec_server::EnvironmentManager::default_for_tests()),
+             state_db.clone(),
+         );
++        if let Some(contributor) = contributor {
++            let mut extensions = ExtensionRegistryBuilder::new();
++            extensions.turn_lifecycle_contributor(contributor);
++            Arc::get_mut(&mut manager.state)
++                .expect("unshared manager")
++                .extensions = Arc::new(extensions.build());
++        }
+         let control = manager.agent_control();
+         Self {
+             _home: home,
+@@ -405,6 +427,26 @@ fn history_contains_text<'a>(
+     })
+ }
+ 
++/// Holds each regular turn at its start, before the turn records its context, until released.
++struct HeldTurnStarts {
++    started: tokio::sync::mpsc::UnboundedSender<String>,
++    released: tokio::sync::watch::Receiver<bool>,
++}
++
++impl TurnLifecycleContributor for HeldTurnStarts {
++    fn turn_start_phase(&self, _thread_store: &ExtensionData) -> TurnStartPhase {
++        TurnStartPhase::RegularTaskStart
++    }
++
++    fn on_turn_start<'a>(&'a self, input: TurnStartInput<'a>) -> ExtensionFuture<'a, ()> {
++        Box::pin(async move {
++            let _ = self.started.send(input.turn_id.to_owned());
++            let mut released = self.released.clone();
++            let _ = released.wait_for(|released| *released).await;
++        })
++    }
++}
++
+ async fn wait_for_recorded_user_message(thread: &CodexThread, needle: &str) {
+     timeout(Duration::from_secs(5), async {
+         loop {
+@@ -2923,7 +2965,20 @@ async fn spawn_agent_can_fork_parent_thread_history_with_sanitized_items() {
+     }
+     .render()
+     .expect_text();
+-    let harness = AgentControlHarness::new().await;
++    // The child's first turn records its own context and moves the diff baseline once it runs, so
++    // hold it at its start until the assertions below have read the state that the fork produced.
++    let (turn_started_tx, mut turn_started) = tokio::sync::mpsc::unbounded_channel();
++    let (release_turns, turns_released) = tokio::sync::watch::channel(false);
++    let (home, config) = test_config().await;
++    let harness = AgentControlHarness::new_with_turn_lifecycle_contributor(
++        home,
++        config,
++        Some(Arc::new(HeldTurnStarts {
++            started: turn_started_tx,
++            released: turns_released,
++        })),
++    )
++    .await;
+     let mut parent_config = harness.config.clone();
+     let _ = parent_config.features.enable(Feature::MultiAgentV2);
+     parent_config.developer_instructions = Some("Parent developer instructions.".to_string());
+@@ -3125,6 +3180,11 @@ async fn spawn_agent_can_fork_parent_thread_history_with_sanitized_items() {
+         .await
+         .expect("forked spawn should succeed")
+         .thread_id;
++    // A loaded runner can take seconds to start the turn; the bound only stops a test whose turn never starts.
++    timeout(Duration::from_secs(60), turn_started.recv())
++        .await
++        .expect("child turn should start")
++        .expect("turn start observer should stay open");
+ 
+     let child_thread = harness
+         .manager
+@@ -3251,6 +3311,9 @@ async fn spawn_agent_can_fork_parent_thread_history_with_sanitized_items() {
+         tool_state,
+         "full-history forks must retain the catalog baseline with its declarations"
+     );
++    release_turns
++        .send(true)
++        .expect("held turns should still be waiting for release");
+ 
+     let mut no_hint_child_config = harness.config.clone();
+     no_hint_child_config.multi_agent_v2.preserve_fork_prefix = false;
+-- 
+2.43.0
+
