@@ -532,7 +532,8 @@ jobs:
           if [[ -n "$STRESS_COUNT" ]]; then
             # Repeat each test without retries, and keep every core busy unless stress_cpu_load is false, to measure
             # flakiness. The load runs at the lowest priority so it cannot starve the runner agent.
-            cache_args+=(--runs_per_test="$STRESS_COUNT" --flaky_test_attempts=1)
+            # A cached passing result from another job would stand in for a repetition, so run every one.
+            cache_args+=(--runs_per_test="$STRESS_COUNT" --flaky_test_attempts=1 --nocache_test_results)
             # Without the load, the targets contend only with each other, as in a gate run.
             if [[ "$STRESS_CPU_LOAD" != false ]]; then
               for _ in $(seq "$(sysctl -n hw.ncpu)"); do nice -n 19 yes > /dev/null & done
