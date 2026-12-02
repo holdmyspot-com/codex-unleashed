@@ -1,5 +1,5 @@
 From 2560d9515a47986fc261ee99b1b206f0f3ae3178 Mon Sep 17 00:00:00 2001
-From: Codex <codex@localhost>
+From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Mon, 30 Nov 2026 18:05:32 -0500
 Subject: [PATCH] Reuse one app server across external editor test cases
 

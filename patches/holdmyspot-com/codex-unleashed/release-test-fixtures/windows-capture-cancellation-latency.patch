@@ -1,5 +1,5 @@
 From f5108354b189761ec7774c0ff9288b4ce7734ad3 Mon Sep 17 00:00:00 2001
-From: Codex <codex@localhost>
+From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Tue, 1 Dec 2026 00:36:09 -0500
 Subject: [PATCH] Measure legacy capture latency from the cancellation request
 

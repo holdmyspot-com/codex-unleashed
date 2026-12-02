@@ -1,5 +1,5 @@
 From 9673d482b151e6aa6c0efafc6e0b5bf7a5987e6f Mon Sep 17 00:00:00 2001
-From: Codex <codex@localhost>
+From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Mon, 30 Nov 2026 17:00:18 -0500
 Subject: [PATCH] Allow up to sixty seconds for external editor session startup
 

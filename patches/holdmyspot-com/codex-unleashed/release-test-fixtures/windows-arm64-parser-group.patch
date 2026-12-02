@@ -1,5 +1,5 @@
 From dc66fc2f63713ea1c01f9e856edf2ee95d3ace8f Mon Sep 17 00:00:00 2001
-From: Codex <codex@localhost>
+From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Mon, 30 Nov 2026 22:57:12 -0500
 Subject: [PATCH] Serialize PowerShell parser tests on Windows ARM64
 

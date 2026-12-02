@@ -1,5 +1,5 @@
 From e1640a643055c978d628dd1f2f8a8786f73020a1 Mon Sep 17 00:00:00 2001
-From: Codex <codex@localhost>
+From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Mon, 30 Nov 2026 13:44:19 -0500
 Subject: [PATCH] Reuse closed SQLite snapshots in isolated external editor
  fixtures

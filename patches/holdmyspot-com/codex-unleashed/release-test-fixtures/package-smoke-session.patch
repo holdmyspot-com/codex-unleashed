@@ -1,5 +1,5 @@
 From eaf04ad283580df30eded97d1bd9a86a49ce3a86 Mon Sep 17 00:00:00 2001
-From: Codex <codex@localhost>
+From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Tue, 1 Dec 2026 09:43:58 -0500
 Subject: [PATCH] Wait for packaged code-mode command completion
 

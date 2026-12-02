@@ -1,5 +1,5 @@
 From 7565ae5fb025720f93e51d14f6e1e2a14e21faec Mon Sep 17 00:00:00 2001
-From: Codex <codex@localhost>
+From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Mon, 30 Nov 2026 13:19:34 -0500
 Subject: [PATCH] Capture SQLx worker timings in the cold external-editor trace
 
