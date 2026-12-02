@@ -571,6 +571,14 @@ jobs:
           inputs="$RUNNER_TEMP/baseline-test-inputs"
           native="$RUNNER_TEMP/baseline-test-native"
           built="$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/ci-test"
+          evidence="$RUNNER_TEMP/baseline-test-evidence"
+          # The packaging writes about 1 GiB beside the 56 GiB target and the archive. Run 46950277721 had no room for it
+          # because the build had already filled the disk, so record the free space around it and what holds it.
+          {
+            printf '== disk before packaging %s ==\n' "$(date -u +%H:%M:%S)"
+            df -h / "$RUNNER_TEMP"
+            timeout 300 du -sk -- "$CARGO_TARGET_DIR" "$CARGO_HOME" "$RUNNER_TEMP"/* 2>/dev/null | sort -nr | head -12 || true
+          } | tee "$evidence/disk-before-packaging.txt"
           mkdir -p "$inputs/helpers"
           mv "$RUNNER_TEMP/baseline-test-archive.tar.zst" "$inputs/"
           cp "$RUNNER_TEMP/baseline-test-evidence/archive.sha256" "$inputs/"
@@ -578,6 +586,10 @@ jobs:
           tar --use-compress-program 'zstd -T0 -3' -C "$native/build" -cf "$inputs/native-prefix.tar.zst" prefix
           tar --use-compress-program 'zstd -T0 -3' --exclude=./restart-metadata -C "$GITHUB_WORKSPACE" -cf "$inputs/source.tar.zst" .
           find "$inputs" -type f -printf '%s %p\n' | sort -k2 | tee "$RUNNER_TEMP/baseline-test-evidence/shard-inputs.txt"
+          {
+            printf '== disk after packaging %s ==\n' "$(date -u +%H:%M:%S)"
+            df -h / "$RUNNER_TEMP"
+          } | tee "$evidence/disk-after-packaging.txt"
 
       # The inputs are already compressed, so the artifact stores them as they are.
       - name: Upload the inputs of the test shards

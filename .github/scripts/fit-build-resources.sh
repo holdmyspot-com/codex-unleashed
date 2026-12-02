@@ -6,6 +6,9 @@ set -euo pipefail
 #   plan <os> <class> <cpus> <memory-mib> <swap-mib>
 #       Prints jobs=<count>, budget_mib=<n> and job_mib=<n> for the given measurements, or prints an ::error:: with the
 #       numbers and exits 1 when not even one job fits. It reads nothing from the runner, so tests drive it directly.
+#   disk <os> <class>
+#       Prints the free disk, in GiB, that a cold build of the class needs on the operating system. It reads nothing
+#       from the runner, so tests drive it directly.
 #   apply <class> <target-directory>
 #       Measures the runner, frees disk on Linux when the target directory's file system lacks room for a cold build,
 #       adds swap (Linux) or paging capacity (Windows) for the classes that need it, then writes the planned
@@ -32,11 +35,17 @@ set -euo pipefail
 #     paging), macOS 1792 (3 jobs on Apple Silicon finish with 27% of memory still available).
 #   check: Linux 3584, Windows 4096, macOS 1792 (every runner finishes clippy at its CPU count).
 # The disk each class needs free before a cold build, in GiB, includes the cache transfer and archive:
-#   release 30 (one bundle's target grew to 9 GiB, and a job builds two bundles), test 60 on Linux and macOS (a cold
-#   Linux archive grew the disk by 41 GiB) and 70 on Windows (its target held 54 GiB when it ran out of memory),
-#   check 20 (clippy and rustdoc grew the disk by 8 to 11 GiB).
+#   release 30 (one bundle's target grew to 9 GiB, and a job builds two bundles), test 90 on Linux, 60 on macOS and 70
+#   on Windows (its target held 54 GiB when it ran out of memory), check 20 (clippy and rustdoc grew the disk by 8 to
+#   11 GiB). The Linux figure is the 74 GiB by which the disk grew from the compiled-dependency restore to the end of
+#   the nextest archive in run 46950277721 (a 56 GiB target and the archive), where the disk reached 100% and the
+#   save and the packaging of the shard inputs then had no room, plus the 7 GiB that the compiled-state save stages
+#   for its largest blob and the 1 GiB of shard inputs that the packaging writes, plus headroom. A hosted image's
+#   unused toolchains free 27 GiB, so the figure is reachable. The 60 that preceded it came from a cold archive that grew
+#   the disk by 41 GiB before the build's output grew.
 #
 # usage: fit-build-resources.sh plan <os> <class> <cpus> <memory-mib> <swap-mib>
+#        fit-build-resources.sh disk <os> <class>
 #        fit-build-resources.sh apply <class> <target-directory>
 # Environment for apply: RUNNER_OS, RUNNER_TEMP and GITHUB_ENV, as on a GitHub Actions runner.
 # Exit status: 0 on success; 1 when the runner cannot fit a cold build; 2 for invalid arguments; otherwise the failing
@@ -44,6 +53,7 @@ set -euo pipefail
 
 usage() {
   printf 'usage: %s plan <linux|macos|windows> <release|test|check> <cpus> <memory-mib> <swap-mib>\n' "$0" >&2
+  printf '       %s disk <linux|macos|windows> <release|test|check>\n' "$0" >&2
   printf '       %s apply <release|test|check> <target-directory>\n' "$0" >&2
   exit 2
 }
@@ -78,6 +88,7 @@ needed_disk_gib() {
   case "$1:$2" in
     *:release) echo 30 ;;
     windows:test) echo 70 ;;
+    linux:test) echo 90 ;;
     *:test) echo 60 ;;
     *:check) echo 20 ;;
     *) return 1 ;;
@@ -251,6 +262,11 @@ case "${1:-}" in
   plan)
     [[ $# == 6 ]] || usage
     plan "${@:2}"
+    ;;
+  disk)
+    [[ $# == 3 ]] || usage
+    [[ "$2" == linux || "$2" == macos || "$2" == windows ]] || usage
+    needed_disk_gib "$2" "$3" || usage
     ;;
   apply)
     [[ $# == 3 ]] || usage

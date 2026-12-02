@@ -59,7 +59,28 @@ else
   printf 'ok a 4 GiB runner fails early: %s\n' "$output"
 fi
 
-for arguments in 'plan solaris release 4 1 1' 'plan linux bench 4 1 1' 'plan linux release four 1 1' 'apply release'; do
+# Expects the disk that a cold build of a class needs on an operating system.
+expect_disk() {
+  local expected="$1" output
+  shift
+  output="$(bash "$script" disk "$@")"
+  if [[ "$output" != "$expected" ]]; then
+    printf 'FAIL disk %s: expected %s GiB, got %s\n' "$*" "$expected" "$output"
+    failures=$((failures + 1))
+    return
+  fi
+  printf 'ok disk %s -> %s GiB\n' "$*" "$expected"
+}
+
+# Run 46950277721: a cold Linux test build grew the disk by 74 GiB and the save and packaging then had no room, so the
+# Linux test build needs more than the 60 GiB that macOS needs; the 90 is within the 110 GiB that a hosted image frees.
+expect_disk 90 linux test
+expect_disk 60 macos test
+expect_disk 70 windows test
+expect_disk 30 linux release
+expect_disk 20 linux check
+
+for arguments in 'disk linux bench' 'disk solaris test' 'disk linux' 'plan solaris release 4 1 1' 'plan linux bench 4 1 1' 'plan linux release four 1 1' 'apply release'; do
   read -r -a words <<< "$arguments"
   status=0
   bash "$script" "${words[@]}" 2> /dev/null || status=$?
