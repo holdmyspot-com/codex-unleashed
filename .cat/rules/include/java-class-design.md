@@ -19,15 +19,12 @@ a superseded API contract.
 
 ### External Tool Access
 
-Implement an external-tool access boundary with a focused `ProcessBuilder` access class. It owns the command, working
-directory, environment, process lifecycle, output handling, and tool-specific failures. Keep policy and
-interpretation outside that class. Apply the same implementation boundary to test fixtures unless process behavior is
-the test subject.
+Implement an external-tool access boundary with a focused `ProcessBuilder` access class.
 
 ### Test-Support Ownership
 
-Place a Java helper used only by tests in its owning module's test source set. When multiple modules need that support,
-package it as a test-JAR and depend on it with test scope.
+When multiple modules need a Java helper that only tests use, package it as a test-JAR and depend on it with test
+scope.
 
 ### Visibility and Dead Code
 

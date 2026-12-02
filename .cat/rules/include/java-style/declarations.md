@@ -19,8 +19,6 @@
 - Name non-obvious literals and intermediate values after their semantic role, rather than their source or an abstract
 	quality label. Prefer widely understood precise terminology unless a specialized term adds a necessary distinction.
 	For example, prefer `unquotedLauncherPrefix` and `quotedLauncherPrefix` to `generatedLines` and `safeLines`.
-- When naming a type, apply the bundled Identifier Naming rule. For example, a class that encapsulates access to Git is
-	`Git`, not `GitFixture`, even when its first consumer is a test.
 - Name a lifecycle scope after the action it guarantees, rather than the resource type it happens to hold. For example,
 	name a temporary-directory scope `cleanup`, not `directories`, so readers see that paths added to it will be deleted.
 	Apply this to scopes such as cleanup, locking, rollback, or transactions; an ordinary collection should still be named

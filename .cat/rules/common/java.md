@@ -40,8 +40,6 @@ When writing or changing a Java lambda, method chain, string or text-block liter
 character, string building or comparison, or `Path.of()` call, lazy load
 `${CAT_PROJECT_ROOT}/.cat/rules/include/java-style/expressions.md`.
 
-When writing or editing a Java comment, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/include/java-style/comments.md`.
-
 When writing or editing Javadoc, Javadoc links/imports, or Java API documentation, lazy load
 `${CAT_PROJECT_ROOT}/.cat/rules/include/java-javadoc.md`.
 
@@ -50,9 +48,6 @@ returns `null`, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/include/java-strings.m
 
 When validating Java parameters or using Requirements.java APIs such as `requireThat()`, `that()`, or `checkIf()`, lazy
 load `${CAT_PROJECT_ROOT}/.cat/rules/include/requirements-api.md`.
-
-When defining CLI or hook output and error behavior, or writing CLI or hook code that writes to standard output or
-standard error, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/include/cli-output.md`.
 
 When declaring a Java type, constructor, method, field, or variable, changing its visibility or declared type, or
 writing Java code that starts an external tool, or when designing classes, interfaces, scopes, constructors, builders,
@@ -74,9 +69,19 @@ When throwing, catching, declaring, or wrapping exceptions, lazy load
 
 When adding or changing logging, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/include/logging.md`.
 
+When writing, parsing, or formatting a date or time in Java code, lazy load
+`${CAT_PROJECT_ROOT}/.cat/rules/include/dates-and-times.md`.
+
 When writing or changing Java tests, assertions, exception tests, test documentation, testability seams, clocks, or
 thread-related test behavior, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/include/java-testing.md`.
 
 When editing `module-info.java`, module exports/opens, module names, module layout, or Java project layout, or when
 creating, moving, or naming a test class, test package, or test module, lazy load
 `${CAT_PROJECT_ROOT}/.cat/rules/include/java-modules.md`.
+
+When writing or changing a Java `main` method, or Java code that runs a command on its caller's behalf, lazy load
+`${CAT_PROJECT_ROOT}/.cat/rules/include/jlink-launchers/programs.md`.
+
+When a project-owned script or launcher starts Java code, invoke its named module through `java --module-path ... --module
+MODULE/MAIN_CLASS`. Do not use the class path (`-cp`, `--class-path`, or Maven `exec.additionalClasspathElements`) to
+launch project code. This does not govern build-tool internals or class-loader resource names.

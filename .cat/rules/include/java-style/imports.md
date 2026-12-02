@@ -14,4 +14,3 @@
 - Statically import a constant when its simple name is immediately understandable at its use site and the owner adds no
 	necessary context; otherwise retain the qualified reference. For example, statically import `UTF_8` or `CONTINUE`, but
 	retain `Locale.ROOT`.
-- Import types used only by Javadoc links.

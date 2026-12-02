@@ -1,4 +1,4 @@
-# Remote Runner SSH Sessions
+# Project Remote Runner SSH Sessions
 
 ## Design Goals
 
@@ -17,6 +17,12 @@ idle limit and shutdown steps apply.
 
 When the session runs on this repository's GitHub Actions workflows, lazy load `remote-runner-ssh/github-actions.md`
 before dispatching the workflow.
+
+When an Upterm follow-up is planned, verify before dispatch that the collector can capture the initial result and accept
+a second command without closing the original authenticated PTY. Sending `exit` or EOF to the shared Upterm shell ends
+that SSH endpoint even if the runner hold remains active. Run the follow-up on the retained connection. If the shell
+has already ended and the retained job can open another restricted session, use fresh connection details for that
+session.
 
 ### Track the worker's deadlines
 
