@@ -26,8 +26,27 @@ if [[ "${CODEX_TEST_ORAS_FAIL_RESOLVE:-}" == 1 ]]; then
       ;;
   esac
 fi
+# CODEX_TEST_ORAS_REFUSE_FILE holds how many more writes to refuse with CODEX_TEST_ORAS_REFUSE_MESSAGE; each write,
+# refused or not, also adds a line to that file's .attempts.
+refuse_write() {
+  [[ -n "${CODEX_TEST_ORAS_REFUSE_FILE:-}" ]] || return 0
+  printf 'write\n' >> "$CODEX_TEST_ORAS_REFUSE_FILE.attempts"
+  local remaining
+  remaining="$(cat "$CODEX_TEST_ORAS_REFUSE_FILE")"
+  if ((remaining > 0)); then
+    printf '%s\n' "$((remaining - 1))" > "$CODEX_TEST_ORAS_REFUSE_FILE"
+    printf '%s\n' "$CODEX_TEST_ORAS_REFUSE_MESSAGE" >&2
+    exit 1
+  fi
+}
 operation="$1"
 shift
+case "$operation" in
+  push) refuse_write ;;
+  manifest)
+    if [[ "$1" == push ]]; then refuse_write; fi
+    ;;
+esac
 case "$operation" in
   tag)
     # Linux run 40332032199 attempt 2 returned not found when resolving the
@@ -48,6 +67,7 @@ case "$operation" in
     # The helper names its own local layout; the registry is the other side.
     for argument in "$@"; do
       if [[ "$argument" == --from-oci-layout ]]; then
+        refuse_write
         exec "$CODEX_TEST_ORAS" cp --to-oci-layout "$@"
       fi
     done
@@ -483,4 +503,82 @@ result=$?
 set -e
 test "$result" = 3
 
-printf 'PASS: archive bytes/timestamps/links, executable retention, compatible aliases, release association, successful/partial isolation, invalid alias rejection, changed-input miss, transport failure propagation, layered families, layered orchestration\n'
+# A registry that refuses writes for a passing reason (the rate limit that failed run 46950277721) costs a pause, not the
+# save, and one that refuses them for good costs the save, not the build.
+rate_tag="cargo-v3-$target-$(printf rate-limited | sha256sum | cut -d ' ' -f 1)"
+export CODEX_TEST_ORAS_REFUSE_FILE="$fixture/refusals"
+export CODEX_TEST_ORAS_REFUSE_MESSAGE='Error from destination registry for "ghcr.io/example/cache@sha256:04a5": toomanyrequests: retry-after: 11.609017ms, allowed: 2000/minute'
+if [[ "${CARGO_CACHE_PARTS:-}" != 1 ]]; then
+  # The Bash retry's waits are scaled to zero; the parts transfer's retry is tested in Java with an injected pause.
+  export CARGO_CACHE_RETRY_BASE_SECONDS=0
+fi
+printf 1 > "$CODEX_TEST_ORAS_REFUSE_FILE"
+: > "$CODEX_TEST_ORAS_REFUSE_FILE.attempts"
+bash "$cache" push-partial "$repository" "$rate_tag" "$fixture/source target" rust-v0.164.0 > "$fixture/rate-limited.log" 2>&1
+grep -q 'refused for a transient reason' "$fixture/rate-limited.log"
+grep -q 'cache_result=saved' "$fixture/rate-limited.log"
+test "$(cat "$CODEX_TEST_ORAS_REFUSE_FILE")" = 0
+test "$(wc -l < "$CODEX_TEST_ORAS_REFUSE_FILE.attempts")" -ge 2
+bash "$cache" pull-partial "$repository" "$rate_tag" "$fixture/rate-limited restored" rust-v0.164.0
+cmp "$release/codex" "$fixture/rate-limited restored/$target/release/codex"
+unset CARGO_CACHE_RETRY_BASE_SECONDS
+
+if [[ "${CARGO_CACHE_PARTS:-}" != 1 ]]; then
+  # A registry that never recovers is asked five times and then the save is given up without failing the build.
+  export CARGO_CACHE_RETRY_BASE_SECONDS=0
+  persistent_tag="cargo-v3-$target-$(printf persistently-limited | sha256sum | cut -d ' ' -f 1)"
+  printf 1000 > "$CODEX_TEST_ORAS_REFUSE_FILE"
+  : > "$CODEX_TEST_ORAS_REFUSE_FILE.attempts"
+  bash "$cache" push "$repository" "$persistent_tag" "$fixture/source target" rust-v0.164.0 > "$fixture/persistent.log" 2>&1
+  grep -q 'cache_result=save-failed' "$fixture/persistent.log"
+  test "$(wc -l < "$CODEX_TEST_ORAS_REFUSE_FILE.attempts" | tr -d ' ')" = 5
+  unset CARGO_CACHE_RETRY_BASE_SECONDS
+fi
+
+# A refusal that no wait cures is not repeated, and a save that fails does not fail the build.
+denied_tag="cargo-v3-$target-$(printf denied | sha256sum | cut -d ' ' -f 1)"
+export CODEX_TEST_ORAS_REFUSE_MESSAGE='denied: permission_denied: write_package'
+printf 1000 > "$CODEX_TEST_ORAS_REFUSE_FILE"
+: > "$CODEX_TEST_ORAS_REFUSE_FILE.attempts"
+bash "$cache" push-partial "$repository" "$denied_tag" "$fixture/source target" rust-v0.164.0 > "$fixture/denied.log" 2>&1
+grep -q '::warning::Saving the compiled cache' "$fixture/denied.log"
+grep -q 'cache_result=save-failed' "$fixture/denied.log"
+grep -q 'cache_transfer_seconds=' "$fixture/denied.log"
+test "$(wc -l < "$CODEX_TEST_ORAS_REFUSE_FILE.attempts" | tr -d ' ')" = 1
+set +e
+bash "$cache" pull-partial "$repository" "$denied_tag" "$fixture/denied restored" rust-v0.164.0
+result=$?
+set -e
+test "$result" = 3
+unset CODEX_TEST_ORAS_REFUSE_FILE CODEX_TEST_ORAS_REFUSE_MESSAGE
+
+# Cargo's download state repeats a rate-limited call and never fails the build.
+home_root="$fixture/home cache"
+mkdir -p "$home_root/codex-rs" "$home_root/cargo home/registry/cache"
+printf lock-one > "$home_root/codex-rs/Cargo.lock"
+printf crate > "$home_root/cargo home/registry/cache/crate-1.0.crate"
+home_cache() {
+  CARGO_CACHE_REPOSITORY="$repository" CODEX_REPO_ROOT="$home_root" CARGO_HOME="$home_root/cargo home" \
+    RUNNER_OS=Linux RUNNER_ARCH=X64 bash "$script_root/ghcr-cargo-home-cache.sh" "$@"
+}
+export CARGO_CACHE_RETRY_BASE_SECONDS=0
+export CODEX_TEST_ORAS_REFUSE_FILE="$fixture/home-refusals"
+export CODEX_TEST_ORAS_REFUSE_MESSAGE='Error from destination registry: toomanyrequests: retry-after: 11.609017ms, allowed: 2000/minute'
+printf 1 > "$CODEX_TEST_ORAS_REFUSE_FILE"
+: > "$CODEX_TEST_ORAS_REFUSE_FILE.attempts"
+home_cache save > "$fixture/home-save.log" 2>&1
+grep -q 'refused for a transient reason' "$fixture/home-save.log"
+grep -q 'cargo_home_cache=saved' "$fixture/home-save.log"
+rm -rf -- "$home_root/cargo home/registry"
+home_cache restore > "$fixture/home-restore.log" 2>&1
+grep -q 'cargo_home_cache=hit' "$fixture/home-restore.log"
+test "$(cat "$home_root/cargo home/registry/cache/crate-1.0.crate")" = crate
+printf lock-two > "$home_root/codex-rs/Cargo.lock"
+rm -f -- "$RUNNER_TEMP/cargo-home-cache.lock-digest"
+export CODEX_TEST_ORAS_REFUSE_MESSAGE='denied: permission_denied: write_package'
+printf 1000 > "$CODEX_TEST_ORAS_REFUSE_FILE"
+home_cache save > "$fixture/home-denied.log" 2>&1
+grep -q 'Cargo home cache save failed' "$fixture/home-denied.log"
+unset CARGO_CACHE_RETRY_BASE_SECONDS CODEX_TEST_ORAS_REFUSE_FILE CODEX_TEST_ORAS_REFUSE_MESSAGE
+
+printf 'PASS: archive bytes/timestamps/links, executable retention, compatible aliases, release association, successful/partial isolation, invalid alias rejection, changed-input miss, transport failure propagation, write retries and a non-fatal failed save, layered families, layered orchestration\n'

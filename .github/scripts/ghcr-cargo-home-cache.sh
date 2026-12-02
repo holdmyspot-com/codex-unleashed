@@ -6,7 +6,8 @@ set -euo pipefail
 # command runs, so run it after the patches are applied. Restore falls back to the newest saved entry for the same
 # OS and architecture (the -latest tag) on a miss. Save pushes only when no entry exists for the exact key, and
 # moves -latest to it. Extracted sources (registry/src, git/checkouts) and bin are not stored: Cargo re-extracts the
-# sources from the stored state. Every outcome exits 0: an unavailable cache costs time, never the build.
+# sources from the stored state. Every outcome exits 0: an unavailable cache costs time, never the build. A registry
+# call refused for a passing reason (a rate limit or a server error) is repeated up to five times first.
 # Requires oras to be logged in, CARGO_CACHE_REPOSITORY, CODEX_REPO_ROOT and RUNNER_TEMP in the environment.
 if [[ $# != 1 || ( "$1" != restore && "$1" != save ) ]]; then
   printf 'usage: %s <restore|save>\n' "$0" >&2
@@ -52,8 +53,47 @@ work_directory="$(mktemp -d "$RUNNER_TEMP/codex-cargo-home.XXXXXX")"
 trap 'rm -rf -- "$work_directory"' EXIT
 archive="$work_directory/cargo-home.tar.zst"
 
+# Runs a registry command, repeating it while its stderr reports a rate limit, a server error or a broken connection,
+# for at most five attempts. The command's stdout is the caller's; each attempt's stderr is passed on. The first wait is
+# CARGO_CACHE_RETRY_BASE_SECONDS (default 5) and each later one doubles it; tests set it to 0. This is the function of
+# ghcr-cargo-target-cache.sh, which workflows copy without its neighbours, so it is repeated here.
+oras_retry() {
+  local attempt status error_file delay backoff asked
+  error_file="$(mktemp "$work_directory/oras-retry.XXXXXX")"
+  for ((attempt = 1; ; ++attempt)); do
+    status=0
+    "$@" 2> "$error_file" || status=$?
+    cat "$error_file" >&2
+    if [[ "$status" == 0 ]]; then
+      rm -f -- "$error_file"
+      return 0
+    fi
+    if ((attempt == 5)) || ! grep -Eiq 'toomanyrequests|too many requests|(^|[^0-9])429([^0-9]|$)|rate limit|retry-after|internal server error|bad gateway|service unavailable|gateway time-?out|status code 5[0-9]{2}|status: 5[0-9]{2}|http 5[0-9]{2}|stream error|protocol_error|internal_error|goaway|connection reset|connection refused|broken pipe|unexpected eof|i/o timeout|timed out|timeout|temporarily unavailable' "$error_file"; then
+      rm -f -- "$error_file"
+      return "$status"
+    fi
+    backoff=$((${CARGO_CACHE_RETRY_BASE_SECONDS:-5} * (1 << (attempt - 1))))
+    delay=$((backoff + RANDOM % (backoff / 2 + 1)))
+    # The registry's own request, a Go duration such as 11.6ms or 2s, or a count of seconds, raises the wait. A
+    # refusal without one leaves grep and so the pipeline failing, which must not end the script.
+    asked="$(grep -Eio 'retry-after: *[0-9]+(\.[0-9]+)?(ms|s|m)?' "$error_file" | head -n 1 | sed -E 's/^[^:]*: *//' |
+      awk '{ value = $1 + 0; unit = $1; sub(/^[0-9.]+/, "", unit);
+        if (unit == "ms") value /= 1000; else if (unit == "m") value *= 60;
+        printf "%d", (value == int(value)) ? value : int(value) + 1 }' || true)"
+    if [[ -n "$asked" ]] && ((asked > 120)); then
+      rm -f -- "$error_file"
+      return "$status"
+    fi
+    if [[ -n "$asked" ]] && ((asked > delay)); then delay="$asked"; fi
+    if ((delay > 60)); then delay=60; fi
+    printf 'Registry call %s attempt %s of 5 was refused for a transient reason (status %s); retrying in %s s.\n' \
+      "$2" "$attempt" "$status" "$delay" >&2
+    sleep "$delay"
+  done
+}
+
 resolve() {
-  oras resolve "$CARGO_CACHE_REPOSITORY:$1" 2> /dev/null
+  oras_retry oras resolve "$CARGO_CACHE_REPOSITORY:$1" 2> /dev/null
 }
 
 soft() {
@@ -67,7 +107,7 @@ case "$operation" in
     mkdir -p "$cargo_home"
     for tag in "$exact" "$latest"; do
       if digest="$(resolve "$tag")"; then
-        ( cd "$work_directory" && oras pull "$CARGO_CACHE_REPOSITORY@$digest" --output . )
+        ( cd "$work_directory" && oras_retry oras pull "$CARGO_CACHE_REPOSITORY@$digest" --output . )
         "$archive_tar" --zstd -xf - -C "$cargo_home" < "$archive"
         printf 'cargo_home_cache=hit tag=%s digest=%s\n' "$tag" "$digest"
         exit 0
@@ -90,7 +130,7 @@ case "$operation" in
     fi
     "$archive_tar" --format=pax --zstd -cf - -C "$cargo_home" "${existing[@]}" > "$archive"
     du -sk "$archive"
-    ( cd "$work_directory" && oras push "$CARGO_CACHE_REPOSITORY:$exact,$latest" \
+    ( cd "$work_directory" && oras_retry oras push "$CARGO_CACHE_REPOSITORY:$exact,$latest" \
       --artifact-type application/vnd.codex-unleashed.cargo-home.v1 \
       'cargo-home.tar.zst:application/vnd.codex-unleashed.cargo-home.tar+zstd' )
     printf 'cargo_home_cache=saved tag=%s\n' "$exact"

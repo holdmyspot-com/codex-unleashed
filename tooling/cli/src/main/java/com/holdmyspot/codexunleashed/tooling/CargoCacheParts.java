@@ -51,9 +51,11 @@ import tools.jackson.databind.node.ObjectNode;
  * no fingerprint, keep their build-step group.
  * <p>
  * Blobs move through {@code oras cp}, between the registry and a local OCI image layout, with
- * {@code CARGO_CACHE_CONCURRENCY} (default {@value #DEFAULT_CONCURRENCY}) blobs in flight. A push skips the blobs that
- * the registry already holds; a pull skips the groups that the output directory already holds unchanged, when its
- * digest index makes them cheap to compare.
+ * {@code CARGO_CACHE_CONCURRENCY} blobs in flight (default {@value #DEFAULT_CONCURRENCY} for a pull and
+ * {@value #DEFAULT_PUSH_CONCURRENCY} for a push). A push skips the blobs that the registry already holds; a pull skips
+ * the groups that the output directory already holds unchanged, when its digest index makes them cheap to compare.
+ * Every registry command runs through {@link RetryingOras}, so a rate limit or a server error is retried with backoff
+ * before the transfer fails.
  * <p>
  * Neither direction holds every archive on disk at once. Both move blobs in batches that fit in half the free disk,
  * deleting each batch's archives before the next batch, and fail before writing any blob that the free disk cannot
@@ -99,8 +101,16 @@ public final class CargoCacheParts
      * name and, when known, its package id hash.
      */
     public static final String PACKAGE_GROUP = "pkg-";
-    /** Blobs that one transfer moves at once unless {@code CARGO_CACHE_CONCURRENCY} says otherwise. */
+    /** Blobs that one pull moves at once unless {@code CARGO_CACHE_CONCURRENCY} says otherwise. */
     public static final int DEFAULT_CONCURRENCY = 16;
+    /**
+     * Blobs that one push moves at once unless {@code CARGO_CACHE_CONCURRENCY} says otherwise. Uploading a blob takes
+     * several registry requests (an existence check, an upload session and the data), where downloading one takes a
+     * single redirect, and GHCR answers {@code toomanyrequests} above 2000 requests a minute (job 143712078267 under
+     * sixteen uploads). Every release job pushes at about the same moment, so a push keeps fewer blobs in flight than a
+     * pull; {@link RetryingOras} absorbs the refusals that remain.
+     */
+    public static final int DEFAULT_PUSH_CONCURRENCY = 4;
     /**
      * Most compressed bytes that a pull downloads before it extracts them; the disk holds at most two such batches
      * beside the restored outputs, one being extracted while the next downloads.
@@ -167,12 +177,14 @@ public final class CargoCacheParts
             err.println(failure.getMessage());
             return 2;
         }
-        return run(scope, arguments, environment, oras(launcher, environment),
+        return run(scope, arguments, environment,
+            new RetryingOras(oras(launcher, environment), Thread::sleep, err),
             directory -> Files.getFileStore(directory).getUsableSpace(), out, err);
     }
 
     /**
-     * Transfers groups through the given ORAS, ignoring {@code CARGO_CACHE_ORAS_COMMAND}.
+     * Transfers groups through the given ORAS, ignoring {@code CARGO_CACHE_ORAS_COMMAND}. The caller owns retrying; the
+     * launcher-backed overload wraps its ORAS in {@link RetryingOras}.
      *
      * @param scope borrowed shared JSON values
      * @param arguments operation, repository, reference, previous reference, target, temporary,
@@ -651,7 +663,7 @@ public final class CargoCacheParts
         boolean dependenciesOnly, Map<String, String> environment, PrintStream out, PrintStream err) throws IOException
     {
         long started = System.nanoTime();
-        int concurrency = concurrency(environment);
+        int concurrency = concurrency(environment, DEFAULT_PUSH_CONCURRENCY);
         Set<String> workspace = workspaceNames(scope, environment);
         if (dependenciesOnly && workspace == null)
             throw new IllegalArgumentException("A dependency layer needs CARGO_CACHE_WORKSPACE_METADATA");
@@ -927,15 +939,16 @@ public final class CargoCacheParts
     /**
      * Reads the number of blobs that one transfer moves at once.
      *
-     * @param environment inherited environment, whose {@code CARGO_CACHE_CONCURRENCY} may override
-     *     {@link #DEFAULT_CONCURRENCY}
+     * @param environment inherited environment, whose {@code CARGO_CACHE_CONCURRENCY} may override the default
+     * @param defaultConcurrency the count when the environment names none: {@link #DEFAULT_CONCURRENCY} or
+     *     {@link #DEFAULT_PUSH_CONCURRENCY}
      * @return a positive blob count
      * @throws IllegalArgumentException if {@code CARGO_CACHE_CONCURRENCY} is set but is not a positive integer
      */
-    private static int concurrency(Map<String, String> environment)
+    private static int concurrency(Map<String, String> environment, int defaultConcurrency)
     {
         String value = environment.getOrDefault("CARGO_CACHE_CONCURRENCY", "");
-        if (value.isEmpty()) return DEFAULT_CONCURRENCY;
+        if (value.isEmpty()) return defaultConcurrency;
         if (!value.matches("[1-9][0-9]{0,3}"))
             throw new IllegalArgumentException("CARGO_CACHE_CONCURRENCY must be a positive integer: " + value);
         return Integer.parseInt(value);
@@ -1031,7 +1044,7 @@ public final class CargoCacheParts
         PrintStream err) throws IOException
     {
         long started = System.nanoTime();
-        int concurrency = concurrency(environment);
+        int concurrency = concurrency(environment, DEFAULT_CONCURRENCY);
         Manifest manifest = fetch(scope, command, reference);
         if (manifest == null) return 3;
         if (!Set.of(ARTIFACT, "application/vnd.codex-unleashed.cargo-target.v1").
@@ -1158,44 +1171,24 @@ public final class CargoCacheParts
     }
 
     /**
-     * Copies a manifest's missing blobs into the layout, retrying a failed copy; each retry copies only what is still
-     * missing.
+     * Copies a manifest's missing blobs into the layout; the retries of a failed copy, each of which copies only what
+     * is still missing, belong to the ORAS that {@link #run(ToolingScope, String[], Map, PrintStream, PrintStream)}
+     * wraps in {@link RetryingOras}.
      *
      * @param command executes one ORAS command
      * @param err borrowed diagnostics
      * @param concurrency blobs in flight
      * @param source the manifest's digest reference
      * @param layout destination layout
-     * @throws IOException if the last attempt fails or the wait is interrupted
+     * @throws IOException if the copy fails
      */
     private static void download(Oras command, PrintStream err, int concurrency, String source, OciLayout layout)
         throws IOException
     {
-        // GHCR occasionally resets a blob stream mid-download (HTTP/2 PROTOCOL_ERROR, run 45930574103).
-        for (int attempt = 1; ; ++attempt)
-        {
-            try
-            {
-                oras(command, err, "cp", "--concurrency", String.valueOf(concurrency), source, "--to-oci-layout",
-                    layout.root + ":" + OciLayout.TAG);
-                return;
-            }
-            catch (CommandFailure failure)
-            {
-                if (attempt == 3) throw failure;
-                err.print(failure.diagnostic);
-                err.println("Cache download attempt " + attempt + " failed; retrying.");
-            }
-            try
-            {
-                Thread.sleep(attempt * 10_000L);
-            }
-            catch (InterruptedException interrupted)
-            {
-                Thread.currentThread().interrupt();
-                throw new IOException("Interrupted cache download", interrupted);
-            }
-        }
+        // GHCR occasionally resets a blob stream mid-download (HTTP/2 PROTOCOL_ERROR, run 45930574103), which
+        // RetryingOras retries like a rate limit.
+        oras(command, err, "cp", "--concurrency", String.valueOf(concurrency), source, "--to-oci-layout",
+            layout.root + ":" + OciLayout.TAG);
     }
 
     /**

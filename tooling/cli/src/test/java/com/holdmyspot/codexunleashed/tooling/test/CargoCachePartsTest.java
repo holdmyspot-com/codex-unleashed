@@ -3,6 +3,7 @@ package com.holdmyspot.codexunleashed.tooling.test;
 import com.holdmyspot.codexunleashed.tooling.CargoCacheKeys;
 import com.holdmyspot.codexunleashed.tooling.CargoCacheParts;
 import com.holdmyspot.codexunleashed.tooling.DefaultToolingScope;
+import com.holdmyspot.codexunleashed.tooling.RetryingOras;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -21,6 +22,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,6 +47,10 @@ public final class CargoCachePartsTest
 {
     /** Digest that no fixture file has, written into the index to observe whether a checkpoint reused it. */
     private static final String FORGED = "00".repeat(32);
+    /** The refusal that failed run 46950277721's Windows build, as ORAS prints it. */
+    private static final String RATE_LIMIT = "Error from destination registry for " +
+        "\"ghcr.io/holdmyspot-com/cargo-cache-main-new@sha256:04a5\": toomanyrequests: retry-after: " +
+        "11.609017ms, allowed: 2000/minute\n";
 
     /** Creates independent method fixtures. */
     public CargoCachePartsTest()
@@ -581,6 +587,115 @@ public final class CargoCachePartsTest
     }
 
     /**
+     * A push that GHCR rate-limits waits and uploads again, and publishes only after the upload succeeded.
+     *
+     * @throws IOException if fixture allocation or archive operations fail
+     */
+    @Test
+    public void pushRetriesRateLimit() throws IOException
+    {
+        try (Fixture fixture = new Fixture())
+        {
+            Files.writeString(fixture.target.resolve("artifact"), "contents");
+            fixture.registry.rateLimits = 2;
+            List<Duration> pauses = new ArrayList<>();
+            CargoCacheParts.Oras retrying = new RetryingOras(fixture.registry, pauses::add, fixture.err);
+            requireThat(fixture.run(retrying, "push", "repo:saved", "repo:missing", "codex"), "push").isEqualTo(0);
+
+            requireThat(pauses.size(), "pauses").isEqualTo(2);
+            requireThat(fixture.registry.concurrencies.size(), "copies").isEqualTo(3);
+            requireThat(Files.exists(fixture.registry.root.resolve("saved")), "published").isTrue();
+            requireThat(fixture.errors.toString(StandardCharsets.UTF_8), "retryDiagnostics").
+                contains("ORAS cp attempt 2 of 5");
+        }
+    }
+
+    /**
+     * A push that GHCR keeps rate-limiting fails with the registry's status after the bounded attempts, publishing
+     * nothing and leaving no scratch behind.
+     *
+     * @throws IOException if fixture allocation or archive operations fail
+     */
+    @Test
+    public void pushGivesUpUnderPersistentRateLimit() throws IOException
+    {
+        try (Fixture fixture = new Fixture())
+        {
+            Files.writeString(fixture.target.resolve("artifact"), "contents");
+            fixture.registry.rateLimits = Integer.MAX_VALUE;
+            List<Duration> pauses = new ArrayList<>();
+            CargoCacheParts.Oras retrying = new RetryingOras(fixture.registry, pauses::add, fixture.err);
+            requireThat(fixture.run(retrying, "push", "repo:never", "repo:missing", "codex"), "push").isEqualTo(1);
+
+            requireThat(pauses.size(), "pauses").isEqualTo(RetryingOras.MAX_ATTEMPTS - 1);
+            requireThat(Files.exists(fixture.registry.root.resolve("never")), "nothingPublished").isFalse();
+            requireThat(fixture.errors.toString(StandardCharsets.UTF_8), "registryDiagnostic").
+                contains("toomanyrequests");
+            requireThat(fixture.temporaryChildren(), "scratchRemoved").isEqualTo(0L);
+        }
+    }
+
+    /**
+     * A pull whose blob download GHCR rate-limits waits and downloads again.
+     *
+     * @throws IOException if fixture allocation or archive operations fail
+     */
+    @Test
+    public void pullRetriesRateLimit() throws IOException
+    {
+        try (Fixture fixture = new Fixture())
+        {
+            Files.writeString(fixture.target.resolve("artifact"), "contents");
+            requireThat(fixture.run("push", "repo:saved", "repo:missing", "codex"), "push").isEqualTo(0);
+            Files.delete(fixture.target.resolve("artifact"));
+            Files.deleteIfExists(fixture.target.resolve(CargoCacheParts.OWNERS));
+
+            fixture.registry.rateLimits = 1;
+            List<Duration> pauses = new ArrayList<>();
+            CargoCacheParts.Oras retrying = new RetryingOras(fixture.registry, pauses::add, fixture.err);
+            requireThat(fixture.run(retrying, "pull", "repo:saved", "repo:saved", "bootstrap"), "pull").isEqualTo(0);
+
+            requireThat(pauses.size(), "pauses").isEqualTo(1);
+            requireThat(Files.readString(fixture.target.resolve("artifact")), "restored").isEqualTo("contents");
+        }
+    }
+
+    /**
+     * A push keeps fewer blobs in flight than a pull unless the environment says otherwise, which both then follow.
+     *
+     * @throws IOException if fixture allocation or archive operations fail
+     */
+    @Test
+    public void pushDefaultsToFewerBlobsInFlightThanPull() throws IOException
+    {
+        try (Fixture fixture = new Fixture())
+        {
+            fixture.environment.remove("CARGO_CACHE_CONCURRENCY");
+            Files.writeString(fixture.target.resolve("artifact"), "contents");
+            requireThat(fixture.run("push", "repo:saved", "repo:missing", "codex"), "push").isEqualTo(0);
+            requireThat(new HashSet<>(fixture.registry.concurrencies), "pushDefault").
+                isEqualTo(Set.of(String.valueOf(CargoCacheParts.DEFAULT_PUSH_CONCURRENCY)));
+            fixture.registry.concurrencies.clear();
+            Files.delete(fixture.target.resolve("artifact"));
+            Files.deleteIfExists(fixture.target.resolve(CargoCacheParts.OWNERS));
+            requireThat(fixture.run("pull", "repo:saved", "repo:saved", "bootstrap"), "pull").isEqualTo(0);
+            requireThat(new HashSet<>(fixture.registry.concurrencies), "pullDefault").
+                isEqualTo(Set.of(String.valueOf(CargoCacheParts.DEFAULT_CONCURRENCY)));
+            requireThat(CargoCacheParts.DEFAULT_PUSH_CONCURRENCY, "pushDefault").
+                isLessThan(CargoCacheParts.DEFAULT_CONCURRENCY);
+
+            fixture.registry.concurrencies.clear();
+            fixture.environment.put("CARGO_CACHE_CONCURRENCY", "7");
+            Files.writeString(fixture.target.resolve("artifact"), "changed");
+            requireThat(fixture.run("push", "repo:again", "repo:saved", "codex"), "push").isEqualTo(0);
+            Files.delete(fixture.target.resolve("artifact"));
+            Files.deleteIfExists(fixture.target.resolve(CargoCacheParts.OWNERS));
+            requireThat(fixture.run("pull", "repo:again", "repo:again", "bootstrap"), "pull").isEqualTo(0);
+            requireThat(new HashSet<>(fixture.registry.concurrencies), "overridden").isEqualTo(Set.of("7"));
+        }
+    }
+
+    /**
      * Refuses malformed stored ownership without publishing a manifest or escaping the command status boundary.
      *
      * @throws IOException if independent fixture allocation or writes fail
@@ -729,10 +844,26 @@ public final class CargoCachePartsTest
          */
         private int run(String operation, String reference, String previous, String step, String... options)
         {
+            return run(registry, operation, reference, previous, step, options);
+        }
+        /**
+         * Invokes the production operation through the given ORAS.
+         *
+         * @param oras executes each ORAS command
+         * @param operation push or pull
+         * @param reference publication or read reference
+         * @param previous preceding snapshot
+         * @param step current saving step
+         * @param options further command options
+         * @return original production status
+         */
+        private int run(CargoCacheParts.Oras oras, String operation, String reference, String previous, String step,
+            String... options)
+        {
             List<String> arguments = new ArrayList<>(List.of(operation, "repo", reference, previous,
                 target.toString(), temporary.toString(), "--step", step));
             arguments.addAll(List.of(options));
-            return CargoCacheParts.run(scope, arguments.toArray(String[]::new), environment, registry,
+            return CargoCacheParts.run(scope, arguments.toArray(String[]::new), environment, oras,
                 directory -> free, out, err);
         }
         /**
@@ -767,6 +898,10 @@ public final class CargoCachePartsTest
         private int failAll;
         /** Status that copies to the registry return instead of storing, or zero. */
         private int failBlobPush;
+        /** Copies that the registry still refuses with a rate limit before it accepts them, whichever direction. */
+        private int rateLimits;
+        /** The {@code --concurrency} of each copy, in order. */
+        private final List<String> concurrencies = new ArrayList<>();
         /** Copies to the registry. */
         private int uploads;
         /** Copies from the registry. */
@@ -790,6 +925,12 @@ public final class CargoCachePartsTest
             String last = arguments.getLast();
             if (arguments.getFirst().equals("cp"))
             {
+                concurrencies.add(arguments.get(arguments.indexOf("--concurrency") + 1));
+                if (rateLimits > 0)
+                {
+                    --rateLimits;
+                    return new CargoCacheParts.Result(1, "", RATE_LIMIT);
+                }
                 if (arguments.contains("--from-oci-layout")) return upload(arguments);
                 return download(arguments);
             }

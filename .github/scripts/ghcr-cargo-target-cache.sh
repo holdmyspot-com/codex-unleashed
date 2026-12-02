@@ -7,14 +7,22 @@ set -euo pipefail
 # every restore. Partial operations append -partial to both references and never
 # update their successful counterparts. A protected-release alias accompanies
 # every upload. Pull returns 3 for a miss and invalid arguments return 2; other
-# failures retain the tool status. RUNNER_TEMP owns transient archive storage.
+# pull failures retain the tool status. A push is an optimization, so one that
+# fails for any other reason, such as a registry that stays unavailable after the
+# retries below, logs an ::warning:: and cache_result=save-failed and exits 0: it
+# never fails the build that produced the outputs. RUNNER_TEMP owns transient
+# archive storage. Every registry call retries a rate limit (429, toomanyrequests),
+# a server error or a broken connection, up to five attempts with an exponential
+# backoff from five seconds, jittered, never shorter than the registry's own
+# retry-after and capped at 60 seconds; the cache helper does the same for its calls.
 # CARGO_CACHE_PARTS=1 selects build-step groups under -parts-v2 tags, reading
 # earlier -parts-v1 groups or legacy archives on a miss. CARGO_CACHE_STAGE names
 # the step owning new outputs; an unset stage defaults to bootstrap. It requires
 # CODEX_SOURCE_CACHE_TOOL to name the bundled codex-tooling launcher. Each
 # compilation unit is its own group; unchanged groups require no archive uploads,
 # and a pull skips the groups an indexed target directory already holds. Parts
-# move CARGO_CACHE_CONCURRENCY blobs at once (default 16), in batches that fit in
+# move CARGO_CACHE_CONCURRENCY blobs at once (default 16 for a pull and 4 for a
+# push, which costs the registry more requests per blob), in batches that fit in
 # half the free disk, each batch's archives deleted before the next; a transfer
 # fails with an ::error:: annotation before moving a blob the free disk cannot
 # hold. Each transfer logs a cache_transfer line with its blob count, total
@@ -32,6 +40,43 @@ run_codex_tooling() {
   else
     bash "$CODEX_SOURCE_CACHE_TOOL" "$@"
   fi
+}
+# Runs a registry command, repeating it while its stderr reports a rate limit, a server error or a broken connection,
+# for at most five attempts. The command's stdout is the caller's; each attempt's stderr is passed on. The first wait is
+# CARGO_CACHE_RETRY_BASE_SECONDS (default 5) and each later one doubles it; tests set it to 0.
+oras_retry() {
+  local attempt status error_file delay backoff asked
+  error_file="$(mktemp "${archive_directory:-${RUNNER_TEMP:-/tmp}}/oras-retry.XXXXXX")"
+  for ((attempt = 1; ; ++attempt)); do
+    status=0
+    "$@" 2> "$error_file" || status=$?
+    cat "$error_file" >&2
+    if [[ "$status" == 0 ]]; then
+      rm -f -- "$error_file"
+      return 0
+    fi
+    if ((attempt == 5)) || ! grep -Eiq 'toomanyrequests|too many requests|(^|[^0-9])429([^0-9]|$)|rate limit|retry-after|internal server error|bad gateway|service unavailable|gateway time-?out|status code 5[0-9]{2}|status: 5[0-9]{2}|http 5[0-9]{2}|stream error|protocol_error|internal_error|goaway|connection reset|connection refused|broken pipe|unexpected eof|i/o timeout|timed out|timeout|temporarily unavailable' "$error_file"; then
+      rm -f -- "$error_file"
+      return "$status"
+    fi
+    backoff=$((${CARGO_CACHE_RETRY_BASE_SECONDS:-5} * (1 << (attempt - 1))))
+    delay=$((backoff + RANDOM % (backoff / 2 + 1)))
+    # The registry's own request, a Go duration such as 11.6ms or 2s, or a count of seconds, raises the wait. A
+    # refusal without one leaves grep and so the pipeline failing, which must not end the script.
+    asked="$(grep -Eio 'retry-after: *[0-9]+(\.[0-9]+)?(ms|s|m)?' "$error_file" | head -n 1 | sed -E 's/^[^:]*: *//' |
+      awk '{ value = $1 + 0; unit = $1; sub(/^[0-9.]+/, "", unit);
+        if (unit == "ms") value /= 1000; else if (unit == "m") value *= 60;
+        printf "%d", (value == int(value)) ? value : int(value) + 1 }' || true)"
+    if [[ -n "$asked" ]] && ((asked > 120)); then
+      rm -f -- "$error_file"
+      return "$status"
+    fi
+    if [[ -n "$asked" ]] && ((asked > delay)); then delay="$asked"; fi
+    if ((delay > 60)); then delay=60; fi
+    printf 'Registry call %s attempt %s of 5 was refused for a transient reason (status %s); retrying in %s s.\n' \
+      "$2" "$attempt" "$status" "$delay" >&2
+    sleep "$delay"
+  done
 }
 if [[ $# != 5 && $# != 6 ]]; then
   printf 'usage: %s <pull|push|pull-partial|push-partial> <repository> <tag> <target-directory> <upstream-tag> [compatible-seed-tag]\n' "$0" >&2
@@ -141,7 +186,7 @@ case "$operation" in
       exit 3
     fi
     set +e
-    digest="$(oras resolve "$reference" 2> "$archive_directory/resolve.stderr")"
+    digest="$(oras_retry oras resolve "$reference" 2> "$archive_directory/resolve.stderr")"
     result=$?
     set -e
     if [[ "$result" != 0 ]]; then
@@ -170,7 +215,10 @@ case "$operation" in
       "$archive_tar" --format=pax --zstd -cf - -C "$target_directory" . > "$archive"
       du -sk "$archive"
     fi
+    # A failure of the push is judged below, outside the subshell, where errexit still ends the subshell at once.
+    set +e
     (
+      set -e
       cd "$archive_directory"
       # Keep the release association used by the existing retention policy.
       cache_identity="$(printf '%s' "$tag" | sha256sum | cut -d ' ' -f 1)"
@@ -191,12 +239,23 @@ case "$operation" in
         fi
         run_codex_tooling cargo-cache-parts push "$repository" "$publication_reference" "$reference" "$target_directory" "$archive_directory" "${options[@]}"
       else
-        oras push "$publication_reference" \
+        oras_retry oras push "$publication_reference" \
           --artifact-type application/vnd.codex-unleashed.cargo-target.v1 \
           'cargo-target.tar.zst:application/vnd.codex-unleashed.cargo-target.tar+zstd'
       fi
     )
-    printf 'cache_result=saved\n'
+    push_status=$?
+    set -e
+    if [[ "$push_status" == 2 ]]; then
+      # An invalid invocation is a defect to fix, not a registry condition to absorb.
+      exit 2
+    elif [[ "$push_status" != 0 ]]; then
+      printf '::warning::Saving the compiled cache %s failed with status %s; the build is unaffected and the next run rebuilds what this save would have kept.\n' \
+        "$reference" "$push_status"
+      printf 'cache_result=save-failed status=%s\n' "$push_status"
+    else
+      printf 'cache_result=saved\n'
+    fi
     ;;
 esac
 df -Pk "$target_directory" "$archive_directory"
