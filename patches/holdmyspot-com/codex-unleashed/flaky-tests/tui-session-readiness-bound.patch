@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
-Date: Wed, 02 Dec 2026 10:01:53 -0500
+Date: Wed, 2 Dec 2026 12:45:04 -0500
 Subject: [PATCH] Give the TUI PTY tests ten minutes for a session to become
  ready
 
@@ -20,20 +20,22 @@ integration tests get Bazel's long timeout so the suite is not stopped while
 a slow session starts.
 
 The gateway test also pasted the API key again every 250 ms until the screen
-showed it. On a loaded runner the redraw took longer than that, so the key
-was typed several times and the gateway received a corrupted bearer token.
-It now pastes once and waits for the echo, and the save wait gets its own
-bound instead of the time left over from the paste wait.
+showed it, because startup drops input that arrives early. On a loaded runner
+the redraw took longer than that, so the key was typed several times and the
+gateway received a corrupted bearer token. Once the key is displayed the test
+now knows the field accepts input, so it deletes every pasted copy, waits for
+the empty field and pastes the key once. The save wait gets its own bound
+instead of the time left over from the paste wait.
 ---
- codex-rs/tui/BUILD.bazel                       |  3 +++
- codex-rs/tui/tests/suite/focus_palette.rs      |  8 ++++++--
- codex-rs/tui/tests/suite/provider_defaults.rs  | 18 ++++++++----------
- codex-rs/tui/tests/suite/reconnect.rs          |  3 ++-
- .../tui/tests/suite/tui_mode_picker_tests.rs   |  2 +-
- 5 files changed, 20 insertions(+), 14 deletions(-)
+ codex-rs/tui/BUILD.bazel                      |  3 +++
+ codex-rs/tui/tests/suite/focus_palette.rs     |  8 ++++++--
+ codex-rs/tui/tests/suite/provider_defaults.rs | 19 ++++++++++++++++---
+ codex-rs/tui/tests/suite/reconnect.rs         |  3 ++-
+ .../tui/tests/suite/tui_mode_picker_tests.rs  |  2 +-
+ 5 files changed, 28 insertions(+), 7 deletions(-)
 
 diff --git a/codex-rs/tui/BUILD.bazel b/codex-rs/tui/BUILD.bazel
-index d061d83345..a604d23ad1 100644
+index d061d83345..f47f2740f1 100644
 --- a/codex-rs/tui/BUILD.bazel
 +++ b/codex-rs/tui/BUILD.bazel
 @@ -12,6 +12,9 @@ codex_rust_crate(
@@ -47,7 +49,7 @@ index d061d83345..a604d23ad1 100644
      test_data_extra = glob([
          "src/**/*.rs",
 diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
-index 173424cf0a..9c0d0efd5b 100644
+index 173424cf0a..946fa6393f 100644
 --- a/codex-rs/tui/tests/suite/focus_palette.rs
 +++ b/codex-rs/tui/tests/suite/focus_palette.rs
 @@ -17,8 +17,12 @@ use anyhow::ensure;
@@ -66,7 +68,7 @@ index 173424cf0a..9c0d0efd5b 100644
  const FOCUS_PROBE_INPUT: &str = "focus-palette-24527";
  
 diff --git a/codex-rs/tui/tests/suite/provider_defaults.rs b/codex-rs/tui/tests/suite/provider_defaults.rs
-index c6bdd34d0c..3475a2c8ef 100644
+index c6bdd34d0c..56a9e3e055 100644
 --- a/codex-rs/tui/tests/suite/provider_defaults.rs
 +++ b/codex-rs/tui/tests/suite/provider_defaults.rs
 @@ -1,6 +1,7 @@
@@ -77,26 +79,34 @@ index c6bdd34d0c..3475a2c8ef 100644
  use super::focus_palette::write_test_config_with_bundled_models;
  use anyhow::Context;
  use anyhow::Result;
-@@ -181,16 +182,13 @@ requires_openai_auth = true
+@@ -181,16 +182,28 @@ requires_openai_auth = true
      terminal.wait_for_screen("Office gateway")?;
      terminal.write_input(b"\x1b[H\r")?;
      terminal.wait_for_screen("Paste or type your API key")?;
 -    let deadline = std::time::Instant::now() + Duration::from_secs(/*secs*/ 30);
 -    while !terminal.screen_contains("focus-palette-test") {
--        ensure!(
--            std::time::Instant::now() < deadline,
--            "API key input was not displayed: {}",
--            terminal.screen_contents()
--        );
++    // Startup drops input that arrives before it finishes, so the paste is repeated until the key
++    // is displayed. A repeat can be written before the redraw of the first paste, which would type
++    // the key twice, so once the field is known to accept input it is emptied and filled once.
++    let key = "focus-palette-test";
++    let paste = format!("\x1b[200~{key}\x1b[201~");
++    let deadline = std::time::Instant::now() + STARTUP_TIMEOUT;
++    let mut pastes = 0;
++    while !terminal.screen_contains(key) {
+         ensure!(
+             std::time::Instant::now() < deadline,
+             "API key input was not displayed: {}",
+             terminal.screen_contents()
+         );
 -        terminal.write_input(b"\x1b[200~focus-palette-test\x1b[201~")?;
--        terminal.read_output(Duration::from_millis(/*millis*/ 250))?;
--    }
-+    // The key prompt is on screen, so it accepts input. Paste the key once and wait for it to be
-+    // echoed: pasting again before a loaded runner redraws would type the key twice.
-+    terminal.write_input(b"\x1b[200~focus-palette-test\x1b[201~")?;
-+    terminal
-+        .wait_for_screen("focus-palette-test")
-+        .with_context(|| "API key input was not displayed")?;
++        terminal.write_input(paste.as_bytes())?;
++        pastes += 1;
+         terminal.read_output(Duration::from_millis(/*millis*/ 250))?;
+     }
++    terminal.write_input(&vec![0x7f; pastes * key.len()])?;
++    terminal.wait_for_screen("│Paste or type your API key")?;
++    terminal.write_input(paste.as_bytes())?;
++    terminal.wait_for_screen(key)?;
 +    let deadline = std::time::Instant::now() + STARTUP_TIMEOUT;
      while !auth.is_file() && terminal.screen_contains("Paste or type your API key") {
          ensure!(
