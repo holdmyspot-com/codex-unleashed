@@ -40,6 +40,11 @@ import static io.github.cowwoc.requirements13.java.DefaultJavaValidators.require
  */
 public final class ReleaseManifestTest
 {
+	/**
+	 * The mailbox header that the patch queue requires of every patch.
+	 */
+	private static final String PATCH_HEADER = "From: Fixture <fixture@example.com>\nDate: Mon, 1 Jan 2024 00:00:00 +0000\n\n";
+
 	/** Test fork identity, independent of machine-local paths. */
 	private static final String FORK = "a".repeat(40);
 	/** Test upstream identity. */
@@ -551,7 +556,7 @@ public final class ReleaseManifestTest
 			Files.createDirectories(patches.resolve("patches"));
 			Files.createDirectories(source.resolve("codex-rs"));
 			Files.writeString(patches.resolve("patches/README.md"), "1. [One](1.patch)\n");
-			Files.writeString(patches.resolve("patches/1.patch"), "independent raw patch fixture\n");
+			Files.writeString(patches.resolve("patches/1.patch"), PATCH_HEADER + "independent raw patch fixture\n");
 			Files.writeString(source.resolve("codex-rs/Cargo.lock"), "version = 3\n");
 			patchHash = Sha256.digest(patches.resolve("patches/1.patch")).substring(0, 40);
 			try
@@ -888,7 +893,7 @@ public final class ReleaseManifestTest
 				}
 				case "mutated_patch" ->
 				{
-					Files.writeString(patches.resolve("patches/1.patch"), "changed");
+					Files.writeString(patches.resolve("patches/1.patch"), PATCH_HEADER + "changed");
 					yield "Patch differs from fork commit";
 				}
 				case "dirty_source" ->

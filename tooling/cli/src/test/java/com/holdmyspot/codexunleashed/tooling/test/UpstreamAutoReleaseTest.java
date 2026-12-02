@@ -22,6 +22,11 @@ import static io.github.cowwoc.requirements13.java.DefaultJavaValidators.require
 public final class UpstreamAutoReleaseTest
 {
 	/**
+	 * The mailbox header that the patch queue requires of every patch.
+	 */
+	private static final String PATCH_HEADER = "From: Fixture <fixture@example.com>\nDate: Mon, 1 Jan 2024 00:00:00 +0000\n\n";
+
+	/**
 	 * Creates the workflow policy test suite.
 	 */
 	public UpstreamAutoReleaseTest()
@@ -321,12 +326,37 @@ public final class UpstreamAutoReleaseTest
 			Path readme = Files.writeString(root.resolve("README.md"),
 				"# Queue\n\n1. [one.patch](vendor/one.patch)\n2. [two.patch](vendor/two.patch)\n");
 			Files.createDirectory(root.resolve("vendor"));
-			Files.writeString(root.resolve("vendor/one.patch"), "one\n");
-			Files.writeString(root.resolve("vendor/two.patch"), "two\r\n");
+			Files.writeString(root.resolve("vendor/one.patch"), PATCH_HEADER + "one\n");
+			Files.writeString(root.resolve("vendor/two.patch"), PATCH_HEADER + "two\r\n");
 			Result refused = invoke("patches", "--readme", readme.toString());
 			requireThat(refused.status, "status").isEqualTo(2);
 			requireThat(refused.output, "output").isEmpty();
 			requireThat(refused.diagnostics, "diagnostics").contains("patches/vendor/two.patch");
+		}
+		finally
+		{
+			deleteTree(root);
+		}
+	}
+
+	/**
+	 * A patch without a date would be committed at application time, so each job would build a different commit.
+	 *
+	 * @throws IOException if the isolated fixture cannot be accessed
+	 */
+	@Test
+	public void refusesPatchWithoutDate() throws IOException
+	{
+		Path root = Files.createTempDirectory("upstream-auto-release-patch-");
+		try
+		{
+			Path readme = Files.writeString(root.resolve("README.md"), "# Queue\n\n1. [one.patch](vendor/one.patch)\n");
+			Files.createDirectory(root.resolve("vendor"));
+			Files.writeString(root.resolve("vendor/one.patch"), "From: Fixture <fixture@example.com>\n\none\n");
+			Result refused = invoke("patches", "--readme", readme.toString());
+			requireThat(refused.status, "status").isEqualTo(2);
+			requireThat(refused.output, "output").isEmpty();
+			requireThat(refused.diagnostics, "diagnostics").contains("Date").contains("patches/vendor/one.patch");
 		}
 		finally
 		{
@@ -483,8 +513,8 @@ public final class UpstreamAutoReleaseTest
 			Path readme = Files.writeString(root.resolve("README.md"),
 				"# Queue\n\n1. [one.patch](vendor/one.patch)\n2. [two.patch](vendor/two.patch)\n");
 			Files.createDirectory(root.resolve("vendor"));
-			Files.writeString(root.resolve("vendor/one.patch"), "one\n");
-			Files.writeString(root.resolve("vendor/two.patch"), "two\n");
+			Files.writeString(root.resolve("vendor/one.patch"), PATCH_HEADER + "one\n");
+			Files.writeString(root.resolve("vendor/two.patch"), PATCH_HEADER + "two\n");
 			Result patches = invoke("patches", "--readme", readme.toString());
 			requireThat(patches.status, "patches_status").isEqualTo(0);
 			requireThat(patches.output, "patches_output").isEqualTo(

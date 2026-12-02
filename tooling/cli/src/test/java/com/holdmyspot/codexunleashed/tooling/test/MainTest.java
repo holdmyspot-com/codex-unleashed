@@ -23,6 +23,11 @@ import static io.github.cowwoc.requirements13.java.DefaultJavaValidators.require
 public final class MainTest
 {
 	/**
+	 * The mailbox header that the patch queue requires of every patch.
+	 */
+	private static final String PATCH_HEADER = "From: Fixture <fixture@example.com>\nDate: Mon, 1 Jan 2024 00:00:00 +0000\n\n";
+
+	/**
 	 * Creates independent command-boundary checks.
 	 */
 	public MainTest()
@@ -785,8 +790,8 @@ public final class MainTest
 			Path sourceRoot = manifest.getParent().getParent();
 			Path readme = fixture.write("README.md",
 				"# Queue\n\n1. [one.patch](vendor/one.patch)\n2. [two.patch](vendor/two.patch)\n");
-			fixture.write("vendor/one.patch", "one\n");
-			fixture.write("vendor/two.patch", "two\n");
+			fixture.write("vendor/one.patch", PATCH_HEADER + "one\n");
+			fixture.write("vendor/two.patch", PATCH_HEADER + "two\n");
 			ByteArrayOutputStream output = new ByteArrayOutputStream();
 			ByteArrayOutputStream errors = new ByteArrayOutputStream();
 			try (PrintStream out = new PrintStream(output, true, StandardCharsets.UTF_8);

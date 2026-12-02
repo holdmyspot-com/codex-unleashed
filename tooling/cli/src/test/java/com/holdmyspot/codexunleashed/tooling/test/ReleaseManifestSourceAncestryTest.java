@@ -33,6 +33,11 @@ public final class ReleaseManifestSourceAncestryTest
 	 * Applies the queue's single patch, which adds one file.
 	 */
 	private static final String PATCH = """
+		From: Fixture <fixture@example.com>
+		Date: Mon, 1 Jan 2024 00:00:00 +0000
+		Subject: [PATCH] Add the patched file
+
+		---
 		diff --git a/codex-rs/patched.txt b/codex-rs/patched.txt
 		new file mode 100644
 		--- /dev/null
