@@ -2,7 +2,8 @@
 
 ## Design Goals
 
-- Apply Javadoc checks and companion-type conventions in addition to the portable plugin guidance.
+- Use the same multiline Javadoc format for Java declarations outside the bundled format rule's scope.
+- Identify a companion type's target and omit implementation assertions from its caller's documented contract.
 - Let a reader scan a Javadoc comment's parameters and its exceptions as columns: within each group of `@param` tags and
 	each group of `@throws` tags, every description starts in the same column.
 

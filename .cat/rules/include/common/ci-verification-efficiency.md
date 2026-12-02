@@ -1,0 +1,90 @@
+# CI Verification Efficiency
+
+## Design Goals
+
+- Verify changes to the repository's CI tooling locally before dispatching the workflow that uses it.
+- Keep a full release rehearsal for confirming a candidate whose known failures already pass, not for diagnosing
+	individual tests.
+- Return each run's answer within about 30 minutes of its jobs starting, by splitting work across runners up to the
+	platform's concurrent runner limit.
+
+## Guidance
+
+Size every job so that it finishes within 30 minutes, including compiling, restoring caches and tests. When a run's
+work would take longer on one runner, split it across more jobs, whether it is a full suite, a focused run or a stress
+run: by package, by test target, or by repetition of the same tests (each job running a share of the repeat count).
+Estimate the split from the step durations of a recent comparable run, and when a job exceeds 30 minutes, split its
+work further in the next change to that workflow. Keep each job's fixed cost,
+mainly compilation, small enough that splitting reduces the run's total time. A job whose work cannot be split, such as one compilation that produces
+the artifact every test job uses, may take longer; split every job that can be split.
+
+Before pushing a change that CI will verify, run locally every check that CI would run on it and that does not need
+a native build: the full test suite of each changed tooling module with the build profile and properties CI uses,
+each changed script's test, and the workflow and shell linters. Compiling is not a substitute for running the tests;
+a test fixture that the change invalidates fails only when its tests run.
+
+Order each CI job so that its cheap, independent checks, such as script and tooling unit tests, run before its
+expensive build steps, or in a separate fast job that the expensive jobs depend on, so a defect they catch fails the
+run in minutes.
+
+For a failure that reproduces only on one runner platform, iterate on a live session on that runner through the
+`remote-runner-session` skill instead of dispatching a new run for each attempt; dispatch again once the fix passes
+there.
+
+Before pushing a new CI verification branch, run the repository's blob-size check against the current remote default
+branch and the exact commit to be pushed. The check covers all newly reachable commits, including inherited versions
+of files. If it fails, resolve the offending history before dispatching verification.
+
+For a change that applies to multiple platforms, develop and run the focused check first on the platform that can
+exercise the changed behavior with the shortest expected time to a result. Account for queue time, setup, build
+cache state and test duration. Iterate there until the focused check passes, then roll the verified change out to
+the other affected platforms and run their required checks, in parallel where runner capacity allows. If the failure
+depends on an OS, architecture or runner condition, choose the fastest platform that reproduces it. Independent work
+can continue while the first platform's check runs.
+
+Before dispatching a full release rehearsal or any workflow that runs every test job:
+
+- Confirm that every failure seen in the previous rehearsal now passes in a focused run, a failed-job rerun, or a local
+	test run. Use a focused workflow that runs one package, test binary or test name; add one for a platform that lacks
+	it instead of using a full rehearsal to test a single fix.
+- For a draft rehearsal, pass `dry_run=true`.
+
+Before caching a slow CI setup step, trace which outputs downstream steps consume
+and which side effects the step provides. If a focused job only needs Cargo to
+align workspace versions, verify the existing lockfile first and run the original
+Cargo synchronization and verification when alignment is needed. Compare lockfile
+diffs on identical inputs before rolling out the shortcut. Preserve any release
+gate that consumes the full dependency graph. When restoring Cargo's download
+cache, verify that a producer publishes the corresponding key before relying on
+the restore, and record the actual hit or miss.
+
+For tests that need a ready app-server, build SQLite fixtures from an empty test
+home, close the pools before snapshotting, and give each test its own writable
+copy. Tie reuse to the schema, SQLite and SQLx versions, and fixture configuration.
+Keep separate fresh-home coverage for cold opens and migrations. Measure queue
+wait and execution separately before changing slow migration code.
+
+For a test-only macOS nextest rerun, pass the matching earlier run's ID through `archive_run_id`. For a test-only
+Bazel follow-up on a retained worker, reuse its output base.
+
+For a package-filtered nextest archive, trace each selected test's subprocess
+fixtures to their Cargo binary targets and include the packages that build
+them. Check `binaries-metadata.json` in the archive before interpreting failures
+from a focused run. A missing helper makes that test run inconclusive.
+
+Use the repository's `.github/scripts/run-memory-limited.sh` for a build that can exhaust runner memory.
+
+When the same test fails a gate in two consecutive rehearsals, raising its timeout in the platform's load-timeouts
+patch is an acceptable fix for its cause.
+
+For a named test, the workflow's stress input can repeat only that test under load.
+
+Nextest test jobs inherit upstream's `retries = 1` from `codex-rs/.config/nextest.toml`, so a test that passes on its
+retry already passes the gate, and the log shows its `TRY 1` and `TRY 2` results. Do not add retries on top of
+upstream's.
+
+Bisect a failure across patches only when the comparison that the flaky-tests rule describes shows the test passing
+without our patches.
+
+Do not lower test parallelism to work around load-sensitive failures unless retries do not absorb them; lowered
+parallelism lengthens every shard.

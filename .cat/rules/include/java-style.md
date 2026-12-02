@@ -22,5 +22,4 @@
 
 ### Size and Simplicity
 
-Keep methods under about 80 lines and classes under about 2,000 lines when practical. Extract a coherent responsibility,
-not a mechanical fragment. Prefer simple, direct code over abstractions created only for hypothetical reuse.
+Keep methods under about 80 lines and classes under about 2,000 lines when practical.
