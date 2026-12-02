@@ -499,7 +499,7 @@ jobs:
             done
           ) >> "$evidence/memory-samples.log" 2>&1 &
           memory_monitor=$!
-          trap 'kill "$disk_monitor" "$memory_monitor" 2>/dev/null || true; wait "$disk_monitor" "$memory_monitor" || true' EXIT
+          trap 'kill "$disk_monitor" "$memory_monitor" 2>/dev/null || true; wait "$disk_monitor" "$memory_monitor" || true; cp /tmp/codex-readiness-timing.log "$evidence/" 2>/dev/null || true' EXIT
           cache_args=(--disk_cache=)
           if grep -q -- '--remote_cache=' "$GITHUB_WORKSPACE/user.bazelrc" 2>/dev/null; then
             # The BuildBuddy remote cache serves every action to every shard, as on Linux and Windows. Bazel's no-cache

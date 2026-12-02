@@ -1,0 +1,137 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Wed, 2 Dec 2026 08:40:10 -0500
+Subject: [PATCH] Diagnostic: log how long TUI PTY sessions take to become
+ ready
+
+Records each readiness wait's elapsed time in /tmp/codex-readiness-timing.log, with a 600 second bound and Bazel's eternal timeout.
+---
+ codex-rs/tui/BUILD.bazel                      |  1 +
+ codex-rs/tui/tests/suite/focus_palette.rs     | 21 +++++++++++++++++--
+ codex-rs/tui/tests/suite/reconnect.rs         |  8 ++++++-
+ .../tui/tests/suite/tui_mode_picker_tests.rs  |  4 +++-
+ 4 files changed, 30 insertions(+), 4 deletions(-)
+
+diff --git a/codex-rs/tui/BUILD.bazel b/codex-rs/tui/BUILD.bazel
+index d061d83345..71b70c2c8e 100644
+--- a/codex-rs/tui/BUILD.bazel
++++ b/codex-rs/tui/BUILD.bazel
+@@ -12,6 +12,7 @@ codex_rust_crate(
+         "//codex-rs/rmcp-client:test_stdio_server",
+     ],
+     integration_compile_data_extra = ["src/test_backend.rs"],
++    integration_test_timeout = "eternal",
+     rustc_flags_extra = MACOS_WEBRTC_RUSTC_LINK_FLAGS,
+     test_data_extra = glob([
+         "src/**/*.rs",
+diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
+index 173424cf0a..8f985597d3 100644
+--- a/codex-rs/tui/tests/suite/focus_palette.rs
++++ b/codex-rs/tui/tests/suite/focus_palette.rs
+@@ -17,8 +17,21 @@ use anyhow::ensure;
+ use pretty_assertions::assert_eq;
+ use tempfile::TempDir;
+ 
+-// Full startup continues after the composer first appears and can be slower under Rosetta in CI.
+-const STARTUP_TIMEOUT: Duration = Duration::from_secs(/*secs*/ 30);
++// Diagnostic: every readiness wait appends its elapsed time to a file, and the bound is long enough
++// to see how late a session becomes ready on a loaded runner.
++pub(super) const STARTUP_TIMEOUT: Duration = Duration::from_secs(/*secs*/ 600);
++
++pub(super) fn log_readiness(kind: &str, text: &str, started: Instant) {
++    use std::io::Write;
++    let name = std::thread::current().name().unwrap_or("?").to_string();
++    if let Ok(mut file) = std::fs::OpenOptions::new()
++        .create(true)
++        .append(true)
++        .open("/tmp/codex-readiness-timing.log")
++    {
++        let _ = writeln!(file, "{name}\t{kind}\t{text}\t{}ms", started.elapsed().as_millis());
++    }
++}
+ const FOCUS_INPUT_TIMEOUT: Duration = Duration::from_secs(/*secs*/ 5);
+ const FOCUS_PROBE_INPUT: &str = "focus-palette-24527";
+ 
+@@ -441,12 +454,14 @@ impl PtyCodex {
+     }
+ 
+     pub(super) fn wait_for_startup(&mut self) -> Result<()> {
++        let started = Instant::now();
+         let deadline = Instant::now() + STARTUP_TIMEOUT;
+         while Instant::now() < deadline {
+             self.read_output(Duration::from_millis(/*millis*/ 50))?;
+             self.answer_startup_queries()?;
+ 
+             if self.palette_answered && self.screen_contains("OpenAI Codex") {
++                log_readiness("startup", "OpenAI Codex", started);
+                 return Ok(());
+             }
+ 
+@@ -582,11 +597,13 @@ impl PtyCodex {
+     }
+ 
+     pub(super) fn wait_for_screen(&mut self, text: &str) -> Result<()> {
++        let started = Instant::now();
+         let deadline = Instant::now() + STARTUP_TIMEOUT;
+         while Instant::now() < deadline {
+             self.read_output(Duration::from_millis(/*millis*/ 50))?;
+             self.answer_startup_queries()?;
+             if self.screen_contains(text) {
++                log_readiness("screen", text, started);
+                 return Ok(());
+             }
+             if let Some(status) = self.child.try_wait()? {
+diff --git a/codex-rs/tui/tests/suite/reconnect.rs b/codex-rs/tui/tests/suite/reconnect.rs
+index 920689c224..d9c7b28f15 100644
+--- a/codex-rs/tui/tests/suite/reconnect.rs
++++ b/codex-rs/tui/tests/suite/reconnect.rs
+@@ -1,6 +1,8 @@
+ //! Drives automatic reconnect through the real binary and terminal event loop.
+ 
+ use super::focus_palette::PtyCodex;
++use super::focus_palette::STARTUP_TIMEOUT;
++use super::focus_palette::log_readiness;
+ use super::focus_palette::write_test_config;
+ use anyhow::Result;
+ use anyhow::ensure;
+@@ -224,10 +226,14 @@ async fn automatic_reconnect_restores_draft_and_routes_new_notifications() -> Re
+         "preserved-draft!",
+         "fresh-notification-after-reconnect",
+     ] {
+-        let deadline = Instant::now() + Duration::from_secs(/*secs*/ 60);
++        let started = Instant::now();
++        let deadline = Instant::now() + STARTUP_TIMEOUT;
+         while !terminal.screen_contains(expected) && Instant::now() < deadline {
+             terminal.read_output(Duration::from_millis(/*millis*/ 20))?;
+         }
++        if terminal.screen_contains(expected) {
++            log_readiness("reconnect", expected, started);
++        }
+         ensure!(
+             terminal.screen_contains(expected),
+             "missing {expected}; screen:\n{}",
+diff --git a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs b/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
+index 94075b7327..0034127296 100644
+--- a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
++++ b/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
+@@ -20,7 +20,8 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
+         let mut terminal = PtyCodex::start(&root, home, &[])?;
+         terminal.wait_for_startup()?;
+         // The header precedes session setup; wait for the thread ID before sending commands.
+-        let deadline = Instant::now() + Duration::from_secs(/*secs*/ 60);
++        let started = Instant::now();
++        let deadline = Instant::now() + STARTUP_TIMEOUT;
+         loop {
+             terminal.read_output(Duration::from_millis(/*millis*/ 50))?;
+             terminal.answer_startup_queries()?;
+@@ -29,6 +30,7 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
+                 .split_whitespace()
+                 .any(|word| uuid::Uuid::parse_str(word).is_ok())
+             {
++                log_readiness("thread-id", "uuid", started);
+                 break;
+             }
+             ensure!(
+-- 
+2.43.0
+
