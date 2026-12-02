@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Wed, 2 Dec 2026 08:02:31 -0500
+Subject: [PATCH] Start the rescheduled notification timer before the test
+ advances the clock
+
+`notification_test_delay_rejects_cancelled_and_rescheduled_timers` runs on
+Tokio's paused clock. A timer task registers its five-second sleep when it
+first runs, and the test reached `advance` after its final
+`schedule_config_notification_test` without letting the new task run if the
+save in between did not suspend. A sleep registered after the clock moved did
+not fire within the five seconds advanced, and the assertion at
+`config_panel_tests.rs:394` failed on a macOS Intel run (46807962220) and on a
+Linux Bazel run (46839756285, passed on retry).
+
+The test now yields once after the final schedule, as it does after the
+earlier ones.
+---
+ codex-rs/tui/src/app/config_panel_tests.rs | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/codex-rs/tui/src/app/config_panel_tests.rs b/codex-rs/tui/src/app/config_panel_tests.rs
+index 50e03c80d2..d1342acaaa 100644
+--- a/codex-rs/tui/src/app/config_panel_tests.rs
++++ b/codex-rs/tui/src/app/config_panel_tests.rs
+@@ -381,6 +381,11 @@ async fn notification_test_delay_rejects_cancelled_and_rescheduled_timers() -> R
+     ));
+ 
+     app.schedule_config_notification_test();
++    // The timer task starts its five-second sleep when it first runs, so let it run before the
++    // clock moves, as above. Nothing guarantees that the save below suspends the test long
++    // enough for that, and a sleep that starts after the clock moved does not fire within the
++    // five seconds that the test advances.
++    tokio::task::yield_now().await;
+     app.save_config_preference(
+         &mut tui,
+         ConfigPreference::Toggle {
+-- 
+2.43.0
+

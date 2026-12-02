@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Wed, 2 Dec 2026 08:02:31 -0500
+Subject: [PATCH] Wait for git enrichment in the ephemeral thread prewarm test
+ instead of sleeping
+
+`ephemeral_system_thread_prewarm_skips_and_turn_observes_fresh_state` asked
+`test_sync_tool` to sleep one second after the model's first tool call and
+assumed the turn's git enrichment had finished by then. Git status for a turn
+is deferred until the turn starts, so on a loaded Windows ARM64 runner
+(rehearsal 46700667625, shard 11) the enrichment took 11 to 12 seconds and the
+test failed on both tries. Alone it passes in about 4 seconds.
+
+The call now sets `wait_for_git_enrichment`, so the tool returns when the
+enrichment the test asserts on has finished. The turn's own timeout still
+bounds the wait.
+---
+ codex-rs/core/tests/suite/git_enrichment.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/codex-rs/core/tests/suite/git_enrichment.rs b/codex-rs/core/tests/suite/git_enrichment.rs
+index 1569654c60..1b11e703b0 100644
+--- a/codex-rs/core/tests/suite/git_enrichment.rs
++++ b/codex-rs/core/tests/suite/git_enrichment.rs
+@@ -532,7 +532,7 @@ async fn ephemeral_system_thread_prewarm_skips_and_turn_observes_fresh_state(
+                 ev_function_call(
+                     "wait-for-git",
+                     "test_sync_tool",
+-                    r#"{"sleep_after_ms":1000}"#,
++                    r#"{"wait_for_git_enrichment":true}"#,
+                 ),
+                 ev_completed("resp-1"),
+             ],
+-- 
+2.43.0
+

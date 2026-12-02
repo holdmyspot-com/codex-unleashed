@@ -160,6 +160,9 @@ The release applies these patches in this order:
 146. [flaky-tests/non-tty-ctrl-c-readiness-polls.patch](holdmyspot-com/codex-unleashed/flaky-tests/non-tty-ctrl-c-readiness-polls.patch)
 147. [flaky-tests/daybreak-exec-sse-server.patch](holdmyspot-com/codex-unleashed/flaky-tests/daybreak-exec-sse-server.patch)
 148. [flaky-tests/tui-session-readiness-bound.patch](holdmyspot-com/codex-unleashed/flaky-tests/tui-session-readiness-bound.patch)
+149. [flaky-tests/git-enrichment-wait.patch](holdmyspot-com/codex-unleashed/flaky-tests/git-enrichment-wait.patch)
+150. [flaky-tests/daemon-startup-resume-picker-bound.patch](holdmyspot-com/codex-unleashed/flaky-tests/daemon-startup-resume-picker-bound.patch)
+151. [flaky-tests/config-panel-notification-timer-start.patch](holdmyspot-com/codex-unleashed/flaky-tests/config-panel-notification-timer-start.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 
