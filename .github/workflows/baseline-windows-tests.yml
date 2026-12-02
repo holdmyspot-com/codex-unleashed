@@ -511,17 +511,14 @@ jobs:
           DEV_DRIVE_SCRIPT: ${{ steps.dev-drive-script.outputs.path }}
         run: '& $env:DEV_DRIVE_SCRIPT'
 
-      - name: Point Cargo's target directory and the temporary directory at the Dev Drive
+      # The tests' temporary directory is not on the Dev Drive: run-windows-selected-test.sh puts it on the system drive.
+      - name: Point Cargo's target directory at the Dev Drive
         if: inputs.package != '' && steps.dev-drive.outcome == 'success'
         run: |
           set -euo pipefail
           build_root="$CI_BUILD_ROOT"
-          mkdir -p "$build_root/cargo-target" "$build_root/tmp"
-          {
-            printf 'CARGO_TARGET_DIR=%s\n' "$build_root/cargo-target"
-          } >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/tmp"
-          { printf 'TEMP=%s\n' "$RUNNER_TEMP/tmp"; printf 'TMP=%s\n' "$RUNNER_TEMP/tmp"; printf 'TMPDIR=%s\n' "$RUNNER_TEMP/tmp"; } >> "$GITHUB_ENV"
+          mkdir -p "$build_root/cargo-target"
+          printf 'CARGO_TARGET_DIR=%s\n' "$build_root/cargo-target" >> "$GITHUB_ENV"
 
       - name: Warn when no Dev Drive is available
         if: inputs.package != '' && steps.dev-drive.outcome != 'success'

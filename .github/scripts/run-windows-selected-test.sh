@@ -7,13 +7,26 @@
 # selected PowerShell script, which has no archive and needs no ARCHIVE_FILE. A run covers only the hash partition
 # SHARD_INDEX of SHARD_COUNT when SHARD_COUNT is above 1.
 #
-# Environment: GITHUB_WORKSPACE (holds the upstream checkout), RUNNER_TEMP, TARGET, TEST_PACKAGE (packages or
-# --workspace), TEST_FILTER, TEST_SCRIPT, STRESS_COUNT, SHARD_INDEX and SHARD_COUNT (both optional).
+# A run sets TEMP, TMP and TMPDIR to a directory on the system drive for the tests it starts.
+#
+# Environment: GITHUB_WORKSPACE (holds the upstream checkout), RUNNER_TEMP, SYSTEMDRIVE, TARGET, TEST_PACKAGE (packages
+# or --workspace), TEST_FILTER, TEST_SCRIPT, STRESS_COUNT, SHARD_INDEX and SHARD_COUNT (both optional).
 set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 mode=${1:?mode: archive or run}
 archive=${2:-}
+
+if [[ "$mode" == run ]]; then
+  # The Windows sandbox tests fail with HRESULT 0x8007000F when their temporary files are on a Dev Drive that does not
+  # allow the BFS filesystem filter. Some hosted images format D:, which holds RUNNER_TEMP, as such a Dev Drive, and the
+  # build job's own temporary directory is on whichever Dev Drive its setup selected. The system drive is never a Dev
+  # Drive.
+  test_temp="$(cygpath -u "${SYSTEMDRIVE:?}\\")codex-test-temp"
+  mkdir -p "$test_temp"
+  TEMP=$(cygpath -w "$test_temp")
+  export TEMP TMP="$TEMP" TMPDIR="$TEMP"
+fi
 
 if [[ -n "$TEST_SCRIPT" ]]; then
   [[ "$mode" == run ]] || { printf 'A script selection has no archive to build.\n' >&2; exit 1; }
