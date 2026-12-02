@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
-Date: Wed, 2 Dec 2026 09:07:38 -0500
-Subject: [PATCH] Give the TUI PTY tests three minutes for a session to become
+Date: Wed, 02 Dec 2026 10:01:53 -0500
+Subject: [PATCH] Give the TUI PTY tests ten minutes for a session to become
  ready
 
 The PTY tests in tui-all-test wait for screen text that appears only once
@@ -11,9 +11,10 @@ tui-unit-tests shards on a 4-CPU Intel macOS runner, up to 13 of its tests
 stayed on the welcome screen for those 30 seconds, and the mode-picker test
 has needed 46 seconds to show its thread ID on a loaded ARM64 runner.
 
-Each wait still returns as soon as its text appears; its bound is now 180
-seconds, about four times the slowest passing readiness time seen, and only
-stops a session that never becomes ready. The mode-picker thread wait and
+Each wait still returns as soon as its text appears; its bound is now 600
+seconds, over three times the slowest passing readiness time seen (182 s
+across 580 waits on loaded Intel runners), and only stops a session that
+never becomes ready. The mode-picker thread wait and
 the reconnect test's per-step waits use the same bound, and the TUI
 integration tests get Bazel's long timeout so the suite is not stopped while
 a slow session starts.
@@ -39,8 +40,8 @@ index d061d83345..a604d23ad1 100644
          "//codex-rs/rmcp-client:test_stdio_server",
      ],
      integration_compile_data_extra = ["src/test_backend.rs"],
-+    # The PTY tests wait up to three minutes for a session on a loaded runner, so the suite needs
-+    # more than the default five minutes.
++    # The PTY tests wait up to ten minutes for a session on a loaded runner and the passing suite
++    # takes up to eight, so the suite needs more than the default five minutes.
 +    integration_test_timeout = "long",
      rustc_flags_extra = MACOS_WEBRTC_RUSTC_LINK_FLAGS,
      test_data_extra = glob([
@@ -57,10 +58,10 @@ index 173424cf0a..9c0d0efd5b 100644
 -const STARTUP_TIMEOUT: Duration = Duration::from_secs(/*secs*/ 30);
 +// Every wait bounded by this returns as soon as its screen text appears, so the bound only stops a
 +// session that never becomes ready. Full startup continues after the composer first appears: with
-+// `tui-all-test` next to the `tui-unit-tests` shards on a 4-CPU Intel macOS runner, up to 13 tests
-+// stayed on the welcome screen for more than 30 seconds, and the mode-picker test has needed 46
-+// seconds to show its thread ID.
-+pub(super) const STARTUP_TIMEOUT: Duration = Duration::from_secs(/*secs*/ 180);
++// `tui-all-test` next to the `tui-unit-tests` shards on a 4-CPU Intel macOS runner, the slowest
++// wait that still succeeded took 182 seconds (580 waits measured), and 600 seconds is over three
++// times that.
++pub(super) const STARTUP_TIMEOUT: Duration = Duration::from_secs(/*secs*/ 600);
  const FOCUS_INPUT_TIMEOUT: Duration = Duration::from_secs(/*secs*/ 5);
  const FOCUS_PROBE_INPUT: &str = "focus-palette-24527";
  
