@@ -472,7 +472,8 @@ jobs:
             done
           ) >> "$evidence/disk-usage.log" 2>&1 &
           disk_monitor=$!
-          # Memory, swap and pressure every 10 seconds, to show whether memory pressure or swapping slows the tests.
+          # Swap-in and swap-out rates (vmstat), memory and pressure every 10 seconds, to show whether swapping slows the tests;
+          # the memory sampler that fit-linux-build-memory.sh starts writes memory-samples.log.
           (
             while true; do
               date -u +'%Y-%m-%dT%H:%M:%SZ'
@@ -481,7 +482,7 @@ jobs:
               cat /proc/pressure/memory /proc/pressure/cpu 2>/dev/null || true
               sleep 8
             done
-          ) >> "$evidence/memory-samples.log" 2>&1 &
+          ) >> "$evidence/vmstat-samples.log" 2>&1 &
           memory_monitor=$!
           trap 'kill "$disk_monitor" "$memory_monitor" $(jobs -p) 2>/dev/null || true; wait "$disk_monitor" "$memory_monitor" || true' EXIT
           mapfile -t ci_args < "$evidence/ci-flags.txt"
