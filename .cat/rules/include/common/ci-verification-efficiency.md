@@ -79,8 +79,11 @@ readiness logic rather than its timeout: replace a fixed sleep or a check that r
 actual marker, event or state the test asserts. Keep a timeout on every such wait so that a broken test fails instead of
 hanging, and set it well above the slowest observed passing time, several times that time, because it is only a
 fallback. Raising a timeout is not a fix for a race or a fixed sleep. When the root cause is genuinely slow work rather
-than a wait, report it instead of raising the timeout. Prove a race fix with a stress run of the test that failed
-within that run's repeat count before the fix.
+than a wait, report it instead of raising the timeout. Prove the fix under the load the failing gate actually produces:
+the same runner type, test parallelism and co-scheduled targets, without synthetic load such as CPU spinners, repeated
+often enough that the test failed within that repeat count before the fix. Synthetic load exaggerates contention beyond
+any real run, so a failure that occurs only under it is no evidence against the fix. Use synthetic load only as a
+separate diagnostic, and do not judge slowness under it as a product defect without reporting it as such.
 
 For a named test, the workflow's stress input can repeat only that test under load.
 
