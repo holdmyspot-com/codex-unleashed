@@ -7,7 +7,8 @@
 # selected PowerShell script, which has no archive and needs no ARCHIVE_FILE. A run covers only the hash partition
 # SHARD_INDEX of SHARD_COUNT when SHARD_COUNT is above 1.
 #
-# A run sets TEMP, TMP and TMPDIR to a directory on the system drive for the tests it starts.
+# A run sets TEMP, TMP and TMPDIR for the tests it starts: to a directory under RUNNER_TEMP, or to one on the system
+# drive when RUNNER_TEMP is on a Dev Drive.
 #
 # Environment: GITHUB_WORKSPACE (holds the upstream checkout), RUNNER_TEMP, SYSTEMDRIVE, TARGET, TEST_PACKAGE (packages
 # or --workspace), TEST_FILTER, TEST_SCRIPT, STRESS_COUNT, SHARD_INDEX and SHARD_COUNT (both optional).
@@ -18,14 +19,26 @@ mode=${1:?mode: archive or run}
 archive=${2:-}
 
 if [[ "$mode" == run ]]; then
+  # The tests' temporary files go under RUNNER_TEMP, which hosted images place on a local disk. With them on the system
+  # drive instead, 10 Windows ARM64 tests that start commands timed out on both tries in full-workspace runs
+  # 46887839500 and 46887853101, although they took 3 to 68 seconds and passed in the strict rehearsal 46700667625.
   # The Windows sandbox tests fail with HRESULT 0x8007000F when their temporary files are on a Dev Drive that does not
-  # allow the BFS filesystem filter. Some hosted images format D:, which holds RUNNER_TEMP, as such a Dev Drive, and the
-  # build job's own temporary directory is on whichever Dev Drive its setup selected. The system drive is never a Dev
-  # Drive.
-  test_temp="$(cygpath -u "${SYSTEMDRIVE:?}\\")codex-test-temp"
+  # allow the BFS filesystem filter, and some hosted images format the drive that holds RUNNER_TEMP as one, so that case
+  # uses the system drive, which is never a Dev Drive. The Dev Drive test is the one upstream's setup-dev-drive.ps1 uses.
+  # The system-drive directory name has no hyphen, because the Cursor session detection decodes a project directory name
+  # by splitting it at every hyphen and rejoins only a few components, so a directory called codex-test-temp made five
+  # of its tests fail.
+  temp_drive=$(cygpath -w "$RUNNER_TEMP")
+  temp_drive=${temp_drive:0:2}
+  if MSYS2_ARG_CONV_EXCL='*' fsutil.exe devdrv query "$temp_drive" > /dev/null 2>&1; then
+    test_temp="$(cygpath -u "${SYSTEMDRIVE:?}\\")codextemp"
+  else
+    test_temp="$RUNNER_TEMP/tmp"
+  fi
   mkdir -p "$test_temp"
   TEMP=$(cygpath -w "$test_temp")
   export TEMP TMP="$TEMP" TMPDIR="$TEMP"
+  printf 'The tests use %s for temporary files.\n' "$TEMP"
 fi
 
 if [[ -n "$TEST_SCRIPT" ]]; then
