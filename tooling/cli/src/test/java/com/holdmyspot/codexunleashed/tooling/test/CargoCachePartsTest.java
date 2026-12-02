@@ -5,13 +5,19 @@ import com.holdmyspot.codexunleashed.tooling.CargoCacheParts;
 import com.holdmyspot.codexunleashed.tooling.DefaultToolingScope;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.WatchEvent;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
 import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -21,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.testng.SkipException;
 import org.testng.annotations.Test;
@@ -28,6 +35,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 import static io.github.cowwoc.requirements13.java.DefaultJavaValidators.requireThat;
+import static java.nio.file.StandardWatchEventKinds.ENTRY_CREATE;
+import static java.nio.file.StandardWatchEventKinds.ENTRY_DELETE;
+import static java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY;
+import static java.nio.file.StandardWatchEventKinds.OVERFLOW;
 
 /** Verifies real grouped tar transfers against an in-process registry that answers ORAS commands. */
 public final class CargoCachePartsTest
@@ -412,6 +423,40 @@ public final class CargoCachePartsTest
     }
 
     /**
+     * Keeps every extracted blob present in the pull's layout while the next batch downloads: ORAS copies each blob
+     * that its destination lacks, so a blob that went missing for a moment would be downloaded again and could
+     * collide with the extraction that replaces it (Linux run 46774323361).
+     *
+     * @throws IOException if fixture storage, archive or watch operations fail
+     * @throws SkipException if the file system does not report the layout's changes promptly
+     */
+    @Test public void pullKeepsExtractedBlobsPresent() throws IOException
+    {
+        try (Fixture fixture = new Fixture())
+        {
+            fixture.writeUnits();
+            requireThat(fixture.run("push", "repo:all", "repo:all", "codex"), "push").isEqualTo(0);
+            try (Stream<Path> paths = Files.walk(fixture.target))
+            {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList())
+                    if (!path.equals(fixture.target)) Files.delete(path);
+            }
+            try (LayoutWatch watch = new LayoutWatch())
+            {
+                fixture.registry.watch = watch;
+                requireThat(fixture.run("pull", "repo:all", "repo:all", "bootstrap"), "pull").isEqualTo(0);
+                // One batch of every group but the metadata group, which then downloads while that batch extracts.
+                requireThat(fixture.registry.downloads, "downloads").isEqualTo(2);
+                if (!watch.observed)
+                    throw new SkipException("The file system did not report the layout's changes promptly");
+                requireThat(watch.recreated(), "blobsRecreatedAfterRemoval").isEmpty();
+            }
+            requireThat(Files.readString(fixture.target.resolve("ci-test/deps/libserde-0123456789abcdef.rlib")),
+                "restored").isEqualTo("serde");
+        }
+    }
+
+    /**
      * Publishes a dependency layer with only third-party units, reusing the full layer's archives, re-uploads only
      * the group of a changed unit, and restores dependencies without workspace outputs.
      *
@@ -726,6 +771,8 @@ public final class CargoCachePartsTest
         private int uploads;
         /** Copies from the registry. */
         private int downloads;
+        /** Observes the destination layout of each copy from the registry, or null. */
+        private LayoutWatch watch;
         /**
          * Creates a registry over an owned root.
          *
@@ -822,9 +869,25 @@ public final class CargoCachePartsTest
             byte[] manifest = Files.readAllBytes(root.resolve("manifest-" + manifestHex));
             // Like oras, copy nothing below a manifest that the destination already holds.
             if (Files.exists(blobs.resolve(manifestHex))) return new CargoCacheParts.Result(0, "", "");
-            for (String digest : blobs(manifest))
-                if (!Files.exists(blobs.resolve(digest))) Files.copy(root.resolve("blob-" + digest), blobs.resolve(digest));
+            if (watch != null) watch.start(blobs);
+            Set<String> earlier = new TreeSet<>();
+            if (watch != null) earlier.addAll(watch.copies.keySet());
+            List<String> digests = blobs(manifest);
+            for (String digest : digests)
+            {
+                if (Files.exists(blobs.resolve(digest))) continue;
+                Files.copy(root.resolve("blob-" + digest), blobs.resolve(digest));
+                if (watch != null) watch.copied(digest);
+            }
             Files.write(blobs.resolve(manifestHex), manifest);
+            if (watch == null) return new CargoCacheParts.Result(0, "", "");
+            watch.copied(manifestHex);
+            if (watch.copies.keySet().containsAll(digests))
+            {
+                // This copy completes the pull's downloads; the layers downloaded earlier extract meanwhile.
+                earlier.retainAll(digests.subList(1, digests.size()));
+                watch.finish(blobs, earlier);
+            }
             return new CargoCacheParts.Result(0, "", "");
         }
 
@@ -852,6 +915,152 @@ public final class CargoCachePartsTest
         private static String hex(byte[] bytes)
         {
             return HexFormat.of().formatHex(CargoCacheKeys.digest().digest(bytes));
+        }
+    }
+
+    /**
+     * Records the files that appear in a pull's layout from its first download until its last, telling the blobs that
+     * a download copied from those that the pull created again after removing them. A recreated blob was missing for a
+     * moment, during which a concurrent {@code oras cp} would have copied it again.
+     */
+    private static final class LayoutWatch implements AutoCloseable
+    {
+        /** Longest wait for the earlier batches to extract and for the file system to report the changes. */
+        private static final Duration TIMEOUT = Duration.ofSeconds(30);
+        /** File whose creation, reported after every earlier change, shows that all of them were reported. */
+        private static final String SENTINEL = "sentinel";
+        /** Times the registry copied each blob into the layout. */
+        private final Map<String, Integer> copies = new HashMap<>();
+        /** Times each file appeared in the layout. */
+        private final Map<String, Integer> creations = new HashMap<>();
+        /** Reports the layout's changes, or null before the first download. */
+        private WatchService service;
+        /** Whether every change up to the end of the last download was reported. */
+        private boolean observed;
+
+        /** Creates an idle watch. */
+        private LayoutWatch()
+        {
+        }
+
+        /**
+         * Starts watching a pull's layout, if not already watching it.
+         *
+         * @param blobs the layout's blob directory
+         * @throws IOException if the directory cannot be watched
+         */
+        private void start(Path blobs) throws IOException
+        {
+            if (service != null) return;
+            service = blobs.getFileSystem().newWatchService();
+            blobs.register(service, ENTRY_CREATE, ENTRY_MODIFY, ENTRY_DELETE);
+        }
+
+        /**
+         * Counts one copy of a blob into the layout.
+         *
+         * @param digest the blob's hexadecimal digest
+         */
+        private void copied(String digest)
+        {
+            copies.merge(digest, 1, Integer::sum);
+        }
+
+        /**
+         * Waits until the given blobs are extracted, which leaves each one empty, records every change reported until
+         * then and stops watching. Leaves {@link #observed} false if either does not happen within {@link #TIMEOUT}.
+         *
+         * @param blobs the layout's blob directory
+         * @param extracted hexadecimal digests of the blobs that earlier downloads copied
+         * @throws IOException if the layout cannot be read or written, or the wait is interrupted
+         */
+        private void finish(Path blobs, Set<String> extracted) throws IOException
+        {
+            long deadline = System.nanoTime() + TIMEOUT.toNanos();
+            while (!emptied(blobs, extracted))
+                if (!record(deadline)) return;
+            Files.createFile(blobs.resolve(SENTINEL));
+            Files.delete(blobs.resolve(SENTINEL));
+            while (!creations.containsKey(SENTINEL))
+                if (!record(deadline)) return;
+            observed = true;
+            close();
+        }
+
+        /**
+         * Returns whether every given blob is empty.
+         *
+         * @param blobs the layout's blob directory
+         * @param digests hexadecimal digests
+         * @return false if any of them is missing or holds bytes
+         * @throws IOException if a blob's size cannot be read
+         */
+        private static boolean emptied(Path blobs, Set<String> digests) throws IOException
+        {
+            for (String digest : digests)
+            {
+                try
+                {
+                    if (Files.size(blobs.resolve(digest)) != 0) return false;
+                }
+                catch (NoSuchFileException missing)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /**
+         * Waits for the next reported changes and counts the files they create.
+         *
+         * @param deadline {@link System#nanoTime()} after which to stop waiting
+         * @return false if no change was reported before the deadline
+         * @throws IOException if the file system lost changes or the wait is interrupted
+         */
+        private boolean record(long deadline) throws IOException
+        {
+            WatchKey key;
+            try
+            {
+                key = service.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+            }
+            catch (InterruptedException interrupted)
+            {
+                Thread.currentThread().interrupt();
+                throw new InterruptedIOException("Interrupted while watching the pull's layout");
+            }
+            if (key == null) return false;
+            for (WatchEvent<?> event : key.pollEvents())
+            {
+                if (event.kind() == OVERFLOW) throw new IOException("The file system lost the layout's changes");
+                if (event.kind() == ENTRY_CREATE)
+                    creations.merge(event.context().toString(), event.count(), Integer::sum);
+            }
+            key.reset();
+            return true;
+        }
+
+        /**
+         * Returns the blobs that appeared more often than the registry copied them.
+         *
+         * @return hexadecimal digests
+         */
+        private Set<String> recreated()
+        {
+            Set<String> recreated = new TreeSet<>();
+            for (Map.Entry<String, Integer> creation : creations.entrySet())
+            {
+                String name = creation.getKey();
+                if (!name.equals(SENTINEL) && creation.getValue() > copies.getOrDefault(name, 0))
+                    recreated.add(name);
+            }
+            return recreated;
+        }
+
+        @Override public void close() throws IOException
+        {
+            if (service != null) service.close();
         }
     }
 }

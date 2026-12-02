@@ -1619,7 +1619,10 @@ public final class CargoCacheParts
         }
 
         /**
-         * Replaces a blob, if any, with an empty placeholder.
+         * Empties a blob in place, creating it if absent, so that it stands as a placeholder.
+         * <p>
+         * The blob's path never goes missing: a pull empties each extracted blob while {@code oras cp} downloads the
+         * next batch, and ORAS would download again a blob that it found missing.
          *
          * @param digest the blob's digest
          * @throws IOException if the placeholder cannot be written
@@ -1627,8 +1630,10 @@ public final class CargoCacheParts
         private void placeholder(String digest) throws IOException
         {
             Path blob = blob(digest);
-            delete(blob);
-            Files.createFile(blob);
+            // ORAS stores each blob read-only.
+            if (Files.isRegularFile(blob, LinkOption.NOFOLLOW_LINKS) && !Files.isWritable(blob))
+                blob.toFile().setWritable(true);
+            Files.write(blob, new byte[0]);
         }
 
         /**
