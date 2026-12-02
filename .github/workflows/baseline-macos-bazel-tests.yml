@@ -20,7 +20,7 @@ on:
         type: boolean
         default: false
       debug_public_key:
-        description: Public SSH key for connecting to the selected runner before the manual external-editor diagnostic
+        description: Public SSH key for connecting to each selected runner before its tests start; a focused test requires it
         type: string
         default: ""
       stress_count:
@@ -221,7 +221,7 @@ jobs:
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           cp restart-metadata/.github/upstream-ref "$evidence/upstream-ref"
           cp restart-metadata/.github/scripts/buildbuddy-cache.sh "$RUNNER_TEMP/"
-          if [[ "${{ inputs.external_editor_test_only || inputs.idle_eviction_test_only }}" == true ]]; then
+          if [[ "${{ inputs.debug_public_key != '' }}" == true ]]; then
             cp restart-metadata/.github/scripts/release-debug-session.sh "$RUNNER_TEMP/"
             cp -R restart-metadata/.github/actions/debug-failed-runner "$RUNNER_TEMP/macos-bazel-debug-action"
           fi
@@ -425,13 +425,13 @@ jobs:
             2>&1 | tee "$evidence/cc-cache-restore.log"
 
       - name: Prepare the focused debug handshake
-        if: ${{ inputs.external_editor_test_only || inputs.idle_eviction_test_only }}
+        if: ${{ inputs.debug_public_key != '' }}
         run: |
           bash "$RUNNER_TEMP/release-debug-session.sh" prepare \
             "$RUNNER_TEMP/macos-bazel-debug-action" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/baseline-macos-bazel-evidence"
 
       - name: Connect before the focused test
-        if: ${{ inputs.external_editor_test_only || inputs.idle_eviction_test_only }}
+        if: ${{ inputs.debug_public_key != '' }}
         uses: ./.github/actions/debug-failed-runner
         with:
           public-key: ${{ inputs.debug_public_key }}
@@ -439,7 +439,7 @@ jobs:
           artifact-suffix: -${{ matrix.platform.target }}
 
       - name: Wait for authenticated debug-client readiness
-        if: ${{ inputs.external_editor_test_only || inputs.idle_eviction_test_only }}
+        if: ${{ inputs.debug_public_key != '' }}
         run: bash "$RUNNER_TEMP/release-debug-session.sh" wait-for-client "$RUNNER_TEMP/baseline-macos-bazel-evidence"
 
       - name: Run the maintained Bazel package shard
