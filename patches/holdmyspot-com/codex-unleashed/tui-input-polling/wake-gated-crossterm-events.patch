@@ -1,0 +1,346 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Wed, 2 Dec 2026 08:14:53 +0000
+Subject: [PATCH] Poll crossterm's event stream only after it wakes the TUI
+
+On a macOS host whose CPU cores are all busy, the TUI main thread barely ran
+during startup: a sample of a stuck process had it in StartupDraftPump::run_until
+-> TuiEventStream::poll_crossterm_event -> crossterm EventStream::poll_next ->
+try_lock_event_reader_for -> parking_lot lock_slow -> SpinWait::spin ->
+thread_yield -> swtch_pri, for 385 of 389 samples. EventStream::poll_next begins
+every poll with a zero-timeout lock of the global event reader, and the reader
+thread holds that lock while it waits in kevent, so each poll spins and yields.
+Each yield depresses the thread's priority under load, and the tui-all-test
+startup tests missed their 30 second readiness wait. Unmodified upstream fails
+the same way.
+
+CrosstermEventSource now wraps the EventStream in WakeGatedStream, which hands a
+poll to the EventStream only for the first poll, after the EventStream woke its
+consumer, and after it returned an item. The EventStream wakes its consumer
+whenever input arrives, so every other poll could not have found an event and
+now returns Pending without taking the lock. The gate gives the EventStream its
+own waker, which also keeps the wake task pointed at the current consumer.
+Dropping the source still drops the EventStream, so stdin is handed off as
+before.
+---
+ codex-rs/tui/src/tui.rs              |   1 +
+ codex-rs/tui/src/tui/event_stream.rs |  11 +-
+ codex-rs/tui/src/tui/wake_gate.rs    | 262 +++++++++++++++++++++++++++
+ 3 files changed, 271 insertions(+), 3 deletions(-)
+ create mode 100644 codex-rs/tui/src/tui/wake_gate.rs
+
+diff --git a/codex-rs/tui/src/tui.rs b/codex-rs/tui/src/tui.rs
+index d6e5a8fd21..72e99c4b59 100644
+--- a/codex-rs/tui/src/tui.rs
++++ b/codex-rs/tui/src/tui.rs
+@@ -95,6 +95,7 @@ mod terminal_stderr;
+ #[cfg(test)]
+ pub(crate) mod test_support;
+ mod tmux;
++mod wake_gate;
+ #[cfg(any(windows, test))]
+ mod windows_console;
+ #[cfg(any(windows, test))]
+diff --git a/codex-rs/tui/src/tui/event_stream.rs b/codex-rs/tui/src/tui/event_stream.rs
+index 391ed7b0ce..dbddda1949 100644
+--- a/codex-rs/tui/src/tui/event_stream.rs
++++ b/codex-rs/tui/src/tui/event_stream.rs
+@@ -36,6 +36,7 @@ use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
+ 
+ use super::TuiEvent;
+ use super::size_monitor::SizeMonitor;
++use super::wake_gate::WakeGatedStream;
+ 
+ /// Result type produced by an event source.
+ pub type EventResult = std::io::Result<Event>;
+@@ -126,15 +127,19 @@ impl<S: EventSource + Default> EventBroker<S> {
+ 
+ /// Real crossterm-backed event source.
+ pub struct CrosstermEventSource {
++    // Crossterm's `EventStream` spins and yields the polling thread whenever its reader thread
++    // holds the event reader, so it is polled only after it has woken this source.
+     #[cfg(not(windows))]
+-    events: crossterm::event::EventStream,
++    events: WakeGatedStream<crossterm::event::EventStream>,
+     #[cfg(windows)]
+-    events: super::windows_key_sequence::WindowsKeySequence<crossterm::event::EventStream>,
++    events: super::windows_key_sequence::WindowsKeySequence<
++        WakeGatedStream<crossterm::event::EventStream>,
++    >,
+ }
+ 
+ impl Default for CrosstermEventSource {
+     fn default() -> Self {
+-        let events = crossterm::event::EventStream::new();
++        let events = WakeGatedStream::new(crossterm::event::EventStream::new());
+         Self {
+             #[cfg(not(windows))]
+             events,
+diff --git a/codex-rs/tui/src/tui/wake_gate.rs b/codex-rs/tui/src/tui/wake_gate.rs
+new file mode 100644
+index 0000000000..2988949294
+--- /dev/null
++++ b/codex-rs/tui/src/tui/wake_gate.rs
+@@ -0,0 +1,262 @@
++//! Polls a stream only after it has woken its consumer.
++//!
++//! Crossterm's `EventStream` begins every `poll_next` by locking its global event reader with a
++//! zero timeout. Its own reader thread holds that lock while it waits for input, so the attempt
++//! spins and yields the polling thread before it gives up. When every CPU core is busy, each of
++//! those yields lowers the priority of the thread that drives startup, and the TUI misses its
++//! readiness deadline. The stream wakes its consumer when input arrives, so a poll that no wake
++//! preceded cannot find an event and only pays for the spin.
++//!
++//! [`WakeGatedStream`] forwards a poll to the inner stream only for the first poll, after the
++//! inner stream has woken its consumer, and after the inner stream returned an item. Every other
++//! poll returns `Pending` without touching the inner stream.
++
++use std::pin::Pin;
++use std::sync::Arc;
++use std::sync::Mutex;
++use std::sync::atomic::AtomicBool;
++use std::sync::atomic::Ordering;
++use std::task::Context;
++use std::task::Poll;
++use std::task::Wake;
++use std::task::Waker;
++
++use tokio_stream::Stream;
++
++/// State shared between the gate and the waker that it hands to the inner stream.
++struct WakeGate {
++    /// Whether the inner stream may have an item. Cleared when the gate polls the inner stream.
++    inner_may_be_ready: AtomicBool,
++    /// Waker of the task that polls the gate, woken when the inner stream wakes the gate.
++    consumer: Mutex<Option<Waker>>,
++}
++
++impl WakeGate {
++    fn register_consumer(&self, waker: &Waker) {
++        let mut consumer = self
++            .consumer
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner);
++        if !consumer
++            .as_ref()
++            .is_some_and(|registered| registered.will_wake(waker))
++        {
++            *consumer = Some(waker.clone());
++        }
++    }
++}
++
++impl Wake for WakeGate {
++    fn wake(self: Arc<Self>) {
++        self.wake_by_ref();
++    }
++
++    fn wake_by_ref(self: &Arc<Self>) {
++        // Raise the flag before reading the consumer. A consumer that registers after this read
++        // then observes the flag on its next poll.
++        self.inner_may_be_ready.store(true, Ordering::Release);
++        let consumer = self
++            .consumer
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner)
++            .clone();
++        if let Some(consumer) = consumer {
++            consumer.wake();
++        }
++    }
++}
++
++/// Stream adapter that polls its inner stream only when the inner stream may have an item.
++pub(super) struct WakeGatedStream<S> {
++    inner: S,
++    gate: Arc<WakeGate>,
++    /// Waker for the inner stream: raises the gate's flag and wakes the consumer.
++    inner_waker: Waker,
++}
++
++impl<S> WakeGatedStream<S> {
++    pub(super) fn new(inner: S) -> Self {
++        let gate = Arc::new(WakeGate {
++            inner_may_be_ready: AtomicBool::new(true),
++            consumer: Mutex::new(None),
++        });
++        let inner_waker = Waker::from(Arc::clone(&gate));
++        Self {
++            inner,
++            gate,
++            inner_waker,
++        }
++    }
++}
++
++impl<S: Stream + Unpin> Stream for WakeGatedStream<S> {
++    type Item = S::Item;
++
++    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
++        let this = self.get_mut();
++        // Register before testing the flag so that a wake between the two reaches this poll's task.
++        this.gate.register_consumer(cx.waker());
++        if !this.gate.inner_may_be_ready.swap(false, Ordering::AcqRel) {
++            return Poll::Pending;
++        }
++
++        let mut inner_cx = Context::from_waker(&this.inner_waker);
++        let poll = Pin::new(&mut this.inner).poll_next(&mut inner_cx);
++        if poll.is_ready() {
++            // The inner stream asks to be woken only after it returns `Pending`, so it must be
++            // polled again to learn whether it holds more items.
++            this.gate.inner_may_be_ready.store(true, Ordering::Release);
++        }
++        poll
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use pretty_assertions::assert_eq;
++    use std::collections::VecDeque;
++    use std::sync::atomic::AtomicUsize;
++
++    /// Inner stream double that counts its polls and keeps the waker of its last `Pending` poll.
++    struct ScriptedStream {
++        items: Arc<Mutex<VecDeque<u32>>>,
++        polls: Arc<AtomicUsize>,
++        waker: Arc<Mutex<Option<Waker>>>,
++    }
++
++    impl Stream for ScriptedStream {
++        type Item = u32;
++
++        fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<u32>> {
++            self.polls.fetch_add(1, Ordering::SeqCst);
++            let item = self.items.lock().expect("items lock").pop_front();
++            match item {
++                Some(item) => Poll::Ready(Some(item)),
++                None => {
++                    *self.waker.lock().expect("waker lock") = Some(cx.waker().clone());
++                    Poll::Pending
++                }
++            }
++        }
++    }
++
++    /// Consumer waker that counts how often the gate woke it.
++    struct CountingWake(AtomicUsize);
++
++    impl Wake for CountingWake {
++        fn wake(self: Arc<Self>) {
++            self.wake_by_ref();
++        }
++
++        fn wake_by_ref(self: &Arc<Self>) {
++            self.0.fetch_add(1, Ordering::SeqCst);
++        }
++    }
++
++    struct Harness {
++        stream: WakeGatedStream<ScriptedStream>,
++        items: Arc<Mutex<VecDeque<u32>>>,
++        polls: Arc<AtomicUsize>,
++        inner_waker: Arc<Mutex<Option<Waker>>>,
++        consumer_wakes: Arc<CountingWake>,
++        consumer: Waker,
++    }
++
++    impl Harness {
++        fn new(items: impl IntoIterator<Item = u32>) -> Self {
++            let items: Arc<Mutex<VecDeque<u32>>> =
++                Arc::new(Mutex::new(items.into_iter().collect()));
++            let polls = Arc::new(AtomicUsize::new(0));
++            let inner_waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
++            let consumer_wakes = Arc::new(CountingWake(AtomicUsize::new(0)));
++            Self {
++                stream: WakeGatedStream::new(ScriptedStream {
++                    items: Arc::clone(&items),
++                    polls: Arc::clone(&polls),
++                    waker: Arc::clone(&inner_waker),
++                }),
++                items,
++                polls,
++                inner_waker,
++                consumer: Waker::from(Arc::clone(&consumer_wakes)),
++                consumer_wakes,
++            }
++        }
++
++        fn poll(&mut self) -> Poll<Option<u32>> {
++            Pin::new(&mut self.stream).poll_next(&mut Context::from_waker(&self.consumer))
++        }
++
++        fn inner_polls(&self) -> usize {
++            self.polls.load(Ordering::SeqCst)
++        }
++
++        fn consumer_wakes(&self) -> usize {
++            self.consumer_wakes.0.load(Ordering::SeqCst)
++        }
++
++        /// Make the inner stream wake its consumer the way crossterm's reader thread does.
++        fn wake_from_inner_stream(&self) {
++            let waker = self
++                .inner_waker
++                .lock()
++                .expect("waker lock")
++                .clone()
++                .expect("the inner stream returned Pending before");
++            waker.wake();
++        }
++    }
++
++    #[test]
++    fn polls_without_a_wake_do_not_reach_the_inner_stream() {
++        let mut harness = Harness::new([]);
++
++        assert_eq!(harness.poll(), Poll::Pending);
++        assert_eq!(harness.poll(), Poll::Pending);
++        assert_eq!(harness.poll(), Poll::Pending);
++
++        assert_eq!(harness.inner_polls(), 1);
++        assert_eq!(harness.consumer_wakes(), 0);
++    }
++
++    #[test]
++    fn inner_wake_wakes_the_consumer_and_the_next_poll_reaches_the_inner_stream() {
++        let mut harness = Harness::new([]);
++        assert_eq!(harness.poll(), Poll::Pending);
++
++        harness.items.lock().expect("items lock").push_back(7);
++        harness.wake_from_inner_stream();
++
++        assert_eq!(harness.consumer_wakes(), 1);
++        assert_eq!(harness.poll(), Poll::Ready(Some(7)));
++        assert_eq!(harness.inner_polls(), 2);
++    }
++
++    #[test]
++    fn an_item_is_followed_by_another_inner_poll_until_it_returns_pending() {
++        let mut harness = Harness::new([1, 2]);
++
++        assert_eq!(harness.poll(), Poll::Ready(Some(1)));
++        assert_eq!(harness.poll(), Poll::Ready(Some(2)));
++        assert_eq!(harness.poll(), Poll::Pending);
++        assert_eq!(harness.poll(), Poll::Pending);
++
++        assert_eq!(harness.inner_polls(), 3);
++    }
++
++    #[test]
++    fn a_wake_that_arrives_between_polls_is_not_lost() {
++        let mut harness = Harness::new([]);
++        assert_eq!(harness.poll(), Poll::Pending);
++        assert_eq!(harness.poll(), Poll::Pending);
++
++        harness.items.lock().expect("items lock").push_back(9);
++        harness.wake_from_inner_stream();
++        harness.wake_from_inner_stream();
++
++        assert_eq!(harness.poll(), Poll::Ready(Some(9)));
++        assert_eq!(harness.poll(), Poll::Pending);
++        assert_eq!(harness.inner_polls(), 3);
++    }
++}
