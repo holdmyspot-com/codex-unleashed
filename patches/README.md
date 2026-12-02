@@ -158,6 +158,8 @@ The release applies these patches in this order:
 144. [release-test-fixtures/package-smoke-session.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/package-smoke-session.patch)
 145. [flaky-tests/fork-child-turn-start-hold.patch](holdmyspot-com/codex-unleashed/flaky-tests/fork-child-turn-start-hold.patch)
 146. [flaky-tests/non-tty-ctrl-c-readiness-polls.patch](holdmyspot-com/codex-unleashed/flaky-tests/non-tty-ctrl-c-readiness-polls.patch)
+147. [flaky-tests/daybreak-exec-sse-server.patch](holdmyspot-com/codex-unleashed/flaky-tests/daybreak-exec-sse-server.patch)
+148. [flaky-tests/tui-session-readiness-bound.patch](holdmyspot-com/codex-unleashed/flaky-tests/tui-session-readiness-bound.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 

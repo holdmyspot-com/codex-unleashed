@@ -31,6 +31,10 @@ on:
         description: With targets and stress_count, repetitions that each job runs; every target gets ceil(stress_count / this) jobs per platform, the last taking the remainder
         type: string
         default: "1"
+      stress_targets_together:
+        description: With targets and stress_count, repeat all targets in the same jobs, so they load the runner at the same time, instead of one job per target
+        type: boolean
+        default: false
       platforms:
         description: Platforms to test
         type: string
@@ -57,6 +61,10 @@ on:
         description: With targets and stress_count, repetitions that each job runs; every target gets ceil(stress_count / this) jobs per platform, the last taking the remainder
         type: string
         default: "1"
+      stress_targets_together:
+        description: With targets and stress_count, repeat all targets in the same jobs, so they load the runner at the same time, instead of one job per target
+        type: boolean
+        default: false
       platforms:
         description: Platforms to test
         type: string
@@ -88,6 +96,7 @@ jobs:
           DEBUG_PUBLIC_KEY: ${{ inputs.debug_public_key }}
           STRESS_COUNT: ${{ inputs.stress_count }}
           RUNS_PER_JOB: ${{ inputs.stress_runs_per_job }}
+          STRESS_TARGETS_TOGETHER: ${{ inputs.stress_targets_together }}
         run: |
           set -euo pipefail
           # The 4-CPU Intel runner ran 25 tests at once, so tests missed their 10-second startup deadlines, and
@@ -130,6 +139,10 @@ jobs:
               fi
             done
             read -r -a requested <<< "$TARGETS"
+            if [[ "$STRESS_TARGETS_TOGETHER" == true ]]; then
+              # One job runs every target, as a gate run does, so their tests compete for the runner.
+              requested=("${requested[*]}")
+            fi
             stress_jobs="$(jq -cn --argjson count "$STRESS_COUNT" --argjson per "$RUNS_PER_JOB" '
               [$ARGS.positional[] as $target | range(0; $count; $per) as $start
                 | {target: $target, runs: ([$per, $count - $start] | min)}]' --args "${requested[@]}")"
