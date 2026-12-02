@@ -443,8 +443,10 @@ test "$(state_value "$fixture/state-warm" exact_hit)" = true
 test "$(state_value "$fixture/state-warm" restored_kind)" = exact
 cmp "$orchestrated/release/deps/libcodex_core-1111111111111111.rlib" \
   "$fixture/orchestrated warm/release/deps/libcodex_core-1111111111111111.rlib"
+# grep -q would stop reading at its match, failing the save with SIGPIPE under pipefail.
 bash "$layers" save "$fixture/state-warm" "$fixture/orchestrated warm" true "$fixture/workspace.json" \
-  | grep -q 'nothing to upload'
+  > "$fixture/layers-warm-save.log"
+grep -q 'nothing to upload' "$fixture/layers-warm-save.log"
 printf 'source two\n' > "$records/source"
 derive_state "$fixture/state-source"
 bash "$layers" restore "$fixture/state-source" "$fixture/orchestrated source"
