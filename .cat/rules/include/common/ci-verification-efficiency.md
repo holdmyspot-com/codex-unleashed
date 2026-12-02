@@ -49,6 +49,16 @@ Before dispatching a full release rehearsal or any workflow that runs every test
 	it instead of using a full rehearsal to test a single fix.
 - For a draft rehearsal, pass `dry_run=true`.
 
+Before relying on a change to shared CI infrastructure, such as a cache, a registry client or a step that uses runner
+disk, verify it at the scale of its largest consumer, not only in a focused run:
+
+- Compare its request rate with the service's published limits, counting concurrent jobs times per-job parallelism times
+	requests per transfer, and retry every registry operation, writes as well as reads, with backoff that honors
+	`retry-after`.
+- Run it once cold at full size, such as the full-workspace build, logging free disk after each step, and confirm the
+	headroom the later steps need.
+- Treat the failure of an optimization, such as a cache write, as a warning that never fails the job.
+
 Before caching a slow CI setup step, trace which outputs downstream steps consume
 and which side effects the step provides. If a focused job only needs Cargo to
 align workspace versions, verify the existing lockfile first and run the original
