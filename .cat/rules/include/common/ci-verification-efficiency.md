@@ -81,7 +81,9 @@ hanging, and set it well above the slowest observed passing time, several times 
 fallback. Raising a timeout is not a fix for a race or a fixed sleep. When the root cause is genuinely slow work rather
 than a wait, report it instead of raising the timeout. Prove the fix under the load the failing gate actually produces:
 the same runner type, test parallelism and co-scheduled targets, without synthetic load such as CPU spinners, repeated
-often enough that the test failed within that repeat count before the fix. Synthetic load exaggerates contention beyond
+often enough that the test failed within that repeat count before the fix. During those runs, sample the runner's
+memory use and swap activity (for example `vm_stat` and `memory_pressure` on macOS, `vmstat` on Linux) and keep the
+samples as evidence, because swapping stalls threads much as CPU starvation does. Synthetic load exaggerates contention beyond
 any real run, so a failure that occurs only under it is no evidence against the fix. Use synthetic load only as a
 separate diagnostic, and do not judge slowness under it as a product defect without reporting it as such.
 
