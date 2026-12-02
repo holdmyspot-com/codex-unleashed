@@ -19,21 +19,26 @@ mode=${1:?mode: archive or run}
 archive=${2:-}
 
 if [[ "$mode" == run ]]; then
-  # The tests' temporary files go under RUNNER_TEMP, which hosted images place on a local disk. With them on the system
-  # drive instead, 10 Windows ARM64 tests that start commands timed out on both tries in full-workspace runs
-  # 46887839500 and 46887853101, although they took 3 to 68 seconds and passed in the strict rehearsal 46700667625.
+  # The tests' temporary files go under RUNNER_TEMP, which hosted images place on a local disk (D: on windows-11-arm).
+  # With them on the system drive instead, 10 Windows ARM64 tests that start commands timed out on both tries in
+  # full-workspace runs 46887839500 and 46887853101, although they took 3 to 68 seconds and passed in the strict
+  # rehearsal 46700667625.
   # The Windows sandbox tests fail with HRESULT 0x8007000F when their temporary files are on a Dev Drive that does not
-  # allow the BFS filesystem filter, and some hosted images format the drive that holds RUNNER_TEMP as one, so that case
-  # uses the system drive, which is never a Dev Drive. The Dev Drive test is the one upstream's setup-dev-drive.ps1 uses.
+  # allow the BFS filesystem filter, and some images format the drive that holds RUNNER_TEMP as one, so that case uses
+  # the system drive, which is never a Dev Drive.
   # The system-drive directory name has no hyphen, because the Cursor session detection decodes a project directory name
   # by splitting it at every hyphen and rejoins only a few components, so a directory called codex-test-temp made five
   # of its tests fail.
   temp_drive=$(cygpath -w "$RUNNER_TEMP")
   temp_drive=${temp_drive:0:2}
-  if MSYS2_ARG_CONV_EXCL='*' fsutil.exe devdrv query "$temp_drive" > /dev/null 2>&1; then
-    test_temp="$(cygpath -u "${SYSTEMDRIVE:?}\\")codextemp"
-  else
+  # fsutil exits with 0 whether or not the volume is a Dev Drive. It prints "This is not a developer volume." for a
+  # plain volume, so any other answer, such as a failed query, selects the system drive.
+  query=$(MSYS2_ARG_CONV_EXCL='*' fsutil.exe devdrv query "$temp_drive" 2>&1 || true)
+  printf 'fsutil devdrv query %s printed: %s\n' "$temp_drive" "$(printf '%s' "$query" | tr '\r\n' '  ')"
+  if [[ "$query" == *'not a developer volume'* ]]; then
     test_temp="$RUNNER_TEMP/tmp"
+  else
+    test_temp="$(cygpath -u "${SYSTEMDRIVE:?}\\")codextemp"
   fi
   mkdir -p "$test_temp"
   TEMP=$(cygpath -w "$test_temp")
