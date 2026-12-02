@@ -35,6 +35,10 @@ on:
         description: With targets and stress_count, repeat all targets in the same jobs, so they load the runner at the same time, instead of one job per target
         type: boolean
         default: false
+      stress_cpu_load:
+        description: With stress_count, keep one CPU-spinning process per core running during the tests; false repeats the tests under only the load that the selected targets create, as a gate run does
+        type: boolean
+        default: true
       platforms:
         description: Platforms to test
         type: string
@@ -65,6 +69,10 @@ on:
         description: With targets and stress_count, repeat all targets in the same jobs, so they load the runner at the same time, instead of one job per target
         type: boolean
         default: false
+      stress_cpu_load:
+        description: With stress_count, keep one CPU-spinning process per core running during the tests; false repeats the tests under only the load that the selected targets create, as a gate run does
+        type: boolean
+        default: true
       platforms:
         description: Platforms to test
         type: string
@@ -450,6 +458,7 @@ jobs:
         env:
           # A stress job repeats its own chunk of the repetitions.
           STRESS_COUNT: ${{ matrix.stress_runs || inputs.stress_count }}
+          STRESS_CPU_LOAD: ${{ inputs.stress_cpu_load }}
           EXTERNAL_EDITOR_TEST_ONLY: ${{ inputs.external_editor_test_only }}
           IDLE_EVICTION_TEST_ONLY: ${{ inputs.idle_eviction_test_only }}
         run: |
@@ -479,7 +488,18 @@ jobs:
             done
           ) >> "$evidence/disk-usage.log" 2>&1 &
           disk_monitor=$!
-          trap 'kill "$disk_monitor" 2>/dev/null || true; wait "$disk_monitor" || true' EXIT
+          # Memory and swap every 10 seconds, to show whether memory pressure or swapping slows the tests.
+          (
+            while true; do
+              date -u +'%Y-%m-%dT%H:%M:%SZ'
+              vm_stat
+              memory_pressure || printf 'memory_pressure_exit=%s\n' "$?"
+              sysctl vm.swapusage
+              sleep 10
+            done
+          ) >> "$evidence/memory-samples.log" 2>&1 &
+          memory_monitor=$!
+          trap 'kill "$disk_monitor" "$memory_monitor" 2>/dev/null || true; wait "$disk_monitor" "$memory_monitor" || true' EXIT
           cache_args=(--disk_cache=)
           if grep -q -- '--remote_cache=' "$GITHUB_WORKSPACE/user.bazelrc" 2>/dev/null; then
             # The BuildBuddy remote cache serves every action to every shard, as on Linux and Windows. Bazel's no-cache
@@ -510,10 +530,13 @@ jobs:
             cache_args+=(--test_arg=--show-output --test_sharding_strategy=disabled)
           fi
           if [[ -n "$STRESS_COUNT" ]]; then
-            # Repeat each test without retries while every core is busy, to measure flakiness.
-            # The load runs at the lowest priority so it cannot starve the runner agent.
+            # Repeat each test without retries, and keep every core busy unless stress_cpu_load is false, to measure
+            # flakiness. The load runs at the lowest priority so it cannot starve the runner agent.
             cache_args+=(--runs_per_test="$STRESS_COUNT" --flaky_test_attempts=1)
-            for _ in $(seq "$(sysctl -n hw.ncpu)"); do nice -n 19 yes > /dev/null & done
+            # Without the load, the targets contend only with each other, as in a gate run.
+            if [[ "$STRESS_CPU_LOAD" != false ]]; then
+              for _ in $(seq "$(sysctl -n hw.ncpu)"); do nice -n 19 yes > /dev/null & done
+            fi
           elif [[ -n "$BAZEL_LOCAL_TEST_JOBS" ]]; then
             cache_args+=(--flaky_test_attempts=2)
           fi
