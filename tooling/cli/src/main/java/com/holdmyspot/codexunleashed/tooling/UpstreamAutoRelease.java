@@ -567,13 +567,22 @@ public final class UpstreamAutoRelease
 		Path directory = readme.getParent();
 		for (String entry : queue)
 		{
-			try (InputStream patch = Files.newInputStream(directory.resolve(entry.substring(PATCH_DIRECTORY.length()))))
+			Path path = directory.resolve(entry.substring(PATCH_DIRECTORY.length()));
+			try (InputStream patch = Files.newInputStream(path))
 			{
 				byte[] buffer = new byte[8192];
 				for (int read = patch.read(buffer); read != -1; read = patch.read(buffer))
 					for (int i = 0; i < read; ++i)
 						if (buffer[i] == '\r')
 							throw new InvocationException("Patch is not LF-normalized: " + entry);
+			}
+			// git am dates an undated patch's commit at application time, so every job would build a different HEAD.
+			try (var lines = Files.lines(path))
+			{
+				List<String> header = lines.takeWhile(line -> !line.isEmpty()).toList();
+				for (String field : List.of("From: ", "Date: "))
+					if (header.stream().noneMatch(line -> line.startsWith(field)))
+						throw new InvocationException("Patch header lacks a " + field.strip() + " field: " + entry);
 			}
 		}
 		out.println(String.join(" ", queue));
