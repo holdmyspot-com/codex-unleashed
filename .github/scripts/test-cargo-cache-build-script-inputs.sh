@@ -123,10 +123,15 @@ restore_and_prepare() {
   run_codex_tooling clean-cached-release-binaries --profile ci-test "$workspace" "$host" "$package"
 }
 
+# The checks below read Cargo's verbose log, so it is uncoloured: CI sets CARGO_TERM_COLOR=always, and a colour code
+# would separate each `Running` from the command it names.
 build() {
   local workspace="$1" log="$2"
-  (cd "$workspace" && cargo build -v --offline --profile ci-test --target "$host") 2>&1 | tee "$log"
+  (cd "$workspace" && cargo build -v --color never --offline --profile ci-test --target "$host") 2>&1 | tee "$log"
 }
+
+# Matches the line on which Cargo compiles the fixture's lib, whose source Windows names as 'src\lib.rs'.
+lib_compilation='Running `.*rustc.* .?src[/\\]lib\.rs'
 
 # Runs one case: <directive> selects the build script, <change> is env, file, other or none, and <expect> is rerun or
 # fresh.
@@ -152,6 +157,11 @@ run_case() {
   test "$(state_value "$case_root/producer-state" restored_kind)" = none
   build "$workspace" "$case_root/producer.log"
   grep -Eq 'build-script-build(\.exe)?`' "$case_root/producer.log"
+  # The producer compiles everything, so its log must show the lines that the consumer's checks look for.
+  if ! grep -Eq "$lib_compilation" "$case_root/producer.log"; then
+    printf '%s: the producer log shows no line compiling the lib, so the consumer checks cannot see one.\n' "$name" >&2
+    return 1
+  fi
   run_codex_tooling clean-cached-release-binaries --record-source-inputs --profile ci-test "$workspace" "$host"
   (cd "$workspace" && cargo metadata --offline --no-deps --format-version 1) > "$case_root/workspace.json"
   bash "$layers" save "$case_root/producer-state" "$CARGO_TARGET_DIR" true "$case_root/workspace.json"
@@ -181,7 +191,10 @@ run_case() {
   build "$workspace" "$case_root/consumer.log"
   local log="$case_root/consumer.log"
   if [[ "$expect" == fresh ]]; then
-    grep -q "Fresh $package v0.1.0" "$log"
+    if ! grep -q "Fresh $package v0.1.0" "$log"; then
+      printf '%s: an unchanged restored state was not fresh.\n' "$name" >&2
+      return 1
+    fi
     if grep -q 'Running `' "$log"; then
       printf '%s: an unchanged restored state ran a build step.\n' "$name" >&2
       return 1
@@ -192,7 +205,7 @@ run_case() {
       printf '%s: the restored state hid the build-script input change; the build script did not rerun.\n' "$name" >&2
       return 1
     fi
-    if ! grep -Eq 'Running `.*rustc.* src.lib\.rs' "$log"; then
+    if ! grep -Eq "$lib_compilation" "$log"; then
       printf '%s: the build script reran but the crate including its output did not recompile.\n' "$name" >&2
       return 1
     fi
