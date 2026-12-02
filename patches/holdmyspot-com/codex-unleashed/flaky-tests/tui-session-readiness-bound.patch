@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
-Date: Wed, 2 Dec 2026 07:50:41 -0500
+Date: Wed, 2 Dec 2026 09:07:38 -0500
 Subject: [PATCH] Give the TUI PTY tests three minutes for a session to become
  ready
 
@@ -17,12 +17,19 @@ stops a session that never becomes ready. The mode-picker thread wait and
 the reconnect test's per-step waits use the same bound, and the TUI
 integration tests get Bazel's long timeout so the suite is not stopped while
 a slow session starts.
+
+The gateway test also pasted the API key again every 250 ms until the screen
+showed it. On a loaded runner the redraw took longer than that, so the key
+was typed several times and the gateway received a corrupted bearer token.
+It now pastes once and waits for the echo, and the save wait gets its own
+bound instead of the time left over from the paste wait.
 ---
- codex-rs/tui/BUILD.bazel                          | 3 +++
- codex-rs/tui/tests/suite/focus_palette.rs         | 8 ++++++--
- codex-rs/tui/tests/suite/reconnect.rs             | 3 ++-
- codex-rs/tui/tests/suite/tui_mode_picker_tests.rs | 2 +-
- 4 files changed, 12 insertions(+), 4 deletions(-)
+ codex-rs/tui/BUILD.bazel                       |  3 +++
+ codex-rs/tui/tests/suite/focus_palette.rs      |  8 ++++++--
+ codex-rs/tui/tests/suite/provider_defaults.rs  | 18 ++++++++----------
+ codex-rs/tui/tests/suite/reconnect.rs          |  3 ++-
+ .../tui/tests/suite/tui_mode_picker_tests.rs   |  2 +-
+ 5 files changed, 20 insertions(+), 14 deletions(-)
 
 diff --git a/codex-rs/tui/BUILD.bazel b/codex-rs/tui/BUILD.bazel
 index d061d83345..a604d23ad1 100644
@@ -57,6 +64,42 @@ index 173424cf0a..9c0d0efd5b 100644
  const FOCUS_INPUT_TIMEOUT: Duration = Duration::from_secs(/*secs*/ 5);
  const FOCUS_PROBE_INPUT: &str = "focus-palette-24527";
  
+diff --git a/codex-rs/tui/tests/suite/provider_defaults.rs b/codex-rs/tui/tests/suite/provider_defaults.rs
+index c6bdd34d0c..3475a2c8ef 100644
+--- a/codex-rs/tui/tests/suite/provider_defaults.rs
++++ b/codex-rs/tui/tests/suite/provider_defaults.rs
+@@ -1,6 +1,7 @@
+ //! Resume and fork picker and --last provider defaults through the real CLI and app server.
+ 
+ use super::focus_palette::PtyCodex;
++use super::focus_palette::STARTUP_TIMEOUT;
+ use super::focus_palette::write_test_config_with_bundled_models;
+ use anyhow::Context;
+ use anyhow::Result;
+@@ -181,16 +182,13 @@ requires_openai_auth = true
+     terminal.wait_for_screen("Office gateway")?;
+     terminal.write_input(b"\x1b[H\r")?;
+     terminal.wait_for_screen("Paste or type your API key")?;
+-    let deadline = std::time::Instant::now() + Duration::from_secs(/*secs*/ 30);
+-    while !terminal.screen_contains("focus-palette-test") {
+-        ensure!(
+-            std::time::Instant::now() < deadline,
+-            "API key input was not displayed: {}",
+-            terminal.screen_contents()
+-        );
+-        terminal.write_input(b"\x1b[200~focus-palette-test\x1b[201~")?;
+-        terminal.read_output(Duration::from_millis(/*millis*/ 250))?;
+-    }
++    // The key prompt is on screen, so it accepts input. Paste the key once and wait for it to be
++    // echoed: pasting again before a loaded runner redraws would type the key twice.
++    terminal.write_input(b"\x1b[200~focus-palette-test\x1b[201~")?;
++    terminal
++        .wait_for_screen("focus-palette-test")
++        .with_context(|| "API key input was not displayed")?;
++    let deadline = std::time::Instant::now() + STARTUP_TIMEOUT;
+     while !auth.is_file() && terminal.screen_contains("Paste or type your API key") {
+         ensure!(
+             std::time::Instant::now() < deadline,
 diff --git a/codex-rs/tui/tests/suite/reconnect.rs b/codex-rs/tui/tests/suite/reconnect.rs
 index 920689c224..e2904c855e 100644
 --- a/codex-rs/tui/tests/suite/reconnect.rs
