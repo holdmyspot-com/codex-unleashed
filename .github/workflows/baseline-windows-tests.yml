@@ -588,6 +588,14 @@ jobs:
         run: |
           set -euo pipefail
           git -C upstream diff --exit-code HEAD -- . ':(exclude)codex-rs/Cargo.lock'
+          # Memory, commit and paging figures every 10 seconds, to show whether paging slows the tests. The sampler
+          # stops when the stop file appears.
+          samples="$RUNNER_TEMP/memory-samples"
+          mkdir -p "$samples"
+          rm -f -- "$samples/stop"
+          pwsh -NoProfile -File "$(cygpath -w "$GITHUB_WORKSPACE/.github/scripts/sample-windows-memory.ps1")" \
+            -Output "$(cygpath -w "$samples/memory.log")" -StopFile "$(cygpath -w "$samples/stop")" &
+          trap 'touch "$samples/stop"' EXIT
           set +e
           bash .github/scripts/run-windows-selected-test.sh run "$RUNNER_TEMP/nextest-archive/tests.tar.zst"
           status=$?
@@ -617,6 +625,15 @@ jobs:
             find "$(cygpath -u "${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE/upstream/codex-rs/target}")" "$GITHUB_WORKSPACE/upstream/codex-rs/target" "$(cygpath -u "$RUNNER_TEMP")" \
               -path '*/nextest/*' -name junit.xml -not -path "$out/*" 2>/dev/null | sort -u)
           printf 'Collected %s nextest report(s).\n' "$count"
+
+      - name: Upload the memory samples
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: memory-samples-windows-${{ inputs.target }}-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/memory-samples/memory.log
+          retention-days: 3
+          if-no-files-found: warn
 
       - name: Upload the nextest JUnit reports
         if: ${{ !cancelled() }}

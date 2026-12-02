@@ -32,13 +32,21 @@ on:
         type: boolean
         default: false
       stress_count:
-        description: Optional repeat count; each selected test runs this many times under CPU load, with no retries, to measure flakiness
+        description: Optional repeat count; each selected test runs this many times, under CPU load unless stress_cpu_load is false, with no retries, to measure flakiness
         type: string
         default: ""
       stress_runs_per_job:
         description: With targets and stress_count, repetitions that each job runs; every target gets ceil(stress_count / this) jobs, the last taking the remainder
         type: string
         default: "1"
+      stress_targets_together:
+        description: With targets and stress_count, repeat all targets in the same jobs, so they load the runner at the same time, instead of one job per target
+        type: boolean
+        default: false
+      stress_cpu_load:
+        description: With stress_count, keep one CPU-spinning process per core running during the tests; false repeats the tests under only the load that the selected targets create, as a gate run does
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -60,6 +68,7 @@ jobs:
           TARGETS: ${{ inputs.targets }}
           STRESS_COUNT: ${{ inputs.stress_count }}
           RUNS_PER_JOB: ${{ inputs.stress_runs_per_job }}
+          STRESS_TARGETS_TOGETHER: ${{ inputs.stress_targets_together }}
         run: |
           set -euo pipefail
           # Two shards left about 16 GB free on the 145 GB root disk on rust-v0.172.0, and shard 2 lost its runner
@@ -80,6 +89,10 @@ jobs:
               fi
             done
             read -r -a requested <<< "$TARGETS"
+            if [[ "$STRESS_TARGETS_TOGETHER" == true ]]; then
+              # One job runs every target, as a gate run does, so their tests compete for the runner.
+              requested=("${requested[*]}")
+            fi
             matrix="$(jq -cn --argjson count "$STRESS_COUNT" --argjson per "$RUNS_PER_JOB" '
               {include: ([$ARGS.positional[] as $target | range(0; $count; $per) as $start
                   | {target: $target, runs: ([$per, $count - $start] | min)}]
@@ -428,6 +441,7 @@ jobs:
           TRACE_SELECTED: ${{ inputs.trace_empty_workspace_roots }}
           # A stress job repeats its own chunk of the repetitions.
           STRESS_COUNT: ${{ matrix.stress_runs || inputs.stress_count }}
+          STRESS_CPU_LOAD: ${{ inputs.stress_cpu_load }}
           GATED: ${{ inputs.stress_count == '' && !inputs.exec_server_shells && !inputs.trace_empty_workspace_roots && !inputs.bundle_empty_workspace_bwrap }}
           WRITE_BASELINE: ${{ inputs.write_baseline }}
         run: |
@@ -458,7 +472,18 @@ jobs:
             done
           ) >> "$evidence/disk-usage.log" 2>&1 &
           disk_monitor=$!
-          trap 'kill "$disk_monitor" $(jobs -p) 2>/dev/null || true; wait "$disk_monitor" || true' EXIT
+          # Memory, swap and pressure every 10 seconds, to show whether memory pressure or swapping slows the tests.
+          (
+            while true; do
+              date -u +'%Y-%m-%dT%H:%M:%SZ'
+              free -m
+              vmstat 1 2
+              cat /proc/pressure/memory /proc/pressure/cpu 2>/dev/null || true
+              sleep 8
+            done
+          ) >> "$evidence/memory-samples.log" 2>&1 &
+          memory_monitor=$!
+          trap 'kill "$disk_monitor" "$memory_monitor" $(jobs -p) 2>/dev/null || true; wait "$disk_monitor" "$memory_monitor" || true' EXIT
           mapfile -t ci_args < "$evidence/ci-flags.txt"
           # Bazel ignores CARGO_BUILD_JOBS; with one action per CPU the 4-CPU, 16 GB runner was lost while compiling even
           # with 12 GB of swap (run 45348760758, shard 2). Three concurrent actions fit, as in the release checks.
@@ -469,8 +494,11 @@ jobs:
           comparison_args=()
           if [[ -n "$STRESS_COUNT" ]]; then
             comparison_args+=(--runs_per_test="$STRESS_COUNT" --flaky_test_attempts=1)
-            # Lowest priority, so the load competes with the tests but cannot starve the runner agent.
-            for _ in $(seq "$(nproc)"); do nice -n 19 yes > /dev/null & done
+            # Lowest priority, so the load competes with the tests but cannot starve the runner agent. Without it, the
+            # targets contend only with each other, as in a gate run.
+            if [[ "$STRESS_CPU_LOAD" != false ]]; then
+              for _ in $(seq "$(nproc)"); do nice -n 19 yes > /dev/null & done
+            fi
           fi
           if [[ "$BASELINE_EXEC_SERVER_SHELLS" == true ]]; then
             case "$BASELINE_EXEC_SERVER_FILTER" in
