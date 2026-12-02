@@ -18,11 +18,12 @@ the test releases it. The test waits for the child's turn to start, takes its
 snapshot and then releases the turn. The 60 second bound on that wait only
 stops a test whose turn never starts.
 ---
- codex-rs/core/src/agent/control_tests.rs | 67 +++++++++++++++++++++++-
- 1 file changed, 65 insertions(+), 2 deletions(-)
+ codex-rs/core/src/agent/control_tests.rs | 66 +++++++++++++++++++++++-
+ codex-rs/core/src/thread_manager.rs      | 13 +++++
+ 2 files changed, 78 insertions(+), 1 deletion(-)
 
 diff --git a/codex-rs/core/src/agent/control_tests.rs b/codex-rs/core/src/agent/control_tests.rs
-index eb46069cb2..c60422c3a1 100644
+index eb46069cb2..8c4005bb70 100644
 --- a/codex-rs/core/src/agent/control_tests.rs
 +++ b/codex-rs/core/src/agent/control_tests.rs
 @@ -43,11 +43,17 @@ use crate::tools::handlers::multi_agents_common::thread_spawn_source;
@@ -43,7 +44,7 @@ index eb46069cb2..c60422c3a1 100644
  use codex_extension_api::empty_extension_registry;
  use codex_features::Feature;
  use codex_history::CompactedItem;
-@@ -287,14 +293,30 @@ impl AgentControlHarness {
+@@ -287,6 +293,15 @@ impl AgentControlHarness {
      }
  
      async fn new_with_config(home: TempDir, config: Config) -> Self {
@@ -57,25 +58,24 @@ index eb46069cb2..c60422c3a1 100644
 +        contributor: Option<Arc<dyn TurnLifecycleContributor>>,
 +    ) -> Self {
          let state_db = init_state_db(&config).await;
--        let manager = ThreadManager::with_models_provider_home_and_state_for_tests(
-+        let mut manager = ThreadManager::with_models_provider_home_and_state_for_tests(
+         let manager = ThreadManager::with_models_provider_home_and_state_for_tests(
              CodexAuth::from_api_key("dummy"),
-             config.model_provider.clone(),
-             config.codex_home.to_path_buf(),
+@@ -295,6 +310,14 @@ impl AgentControlHarness {
              std::sync::Arc::new(codex_exec_server::EnvironmentManager::default_for_tests()),
              state_db.clone(),
          );
-+        if let Some(contributor) = contributor {
-+            let mut extensions = ExtensionRegistryBuilder::new();
-+            extensions.turn_lifecycle_contributor(contributor);
-+            Arc::get_mut(&mut manager.state)
-+                .expect("unshared manager")
-+                .extensions = Arc::new(extensions.build());
-+        }
++        let manager = match contributor {
++            Some(contributor) => {
++                let mut extensions = ExtensionRegistryBuilder::new();
++                extensions.turn_lifecycle_contributor(contributor);
++                manager.with_extensions_for_tests(Arc::new(extensions.build()))
++            }
++            None => manager,
++        };
          let control = manager.agent_control();
          Self {
              _home: home,
-@@ -405,6 +427,26 @@ fn history_contains_text<'a>(
+@@ -405,6 +428,26 @@ fn history_contains_text<'a>(
      })
  }
  
@@ -102,7 +102,7 @@ index eb46069cb2..c60422c3a1 100644
  async fn wait_for_recorded_user_message(thread: &CodexThread, needle: &str) {
      timeout(Duration::from_secs(5), async {
          loop {
-@@ -2923,7 +2965,20 @@ async fn spawn_agent_can_fork_parent_thread_history_with_sanitized_items() {
+@@ -2923,7 +2966,20 @@ async fn spawn_agent_can_fork_parent_thread_history_with_sanitized_items() {
      }
      .render()
      .expect_text();
@@ -124,7 +124,7 @@ index eb46069cb2..c60422c3a1 100644
      let mut parent_config = harness.config.clone();
      let _ = parent_config.features.enable(Feature::MultiAgentV2);
      parent_config.developer_instructions = Some("Parent developer instructions.".to_string());
-@@ -3125,6 +3180,11 @@ async fn spawn_agent_can_fork_parent_thread_history_with_sanitized_items() {
+@@ -3125,6 +3181,11 @@ async fn spawn_agent_can_fork_parent_thread_history_with_sanitized_items() {
          .await
          .expect("forked spawn should succeed")
          .thread_id;
@@ -136,7 +136,7 @@ index eb46069cb2..c60422c3a1 100644
  
      let child_thread = harness
          .manager
-@@ -3251,6 +3311,9 @@ async fn spawn_agent_can_fork_parent_thread_history_with_sanitized_items() {
+@@ -3251,6 +3312,9 @@ async fn spawn_agent_can_fork_parent_thread_history_with_sanitized_items() {
          tool_state,
          "full-history forks must retain the catalog baseline with its declarations"
      );
@@ -146,6 +146,30 @@ index eb46069cb2..c60422c3a1 100644
  
      let mut no_hint_child_config = harness.config.clone();
      no_hint_child_config.multi_agent_v2.preserve_fork_prefix = false;
+diff --git a/codex-rs/core/src/thread_manager.rs b/codex-rs/core/src/thread_manager.rs
+index b11e9bfae9..76ffc61748 100644
+--- a/codex-rs/core/src/thread_manager.rs
++++ b/codex-rs/core/src/thread_manager.rs
+@@ -821,6 +821,19 @@ impl ThreadManager {
+         self
+     }
+ 
++    /// Replaces the extensions that threads run, before this manager is shared with threads.
++    #[cfg(test)]
++    pub(crate) fn with_extensions_for_tests(
++        mut self,
++        extensions: Arc<ExtensionRegistry<Config>>,
++    ) -> Self {
++        let Some(state) = Arc::get_mut(&mut self.state) else {
++            unreachable!("new thread manager state should not be shared");
++        };
++        state.extensions = extensions;
++        self
++    }
++
+     fn process_code_mode_session_provider(
+         config: &Config,
+         host_program: PathBuf,
 -- 
 2.43.0
 
