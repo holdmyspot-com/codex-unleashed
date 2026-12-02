@@ -87,6 +87,20 @@ samples as evidence, because swapping stalls threads much as CPU starvation does
 any real run, so a failure that occurs only under it is no evidence against the fix. Use synthetic load only as a
 separate diagnostic, and do not judge slowness under it as a product defect without reporting it as such.
 
+A change to the test environment that every test shares, such as TEMP, HOME, PATH, the working drive or test
+parallelism, is a fix for the whole suite, not for the failing test. Before making it, confirm its premise on each
+runner type it affects, for example the drive's file system or Dev Drive status, rather than generalizing from one
+runner. Keep paths in the shape the tests already use (same drive, no new separators or characters such as hyphens or
+spaces), and prove the change with a full-suite run on each affected platform compared with the baseline, not only with
+the failing tests.
+
+When a script decides between behaviours from a probe command, base the decision on what the probe reports, not on its
+exit status unless its documentation defines the status for that question, and check both outcomes on a real runner
+before relying on it.
+
+A fix for a failure that did not reproduce, in either the control or the fixed runs, is unproven. Keep it only when the
+code shows the defect directly, such as a fixed sleep racing the work, and drop a change that only widens a timeout.
+
 For a named test, the workflow's stress input can repeat only that test under load.
 
 Nextest test jobs inherit upstream's `retries = 1` from `codex-rs/.config/nextest.toml`, so a test that passes on its
