@@ -1,0 +1,341 @@
+name: Stable upstream Linux extra tests
+
+# Upstream tests four things on Linux x86_64 only with Bazel: the exec-server compatibility tests against the current
+# build and two stable releases, the Wine support tests, the Windows exec-server smoke test under Wine, and the
+# Wine-exec variants of the codex-core and codex-app-server integration tests. This fork runs no Bazel, so this
+# workflow runs them with Cargo and nextest. Their sources stay upstream's; .github/linux-extra-test-crates holds the
+# Cargo manifests that build them (see .github/scripts/add-linux-extra-test-crates.py).
+
+on:
+  workflow_dispatch:
+    inputs:
+      patches:
+        description: Space-separated repository paths of downstream patches to apply with git am, in order
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_CI_TEST_DEBUG: "0"
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+      RUST_MIN_STACK: "8388608"
+      RUST_BACKTRACE: "1"
+      RUST_LIB_BACKTRACE: "0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Retrieve restart inputs
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: restart-metadata
+          persist-credentials: false
+
+      - name: Preserve restart inputs outside the source checkout
+        id: inputs
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/baseline-extra-tests-evidence"
+          mkdir -p "$evidence"
+          # The upstream checkout below cleans the workspace, removing restart-metadata.
+          cp restart-metadata/.github/scripts/apt-install-with-fallback.py "$RUNNER_TEMP/apt-install-with-fallback.py"
+          cp restart-metadata/.github/scripts/add-linux-extra-test-crates.py "$RUNNER_TEMP/add-linux-extra-test-crates.py"
+          cp restart-metadata/.github/scripts/run-linux-extra-tests.sh "$RUNNER_TEMP/run-linux-extra-tests.sh"
+          cp restart-metadata/.github/scripts/run-wine-exec-nextest.sh "$RUNNER_TEMP/run-wine-exec-nextest.sh"
+          cp restart-metadata/.github/scripts/check-test-skips.py "$RUNNER_TEMP/check-test-skips.py"
+          cp restart-metadata/.github/scripts/fail-on-cargo-warnings.sh "$RUNNER_TEMP/fail-on-cargo-warnings.sh"
+          cp -R restart-metadata/.github/linux-extra-test-crates "$RUNNER_TEMP/linux-extra-test-crates"
+          cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
+          cp restart-metadata/.github/upstream-commit "$evidence/upstream-commit"
+          cp restart-metadata/.github/upstream-compat-releases.json "$evidence/compat-releases.json"
+          git -C restart-metadata rev-parse HEAD > "$evidence/restart-commit"
+          printf 'commit=%s\n' "$(cat "$evidence/upstream-commit")" >> "$GITHUB_OUTPUT"
+
+      - name: Retrieve the exact stable upstream source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: openai/codex
+          ref: ${{ steps.inputs.outputs.commit }}
+          persist-credentials: false
+
+      - name: Verify pristine upstream source identity
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$(cat "$RUNNER_TEMP/baseline-extra-tests-evidence/upstream-commit")"
+          test -z "$(git status --porcelain)"
+          git diff --check
+
+      - name: Apply the selected downstream patches
+        id: patched
+        env:
+          DOWNSTREAM_PATCHES: ${{ inputs.patches }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/baseline-extra-tests-evidence"
+          : > "$evidence/applied-patches.txt"
+          read -r -d '' -a patch_paths <<< "$DOWNSTREAM_PATCHES" || true
+          # Snapshot files and nested patch files contain intended trailing spaces; tell git am they are not whitespace errors.
+          printf '%s\n' '*.snap -whitespace' '*.patch -whitespace' >> "$(git rev-parse --git-path info/attributes)"
+          # Upstream's CI tests main, whose workspace version is 0.0.0; a stable tag's release commit changes only that
+          # version. Test the same source, so version strings in snapshots and fixtures match what upstream tested.
+          perl -pi -e '$w = /^\[workspace\.package\]\r?$/ ? 1 : /^\[/ ? 0 : $w;' \
+            -e 's/^version = "[^"]+"(\r?)$/version = "0.0.0"$1/ if $w' codex-rs/Cargo.toml
+          if ! git diff --quiet -- codex-rs/Cargo.toml; then
+            git -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
+              commit -q -m "Test with upstream's development version 0.0.0" -- codex-rs/Cargo.toml
+          fi
+          for patch in "${patch_paths[@]}"; do
+            printf '%s  %s\n' "$(sha256sum < "$RUNNER_TEMP/downstream-$patch" | cut -d' ' -f1)" "$patch" | tee -a "$evidence/applied-patches.txt"
+            git -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
+              am --committer-date-is-author-date "$RUNNER_TEMP/downstream-$patch"
+          done
+          printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # The extra crates are added to the workspace after the commit above, so the final check can tell them from a
+      # change to the tested source.
+      - name: Add the extra test crates to the workspace
+        run: |
+          set -euo pipefail
+          python3 "$RUNNER_TEMP/add-linux-extra-test-crates.py" "$RUNNER_TEMP/linux-extra-test-crates" codex-rs \
+            | tee "$RUNNER_TEMP/baseline-extra-tests-evidence/extra-crates.txt"
+
+      - name: Prepare upstream's native test host
+        uses: ./.github/actions/setup-ci
+
+      - name: Reclaim unused hosted-image toolchains and record capacity
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          evidence="$RUNNER_TEMP/baseline-extra-tests-evidence"
+          df -h / "$RUNNER_TEMP" | tee "$evidence/disk-before.txt"
+          for unused in /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift /opt/ghc; do
+            if [[ -d "$unused" ]]; then
+              sudo rm -rf -- "$unused"
+            fi
+          done
+          df -h / "$RUNNER_TEMP" | tee "$evidence/disk-after.txt"
+
+      - name: Install Linux development prerequisites
+        run: |
+          set -euo pipefail
+          # Retries from a mirror outside ubuntu.com when the image's Ubuntu servers fail. The MinGW-w64 toolchain links
+          # the Windows exec-server that Wine runs; Rust's windows-gnu target needs its POSIX-threads variant.
+          sudo python3 -I "$RUNNER_TEMP/apt-install-with-fallback.py" build-essential pkg-config libcap-dev libasound2-dev \
+            bubblewrap bison flex zsh ripgrep gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 unzip
+          sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
+          sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
+          zsh --version
+          bwrap --version
+          x86_64-w64-mingw32-gcc --version
+          mkdir -p "$RUNNER_TEMP/baseline-extra-tests-cargo-home"
+          printf 'CARGO_HOME=%s\n' "$RUNNER_TEMP/baseline-extra-tests-cargo-home" >> "$GITHUB_ENV"
+
+      # Ubuntu 24.04's AppArmor blocks unprivileged user namespaces, which bubblewrap needs.
+      - name: Enable unprivileged user namespaces
+        run: |
+          sudo sysctl -w kernel.unprivileged_userns_clone=1
+          if sudo sysctl -a 2>/dev/null | grep -q '^kernel.apparmor_restrict_unprivileged_userns'; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+
+      - name: Read upstream's pinned Rust toolchain
+        id: upstream-rust
+        run: printf 'channel=%s\n' "$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' codex-rs/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up upstream's Rust toolchain
+        uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master
+        with:
+          toolchain: ${{ steps.upstream-rust.outputs.channel }}
+          targets: x86_64-unknown-linux-gnu,x86_64-pc-windows-gnu
+
+      - name: Install upstream's nextest version
+        uses: taiki-e/install-action@44c6d64aa62cd779e873306675c7a58e86d6d532
+        with:
+          tool: nextest@0.9.103
+
+      - name: Retry transient download failures
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/curl-configuration"
+          mkdir -p "$directory"
+          printf '%s\n' 'retry = 8' 'retry-connrefused' 'retry-max-time = 900' > "$directory/.curlrc"
+          cp "$directory/.curlrc" "$directory/_curlrc"
+          printf 'CURL_HOME=%s\n' "$directory" >> "$GITHUB_ENV"
+
+      - name: Verify and configure upstream V8 artifacts
+        uses: ./.github/actions/setup-rusty-v8
+        with:
+          target: x86_64-unknown-linux-gnu
+
+      - name: Supply the native voice prerequisites using upstream's recipe
+        run: |
+          set -euo pipefail
+          native="$RUNNER_TEMP/baseline-extra-tests-native"
+          mkdir -p "$native/archives" "$native/tools"
+          curl --fail --location --retry 3 --retry-all-errors --output "$native/cmake.tar.gz" https://github.com/Kitware/CMake/releases/download/v3.31.8/cmake-3.31.8-linux-x86_64.tar.gz
+          printf '%s  %s\n' 630615d8e98ac33eba7fbe472626dff5c899c85af3c024585ae109166a6909d0 "$native/cmake.tar.gz" | sha256sum -c -
+          tar -xzf "$native/cmake.tar.gz" -C "$native/tools" --strip-components=1
+          jq -r '.sources[] | [.url, .archive, .sha256] | @tsv' third_party/voice/sources.json > "$native/sources.tsv"
+          while IFS=$'\t' read -r url archive digest; do
+            curl --fail --location --retry 3 --retry-all-errors --output "$native/archives/$archive" "$url"
+            printf '%s  %s\n' "$digest" "$native/archives/$archive" | sha256sum -c -
+          done < "$native/sources.tsv"
+          python3 third_party/voice/build_native.py \
+            --archives "$native/archives" \
+            --output "$native/build" \
+            --cc /usr/bin/gcc --cxx /usr/bin/g++ \
+            --cmake "$native/tools/bin/cmake" --make /usr/bin/make \
+            --pkg-config /usr/bin/pkg-config --shell /bin/bash \
+            --target x86_64-unknown-linux-gnu \
+            2>&1 | tee "$RUNNER_TEMP/baseline-extra-tests-evidence/native-build.log"
+          {
+            printf 'PKG_CONFIG_PATH=%s\n' "$native/build/prefix/lib/pkgconfig:$native/build/prefix/share/pkgconfig"
+            printf 'LD_LIBRARY_PATH=%s\n' "$native/build/prefix/lib"
+            printf 'CODEX_TEST_VOICE_RUNTIME=%s\n' "$native/build/prefix"
+          } >> "$GITHUB_ENV"
+
+      # Tests expect a refused connection to fail at once, which the retry configuration above would delay.
+      - name: Stop retrying curl for the build and test steps
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/curl-test-configuration"
+          mkdir -p "$directory"
+          : > "$directory/.curlrc"
+          printf 'CURL_HOME=%s\n' "$directory" >> "$GITHUB_ENV"
+
+      # The Wine and PowerShell builds are the ones upstream pins in bazel/modules/wine.MODULE.bazel. PowerShell stays
+      # on 7.2.24: upstream found 7.4.16 and 7.6.2 fail during CLR startup under this Wine. The file lists the
+      # environment variables that the tests read; Bazel set the same names from its runfiles.
+      - name: Install the pinned Wine and PowerShell runtimes
+        run: |
+          set -euo pipefail
+          runtimes="$RUNNER_TEMP/wine-runtimes"
+          mkdir -p "$runtimes/wine" "$runtimes/pwsh"
+          curl --fail --location --retry 3 --retry-all-errors --output "$runtimes/wine.tar.xz" \
+            https://github.com/Kron4ek/Wine-Builds/releases/download/11.0/wine-11.0-amd64-wow64.tar.xz
+          printf '%s  %s\n' 39574efa1132c3ca0d5c77dd2eddbe4a49cca0d6cc2c290ff4924493a1c40314 "$runtimes/wine.tar.xz" | sha256sum -c -
+          tar -xJf "$runtimes/wine.tar.xz" -C "$runtimes/wine" --strip-components=1
+          curl --fail --location --retry 3 --retry-all-errors --output "$runtimes/pwsh.zip" \
+            https://github.com/PowerShell/PowerShell/releases/download/v7.2.24/PowerShell-7.2.24-win-x64.zip
+          printf '%s  %s\n' a1ccb6d8ad52f917470a136c3752af4465f261bcbe570cf44f52aa69ae6e867e "$runtimes/pwsh.zip" | sha256sum -c -
+          unzip -q "$runtimes/pwsh.zip" -d "$runtimes/pwsh"
+          rm -f "${runtimes:?}/wine.tar.xz" "${runtimes:?}/pwsh.zip"
+          test -x "$runtimes/wine/bin/wine"
+          test -f "$runtimes/wine/lib/wine/x86_64-unix/ntdll.so"
+          test -f "$runtimes/pwsh/pwsh.exe"
+          {
+            printf 'CARGO_BIN_EXE_wine=%s\n' "$runtimes/wine/bin/wine"
+            printf 'CARGO_BIN_EXE_wineserver=%s\n' "$runtimes/wine/bin/wineserver"
+            printf 'CARGO_BIN_EXE_wine-runtime-marker=%s\n' "$runtimes/wine/lib/wine/x86_64-unix/ntdll.so"
+            printf 'CARGO_BIN_EXE_pwsh=%s\n' "$runtimes/pwsh/pwsh.exe"
+            printf 'CARGO_BIN_EXE_pwsh-runtime-marker=%s\n' "$runtimes/pwsh/pwsh.exe"
+          } > "$RUNNER_TEMP/wine-env.txt"
+          "$runtimes/wine/bin/wine" --version | tee "$RUNNER_TEMP/baseline-extra-tests-evidence/wine-version.txt"
+
+      # The compatibility tests run the current build against itself and against the latest and a historical stable
+      # release. .github/upstream-compat-releases.json pins both releases by version and SHA-256.
+      - name: Download the stable release packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/baseline-extra-tests-evidence"
+          package=codex-package-x86_64-unknown-linux-musl.tar.gz
+          for release in latest historical; do
+            version="$(jq -r --arg release "$release" '.[$release].version' "$evidence/compat-releases.json")"
+            digest="$(jq -r --arg release "$release" '.[$release].sha256' "$evidence/compat-releases.json")"
+            directory="$RUNNER_TEMP/codex-release-$release"
+            mkdir -p "$directory"
+            gh release download "rust-v$version" --repo openai/codex --pattern "$package" --dir "$directory" --clobber
+            printf '%s  %s\n' "$digest" "$directory/$package" | sha256sum -c -
+            tar -xzf "$directory/$package" -C "$directory"
+            rm -f "${directory:?}/${package:?}"
+            entrypoint="$directory/$(jq -r '.entrypoint' "$directory/codex-package.json")"
+            test -x "$entrypoint"
+            printf '%s=%s\n' "$release" "$entrypoint" | tee -a "$evidence/release-entrypoints.txt"
+          done
+
+      - name: Build the helpers, the current codex and the test runner
+        working-directory: codex-rs
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/baseline-extra-tests-evidence"
+          # codex-rmcp-client's test servers are found next to the test binaries, so they are built with them.
+          cargo build --target x86_64-unknown-linux-gnu --profile ci-test \
+            -p codex-linux-sandbox -p codex-bwrap --bin codex-linux-sandbox --bin bwrap \
+            -p codex-rmcp-client --bins \
+            2>&1 | tee "$evidence/test-helper-build.log"
+          cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-cli --bin codex \
+            2>&1 | tee "$evidence/codex-build.log"
+          cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p wine-exec-test-runner \
+            2>&1 | tee -a "$evidence/codex-build.log"
+          test -x "$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/ci-test/codex"
+          test -x "$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/ci-test/wine-exec-test-runner"
+
+      - name: Cross-build the Windows executables that run under Wine
+        working-directory: codex-rs
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
+          CC_x86_64_pc_windows_gnu: x86_64-w64-mingw32-gcc
+          CXX_x86_64_pc_windows_gnu: x86_64-w64-mingw32-g++
+          AR_x86_64_pc_windows_gnu: x86_64-w64-mingw32-ar
+        run: |
+          set -euo pipefail
+          cargo build --target x86_64-pc-windows-gnu --profile ci-test -p wine-windows-fixtures \
+            2>&1 | tee "$RUNNER_TEMP/baseline-extra-tests-evidence/windows-build.log"
+          test -f "$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/ci-test/exec-server.exe"
+          test -f "$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/ci-test/wine-smoke.exe"
+
+      - name: Fail on build warnings
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/baseline-extra-tests-evidence"
+          bash "$RUNNER_TEMP/fail-on-cargo-warnings.sh" "$evidence/test-helper-build.log" "$evidence/codex-build.log" "$evidence/windows-build.log"
+
+      - name: Run the extra tests
+        id: tests
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/baseline-extra-tests-evidence"
+          release_entrypoint() { sed -n "s/^$1=//p" "$evidence/release-entrypoints.txt"; }
+          export WINE_ENV_FILE="$RUNNER_TEMP/wine-env.txt"
+          export CURRENT_CODEX="$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/ci-test/codex"
+          LATEST_CODEX="$(release_entrypoint latest)"
+          HISTORICAL_CODEX="$(release_entrypoint historical)"
+          export LATEST_CODEX HISTORICAL_CODEX
+          export RUN_WINE_EXEC_NEXTEST="$RUNNER_TEMP/run-wine-exec-nextest.sh"
+          bash "$RUNNER_TEMP/run-linux-extra-tests.sh" "$GITHUB_WORKSPACE/codex-rs" "$evidence/tests"
+
+      # A skip by design in the Wine-exec environment is allowed by the check; a remote-environment skip is not,
+      # because the Wine exec-server is a remote environment.
+      - name: Fail on skips caused by missing test setup
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/baseline-extra-tests-evidence"
+          python3 "$RUNNER_TEMP/check-test-skips.py" --platform linux --environment remote "$evidence/tests/reports" \
+            2>&1 | tee "$evidence/skip-check.log"
+
+      - name: Verify the tested source matches its upstream and patch commits
+        if: always()
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ steps.patched.outputs.commit }}"
+          # The extra crates are untracked, so only their workspace listing and lockfile entries differ.
+          git diff --exit-code HEAD -- . ':(exclude)codex-rs/Cargo.lock' ':(exclude)codex-rs/Cargo.toml'
+
+      - name: Retain test evidence for three days
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: baseline-linux-extra-tests
+          path: ${{ runner.temp }}/baseline-extra-tests-evidence
+          retention-days: 3
+          if-no-files-found: warn

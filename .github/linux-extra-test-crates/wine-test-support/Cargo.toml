@@ -1,0 +1,21 @@
+[package]
+name = "wine-test-support"
+version.workspace = true
+edition = "2024"
+license.workspace = true
+
+[lib]
+path = "../../../bazel/rules/testing/wine/src/lib.rs"
+doctest = false
+
+[dependencies]
+anyhow = { workspace = true }
+codex-utils-cargo-bin = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "process", "rt", "time"] }
+
+[dev-dependencies]
+codex-utils-pty = { workspace = true }
+futures = { workspace = true }
+pretty_assertions = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
