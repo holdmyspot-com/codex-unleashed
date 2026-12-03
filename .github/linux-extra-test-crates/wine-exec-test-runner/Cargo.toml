@@ -1,0 +1,14 @@
+[package]
+name = "wine-exec-test-runner"
+version.workspace = true
+edition = "2024"
+license.workspace = true
+
+[[bin]]
+name = "wine-exec-test-runner"
+path = "../../exec-server/testing/wine_remote_test_runner.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+tokio = { workspace = true, features = ["macros", "process", "rt-multi-thread"] }
+wine-exec-server-test-support = { path = "../wine-exec-server-test-support" }

@@ -1,0 +1,30 @@
+# Integration tests that upstream defines only as Bazel targets: the exec-server compatibility test and the
+# Windows exec-server smoke test run under Wine.
+[package]
+name = "extra-integration-tests"
+version.workspace = true
+edition = "2024"
+license.workspace = true
+autotests = false
+
+[[test]]
+name = "exec_server_compat_test"
+path = "../../../bazel/rules/testing/compat/exec_server_compat_test.rs"
+
+[[test]]
+name = "remote_env_windows_test"
+path = "../../core/tests/remote_env_windows/remote_env_windows_test.rs"
+
+[dev-dependencies]
+anyhow = { workspace = true }
+codex-exec-server = { workspace = true }
+codex-exec-server-test-support = { workspace = true }
+codex-protocol = { workspace = true }
+codex-utils-path-uri = { workspace = true }
+core_test_support = { workspace = true }
+pretty_assertions = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt-multi-thread", "time"] }
+wine-exec-server-test-support = { path = "../wine-exec-server-test-support" }
+wiremock = { workspace = true }
