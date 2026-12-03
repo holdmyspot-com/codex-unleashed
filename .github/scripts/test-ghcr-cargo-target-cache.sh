@@ -566,27 +566,35 @@ home_root="$fixture/home cache"
 mkdir -p "$home_root/codex-rs" "$home_root/cargo home/registry/cache"
 printf lock-one > "$home_root/codex-rs/Cargo.lock"
 printf crate > "$home_root/cargo home/registry/cache/crate-1.0.crate"
+# Runs the Cargo home script with tracing into the log named by the first argument, and prints the log if the script fails.
 home_cache() {
+  local log="$1"
+  shift
   CARGO_CACHE_REPOSITORY="$repository" CODEX_REPO_ROOT="$home_root" CARGO_HOME="$home_root/cargo home" \
-    RUNNER_OS=Linux RUNNER_ARCH=X64 bash "$script_root/ghcr-cargo-home-cache.sh" "$@"
+    RUNNER_OS=Linux RUNNER_ARCH=X64 bash -x "$script_root/ghcr-cargo-home-cache.sh" "$@" > "$log" 2>&1 || {
+    printf 'FAIL: ghcr-cargo-home-cache.sh %s exited %s:\n' "$*" "$?" >&2
+    cat -- "$log" >&2
+    return 1
+  }
 }
 export CARGO_CACHE_RETRY_BASE_SECONDS=0
 export CODEX_TEST_ORAS_REFUSE_FILE="$fixture/home-refusals"
 export CODEX_TEST_ORAS_REFUSE_MESSAGE='Error from destination registry: toomanyrequests: retry-after: 11.609017ms, allowed: 2000/minute'
 printf 1 > "$CODEX_TEST_ORAS_REFUSE_FILE"
 : > "$CODEX_TEST_ORAS_REFUSE_FILE.attempts"
-home_cache save > "$fixture/home-save.log" 2>&1
+home_cache "$fixture/home-save.log" save
 expect_log 'refused for a transient reason' "$fixture/home-save.log"
 expect_log 'cargo_home_cache=saved' "$fixture/home-save.log"
 rm -rf -- "$home_root/cargo home/registry"
-home_cache restore > "$fixture/home-restore.log" 2>&1
+home_cache "$fixture/home-restore.log" restore
 expect_log 'cargo_home_cache=hit' "$fixture/home-restore.log"
-test "$(cat "$home_root/cargo home/registry/cache/crate-1.0.crate")" = crate
+test "$(cat "$home_root/cargo home/registry/cache/crate-1.0.crate")" = crate ||
+  { printf 'FAIL: the restored crate differs\n' >&2; cat -- "$fixture/home-restore.log" >&2; false; }
 printf lock-two > "$home_root/codex-rs/Cargo.lock"
 rm -f -- "$RUNNER_TEMP/cargo-home-cache.lock-digest"
 export CODEX_TEST_ORAS_REFUSE_MESSAGE='denied: permission_denied: write_package'
 printf 1000 > "$CODEX_TEST_ORAS_REFUSE_FILE"
-home_cache save > "$fixture/home-denied.log" 2>&1
+home_cache "$fixture/home-denied.log" save
 expect_log 'Cargo home cache save failed' "$fixture/home-denied.log"
 unset CARGO_CACHE_RETRY_BASE_SECONDS CODEX_TEST_ORAS_REFUSE_FILE CODEX_TEST_ORAS_REFUSE_MESSAGE
 
