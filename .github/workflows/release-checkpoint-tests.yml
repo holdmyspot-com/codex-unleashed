@@ -41,6 +41,12 @@ on:
 permissions:
   contents: read
 
+# A newer push or pull request update makes the older run's result moot; other events, including calls from another
+# workflow, get a group of their own so they never queue behind or cancel each other.
+concurrency:
+  group: release-checkpoint-tests-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   select:
     runs-on: ubuntu-24.04
