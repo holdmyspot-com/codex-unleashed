@@ -76,6 +76,15 @@ jobs:
       - name: Preserve the compiled-cache tooling
         run: bash restart-metadata/.github/scripts/lint-compiled-cache.sh preserve restart-metadata .github/workflows/baseline-macos-lints.yml
 
+      # The upstream checkout below cleans the workspace, so the install helper runs from a copy.
+      - name: Start installing the GStreamer development libraries that voice-host links
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/macos-gstreamer"
+          cp restart-metadata/.github/scripts/macos-gstreamer.sh restart-metadata/.github/scripts/background-task.sh \
+            "$RUNNER_TEMP/macos-gstreamer/"
+          bash "$RUNNER_TEMP/macos-gstreamer/macos-gstreamer.sh" start
+
       - name: Retrieve the exact stable upstream source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -148,59 +157,11 @@ jobs:
         with:
           target: ${{ matrix.target }}
 
-      - name: Supply upstream's native voice development libraries
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
-        with:
-          python-version: "3.12"
-
-      - name: Build the pinned native voice prerequisites
-        run: |
-          set -euo pipefail
-          native="$RUNNER_TEMP/baseline-native"
-          mkdir -p "$native/archives" "$native/tools"
-          if ! command -v pkg-config; then
-            brew install pkgconf
-          fi
-          curl --fail --location --retry 3 --retry-all-errors --output "$native/cmake.tar.gz" https://github.com/Kitware/CMake/releases/download/v3.31.8/cmake-3.31.8-macos-universal.tar.gz
-          printf '%s  %s\n' d1449f969c54d5c00886d5b643340d493dfb3c81cb39ee29b35453395c11ebf7 "$native/cmake.tar.gz" | shasum -a 256 -c -
-          tar -xzf "$native/cmake.tar.gz" -C "$native/tools" --strip-components=1
-          jq -r '.sources[] | [.url, .archive, .sha256] | @tsv' third_party/voice/sources.json > "$native/sources.tsv"
-          while IFS=$'\t' read -r url archive digest; do
-            curl --fail --location --retry 3 --retry-all-errors --output "$native/archives/$archive" "$url"
-            printf '%s  %s\n' "$digest" "$native/archives/$archive" | shasum -a 256 -c -
-          done < "$native/sources.tsv"
-          compiler="$(xcrun --find clang)"
-          sdk="$(xcrun --sdk macosx --show-sdk-path)"
-          printf 'int main(void) { return 0; }\n' > "$native/compiler-probe.c"
-          if env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin MACOSX_DEPLOYMENT_TARGET=14.0 \
-            "$compiler" -fuse-ld=/usr/bin/ld "$native/compiler-probe.c" -o "$native/compiler-probe" \
-            > "$RUNNER_TEMP/baseline-evidence/compiler-without-sdk.log" 2>&1; then
-            echo 'The SDK-free probe succeeds on this host; explicit SDK verification follows.'
-          else
-            grep -F "library 'System' not found" "$RUNNER_TEMP/baseline-evidence/compiler-without-sdk.log"
-          fi
-          env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin MACOSX_DEPLOYMENT_TARGET=14.0 \
-            "$compiler" -fuse-ld=/usr/bin/ld -isysroot "$sdk" "$native/compiler-probe.c" -o "$native/compiler-probe" \
-            > "$RUNNER_TEMP/baseline-evidence/compiler-with-sdk.log" 2>&1
-          "$native/compiler-probe"
-          python third_party/voice/build_native.py \
-            --archives "$native/archives" --output "$native/build" \
-            --cc "$(xcrun --find clang)" --cxx "$(xcrun --find clang++)" \
-            --cmake "$native/tools/CMake.app/Contents/bin/cmake" \
-            --make /usr/bin/make --pkg-config "$(command -v pkg-config)" \
-            --shell /bin/bash --target "$TARGET" --deployment-target 14.0 \
-            --c-flag=-isysroot --c-flag="$sdk" \
-            --cxx-flag=-isysroot --cxx-flag="$sdk" \
-            --link-flag=-isysroot --link-flag="$sdk" \
-            2>&1 | tee "$RUNNER_TEMP/baseline-evidence/native-build.log"
-          cp "$native/build/built.json" "$RUNNER_TEMP/baseline-evidence/native-built.json"
-          printf '#!/bin/sh\nexec "%s" --define-prefix "$@"\n' "$(command -v pkg-config)" > "$native/pkg-config"
-          chmod +x "$native/pkg-config"
-          export PKG_CONFIG="$native/pkg-config"
-          export PKG_CONFIG_LIBDIR="$native/build/prefix/lib/pkgconfig:$native/build/prefix/share/pkgconfig"
-          unset PKG_CONFIG_PATH
-          "$PKG_CONFIG" --modversion gstreamer-1.0 glib-2.0
-          printf 'PKG_CONFIG=%s\nPKG_CONFIG_LIBDIR=%s\nPKG_CONFIG_PATH=\n' "$PKG_CONFIG" "$PKG_CONFIG_LIBDIR" >> "$GITHUB_ENV"
+      # voice-host's build script finds GStreamer through pkg-config, and clippy only type-checks, so Homebrew's
+      # libraries serve here as they do in the nextest jobs, instead of compiling GStreamer and glib from source on every
+      # run. The install overlaps with the steps above; this step waits for it.
+      - name: Finish installing the GStreamer development libraries that voice-host links
+        run: bash "$RUNNER_TEMP/macos-gstreamer/macos-gstreamer.sh" finish
 
       - name: Select the cache helper's native JDK
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
@@ -256,8 +217,5 @@ jobs:
           path: |
             ${{ runner.temp }}/baseline-evidence
             ${{ runner.temp }}/baseline-target/**/cargo-timings
-            ${{ runner.temp }}/baseline-native/build/*.log
-            ${{ runner.temp }}/baseline-native/build/build-state.json
-            ${{ runner.temp }}/baseline-native/build/**/config.log
           retention-days: 3
           if-no-files-found: warn

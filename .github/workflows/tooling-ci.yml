@@ -7,6 +7,11 @@ on:
       - .github/actions/setup-tooling/**
       - .github/scripts/setup-tooling.sh
       - .github/scripts/maven-retry.sh
+      - .github/scripts/test-tooling-checkout-lifetime.py
+      - .github/scripts/background-task.sh
+      - .github/scripts/test-background-task.py
+      - .github/scripts/macos-gstreamer.sh
+      - .github/scripts/test-macos-gstreamer.py
       - .github/scripts/test-tooling-consumers.py
       - .github/workflows/tooling-ci.yml
   pull_request:
@@ -15,6 +20,11 @@ on:
       - .github/actions/setup-tooling/**
       - .github/scripts/setup-tooling.sh
       - .github/scripts/maven-retry.sh
+      - .github/scripts/test-tooling-checkout-lifetime.py
+      - .github/scripts/background-task.sh
+      - .github/scripts/test-background-task.py
+      - .github/scripts/macos-gstreamer.sh
+      - .github/scripts/test-macos-gstreamer.py
       - .github/scripts/test-tooling-consumers.py
       - .github/workflows/tooling-ci.yml
   workflow_dispatch:
@@ -46,6 +56,15 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      # These tests run in seconds with fake build tools, so a defect in a setup script fails the job before the build.
+      - name: Test the setup scripts
+        if: runner.os != 'Windows'
+        run: |
+          set -euo pipefail
+          python -I .github/scripts/test-tooling-checkout-lifetime.py
+          python -I .github/scripts/test-background-task.py
+          python -I .github/scripts/test-macos-gstreamer.py
 
       - name: Build the tooling runtime
         uses: ./.github/actions/setup-tooling
