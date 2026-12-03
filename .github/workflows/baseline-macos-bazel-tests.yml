@@ -488,13 +488,15 @@ jobs:
             done
           ) >> "$evidence/disk-usage.log" 2>&1 &
           disk_monitor=$!
-          # Memory and swap every 10 seconds, to show whether memory pressure or swapping slows the tests.
+          # Memory, swap and the load average every 10 seconds, to show whether memory pressure, swapping or more
+          # runnable threads than CPUs slow the tests.
           (
             while true; do
               date -u +'%Y-%m-%dT%H:%M:%SZ'
               vm_stat
               memory_pressure || printf 'memory_pressure_exit=%s\n' "$?"
               sysctl vm.swapusage
+              uptime
               sleep 10
             done
           ) >> "$evidence/memory-samples.log" 2>&1 &

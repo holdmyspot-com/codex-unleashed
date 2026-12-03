@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Thu, 3 Dec 2026 11:16:22 -0500
+Subject: [PATCH] Run the tui unit-test shards with one thread each on the
+ Intel macOS runner
+
+On the 4-CPU macos-15-intel runner the macOS Bazel gate runs four of the
+eight tui-unit-tests shards at once, and each libtest process starts one
+test thread per CPU, so sixteen tests compete for four CPUs. In rehearsal
+47118937902 nine of thirteen shard attempts failed, each with a different one
+to three tests: waits that give up after a few seconds ("timed out waiting for
+IDE context"), a snapshot whose bullet character differed, and
+shards that ran into Bazel's 300-second timeout. Memory was not the cause: the
+runner reported 5.6 GB free and no swapping while the shards ran.
+
+Give the unit-test shards one thread each on macOS x86_64 through the
+RUST_TEST_THREADS setting that upstream already uses for its macOS core and
+app-server integration tests, so four runnable tests share four CPUs. Other
+platforms keep libtest's default.
+---
+ codex-rs/tui/BUILD.bazel | 16 ++++++++++++++++
+ defs.bzl                 |  4 ++++
+ 2 files changed, 20 insertions(+)
+
+diff --git a/codex-rs/tui/BUILD.bazel b/codex-rs/tui/BUILD.bazel
+index b882e55..f72422c 100644
+--- a/codex-rs/tui/BUILD.bazel
++++ b/codex-rs/tui/BUILD.bazel
+@@ -1,5 +1,13 @@
+ load("//:defs.bzl", "MACOS_WEBRTC_RUSTC_LINK_FLAGS", "codex_rust_crate")
+ 
++config_setting(
++    name = "macos_x86_64",
++    constraint_values = [
++        "@platforms//cpu:x86_64",
++        "@platforms//os:macos",
++    ],
++)
++
+ codex_rust_crate(
+     name = "tui",
+     binaries_with_build_commit = ["codex-tui"],
+@@ -37,4 +45,12 @@ codex_rust_crate(
+         "src/**/tests.rs",
+         "src/**/tests/**/*.rs",
+     ]) + ["src/test_backend.rs"],
++    # Bazel runs four unit-test shards at once on the 4-CPU Intel macOS runner, and each libtest process
++    # starts four threads, so 16 tests compete for 4 CPUs and tests with timing-sensitive waits fail at
++    # random. One thread per shard keeps the runnable tests at the CPU count; upstream does the same for
++    # the core and app-server integration tests on macOS.
++    unit_test_threads = select({
++        ":macos_x86_64": 1,
++        "//conditions:default": 0,
++    }),
+ )
+diff --git a/defs.bzl b/defs.bzl
+index 7a9f2b5..8d64284 100644
+--- a/defs.bzl
++++ b/defs.bzl
+@@ -217,6 +217,7 @@ def codex_rust_crate(
+         integration_test_args = [],
+         unit_test_args = [],
+         unit_test_env = {},
++        unit_test_threads = 0,
+         binary_test_target_compatible_with = [],
+         binary_unit_test_windows_runtime = None,
+         integration_test_timeout = None,
+@@ -272,6 +273,8 @@ def codex_rust_crate(
+         integration_test_args: Optional args for integration test binaries.
+         unit_test_args: Optional args for the unit test binary.
+         unit_test_env: Extra runtime environment entries for library unit tests.
++        unit_test_threads: Optional Rust test thread limit for the library unit tests.
++            May be a `select()`, so a platform can run its shards with fewer threads.
+         binary_test_target_compatible_with: Platform constraints for binary unit tests.
+         binary_unit_test_windows_runtime: Runtime directory containing bin/ DLLs for Windows binary unit tests.
+         integration_test_timeout: Optional Bazel timeout for integration test
+@@ -420,6 +423,7 @@ def codex_rust_crate(
+                 for binary in extra_binaries
+             },
+             test_bin = ":" + unit_test_binary,
++            test_threads = unit_test_threads,
+             workspace_root_marker = "//codex-rs/utils/cargo-bin:repo_root.marker",
+             tags = test_tags,
+             **unit_test_kwargs
+-- 
+2.43.0
+
