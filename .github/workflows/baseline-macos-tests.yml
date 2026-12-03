@@ -126,7 +126,8 @@ jobs:
           # The whole suite is split into partitions of nextest's stable test hash; any narrower selection is small
           # enough for one job, and a stress run must see all of its selected tests in one run. A shard job should
           # finish within 30 minutes. Run 46037739755 took 25 to 46 minutes on four shards, of which about 16 minutes
-          # (the Xcode reclaim and the archive download) do not shrink with the shard count and the longest test step
+          # (the Xcode reclaim and the archive download, which now overlap with the other setup steps) did not shrink with
+          # the shard count and the longest test step
           # ran 30 minutes on x86_64 and 25 on aarch64; the sum of the x86_64 test steps (104 minutes, with the
           # slowest shard 17% above the mean) needs nine shards to bring the longest job to 30 minutes.
           shard_count=1
@@ -187,6 +188,21 @@ jobs:
           git -C restart-metadata rev-parse HEAD > "$evidence/restart-commit"
           printf '%s\n' "$UPSTREAM_COMMIT" > "$evidence/upstream-commit"
 
+      # The two slowest setup steps need nothing from the steps between here and the build, so they run in the
+      # background while the source, toolchain and cache steps proceed. voice-host links GStreamer through pkg-config,
+      # which the hosted image does not provide. The helpers run from a copy because the upstream checkout below cleans
+      # the workspace.
+      - name: Start the GStreamer install and the Xcode reclaim
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/macos-setup"
+          cp restart-metadata/.github/scripts/macos-gstreamer.sh restart-metadata/.github/scripts/background-task.sh \
+            "$RUNNER_TEMP/macos-setup/"
+          bash "$RUNNER_TEMP/macos-setup/macos-gstreamer.sh" start
+          bash "$RUNNER_TEMP/macos-setup/background-task.sh" start xcode-reclaim \
+            bash "$CODEX_TOOLING" reclaim-baseline-macos-xcodes \
+            --evidence-directory "$RUNNER_TEMP/baseline-macos-nextest-evidence"
+
       - name: Retrieve the exact stable upstream source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -230,14 +246,6 @@ jobs:
         with:
           tooling-root: ${{ github.workspace }}/restart-metadata
 
-      # voice-host links GStreamer through pkg-config, which the hosted macOS image does not provide.
-      - name: Install the GStreamer development libraries that voice-host links
-        run: |
-          set -euo pipefail
-          brew install pkgconf gstreamer gst-plugins-base
-          pkg-config --modversion gstreamer-1.0 gstreamer-app-1.0 gstreamer-audio-1.0
-          printf 'PKG_CONFIG_PATH=%s\n' "$(brew --prefix)/lib/pkgconfig:$(brew --prefix)/share/pkgconfig" >> "$GITHUB_ENV"
-
       # macOS ships no setsid binary; codex-utils-pty's pipe_terminate_aborts_detached_readers skips itself without
       # one. This stand-in detaches the command into its own session like `setsid -f`, so the test runs.
       - name: Provide a setsid command for the detached-reader test
@@ -263,11 +271,13 @@ jobs:
           tool: nextest@0.9.103
 
       # The full-workspace test build fills the hosted runner's disk (ld: write() failed, errno=28), where upstream's
-      # larger macos-15-xlarge runner does not, so free the inactive Xcode versions and, as upstream does, drop debug information.
-      - name: Reclaim inactive Xcode versions
+      # larger macos-15-xlarge runner does not, so the inactive Xcode versions are freed (in the background since the start
+      # step above) and, as upstream does, debug information is dropped. The build below waits for both setup tasks.
+      - name: Wait for the GStreamer libraries and the Xcode reclaim
         run: |
-          bash "$CODEX_TOOLING" reclaim-baseline-macos-xcodes \
-            --evidence-directory "$RUNNER_TEMP/baseline-macos-nextest-evidence"
+          set -euo pipefail
+          bash "$RUNNER_TEMP/macos-setup/macos-gstreamer.sh" finish
+          bash "$RUNNER_TEMP/macos-setup/background-task.sh" join xcode-reclaim
           printf 'CARGO_PROFILE_CI_TEST_DEBUG=0\n' >> "$GITHUB_ENV"
 
       - name: Record the native host and capacity
@@ -445,7 +455,26 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      # The downloaded archive and its extracted test executables need more disk than the hosted image leaves free on an
+      # arm64 runner (about 44 GB before the reclaim), and the reclaim takes minutes, so it is skipped where the image
+      # already leaves as much room as a reclaimed arm64 runner has (about 82 GB; an Intel runner has about 113 GB).
+      # The tooling runtime exists only to perform the reclaim.
+      - name: Decide whether the runner needs its inactive Xcode versions reclaimed
+        id: disk
+        run: |
+          set -euo pipefail
+          reclaim_below_free_gib=75
+          free_gib=$(( $(df -k "$RUNNER_TEMP" | awk 'NR == 2 { print $4 }') / 1024 / 1024 ))
+          if (( free_gib < reclaim_below_free_gib )); then
+            printf 'The runner has %s GiB free, below %s GiB: its inactive Xcode versions will be reclaimed.\n' "$free_gib" "$reclaim_below_free_gib"
+            printf 'reclaim=true\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'The runner has %s GiB free, at least %s GiB: the Xcode reclaim is skipped.\n' "$free_gib" "$reclaim_below_free_gib"
+            printf 'reclaim=false\n' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up the Java tooling runtime
+        if: steps.disk.outputs.reclaim == 'true'
         uses: ./restart-metadata/.github/actions/setup-tooling
         with:
           tooling-root: ${{ github.workspace }}/restart-metadata
@@ -461,6 +490,24 @@ jobs:
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           git -C restart-metadata rev-parse HEAD > "$evidence/restart-commit"
           printf '%s\n' "$UPSTREAM_COMMIT" > "$evidence/upstream-commit"
+
+      # The tests link GStreamer's libraries for voice-host at run time as well as build time. The install and the reclaim
+      # need nothing from the steps between here and the test run, so they run in the background while those steps and
+      # the archive download proceed. The helpers run from a copy because the upstream checkout below cleans the workspace.
+      - name: Start the GStreamer install and the Xcode reclaim
+        env:
+          RECLAIM: ${{ steps.disk.outputs.reclaim }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/macos-setup"
+          cp restart-metadata/.github/scripts/macos-gstreamer.sh restart-metadata/.github/scripts/background-task.sh \
+            "$RUNNER_TEMP/macos-setup/"
+          bash "$RUNNER_TEMP/macos-setup/macos-gstreamer.sh" start
+          if [[ "$RECLAIM" == true ]]; then
+            bash "$RUNNER_TEMP/macos-setup/background-task.sh" start xcode-reclaim \
+              bash "$CODEX_TOOLING" reclaim-baseline-macos-xcodes \
+              --evidence-directory "$RUNNER_TEMP/baseline-macos-nextest-evidence"
+          fi
 
       - name: Retrieve the exact stable upstream source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -490,14 +537,6 @@ jobs:
       - name: Prepare upstream's native test host
         uses: ./.github/actions/setup-ci
 
-      # The tests link GStreamer's libraries for voice-host at run time as well as build time.
-      - name: Install the GStreamer libraries that voice-host links
-        run: |
-          set -euo pipefail
-          brew install pkgconf gstreamer gst-plugins-base
-          pkg-config --modversion gstreamer-1.0 gstreamer-app-1.0 gstreamer-audio-1.0
-          printf 'PKG_CONFIG_PATH=%s\n' "$(brew --prefix)/lib/pkgconfig:$(brew --prefix)/share/pkgconfig" >> "$GITHUB_ENV"
-
       # macOS ships no setsid binary; codex-utils-pty's pipe_terminate_aborts_detached_readers skips itself without
       # one. This stand-in detaches the command into its own session like `setsid -f`, so the test runs.
       - name: Provide a setsid command for the detached-reader test
@@ -522,11 +561,31 @@ jobs:
         with:
           tool: nextest@0.9.103
 
-      # The downloaded archive and its extracted test executables need more disk than the hosted image leaves free.
-      - name: Reclaim inactive Xcode versions
+      - name: Download the test archive built by this run
+        if: inputs.archive_run_id == ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: nextest-archive-${{ matrix.target }}
+          path: ${{ runner.temp }}/nextest-archive
+
+      - name: Download the earlier test archive
+        if: inputs.archive_run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: nextest-archive-${{ matrix.target }}
+          path: ${{ runner.temp }}/nextest-archive
+          run-id: ${{ inputs.archive_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Wait for the GStreamer libraries and the Xcode reclaim
+        env:
+          RECLAIM: ${{ steps.disk.outputs.reclaim }}
         run: |
-          bash "$CODEX_TOOLING" reclaim-baseline-macos-xcodes \
-            --evidence-directory "$RUNNER_TEMP/baseline-macos-nextest-evidence"
+          set -euo pipefail
+          bash "$RUNNER_TEMP/macos-setup/macos-gstreamer.sh" finish
+          if [[ "$RECLAIM" == true ]]; then
+            bash "$RUNNER_TEMP/macos-setup/background-task.sh" join xcode-reclaim
+          fi
 
       - name: Record the native host and capacity
         run: |
@@ -556,22 +615,6 @@ jobs:
             launchctl limit maxfiles
           } | tee -a "$RUNNER_TEMP/baseline-macos-nextest-evidence/host.txt"
           test "$(sysctl -n kern.maxfilesperproc)" -ge 16384
-
-      - name: Download the test archive built by this run
-        if: inputs.archive_run_id == ''
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: nextest-archive-${{ matrix.target }}
-          path: ${{ runner.temp }}/nextest-archive
-
-      - name: Download the earlier test archive
-        if: inputs.archive_run_id != ''
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: nextest-archive-${{ matrix.target }}
-          path: ${{ runner.temp }}/nextest-archive
-          run-id: ${{ inputs.archive_run_id }}
-          github-token: ${{ github.token }}
 
       - name: Run the selection
         id: tests
