@@ -96,6 +96,7 @@ resolve() {
   oras_retry oras resolve "$CARGO_CACHE_REPOSITORY:$1" 2> /dev/null
 }
 
+# A failed subshell needs "|| soft": Bash 3.2, which macOS ships, exits on it without running the ERR trap.
 soft() {
   printf 'Cargo home cache %s failed (exit %s); continuing without it.\n' "$operation" "$?" >&2
   exit 0
@@ -107,7 +108,7 @@ case "$operation" in
     mkdir -p "$cargo_home"
     for tag in "$exact" "$latest"; do
       if digest="$(resolve "$tag")"; then
-        ( cd "$work_directory" && oras_retry oras pull "$CARGO_CACHE_REPOSITORY@$digest" --output . )
+        ( cd "$work_directory" && oras_retry oras pull "$CARGO_CACHE_REPOSITORY@$digest" --output . ) || soft
         "$archive_tar" --zstd -xf - -C "$cargo_home" < "$archive"
         printf 'cargo_home_cache=hit tag=%s digest=%s\n' "$tag" "$digest"
         exit 0
@@ -132,7 +133,7 @@ case "$operation" in
     du -sk "$archive"
     ( cd "$work_directory" && oras_retry oras push "$CARGO_CACHE_REPOSITORY:$exact,$latest" \
       --artifact-type application/vnd.codex-unleashed.cargo-home.v1 \
-      'cargo-home.tar.zst:application/vnd.codex-unleashed.cargo-home.tar+zstd' )
+      'cargo-home.tar.zst:application/vnd.codex-unleashed.cargo-home.tar+zstd' ) || soft
     printf 'cargo_home_cache=saved tag=%s\n' "$exact"
     ;;
 esac
