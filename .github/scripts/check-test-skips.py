@@ -100,7 +100,7 @@ RULES = [
     rule(r"Skipping test in a remote test environment", ALLOW,
          "skip_if_remote: the test cannot run against the remote environment and is deliberately skipped there"),
     rule(r"Skipping test in the Wine-exec test environment", ALLOW,
-         "skip_if_wine_exec: Wine-exec exists only under Bazel and the test is excluded there by design"),
+         "skip_if_wine_exec: the test is excluded from the Wine-exec lane by design"),
     rule(r"Skipping test in a Windows target environment", ALLOW,
          "skip_if_target_windows: the test does not apply to a Windows target"),
     rule(r"network is disabled", ALLOW,
