@@ -82,6 +82,12 @@ gate, a run testing a superseded commit or a fix that was dropped, or a probe wh
 stops holding or waiting for runners. Keep a run whose remaining jobs still produce evidence you need, and wait for a
 remote debug session's run as the remote-runner rule describes.
 
+Run each kind of CI operation once per set of inputs. When several jobs or workflows need the same output, such as
+the same executables, archive or setup, produce it in one job and hand it to the others, or save it to a cache the
+first time and restore it everywhere after. Before adding a job, check whether another job already produces what it
+needs. On a runner pool with a concurrency limit, such as macOS, also order jobs so that the longest dependency chain
+gets runners first.
+
 Label every saved compiled-state cache entry with how it was built: `clean` when the build started from empty build
 outputs, `incremental` when it started from restored state. An incremental build may restore an entry of either label
 for its exact inputs, preferring the `incremental` entry when both exist, and saves its result labeled `incremental`,
