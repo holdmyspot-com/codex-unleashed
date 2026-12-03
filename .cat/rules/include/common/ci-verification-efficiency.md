@@ -48,6 +48,19 @@ Before dispatching a full release rehearsal or any workflow that runs every test
 	test run. Use a focused workflow that runs one package, test binary or test name; add one for a platform that lacks
 	it instead of using a full rehearsal to test a single fix.
 - For a draft rehearsal, pass `dry_run=true`.
+- When a workflow copies scripts into a staging directory one by one, run each staged test script locally from a copy
+	of that staging directory, so a script it calls that was not copied fails before dispatch.
+- Before the first rehearsal of a new upstream release or patch set, surface every load-sensitive failure at once
+	instead of one per rehearsal: run the full suite test-only from compiled archives two or three times per platform,
+	in parallel, and fix what fails together.
+
+When a rehearsal job fails for a reason outside the change, such as a runner or shell crash before the step prints
+output, rerun only the failed jobs in that run, if the gate accepts a later attempt, instead of dispatching a new
+rehearsal.
+
+Do not wait on one run before starting work that only depends on it passing. Once a fix is pushed, dispatch the next
+rehearsal while the fix's focused proof runs, and cancel the rehearsal if the proof fails. Investigate independent
+failures in parallel, not one after another.
 
 Before relying on a change to shared CI infrastructure, such as a cache, a registry client or a step that uses runner
 disk, verify it at the scale of its largest consumer, not only in a focused run:
