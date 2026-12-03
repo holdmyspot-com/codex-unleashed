@@ -5,13 +5,13 @@ Subject: [PATCH] Apply PowerShell parser scheduling to the archived tests
 
 ---
  codex-rs/.config/nextest.toml | 8 +++-----
- 1 file changed, 3 insertions(+), 5 deletions(-)
+ 1 file changed, 5 insertions(+), 5 deletions(-)
 
 diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
 index 1de5ebd6f3..e78198fad5 100644
 --- a/codex-rs/.config/nextest.toml
 +++ b/codex-rs/.config/nextest.toml
-@@ -69,15 +69,13 @@ max-threads = 1
+@@ -69,15 +69,15 @@ max-threads = 1
  [test-groups.windows_process_heavy]
  max-threads = 2
  
@@ -27,6 +27,8 @@ index 1de5ebd6f3..e78198fad5 100644
  filter = 'package(=codex-shell-command) & test(/^command_safety::powershell_parser::tests::parser_process_/)'
 -test-group = 'windows_arm64_powershell_parser'
 +test-group = 'windows_powershell_parser'
++# Windows PowerShell 5.1 can take about 24 s to start under full-suite load, and each test starts it twice.
++slow-timeout = { period = "1m", terminate-after = 4 }
  
  [[profile.default.overrides]]
  # Do not add new tests here
