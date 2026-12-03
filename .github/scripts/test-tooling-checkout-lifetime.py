@@ -1,4 +1,4 @@
-"""Verify tooling setup arguments, Maven resolution retries and launcher exports with fake build tools."""
+"""Verify tooling setup arguments, Maven resolution retries, restored runtimes and launcher exports with fake build tools."""
 
 from __future__ import annotations
 
@@ -58,6 +58,7 @@ build_root = Path(build_argument.split("=", 1)[1])
 launcher = build_root / os.environ["FAKE_LAUNCHER_RELATIVE"]
 launcher.parent.mkdir(parents=True, exist_ok=True)
 launcher.write_text("fake launcher\\n", encoding="utf-8")
+(launcher.parent.parent / ".complete").write_text("", encoding="utf-8")
 raise SystemExit(int(os.environ["FAKE_MAVEN_STATUS"]))
 """,
     )
@@ -94,11 +95,12 @@ print(converted)
 
 
 def run_case(script: Path, operating_system: str, maven_status: int = 0, resolution_failures: int = 0,
-             expected_calls: int = 1) -> None:
+             expected_calls: int = 1, restored_runtime: str = "") -> None:
     """Run the setup script with controlled paths and fake external tools.
 
     The first ``resolution_failures`` Maven calls fail with an artifact-resolution error; later calls exit with
-    ``maven_status``. ``expected_calls`` is the number of Maven calls the script must make."""
+    ``maven_status``. ``expected_calls`` is the number of Maven calls the script must make. ``restored_runtime`` is
+    ``complete`` or ``incomplete`` to simulate a cache restore of that runtime before the script runs."""
     with tempfile.TemporaryDirectory(prefix="tooling setup fixture with spaces ") as directory:
         fixture_root = Path(directory)
         runner_temp = fixture_root / "runner temp with spaces"
@@ -116,6 +118,16 @@ def run_case(script: Path, operating_system: str, maven_status: int = 0, resolut
         create_fake_maven(binary_directory / "mvn")
         create_fake_cygpath(binary_directory / "cygpath")
 
+        restored_build = runner_temp / "codex-tooling" / "build"
+        stale_restored_file = restored_build / "stale-restored-file"
+        if restored_runtime:
+            restored_launcher = restored_build / TOOLING_LAUNCHER_RELATIVE
+            restored_launcher.parent.mkdir(parents=True)
+            restored_launcher.write_text("restored launcher\n", encoding="utf-8")
+            stale_restored_file.write_text("restored", encoding="utf-8")
+            if restored_runtime == "complete":
+                (restored_launcher.parent.parent / ".complete").write_text("", encoding="utf-8")
+
         controlled_path = f"{binary_directory}:/usr/bin:/bin"
         bash_path = shutil.which("bash", path=controlled_path)
         if bash_path is None:
@@ -127,6 +139,7 @@ def run_case(script: Path, operating_system: str, maven_status: int = 0, resolut
 
         environment = {
             "PATH": controlled_path,
+            **({"TOOLING_RUNTIME_RESTORED": "true"} if restored_runtime else {}),
             "RUNNER_TEMP": str(runner_temp),
             "RUNNER_OS": operating_system,
             "TOOLING_ROOT": tooling_root_argument,
@@ -177,23 +190,28 @@ def run_case(script: Path, operating_system: str, maven_status: int = 0, resolut
             f"-Djava.io.tmpdir={expected_root}/tmp",
             "package",
         ]
-        if not maven_log.is_file():
-            raise AssertionError(
-                f"{operating_system} setup did not invoke Maven: exit={completed.returncode}; "
-                f"stdout={completed.stdout!r}; stderr={completed.stderr!r}"
-            )
-        call_count = int((fixture_root / "maven calls").read_text(encoding="utf-8"))
+        counter_file = fixture_root / "maven calls"
+        call_count = int(counter_file.read_text(encoding="utf-8")) if counter_file.is_file() else 0
         if call_count != expected_calls:
-            raise AssertionError(f"{operating_system} setup ran Maven {call_count} times, expected {expected_calls}")
-        maven_record = json.loads(maven_log.read_text(encoding="utf-8"))
-        expected_tmp = str(expected_root / "tmp")
-        if maven_record != {
-            "arguments": expected_maven_arguments,
-            "tmpdir": expected_tmp,
-            "tmp": expected_tmp,
-            "temp": expected_tmp,
-        }:
-            raise AssertionError(f"{operating_system} Maven invocation differed: {maven_record!r}")
+            raise AssertionError(
+                f"{operating_system} setup ran Maven {call_count} times, expected {expected_calls}: "
+                f"exit={completed.returncode}; stdout={completed.stdout!r}; stderr={completed.stderr!r}"
+            )
+        if restored_runtime and stale_restored_file.exists() == (restored_runtime == "incomplete"):
+            raise AssertionError(
+                f"{operating_system} setup handled a {restored_runtime} restored runtime wrongly: "
+                f"stale restored file present={stale_restored_file.exists()}"
+            )
+        if expected_calls:
+            maven_record = json.loads(maven_log.read_text(encoding="utf-8"))
+            expected_tmp = str(expected_root / "tmp")
+            if maven_record != {
+                "arguments": expected_maven_arguments,
+                "tmpdir": expected_tmp,
+                "tmp": expected_tmp,
+                "temp": expected_tmp,
+            }:
+                raise AssertionError(f"{operating_system} Maven invocation differed: {maven_record!r}")
 
         if maven_status:
             if completed.returncode != maven_status:
@@ -245,7 +263,8 @@ def run_case(script: Path, operating_system: str, maven_status: int = 0, resolut
 
 
 def main() -> None:
-    """Verify successful Linux and simulated Windows setup, Maven failure propagation and resolution retries."""
+    """Verify successful Linux and simulated Windows setup, Maven failure propagation, resolution retries and the
+    skipped build for a complete restored runtime."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--script", type=Path, default=DEFAULT_SCRIPT)
     arguments = parser.parse_args()
@@ -257,6 +276,9 @@ def main() -> None:
     run_case(script, "Linux", maven_status=23)
     run_case(script, "Linux", resolution_failures=2, expected_calls=3)
     run_case(script, "Linux", maven_status=1, resolution_failures=3, expected_calls=3)
+    run_case(script, "Linux", expected_calls=0, restored_runtime="complete")
+    run_case(script, "Windows", expected_calls=0, restored_runtime="complete")
+    run_case(script, "Linux", expected_calls=1, restored_runtime="incomplete")
 
 
 if __name__ == "__main__":

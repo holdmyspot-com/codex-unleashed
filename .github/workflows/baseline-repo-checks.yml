@@ -176,17 +176,10 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
-      - name: Select the maintained tooling JDK
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      - name: Set up the Java tooling runtime
+        uses: ./restart-metadata/.github/actions/setup-tooling
         with:
-          distribution: zulu
-          java-version: 27.0.1
-
-      - name: Build the tooling runtime
-        shell: bash
-        env:
-          TOOLING_ROOT: restart-metadata
-        run: bash restart-metadata/.github/scripts/setup-tooling.sh
+          tooling-root: restart-metadata
 
       - name: Preserve restart inputs outside the source checkout
         id: inputs
@@ -265,17 +258,10 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
-      - name: Select the maintained tooling JDK
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      - name: Set up the Java tooling runtime
+        uses: ./restart-metadata/.github/actions/setup-tooling
         with:
-          distribution: zulu
-          java-version: 27.0.1
-
-      - name: Build the tooling runtime
-        shell: bash
-        env:
-          TOOLING_ROOT: restart-metadata
-        run: bash restart-metadata/.github/scripts/setup-tooling.sh
+          tooling-root: restart-metadata
 
       - name: Preserve restart inputs outside the source checkout
         id: inputs
@@ -455,17 +441,10 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
-      - name: Select the maintained tooling JDK
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      - name: Set up the Java tooling runtime
+        uses: ./restart-metadata/.github/actions/setup-tooling
         with:
-          distribution: zulu
-          java-version: 27.0.1
-
-      - name: Build the tooling runtime
-        shell: bash
-        env:
-          TOOLING_ROOT: restart-metadata
-        run: bash restart-metadata/.github/scripts/setup-tooling.sh
+          tooling-root: restart-metadata
 
       - name: Preserve restart inputs outside the source checkout
         id: inputs
