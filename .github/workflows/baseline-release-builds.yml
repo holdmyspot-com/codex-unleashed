@@ -657,6 +657,10 @@ jobs:
           # Every checkpoint and save of this directory records the native ABI it was built under.
           cp "$CARGO_CACHE_NATIVE_IDENTITY" "$CARGO_TARGET_DIR/.codex-native-abi"
           kind="$(sed -n 's/^restored_kind=//p' "$CACHE_STATE" | tail -n 1)"
+          # The restored entry's label (clean, incremental or none) is part of this job's evidence.
+          grep -E '^(build_kind|restored|restored_kind|restored_label|exact_hit)=' "$CACHE_STATE" \
+            > "$evidence/compiled-cache-label.txt"
+          printf 'Compiled-state cache restored: %s (label %s).\n' "$kind" "$(sed -n 's/^restored_label=//p' "$CACHE_STATE" | tail -n 1)"
           if [[ "$CACHE_HIT_REQUIRED" == true ]]; then
             case "$kind" in
               exact|exact-partial|seed|seed-partial) ;;
@@ -859,6 +863,7 @@ jobs:
           set -euo pipefail
           bash "$RUNNER_TEMP/cargo-cache-layers.sh" save "$CACHE_STATE" "$CARGO_TARGET_DIR" true \
             "$CARGO_CACHE_WORKSPACE_METADATA" 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/compiled-cache-save.log"
+          grep -E '^saved_label=' "$CACHE_STATE" >> "$RUNNER_TEMP/baseline-evidence/compiled-cache-label.txt" || true
 
       - name: Save unverified partial compilation state for retry
         id: partial_save
@@ -871,6 +876,7 @@ jobs:
           printf 'Saving unverified compilation state after completed preparation and source/dependency verification; this run remains failed.\n'
           bash "$RUNNER_TEMP/cargo-cache-layers.sh" save "$CACHE_STATE" "$CARGO_TARGET_DIR" false \
             "$CARGO_CACHE_WORKSPACE_METADATA" 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/partial-cache-save.log"
+          grep -E '^saved_label=' "$CACHE_STATE" >> "$RUNNER_TEMP/baseline-evidence/compiled-cache-label.txt" || true
 
       - name: Report the macOS binary's unwind tables and walk its stack
         # The patch queue lets ld's notice that __eh_frame exceeds compact unwind's 16 MB reach through

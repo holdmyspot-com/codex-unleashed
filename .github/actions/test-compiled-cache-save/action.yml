@@ -55,6 +55,7 @@ runs:
         status=0
         bash "$RESTART_ROOT/.github/scripts/cargo-cache-layers.sh" save "$CACHE_STATE" "$CARGO_TARGET_DIR" "$verified" \
           "$evidence/workspace.json" 2>&1 | tee "$evidence/save.log" || status=$?
+        grep -E '^saved_label=' "$CACHE_STATE" >> "$evidence/restored.txt" || true
         for staging in "$RUNNER_TEMP"/codex-ghcr-cache.*; do
           if [[ -e "$staging" ]]; then
             printf 'Removing the save staging left behind: %s\n' "$staging" | tee -a "$evidence/disk-save.txt"

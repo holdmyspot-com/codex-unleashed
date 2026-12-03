@@ -25,6 +25,10 @@ on:
       - .github/scripts/test-cargo-cache-build-script-inputs.sh
       - .github/scripts/fit-build-resources.sh
       - .github/scripts/test-fit-build-resources.sh
+      - .github/scripts/release-compiled-cache.sh
+      - .github/scripts/test-release-compiled-cache.sh
+      - .github/scripts/stream-memory-samples.sh
+      - .github/scripts/test-stream-memory-samples.sh
       - .github/scripts/release-debug-session.sh
       - .github/scripts/test-release-debug-session.py
       - .github/scripts/maven-retry.sh
@@ -178,6 +182,10 @@ jobs:
           CODEX_TEST_ORAS="$(command -v oras)" bash .github/scripts/test-cargo-cache-build-script-inputs.sh \
             2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/build-script-inputs.log"
           if [[ "$RUNNER_OS" == Linux ]]; then
+            CODEX_TEST_ORAS="$(command -v oras)" bash .github/scripts/test-release-compiled-cache.sh \
+              2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/release-compiled-cache.log"
+            bash .github/scripts/test-stream-memory-samples.sh \
+              2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/stream-memory-samples.log"
             python3 .github/scripts/test-maven-retry.py \
               2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/maven-retry.log"
           fi

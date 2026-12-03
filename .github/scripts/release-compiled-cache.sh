@@ -1,0 +1,196 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Restores and saves the compiled Cargo state of a release job that builds with upstream's own build actions, which
+# run one `cargo build --release` for the job's binaries and cannot be wrapped by a step of ours. The job restores
+# before that action and saves after it, as an incremental build: it starts from the closest compiled state of an
+# earlier release and saves its result labeled incremental (see cargo-cache-layers.sh for the labels). The state is
+# bound to the upstream release by the release alias that cache-retention.yml prunes by, so it expires after three
+# stable releases like every other compiled-state cache.
+#
+# The cache line is the job's own: a package job and the cross-compiling job compile a different binary set, in one
+# Cargo invocation, with the environment and the Cargo home that upstream's actions set, so their outputs do not match
+# the per-binary builds of baseline-release-builds.yml and share no entry with them.
+#
+#   restore <line> <binary>...
+#       Derive the keys of line <line> (pkg or cross, appended to the target in the cache name) for the job's
+#       binaries, restore the closest compiled state, stamp this runner's native ABI on it and prepare the source
+#       freshness the way the baseline release build does. A failure of any of this clears the target directory and
+#       lets the build start cold; it never fails the job.
+#   save <verified>
+#       Publish the target directory after the build: true after a build that passed, false to keep the state of one
+#       that failed for the next attempt. A source or dependency change since the restore, or any failure, skips the
+#       save with a warning; it never fails the job.
+#
+# Environment: RUNNER_OS, RUNNER_ARCH, RUNNER_TEMP, GITHUB_WORKSPACE (the patched upstream checkout), TARGET, CARGO_TARGET_DIR,
+# CODEX_SOURCE_CACHE_TOOL (the codex-tooling launcher), UPSTREAM_TAG and UPSTREAM_COMMIT (the release being built),
+# PATCHES (its patch queue, space-separated), BUILD_IDENTITY (its package version and build number), and
+# CARGO_CACHE_SCRIPTS, a directory outside the checkout that holds cargo-cache-layers.sh, ghcr-cargo-target-cache.sh,
+# native-abi.sh and cargo-cache-package. CARGO_CACHE_REPOSITORY, when set, replaces the registry repository that
+# GITHUB_REPOSITORY_OWNER and cargo-cache-package name. A logged-in oras is required.
+# Exit status: 0, including for a cache that could not be used; 2 for invalid arguments.
+
+usage() {
+  printf 'usage: %s restore <pkg|cross> <binary>...\n' "$0" >&2
+  printf '       %s save <true|false>\n' "$0" >&2
+  exit 2
+}
+
+: "${RUNNER_OS:?}" "${RUNNER_TEMP:?}" "${GITHUB_WORKSPACE:?}" "${TARGET:?}" "${CARGO_TARGET_DIR:?}"
+: "${CODEX_SOURCE_CACHE_TOOL:?}" "${UPSTREAM_TAG:?}" "${UPSTREAM_COMMIT:?}" "${CARGO_CACHE_SCRIPTS:?}"
+evidence="$RUNNER_TEMP/release-cache-evidence"
+state="$evidence/cache-state.txt"
+layers="$CARGO_CACHE_SCRIPTS/cargo-cache-layers.sh"
+native_abi="$CARGO_CACHE_SCRIPTS/native-abi.sh"
+
+run_codex_tooling() {
+  # Linux packages a native launcher; other runners package a Bash launcher.
+  if [[ "$RUNNER_OS" == Linux ]]; then
+    "$CODEX_SOURCE_CACHE_TOOL" "$@"
+  else
+    bash "$CODEX_SOURCE_CACHE_TOOL" "$@"
+  fi
+}
+
+# The environment that shapes the compiled outputs, as baseline-release-builds.yml keys it.
+release_environment() {
+  env | LC_ALL=C sort | grep -E '^(RUSTC|RUSTC_WRAPPER|RUSTFLAGS|RUSTDOCFLAGS|RUSTY_V8_[A-Z_]+|CARGO_INCREMENTAL|CARGO_BUILD_TARGET|CARGO_BUILD_RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_PROFILE_RELEASE_[A-Z_]+|CARGO_TARGET_[A-Z0-9_]+_LINKER|CC(_[A-Za-z0-9_]+)?|CXX(_[A-Za-z0-9_]+)?|AR(_[A-Za-z0-9_]+)?|TARGET_CC|TARGET_CXX|CFLAGS(_[A-Za-z0-9_]+)?|CXXFLAGS(_[A-Za-z0-9_]+)?|CMAKE_[A-Z_]+|([A-Z0-9_]+_)?OPENSSL_[A-Z_]+|AWS_LC_SYS_NO_JITTER_ENTROPY[A-Za-z0-9_]*|LIBSQLITE3_FLAGS|MACOSX_DEPLOYMENT_TARGET|PKG_CONFIG_[A-Za-z0-9_]+)=' || true
+}
+
+# The compiler and Cargo that a build in codex-rs uses.
+toolchain_identity() {
+  (cd "$GITHUB_WORKSPACE/codex-rs" && rustc -vV && cargo --version)
+}
+
+# Appends a line to the job summary when there is one.
+summarize() {
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+  fi
+}
+
+# Empties the target directory, so that a build after a failed restore starts from nothing.
+clear_target_directory() {
+  if [[ -n "$CARGO_TARGET_DIR" && "$CARGO_TARGET_DIR" != / && "$CARGO_TARGET_DIR" != "${HOME:-/}" ]]; then
+    rm -rf -- "$CARGO_TARGET_DIR"
+    mkdir -p "$CARGO_TARGET_DIR"
+  fi
+}
+
+restore_state() {
+  local line="$1"
+  shift
+  mkdir -p "$evidence" "$CARGO_TARGET_DIR"
+  rm -f -- "$evidence/cache-disabled"
+  local repository="${CARGO_CACHE_REPOSITORY:-}" owner package
+  if [[ -z "$repository" ]]; then
+    owner="$(printf '%s' "${GITHUB_REPOSITORY_OWNER:?}" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+    package="$(cat "$CARGO_CACHE_SCRIPTS/cargo-cache-package")"
+    repository="ghcr.io/$owner/$package"
+  fi
+  export CARGO_CACHE_NATIVE_ABI="$native_abi" CARGO_CACHE_NATIVE_IDENTITY="$evidence/native-abi.txt"
+  bash "$native_abi" identity > "$CARGO_CACHE_NATIVE_IDENTITY"
+  # The build runs in codex-rs, where rust-toolchain.toml selects the compiler, so the compiler is identified from there.
+  toolchain_identity > "$evidence/rustc-identity.txt"
+  {
+    cat "$evidence/rustc-identity.txt"
+    printf 'profile=release\ntarget=%s\n' "$TARGET"
+    printf '%s\n' "$RUNNER_OS" "${RUNNER_ARCH:-}" "${ImageOS:-}"
+    release_environment
+    printf 'rust-toolchain.toml %s\n' "$(sha256sum < "$GITHUB_WORKSPACE/codex-rs/rust-toolchain.toml" | cut -d' ' -f1)"
+  } > "$evidence/cache-toolchain.txt"
+  {
+    printf 'Cargo.lock %s\n' "$(sha256sum < "$GITHUB_WORKSPACE/codex-rs/Cargo.lock" | cut -d' ' -f1)"
+    printf 'Cargo.toml %s\n' "$(sha256sum < "$GITHUB_WORKSPACE/codex-rs/Cargo.toml" | cut -d' ' -f1)"
+  } > "$evidence/cache-lockfile.txt"
+  # The build command: the job's own binary set, built in one invocation.
+  printf 'line=%s\nbinaries=%s\n' "$line" "$*" > "$evidence/cache-selection.txt"
+  {
+    printf '%s\n' "$UPSTREAM_COMMIT" "${BUILD_IDENTITY:-}"
+    # shellcheck disable=SC2086 # The patch queue is a space-separated list of paths without spaces.
+    printf '%s\n' ${PATCHES:-}
+  } > "$evidence/cache-source.txt"
+  cp "$GITHUB_WORKSPACE/codex-rs/Cargo.lock" "$evidence/source-Cargo.lock"
+  git -C "$GITHUB_WORKSPACE" rev-parse HEAD > "$evidence/source-commit"
+  bash "$layers" keys "$state" "$repository" "$UPSTREAM_TAG" "$TARGET-$line" "$evidence/cache-toolchain.txt" \
+    "$evidence/cache-lockfile.txt" "$evidence/cache-selection.txt" "$evidence/cache-source.txt"
+  # This job builds from the compiled state of an earlier release, so it is an incremental build.
+  CARGO_CACHE_BUILD_KIND=incremental bash "$layers" restore "$state" "$CARGO_TARGET_DIR" 2>&1 \
+    | tee "$evidence/compiled-cache-restore.log"
+  # Every save of this directory records the native ABI it was built under.
+  cp "$CARGO_CACHE_NATIVE_IDENTITY" "$CARGO_TARGET_DIR/.codex-native-abi"
+  # An action between the restore and the save may reset the directory (setup-ci reprovisions a Windows Dev Drive); the
+  # save then finds this stamp missing and publishes nothing instead of an emptied state.
+  printf 'restored %s\n' "$CARGO_TARGET_DIR" > "$CARGO_TARGET_DIR/.codex-release-cache-restore"
+  grep -E '^(build_kind|restored|restored_kind|restored_label|exact_hit)=' "$state" > "$evidence/compiled-cache-label.txt"
+  run_codex_tooling clean-cached-release-binaries "$GITHUB_WORKSPACE/codex-rs" "$TARGET" "$@" \
+    2>&1 | tee "$evidence/source-cache-prepare.log"
+  summarize "Compiled-state cache $TARGET-$line: restored $(sed -n 's/^restored_kind=//p' "$state" | tail -n 1), label $(sed -n 's/^restored_label=//p' "$state" | tail -n 1)."
+}
+
+save_state() {
+  local verified="$1"
+  if [[ -e "$evidence/cache-disabled" || ! -f "$state" ]]; then
+    printf 'The compiled-state restore did not complete, so there is nothing trustworthy to save.\n'
+    return 0
+  fi
+  if [[ ! -f "$CARGO_TARGET_DIR/.codex-release-cache-restore" ]]; then
+    printf '::warning::The target directory %s was reset after the compiled-state restore, so nothing is saved.\n' \
+      "$CARGO_TARGET_DIR"
+    return 0
+  fi
+  # A step between the restore and the save may have installed another compiler, and the entry is keyed to the first.
+  if [[ "$(toolchain_identity)" != "$(cat "$evidence/rustc-identity.txt")" ]]; then
+    printf '::warning::The compiler changed after the compiled-state restore, so nothing is saved.\n'
+    return 0
+  fi
+  # The save must describe the source that the build compiled.
+  test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$(cat "$evidence/source-commit")"
+  git -C "$GITHUB_WORKSPACE" diff --exit-code HEAD -- . ':(exclude)codex-rs/Cargo.lock'
+  (cd "$GITHUB_WORKSPACE/codex-rs" && cargo metadata --no-deps --format-version 1) > "$evidence/workspace-metadata.json"
+  run_codex_tooling verify-cargo-lock "$evidence/source-Cargo.lock" "$GITHUB_WORKSPACE/codex-rs/Cargo.lock" \
+    "$evidence/workspace-metadata.json" | tee "$evidence/lock-verification.json"
+  cp "$evidence/native-abi.txt" "$CARGO_TARGET_DIR/.codex-native-abi"
+  if [[ "$verified" == true ]]; then
+    run_codex_tooling clean-cached-release-binaries --record-source-inputs "$GITHUB_WORKSPACE/codex-rs" "$TARGET" \
+      2>&1 | tee "$evidence/source-cache-record.log"
+  fi
+  df -Pk "$CARGO_TARGET_DIR" "$RUNNER_TEMP" | tee "$evidence/disk-save.txt"
+  local status=0
+  CARGO_CACHE_STAGE=final CARGO_CACHE_BUILD_KIND=incremental \
+    bash "$layers" save "$state" "$CARGO_TARGET_DIR" "$verified" "$evidence/workspace-metadata.json" 2>&1 \
+    | tee "$evidence/compiled-cache-save.log" || status=$?
+  grep -E '^saved_label=' "$state" >> "$evidence/compiled-cache-label.txt" || true
+  # Remove what the save staged, so that the steps after it keep the disk the save used.
+  rm -rf -- "$RUNNER_TEMP"/codex-ghcr-cache.*
+  return "$status"
+}
+
+# The two commands run as separate processes: errexit is ignored inside a function that an || list tests, and the
+# restore and the save must stop at their first failing command so that the failure is judged below.
+case "${1:-}" in
+  restore)
+    [[ $# -ge 3 && ( "$2" == pkg || "$2" == cross ) ]] || usage
+    status=0
+    bash "${BASH_SOURCE[0]}" restore-state "${@:2}" || status=$?
+    if [[ "$status" != 0 ]]; then
+      printf '::warning::The compiled-state cache could not be restored (status %s); the build starts from empty outputs.\n' \
+        "$status"
+      mkdir -p "$evidence"
+      clear_target_directory
+      printf 'restore failed with status %s\n' "$status" > "$evidence/cache-disabled"
+    fi
+    ;;
+  save)
+    [[ $# == 2 && ( "$2" == true || "$2" == false ) ]] || usage
+    status=0
+    bash "${BASH_SOURCE[0]}" save-state "$2" || status=$?
+    if [[ "$status" != 0 ]]; then
+      printf '::warning::The compiled state was not saved (status %s); the build is unaffected and the next run rebuilds it.\n' \
+        "$status"
+    fi
+    ;;
+  restore-state) restore_state "${@:2}" ;;
+  save-state) save_state "$2" ;;
+  *) usage ;;
+esac

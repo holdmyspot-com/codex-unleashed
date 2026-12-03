@@ -30,7 +30,12 @@ set -euo pipefail
 # The layered families, cargo-ws-v1 (the whole output directory) and cargo-deps-v1
 # (third-party crate outputs only), are always transferred as parts under the
 # tag itself, with no legacy fallback; their seed alias must be of the same
-# family and target. A cargo-deps-v1 push needs CARGO_CACHE_WORKSPACE_METADATA.
+# family, target and label. A layered tag may end in -clean (the build started from empty
+# outputs) or -incremental (it started from restored state), after the 64-digit key; the
+# label comes before any -partial suffix, and a tag without one is an incremental entry
+# saved before labels existed. The release alias is built from the labeled tag, so a clean
+# and an incremental entry are each bound to the upstream release and pruned with it.
+# A cargo-deps-v1 push needs CARGO_CACHE_WORKSPACE_METADATA.
 # CARGO_CACHE_REUSE_TAGS lists further tags, space-separated, whose unchanged
 # parts a push reuses.
 run_codex_tooling() {
@@ -89,9 +94,11 @@ target_directory="$4"
 upstream_tag="$5"
 seed_tag="${6:-}"
 layered_family=
-if [[ "$tag" =~ ^(cargo-ws-v1|cargo-deps-v1)-([A-Za-z0-9_-]+)-([0-9a-f]{64})$ ]]; then
+layered_label=
+if [[ "$tag" =~ ^(cargo-ws-v1|cargo-deps-v1)-([A-Za-z0-9_-]+)-([0-9a-f]{64})(-clean|-incremental)?$ ]]; then
   layered_family="${BASH_REMATCH[1]}"
   cache_target="${BASH_REMATCH[2]}"
+  layered_label="${BASH_REMATCH[4]}"
 elif [[ "$tag" =~ ^cargo-v3-([A-Za-z0-9_-]+)-([0-9a-f]{64})$ ]]; then
   cache_target="${BASH_REMATCH[1]}"
 elif [[ "$tag" =~ ^cargo-seed-v2-([A-Za-z0-9_-]+)-([0-9a-f]{64})$ ]]; then
@@ -110,8 +117,9 @@ if [[ $# == 6 ]]; then
     *) printf 'A compatible seed alias is accepted only when pushing outputs.\n' >&2; exit 2 ;;
   esac
   if [[ -n "$layered_family" ]]; then
-    if [[ ! "$seed_tag" =~ ^$layered_family-$cache_target-([0-9a-f]{64})$ ]]; then
-      printf 'Seed alias must be a %s tag for target %s: %s\n' "$layered_family" "$cache_target" "$seed_tag" >&2
+    if [[ ! "$seed_tag" =~ ^$layered_family-$cache_target-([0-9a-f]{64})$layered_label$ ]]; then
+      printf 'Seed alias must be a %s tag for target %s with label %s: %s\n' "$layered_family" "$cache_target" \
+        "${layered_label#-}" "$seed_tag" >&2
       exit 2
     fi
   elif [[ ! "$seed_tag" =~ ^cargo-seed-v2-$cache_target-([0-9a-f]{64})$ ]]; then
@@ -146,6 +154,14 @@ case "$operation" in
     ;;
   *) printf 'Unsupported Cargo cache operation: %s\n' "$operation" >&2; exit 2 ;;
 esac
+# A registry accepts tags of at most 128 characters, and labels and -partial lengthen a tag. A save whose tag would be
+# refused is a lost optimization, like any other failed save, not a failed build.
+if [[ "$operation" == push ]] && { ((${#tag} > 128)) || ((${#seed_tag} > 128)); }; then
+  printf '::warning::Saving the compiled cache %s failed: a tag exceeds the registry limit of 128 characters; shorten the cache target name.\n' \
+    "$repository:$tag"
+  printf 'cache_result=save-failed status=tag-too-long\n'
+  exit 0
+fi
 case "$OSTYPE" in
   msys*|cygwin*) target_directory="$(cygpath -u -- "$target_directory")" ;;
 esac

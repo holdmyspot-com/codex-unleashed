@@ -107,7 +107,8 @@ runs:
         while IFS= read -r legacy_tag; do legacy_tags+=("$legacy_tag"); done < <(sed -n 's/^legacy_tag=//p' "$CACHE_STATE")
         bash "$RESTART_ROOT/.github/scripts/cargo-cache-layers.sh" restore "$CACHE_STATE" "$CARGO_TARGET_DIR" \
           ${legacy_tags[@]+"${legacy_tags[@]}"} 2>&1 | tee -a "$evidence/restore.log"
-        grep '^restored=' "$CACHE_STATE" > "$evidence/restored.txt"
+        # The restored entry's label (clean, incremental or none) is part of this job's evidence.
+        grep -E '^(build_kind|restored|restored_kind|restored_label)=' "$CACHE_STATE" > "$evidence/restored.txt"
 
     - name: Prepare restored test-profile inputs
       shell: bash

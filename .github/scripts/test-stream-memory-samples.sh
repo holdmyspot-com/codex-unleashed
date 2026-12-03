@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Checks stream-memory-samples.sh on Linux: a fake runner worker (a copy of Bash named Runner.Worker) runs a step whose
+# standard output is a pipe, and the sampler must put its samples into that pipe and into the sample file.
+# TMPDIR names owned test storage; the fixture is removed on exit. Other platforms skip.
+set -euo pipefail
+
+if [[ "$(uname -s)" != Linux ]]; then
+  printf 'SKIP: the live-log sampler is Linux-only\n'
+  exit 0
+fi
+: "${TMPDIR:?Set TMPDIR to owned test storage}"
+script_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+fixture="$(mktemp -d "$TMPDIR/memory-samples-test.XXXXXX")"
+trap 'bash "$script_root/stream-memory-samples.sh" stop 2> /dev/null || true; rm -rf -- "$fixture"' EXIT
+export RUNNER_TEMP="$fixture" RUNNER_OS=Linux MEMORY_SAMPLE_SECONDS=1
+cp "$(command -v bash)" "$fixture/Runner.Worker"
+cat > "$fixture/step.sh" <<STEP
+# The step: its output goes through a pipe, as the runner reads it.
+sleep 6 | cat > "$fixture/live.log"
+STEP
+"$fixture/Runner.Worker" "$fixture/step.sh" &
+worker=$!
+sleep 1
+bash "$script_root/stream-memory-samples.sh" start
+wait "$worker"
+sleep 1
+grep -Eq '^memory-sample [0-9:]+ used=[0-9]+MiB available=[0-9]+MiB swap=[0-9]+MiB top=' "$fixture/live.log" ||
+  { printf 'FAIL: no sample reached the step output:\n' >&2; cat "$fixture/live.log" >&2; exit 1; }
+test "$(grep -c '^memory-sample' "$fixture/live.log")" -ge 2
+grep -q '^memory-sample' "$fixture/memory-live-samples.log"
+bash "$script_root/stream-memory-samples.sh" stop
+test ! -e "$fixture/memory-sampler.pid"
+printf 'PASS: memory samples reach the running step'"'"'s output and the sample file\n'

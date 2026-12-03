@@ -420,6 +420,36 @@ for rejected in "push $ws_tag $deps_seed_tag" "push $ws_tag cargo-seed-v2-$targe
   set -e
   test "$result" = 2
 done
+# A layered tag may carry a -clean or -incremental label, which its seed alias must share, and the release alias that
+# retention prunes by is made from the labeled tag.
+for label in clean incremental; do
+  labeled_ws="$ws_tag-$label"
+  labeled_seed="$ws_seed_tag-$label"
+  bash "$cache" push "$repository" "$labeled_ws" "$layered" rust-v0.164.0 "$labeled_seed" > "$fixture/label-$label.log"
+  grep -q 'cache_result=saved' "$fixture/label-$label.log"
+  test "$(oras resolve "$repository:$labeled_ws")" = "$(oras resolve "$repository:$labeled_seed")"
+  test "$(oras resolve "$repository:$labeled_ws")" = \
+    "$(oras resolve "$repository:cargo-release-$(layered_digest "$labeled_ws")-rust-v0.164.0")"
+  bash "$cache" pull "$repository" "$labeled_ws" "$fixture/layered labeled $label" rust-v0.164.0
+  cmp "$layered/$target/ci-test/deps/libcodex_core-1111111111111111.rlib" \
+    "$fixture/layered labeled $label/$target/ci-test/deps/libcodex_core-1111111111111111.rlib"
+  bash "$cache" push-partial "$repository" "$labeled_ws" "$layered" rust-v0.164.0 "$labeled_seed" > /dev/null
+  bash "$cache" pull-partial "$repository" "$labeled_ws" "$fixture/layered labeled partial $label" rust-v0.164.0
+  test "$(oras resolve "$repository:$labeled_ws-partial")" = \
+    "$(oras resolve "$repository:cargo-release-$(layered_digest "$labeled_ws-partial")-rust-v0.164.0")"
+done
+for rejected in "$ws_tag-clean $ws_seed_tag-incremental" "$ws_tag-incremental $ws_seed_tag" "$ws_tag $ws_seed_tag-clean"; do
+  read -r -a words <<< "$rejected"
+  set +e
+  bash "$cache" push "$repository" "${words[0]}" "$layered" rust-v0.164.0 "${words[1]}" > /dev/null 2>&1
+  result=$?
+  set -e
+  test "$result" = 2 || { printf 'FAIL: pushing %s with seed %s exited %s, not 2\n' "${words[0]}" "${words[1]}" "$result" >&2; false; }
+done
+# A tag that the label and -partial lengthen past the registry's 128 characters is a failed save, which never fails the build.
+long_ws="cargo-ws-v1-aarch64-unknown-linux-musl-a-name-that-is-too-long-for-a-tag-$(layered_digest long)-incremental"
+bash "$cache" push-partial "$repository" "$long_ws" "$layered" rust-v0.164.0 > "$fixture/long-tag.log" 2>&1
+grep -q 'cache_result=save-failed status=tag-too-long' "$fixture/long-tag.log"
 set +e
 bash "$cache" pull-partial "$repository" "$ws_tag" "$fixture/layered missing" rust-v0.164.0
 result=$?
@@ -446,6 +476,8 @@ state_value() { sed -n "s/^$2=//p" "$1" | tail -n 1; }
 derive_state "$fixture/state-cold"
 bash "$layers" restore "$fixture/state-cold" "$fixture/orchestrated cold" "cargo-seed-v2-orchestrated-$(layered_digest legacy)"
 test "$(state_value "$fixture/state-cold" restored)" = none
+test "$(state_value "$fixture/state-cold" restored_label)" = none
+test "$(state_value "$fixture/state-cold" build_kind)" = incremental
 orchestrated="$fixture/orchestrated target"
 mkdir -p "$orchestrated/release/deps" "$orchestrated/release/.fingerprint/serde-0123456789abcdef" \
   "$orchestrated/release/.fingerprint/codex-core-1111111111111111"
@@ -456,9 +488,17 @@ printf fingerprint > "$orchestrated/release/.fingerprint/codex-core-111111111111
 printf 'os=fixture\n' > "$orchestrated/.codex-native-abi"
 bash "$layers" save "$fixture/state-cold" "$orchestrated" true "$fixture/workspace.json" 2>&1 | tee "$fixture/layers-save.log"
 test "$(grep -c 'transferred_bytes=0 ' "$fixture/layers-save.log")" = 1
+# A build that found no compiled state started from empty outputs, so its entries are clean, with the release alias that
+# retention prunes by.
+test "$(state_value "$fixture/state-cold" saved_label)" = clean
+cold_tag="$(state_value "$fixture/state-cold" tag)-clean"
+test "$(oras resolve "$repository:$cold_tag")" = \
+  "$(oras resolve "$repository:cargo-release-$(layered_digest "$cold_tag")-rust-v0.164.0")"
+oras resolve "$repository:$(state_value "$fixture/state-cold" deps_tag)-clean" > /dev/null
 derive_state "$fixture/state-warm"
 bash "$layers" restore "$fixture/state-warm" "$fixture/orchestrated warm"
-test "$(state_value "$fixture/state-warm" restored)" = "pull $(state_value "$fixture/state-warm" tag)"
+test "$(state_value "$fixture/state-warm" restored)" = "pull $(state_value "$fixture/state-warm" tag)-clean"
+test "$(state_value "$fixture/state-warm" restored_label)" = clean
 test "$(state_value "$fixture/state-warm" exact_hit)" = true
 test "$(state_value "$fixture/state-warm" restored_kind)" = exact
 cmp "$orchestrated/release/deps/libcodex_core-1111111111111111.rlib" \
@@ -470,13 +510,63 @@ grep -q 'nothing to upload' "$fixture/layers-warm-save.log"
 printf 'source two\n' > "$records/source"
 derive_state "$fixture/state-source"
 bash "$layers" restore "$fixture/state-source" "$fixture/orchestrated source"
-test "$(state_value "$fixture/state-source" restored)" = "pull $(state_value "$fixture/state-source" seed_tag)"
+test "$(state_value "$fixture/state-source" restored)" = "pull $(state_value "$fixture/state-source" seed_tag)-clean"
 test "$(state_value "$fixture/state-source" exact_hit)" = false
 test "$(state_value "$fixture/state-source" restored_kind)" = seed
+test "$(state_value "$fixture/state-source" restored_label)" = clean
+# An incremental build that restored the clean seed saves its result as incremental and leaves the clean entry alone.
+clean_seed_manifest="$(oras resolve "$repository:$(state_value "$fixture/state-source" seed_tag)-clean")"
+bash "$layers" save "$fixture/state-source" "$fixture/orchestrated source" true "$fixture/workspace.json" \
+  > "$fixture/layers-incremental-save.log" 2>&1
+test "$(state_value "$fixture/state-source" saved_label)" = incremental
+test "$(oras resolve "$repository:$(state_value "$fixture/state-source" seed_tag)-clean")" = "$clean_seed_manifest"
+source_tag="$(state_value "$fixture/state-source" tag)-incremental"
+test "$(oras resolve "$repository:$source_tag")" = \
+  "$(oras resolve "$repository:cargo-release-$(layered_digest "$source_tag")-rust-v0.164.0")"
+oras resolve "$repository:$(state_value "$fixture/state-source" deps_tag)-incremental" > /dev/null
+derive_state "$fixture/state-source-again"
+bash "$layers" restore "$fixture/state-source-again" "$fixture/orchestrated source again"
+test "$(state_value "$fixture/state-source-again" restored)" = "pull $source_tag"
+test "$(state_value "$fixture/state-source-again" restored_label)" = incremental
+test "$(state_value "$fixture/state-source-again" exact_hit)" = true
+# A clean build restores no compiled outputs even though entries exist, and saves a clean entry beside the incremental
+# one without touching it.
+incremental_manifest="$(oras resolve "$repository:$source_tag")"
+derive_state "$fixture/state-clean"
+CARGO_CACHE_BUILD_KIND=clean bash "$layers" restore "$fixture/state-clean" "$fixture/orchestrated clean"
+test "$(state_value "$fixture/state-clean" build_kind)" = clean
+test "$(state_value "$fixture/state-clean" restored_kind)" = none
+test "$(state_value "$fixture/state-clean" restored_label)" = none
+test -z "$(ls -A "$fixture/orchestrated clean")"
+CARGO_CACHE_BUILD_KIND=clean bash "$layers" save "$fixture/state-clean" "$orchestrated" true "$fixture/workspace.json" \
+  > "$fixture/layers-clean-save.log" 2>&1
+test "$(state_value "$fixture/state-clean" saved_label)" = clean
+oras resolve "$repository:$(state_value "$fixture/state-clean" tag)-clean" > /dev/null
+test "$(oras resolve "$repository:$source_tag")" = "$incremental_manifest"
+# With both labels present for the exact inputs, an incremental build restores the incremental entry.
+derive_state "$fixture/state-both"
+bash "$layers" restore "$fixture/state-both" "$fixture/orchestrated both"
+test "$(state_value "$fixture/state-both" restored)" = "pull $source_tag"
+# An entry saved before labels existed counts as incremental, and wins over a clean entry for the same inputs.
+printf 'source three\n' > "$records/source"
+derive_state "$fixture/state-unlabeled"
+bash "$cache" push "$repository" "$(state_value "$fixture/state-unlabeled" tag)-clean" "$orchestrated" rust-v0.164.0 > /dev/null
+bash "$layers" restore "$fixture/state-unlabeled" "$fixture/orchestrated unlabeled clean"
+test "$(state_value "$fixture/state-unlabeled" restored_label)" = clean
+bash "$cache" push "$repository" "$(state_value "$fixture/state-unlabeled" tag)" "$orchestrated" rust-v0.164.0 > /dev/null
+bash "$layers" restore "$fixture/state-unlabeled" "$fixture/orchestrated unlabeled"
+test "$(state_value "$fixture/state-unlabeled" restored)" = "pull $(state_value "$fixture/state-unlabeled" tag)"
+test "$(state_value "$fixture/state-unlabeled" restored_label)" = incremental
+set +e
+CARGO_CACHE_BUILD_KIND=bogus bash "$layers" restore "$fixture/state-unlabeled" "$fixture/orchestrated bogus" 2> /dev/null
+result=$?
+set -e
+test "$result" = 2
+printf 'source two\n' > "$records/source"
 printf 'Cargo.lock two\n' > "$records/lockfile"
 derive_state "$fixture/state-lockfile"
 bash "$layers" restore "$fixture/state-lockfile" "$fixture/orchestrated lockfile"
-test "$(state_value "$fixture/state-lockfile" restored)" = "pull $(state_value "$fixture/state-lockfile" deps_seed_tag)"
+test "$(state_value "$fixture/state-lockfile" restored)" = "pull $(state_value "$fixture/state-lockfile" deps_seed_tag)-incremental"
 test "$(state_value "$fixture/state-lockfile" restored_kind)" = dependency-seed
 test -f "$fixture/orchestrated lockfile/release/deps/libserde-0123456789abcdef.rlib"
 test ! -e "$fixture/orchestrated lockfile/release/deps/libcodex_core-1111111111111111.rlib"
@@ -494,10 +584,11 @@ test "$(state_value "$fixture/state-warm" restored)" = none
 test "$(state_value "$fixture/state-warm" restored_kind)" = none
 test -z "$(ls -A "$fixture/orchestrated incompatible")"
 bash "$layers" save "$fixture/state-lockfile" "$orchestrated" false "$fixture/workspace.json"
-bash "$cache" pull-partial "$repository" "$(state_value "$fixture/state-lockfile" tag)" "$fixture/orchestrated partial" \
+# The build restored dependency state, so it started incremental and its partial is labeled so.
+bash "$cache" pull-partial "$repository" "$(state_value "$fixture/state-lockfile" tag)-incremental" "$fixture/orchestrated partial" \
   rust-v0.164.0
 set +e
-bash "$cache" pull "$repository" "$(state_value "$fixture/state-lockfile" deps_tag)" "$fixture/orchestrated no deps" \
+bash "$cache" pull "$repository" "$(state_value "$fixture/state-lockfile" deps_tag)-incremental" "$fixture/orchestrated no deps" \
   rust-v0.164.0
 result=$?
 set -e
