@@ -259,6 +259,7 @@ jobs:
           cp restart-metadata/.github/scripts/ghcr-cargo-target-cache.sh "$RUNNER_TEMP/ghcr-cargo-target-cache.sh"
           cp restart-metadata/.github/scripts/fit-build-resources.sh restart-metadata/.github/scripts/add-windows-page-file.ps1 \
             restart-metadata/.github/scripts/cargo-cache-layers.sh restart-metadata/.github/scripts/native-abi.sh \
+            restart-metadata/.github/scripts/ghcr-cargo-home-cache.sh \
             "$RUNNER_TEMP/"
           cp restart-metadata/.github/scripts/checkpoint-upstream-release.sh "$RUNNER_TEMP/checkpoint-upstream-release.sh"
           chmod +x "$RUNNER_TEMP/checkpoint-upstream-release.sh"
