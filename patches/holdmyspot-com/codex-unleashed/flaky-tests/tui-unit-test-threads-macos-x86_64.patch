@@ -17,13 +17,19 @@ Give the unit-test shards one thread each on macOS x86_64 through the
 RUST_TEST_THREADS setting that upstream already uses for its macOS core and
 app-server integration tests, so four runnable tests share four CPUs. Other
 platforms keep libtest's default.
+
+With one thread a shard runs its 780 tests one after another and takes 221
+to 300 seconds on that runner, so give the target Bazel's long timeout
+(900 seconds, as core has). A timeout cannot depend on the platform, so the
+other platforms get the higher limit too; it only raises the point at which a
+hung shard is stopped.
 ---
- codex-rs/tui/BUILD.bazel | 16 ++++++++++++++++
+ codex-rs/tui/BUILD.bazel | 20 ++++++++++++++++++++
  defs.bzl                 |  4 ++++
- 2 files changed, 20 insertions(+)
+ 2 files changed, 24 insertions(+)
 
 diff --git a/codex-rs/tui/BUILD.bazel b/codex-rs/tui/BUILD.bazel
-index b882e55..f72422c 100644
+index b882e55..06e031e 100644
 --- a/codex-rs/tui/BUILD.bazel
 +++ b/codex-rs/tui/BUILD.bazel
 @@ -1,5 +1,13 @@
@@ -40,7 +46,7 @@ index b882e55..f72422c 100644
  codex_rust_crate(
      name = "tui",
      binaries_with_build_commit = ["codex-tui"],
-@@ -37,4 +45,12 @@ codex_rust_crate(
+@@ -37,4 +45,16 @@ codex_rust_crate(
          "src/**/tests.rs",
          "src/**/tests/**/*.rs",
      ]) + ["src/test_backend.rs"],
@@ -52,6 +58,10 @@ index b882e55..f72422c 100644
 +        ":macos_x86_64": 1,
 +        "//conditions:default": 0,
 +    }),
++    # The 780 tests of a shard take about 0.35 seconds each with one thread on that runner, so a shard takes
++    # 220 to 300 seconds and the 300-second moderate timeout cut one off. A timeout cannot depend on the
++    # platform, so every platform gets the long timeout, which only raises the limit.
++    unit_test_timeout = "long",
  )
 diff --git a/defs.bzl b/defs.bzl
 index 7a9f2b5..8d64284 100644
