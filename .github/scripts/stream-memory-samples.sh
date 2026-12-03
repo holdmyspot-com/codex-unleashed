@@ -11,7 +11,8 @@ set -euo pipefail
 # usage: stream-memory-samples.sh start    start the sampler detached, once, and return
 #        stream-memory-samples.sh stop     stop it
 #        stream-memory-samples.sh sample   print one sample (the sampler's own command)
-# Environment: RUNNER_TEMP; MEMORY_SAMPLE_SECONDS (default 30).
+# Environment: RUNNER_TEMP; MEMORY_SAMPLE_SECONDS (default 30); MEMORY_SAMPLE_WORKER, the worker's process name
+# (default Runner.Worker; a test sets another).
 # Exit status: 0 on success; 2 for a usage error or a platform other than Linux.
 usage() {
   printf 'usage: %s <start|stop|sample> (on a Linux runner)\n' "$0" >&2
@@ -44,7 +45,7 @@ run_sampler() {
   while true; do
     line="$(sample)"
     printf '%s\n' "$line" >> "$RUNNER_TEMP/memory-live-samples.log"
-    worker="$(pgrep -x 'Runner.Worker' | head -n 1 || true)"
+    worker="$(pgrep -x "${MEMORY_SAMPLE_WORKER:-Runner.Worker}" | head -n 1 || true)"
     if [[ -n "$worker" ]]; then
       write_live "$worker" "$line" || true
     fi

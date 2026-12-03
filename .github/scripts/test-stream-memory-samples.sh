@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks stream-memory-samples.sh on Linux: a fake runner worker (a copy of Bash named Runner.Worker) runs a step whose
+# Checks stream-memory-samples.sh on Linux: a fake runner worker (a copy of Bash with its own process name) runs a step whose
 # standard output is a pipe, and the sampler must put its samples into that pipe and into the sample file.
 # TMPDIR names owned test storage; the fixture is removed on exit. Other platforms skip.
 set -euo pipefail
@@ -12,13 +12,13 @@ fi
 script_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 fixture="$(mktemp -d "$TMPDIR/memory-samples-test.XXXXXX")"
 trap 'bash "$script_root/stream-memory-samples.sh" stop 2> /dev/null || true; rm -rf -- "$fixture"' EXIT
-export RUNNER_TEMP="$fixture" RUNNER_OS=Linux MEMORY_SAMPLE_SECONDS=1
-cp "$(command -v bash)" "$fixture/Runner.Worker"
+export RUNNER_TEMP="$fixture" RUNNER_OS=Linux MEMORY_SAMPLE_SECONDS=1 MEMORY_SAMPLE_WORKER=FakeRunWorker
+cp "$(command -v bash)" "$fixture/FakeRunWorker"
 cat > "$fixture/step.sh" <<STEP
 # The step: its output goes through a pipe, as the runner reads it.
 sleep 6 | cat > "$fixture/live.log"
 STEP
-"$fixture/Runner.Worker" "$fixture/step.sh" &
+"$fixture/FakeRunWorker" "$fixture/step.sh" &
 worker=$!
 sleep 1
 bash "$script_root/stream-memory-samples.sh" start
