@@ -112,7 +112,9 @@ readiness logic rather than its timeout: replace a fixed sleep or a check that r
 actual marker, event or state the test asserts. Keep a timeout on every such wait so that a broken test fails instead of
 hanging, and set it well above the slowest observed passing time, several times that time, because it is only a
 fallback. Raising a timeout is not a fix for a race or a fixed sleep. When the root cause is genuinely slow work rather
-than a wait, report it instead of raising the timeout. Prove the fix under the load the failing gate actually produces:
+than a wait, and the test's result is correct but arrives late, such as a slow but correct process start, report the
+slowness and consider raising that test's timeout, scoped to the affected tests, to several times the slowest observed
+passing time. Prove the fix under the load the failing gate actually produces:
 the same runner type, test parallelism and co-scheduled targets, without synthetic load such as CPU spinners, repeated
 often enough that the test failed within that repeat count before the fix. During those runs, sample the runner's
 memory use and swap activity (for example `vm_stat` and `memory_pressure` on macOS, `vmstat` on Linux) and keep the
