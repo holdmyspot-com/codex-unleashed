@@ -59,6 +59,11 @@ disk, verify it at the scale of its largest consumer, not only in a focused run:
 	headroom the later steps need.
 - Treat the failure of an optimization, such as a cache write, as a warning that never fails the job.
 
+Cancel, without asking, any CI run whose result can no longer count, such as a rehearsal that has already failed its
+gate, a run testing a superseded commit or a fix that was dropped, or a probe whose question is already answered, so it
+stops holding or waiting for runners. Keep a run whose remaining jobs still produce evidence you need, and wait for a
+remote debug session's run as the remote-runner rule describes.
+
 Before caching a slow CI setup step, trace which outputs downstream steps consume
 and which side effects the step provides. If a focused job only needs Cargo to
 align workspace versions, verify the existing lockfile first and run the original
