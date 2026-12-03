@@ -82,6 +82,11 @@ gate, a run testing a superseded commit or a fix that was dropped, or a probe wh
 stops holding or waiting for runners. Keep a run whose remaining jobs still produce evidence you need, and wait for a
 remote debug session's run as the remote-runner rule describes.
 
+Label every saved compiled-state cache entry with how it was built: `clean` when the build started from empty build
+outputs, `incremental` when it started from restored state. An incremental build may restore an entry of either label
+for its exact inputs and saves its result labeled `incremental`, never over a `clean` entry. Record each restore's
+label in the job's evidence.
+
 Before caching a slow CI setup step, trace which outputs downstream steps consume
 and which side effects the step provides. If a focused job only needs Cargo to
 align workspace versions, verify the existing lockfile first and run the original
