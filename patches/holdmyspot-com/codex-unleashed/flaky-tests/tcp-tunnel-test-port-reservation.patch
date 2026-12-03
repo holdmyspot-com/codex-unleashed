@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Wed, 2 Dec 2026 23:55:00 -0500
+Subject: [PATCH] Reserve the TCP and UDP test port at random so a UDP-only
+ excluded range cannot fail every try
+
+The tunnel tests need one port that is free for both a TCP listener and a UDP
+socket. The helper bound TCP port 0 and then bound UDP to the same number, and
+tried up to 32 times. Windows keeps a separate excluded port range for each
+protocol, and a hosted Windows ARM64 runner excludes a range of 100 ports or
+more for UDP alone (for example 61062 to 61261 with TCP unaffected, where
+201 of 3000 consecutive TCP-then-UDP binds failed with error 10013). The
+operating system hands out ephemeral TCP ports in increasing order, so after a
+UDP bind failed inside that range, the next TCP port was the next number in the
+same range. A test that started while the counter was inside the range failed
+all 32 tries within 0.1 seconds with "could not reserve TCP and UDP test port",
+as setup_deadline_includes_connect_response did on a nextest shard.
+
+The helper now draws candidates at random across the dynamic port range, binds
+TCP and then UDP to each, tries up to 256 candidates and reports the last bind
+error when none works. A candidate falls inside a given excluded range only with
+that range's share of the span, so the helper no longer depends on where the
+operating system's counter is.
+---
+ codex-rs/tcp-tunnel/src/transport_tests.rs | 38 ++++++++++++++++++----
+ 1 file changed, 32 insertions(+), 6 deletions(-)
+
+diff --git a/codex-rs/tcp-tunnel/src/transport_tests.rs b/codex-rs/tcp-tunnel/src/transport_tests.rs
+index 7cdf1d6d2e..1cb1b90a6d 100644
+--- a/codex-rs/tcp-tunnel/src/transport_tests.rs
++++ b/codex-rs/tcp-tunnel/src/transport_tests.rs
+@@ -1,6 +1,9 @@
+ //! Exercise admission, QUIC preference, and fallback against real H2/H3 peers.
+ #![cfg(test)]
+ 
++use std::collections::hash_map::RandomState;
++use std::hash::BuildHasher;
++use std::hash::Hasher;
+ use std::net::UdpSocket;
+ use std::sync::Arc;
+ use std::time::Duration;
+@@ -20,15 +23,38 @@ use super::Tunnel;
+ use crate::http2::tests::target;
+ use crate::http2::tests::tls_configs;
+ 
++/// Reserves one port number that is free for both a TCP listener and a UDP socket on loopback.
++///
++/// Windows keeps a separate list of excluded port ranges for each protocol (`netsh int ipv4 show
++/// excludedportrange`), and a range of a hundred or more ports that is excluded for UDP only is
++/// common on a runner. The operating system hands out ephemeral TCP ports in increasing order, so
++/// asking for port 0 again after a failed UDP bind returns the next port, which is in the same
++/// excluded range. A fixed number of such retries then fails for every test that starts while the
++/// counter is inside that range. Candidates drawn at random across the dynamic port range fall in
++/// a given excluded range only with the range's share of that span.
+ async fn sockets() -> Result<(TcpListener, UdpSocket)> {
+-    for _ in 0..32 {
+-        let tcp = TcpListener::bind("127.0.0.1:0").await?;
+-        if let Ok(udp) = UdpSocket::bind(tcp.local_addr()?) {
+-            udp.set_nonblocking(true)?;
+-            return Ok((tcp, udp));
++    const FIRST_DYNAMIC_PORT: u64 = 49152;
++    const DYNAMIC_PORT_COUNT: u64 = 16384;
++    let mut last_error = None;
++    for _ in 0..256 {
++        let draw = RandomState::new().build_hasher().finish();
++        let port = u16::try_from(FIRST_DYNAMIC_PORT + draw % DYNAMIC_PORT_COUNT)?;
++        let tcp = match TcpListener::bind(("127.0.0.1", port)).await {
++            Ok(tcp) => tcp,
++            Err(error) => {
++                last_error = Some(error);
++                continue;
++            }
++        };
++        match UdpSocket::bind(("127.0.0.1", port)) {
++            Ok(udp) => {
++                udp.set_nonblocking(true)?;
++                return Ok((tcp, udp));
++            }
++            Err(error) => last_error = Some(error),
+         }
+     }
+-    anyhow::bail!("could not reserve TCP and UDP test port")
++    anyhow::bail!("could not reserve TCP and UDP test port; last error: {last_error:?}")
+ }
+ fn endpoint(udp: UdpSocket, tls: rustls::ServerConfig) -> Result<quinn::Endpoint> {
+     let crypto = quinn::crypto::rustls::QuicServerConfig::try_from(tls)?;
+-- 
+2.43.0
+
