@@ -50,3 +50,7 @@ Linux x86_64 host) and ran only in manual Linux Bazel runs, so removing the macO
 
 Adding them to nextest is not a mechanical move: they need Wine at a pinned version and downloaded release archives,
 and a Linux-only nextest lane. That is a product-policy choice for the owner (new CI scope), so it is not made here.
+
+## Follow-up (2026-12-03)
+
+Open item B is resolved by removing Bazel from CI. The Linux x86_64 tests that only Bazel ran moved to `.github/workflows/baseline-linux-extra-tests.yml` (nextest), and the argument-comment lint runs through `cargo dylint` in `baseline-argument-comment-lint.yml`.
