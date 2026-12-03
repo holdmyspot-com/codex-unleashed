@@ -52,7 +52,12 @@ Before dispatching a full release rehearsal or any workflow that runs every test
 	of that staging directory, so a script it calls that was not copied fails before dispatch.
 - Before the first rehearsal of a new upstream release or patch set, surface every load-sensitive failure at once
 	instead of one per rehearsal: run the full suite test-only from compiled archives two or three times per platform,
-	in parallel, and fix what fails together.
+	in parallel, and fix what fails together. GitHub runs at most 5 macOS jobs at once, so on macOS run those repeats
+	one after another, or split across no more jobs than the macOS runners left free by other runs.
+
+Before dispatching or overlapping runs, count the macOS jobs each one needs. The account runs at most 5 at once, and
+jobs beyond that queue behind each other, so an overlapped macOS run can delay the rehearsal it was meant to speed up.
+Plan macOS work so that runs that must finish first get the runners first, and do not count queue time as parallelism.
 
 When a rehearsal job fails for a reason outside the change, such as a runner or shell crash before the step prints
 output, rerun only the failed jobs in that run, if the gate accepts a later attempt, instead of dispatching a new
