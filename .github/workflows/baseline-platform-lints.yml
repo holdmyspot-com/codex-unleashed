@@ -8,7 +8,7 @@ on:
         type: string
         default: ""
       generators:
-        description: "Instead of linting, run these upstream generators in order and return their changes as a patch: app-server-schema config-schema hooks-schema bazel-lock"
+        description: "Instead of linting, run these upstream generators in order and return their changes as a patch: app-server-schema config-schema hooks-schema"
         type: string
         default: ""
   workflow_call:
@@ -310,7 +310,7 @@ jobs:
         run: rm -rf -- "$RUNNER_TEMP/codex-tooling"
 
   regenerate:
-    # Generated files that need cargo or Bazel are completed here, since native builds run only remotely.
+    # Generated files that need cargo are completed here, since native builds run only remotely.
     name: Regenerate
     if: inputs.generators != ''
     runs-on: ubuntu-24.04
@@ -342,7 +342,7 @@ jobs:
           read -r -a generators <<< "$GENERATORS"
           for generator in "${generators[@]}"; do
             case "$generator" in
-              app-server-schema | config-schema | hooks-schema | bazel-lock) ;;
+              app-server-schema | config-schema | hooks-schema) ;;
               *)
                 printf 'Unknown generator: %s\n' "$generator" >&2
                 exit 2
@@ -422,18 +422,6 @@ jobs:
         if: contains(inputs.generators, 'app-server-schema')
         uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
 
-      - name: Install the pinned upstream Bazel version
-        if: contains(inputs.generators, 'bazel-lock')
-        run: |
-          set -euo pipefail
-          test "$(cat .bazelversion)" = 9.2.0
-          tools="$RUNNER_TEMP/regenerate-tools"
-          mkdir -p "$tools"
-          curl --fail --location --retry 3 --retry-all-errors --output "$tools/bazel" https://github.com/bazelbuild/bazel/releases/download/9.2.0/bazel-9.2.0-linux-x86_64
-          printf '%s  %s\n' 7668a95db1250f12c40407251e4e203b4ec8bf39bc495d2f485b2d8c99048694 "$tools/bazel" | sha256sum -c -
-          chmod +x "$tools/bazel"
-          printf '%s\n' "$tools" >> "$GITHUB_PATH"
-
       - name: Run the selected generators
         env:
           GENERATORS: ${{ inputs.generators }}
@@ -448,7 +436,6 @@ jobs:
               app-server-schema) (cd codex-rs && python3 app-server-protocol/scripts/write_schema_fixtures.py && python3 app-server-protocol/scripts/write_schema_fixtures.py --experimental) ;;
               config-schema) (cd codex-rs && cargo run -p codex-config-schema --bin codex-write-config-schema) ;;
               hooks-schema) cargo run --manifest-path codex-rs/Cargo.toml -p codex-hooks --bin write_hooks_schema_fixtures ;;
-              bazel-lock) bazel mod deps --lockfile_mode=update ;;
             esac 2>&1 | tee "$evidence/$generator.log"
             printf '::endgroup::\n'
           done

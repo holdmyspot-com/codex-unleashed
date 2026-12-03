@@ -17,10 +17,6 @@ on:
       - .github/scripts/test-build-upstream-release.py
       - .github/scripts/fail-on-cargo-warnings.sh
       - .github/scripts/test-fail-on-cargo-warnings.py
-      - .github/scripts/bazel-cc-disk-cache.sh
-      - .github/scripts/test-bazel-cc-disk-cache.py
-      - .github/scripts/buildbuddy-cache.sh
-      - .github/scripts/test-buildbuddy-cache.py
       - .github/scripts/test-ghcr-cargo-target-cache.sh
       - .github/scripts/test-cargo-cache-build-script-inputs.sh
       - .github/scripts/fit-build-resources.sh
@@ -110,10 +106,6 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/stages.log"
           python3 .github/scripts/test-fail-on-cargo-warnings.py \
             2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/warning-gate.log"
-          python3 .github/scripts/test-bazel-cc-disk-cache.py \
-            2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/bazel-cc-cache.log"
-          python3 .github/scripts/test-buildbuddy-cache.py \
-            2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/buildbuddy-cache.log"
           if [[ "$RUNNER_OS" == Linux ]]; then
             python3 .github/scripts/test-release-debug-session.py \
               2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/debug-session.log"
