@@ -84,7 +84,8 @@ remote debug session's run as the remote-runner rule describes.
 
 Label every saved compiled-state cache entry with how it was built: `clean` when the build started from empty build
 outputs, `incremental` when it started from restored state. An incremental build may restore an entry of either label
-for its exact inputs and saves its result labeled `incremental`, never over a `clean` entry. Record each restore's
+for its exact inputs, preferring the `incremental` entry when both exist, and saves its result labeled `incremental`,
+never over a `clean` entry. A clean build may restore only `clean` entries. Record each restore's
 label in the job's evidence.
 
 Before caching a slow CI setup step, trace which outputs downstream steps consume
