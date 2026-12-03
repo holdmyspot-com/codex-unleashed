@@ -5,7 +5,8 @@
 #   native-abi.sh identity                      print this runner's ABI identity, one key=value per line
 #   native-abi.sh compatible <cached> <current> exit 0 when outputs built under <cached> run and link under <current>
 #
-# Compatibility rules: the operating-system release (Linux), compiler major version, and toolset major version must
+# Compatibility rules: the operating-system release (Linux) and the Homebrew library versions (macOS) must match
+# exactly; the compiler major version, and toolset major version must
 # match; glibc and the platform SDK may only be the same or newer on the current runner, because both are backward
 # compatible but code built against a newer one can need symbols an older one lacks.
 set -euo pipefail
@@ -21,6 +22,15 @@ identity() {
     macOS|Darwin)
       printf 'compiler=apple-clang-%s\n' "$(cc -dumpversion)"
       printf 'sdk=%s\n' "$(xcrun --show-sdk-version)"
+      # Build scripts record Homebrew library directories, whose Cellar paths name the installed version, so cached
+      # link arguments stop resolving when the image updates one of these libraries.
+      if command -v pkg-config > /dev/null; then
+        local module libraries=()
+        for module in glib-2.0 gobject-2.0 gstreamer-1.0 gstreamer-base-1.0; do
+          libraries+=("$module-$(pkg-config --modversion "$module" 2> /dev/null || printf 'absent')")
+        done
+        printf 'libraries=%s\n' "${libraries[*]}"
+      fi
       ;;
     Windows)
       # The MSVC developer environment names both versions; outside it, ask the Visual Studio installer.
@@ -64,7 +74,7 @@ compatible() {
     printf 'incompatible: the cached state records no native ABI\n'
     return 1
   fi
-  for key in os; do
+  for key in os libraries; do
     old="$(value "$cached" "$key")"; new="$(value "$current" "$key")"
     if [[ "$old" != "$new" ]]; then
       printf 'incompatible: %s %s differs from %s\n' "$key" "$old" "$new"; return 1
