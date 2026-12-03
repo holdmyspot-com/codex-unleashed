@@ -54,32 +54,20 @@ The goal `implement plan.md` is still open. CP1–7 have passed and are tagged, 
   - If the patched run is reliably slower, bisect further with `baseline-macos-tests.yml` on `main` (`-f package=codex-cli -f 'filter=binary(app_server_daemon)' -f patches=<first k queue paths>`).
   - If both are equally slow, add patch 69: a nextest override for `package(codex-cli) & binary(app_server_daemon)` with `platform = 'cfg(all(target_os = "macos", target_arch = "aarch64"))'` and a longer `slow-timeout`, following patch 68. Then show it red without the override and green with it, and add its entries to `patches/README.md` and `flaky-tests/README.md`.
 
-**Open item B: the macOS Bazel release gate.**
-- The gate is the `macos-tests` job of `upstream-auto-release.yml`, which calls `baseline-macos-bazel-tests.yml`. In the rehearsal:
-  - every shard spent about 3 h compiling V8 from source, and Intel shard 2 hit the 6 h job limit;
-  - the gate required every test to pass, so upstream's own failures failed it.
-- Two commits on branch `macos-bazel-cache` change this. They are **not on `main` yet**; locally they sit on top of `main` in `worktrees/cp9-fork`.
-  - `6bef9f18b5`:
-    - a GHCR cache of compiled C++ actions (`bazel-cc-disk-cache.sh`, lane `bazel-test-<target>-<shard>`, as the Clippy job does);
-    - a 290-minute limit on the Bazel step, so a cold build still saves its cache;
-    - Bazel exit 3 (failed tests) is left to a comparison step;
-    - the comparison step uses `compare-test-baseline.py` with baseline `macos-bazel-<arm64|x86_64>-shard-<n>`, and an unpatched run writes that baseline;
-    - `packages: write` for the caller job.
-  - `4c5514e5b5`: makes the patch loop work with an empty queue under macOS bash 3.2.
-- **In flight:** unpatched run `43418753763` on `macos-bazel-cache` seeds the caches and writes the baselines into its evidence artifacts (`baseline-macos-bazel-tests-<target>-shard-<n>`).
-- Next steps:
-  1. When all four jobs have a test result, commit the four `macos-bazel-*.json` files under `docs/test-baselines/086ccc833bc9cf01024ad2dd6af7dbd421b6bf9a/`.
-  2. If an Intel shard stopped at the 290-minute limit, run once more warm to get its baseline.
-  3. Check that a warm run reads the cache (restore log `hit=exact` and a much shorter Bazel step).
-  4. Fast-forward `main` to the branch.
+**Open item B: closed by owner decision (2026-12-03): no Bazel test job is a release gate.**
+- The `macos-tests` job (`baseline-macos-bazel-tests.yml`) is removed from `upstream-auto-release.yml` and from the `report` job's `needs`. Nextest, which tests the Cargo-built binaries this fork ships, is the test gate on every platform. No Linux or Windows Bazel test workflow was ever called by the release workflow, and Bazel Clippy is not a release gate either, so nothing else is removed.
+- [docs/evidence/bazel-gate-removal-coverage.md](docs/evidence/bazel-gate-removal-coverage.md) compares what Bazel ran with what nextest runs: no test that the macOS Bazel job ran is missing from nextest.
+- The Bazel workflows stay as manual dispatches. The `macos-bazel-cache` branch (a C++ action cache, a 290-minute step limit and a baseline comparison for the Bazel job) is no longer needed; do not merge it. The four `macos-bazel-*.json` baselines it would have recorded are not needed either.
+- Build-system policy: this fork follows upstream's shipping build system, which is Cargo. If upstream switches its shipped binaries to Bazel, this fork switches too.
+- Patch 156 (tui unit-test threads on the Bazel macOS x86_64 runner) has no consumer now; the owner decides whether to drop it.
 
-**After A and B:**
+**After A:**
 1. Rerun the live rehearsal: `gh workflow run upstream-auto-release.yml -R holdmyspot-com/codex-unleashed --ref main -f upstream_tag=rust-v0.167.0 -f dry_run=false`. Then do the no-op rerun.
 2. Create the annotated CP9 tag.
 3. Record the results here.
 
 **Cleanup:**
-- Remote branch `macos-bazel-cache`, once merged.
+- Remote branch `macos-bazel-cache`: delete it; it is not merged (see open item B).
 - Local worktrees that the owner must remove (the sandbox blocks `git worktree remove`): `diag-asc`, `diag-cf`, `flaky-arm64`, `t9-linux` under `/home/gili/codex-unleashed/worktrees/`.
 - The `cargo-cache-main-new` package rename.
 - The untracked diagnostic `.github/scripts/sample-windows-memory.ps1` in `cp9-fork`. Do not commit it.
@@ -174,7 +162,7 @@ The goal `implement plan.md` is still open. CP1–7 have passed and are tagged, 
 ### Next steps, in order
 
 1. Finish the CI setup parity work and rerun the partial and inconclusive T9 patches.
-2. Verify the whole queue: repository checks, platform lints, argument-comment lint, lock regeneration, Linux, Bazel, Bazel Clippy, Windows and macOS tests, and the six-target release build. Record the runs in the patch READMEs and here.
+2. Verify the whole queue: repository checks, platform lints, argument-comment lint, lock regeneration, Linux, Windows and macOS nextest, Bazel Clippy (not a release gate), and the six-target release build. Record the runs in the patch READMEs and here.
 3. Land the `rust-v0.167.0` rebase on `main`, regenerating outputs per patch; rerun the gates; execute the package job and confirm the six `codex-symbols-<target>.tar.gz` assets; then, with the owner's authorization, the draft and live rehearsals in CP9's acceptance.
 4. The owner settled the reconciliation decisions on 2026-11-10 ([docs/reconciliation/README.md](docs/reconciliation/README.md)); what remains is renaming `cargo-cache-main-new` after the release work. The scratch branches `t9-kept`, `t9-windows`, `t9-linux` and `cp9-rebase-preview` are this work's own and can go once their contents are integrated.
 
@@ -265,7 +253,7 @@ The owner explicitly carries forward earlier passing release, native-smoke, cach
 | 6. Fatal warnings | Passed; tagged `checkpoint-6-fatal-warnings` at `44d8ebcfac` | Patches 25–28 make the Codex boundaries fatal. The close-out on the final 35-patch queue passes the direct-dependency boundary (platform lints `42771467867`, third-party warnings report-only), the cumulative strict checks (repository checks `42771456091`, argument-comment lint `42765971438`, Bazel Clippy `42782037300` apart from the gnullvm opusic-sys link that also fails with one patch) and the six-target release build `42802620704` (15 jobs pass, 2 skipped). |
 | 7. Latest stable dependencies | Passed; tagged `checkpoint-7-latest-stable-dependencies` at `44d8ebcfac`; see "CP7 progress" | Patches 29–34 and the rama 0.4 port (patch 35) pass the strict, platform, upstream and product checks on the final queue; held-back crates and accepted advisories are recorded below. |
 | 8. Unreleased dependency backports | Reconciled 2026-11-09 against the CP7 queue ("CP8 reconciliation" in [restart-scope.md](docs/plans/restart-scope.md)); no backport made. the owner chose to update every transitive dependency (CP7 patch 34) | This labels the backport deferral and concerns reconciliation, not an eighth implementation authorization. The original implementation sequence contains seven changes. |
-| 9. Automatic releases from upstream stable releases | Publication-free part implemented 2026-11-09: `upstream-auto-release.yml` (schedule disabled, `dry_run` defaults to true), `.github/scripts/upstream-auto-release.py` with 17 unit tests, and the install commands in `README.md`. Dry runs: `42710537654` takes the no-op path for an already released version; `42710811595` selects `rust-v0.167.0` and stops at patch 5, which does not apply to 0.167.0, without publishing. Added 2026-11-10: a patched macOS Bazel test gate (`macos-tests`, required by `report`) and package-only dry-run inputs (`package_dry_run`, `package_targets`, `skip_gates`, which a live run rejects) in `b2c96ecb45` and `a7d57b2247`; dry runs `42745751774` and `42746357053` stop at `Apply the patch queue`, so the package job is still unexecuted. A preview rebase of all 35 patches onto `rust-v0.167.0` (branch `cp9-rebase-preview`) applies, with conflicts resolved by hand in patches 5, 6, 9, 12, 13, 15, 27, 28 and 30, and its generators give empty diffs (`42811012504`); its first package dry run (`42836329215`) failed to compile, and the state of the fix is in "Current state" above. CP6 has closed, so the rebase can now land on `main`. `2f34040289` also publishes each target's `codex-symbols-<target>.tar.gz` and lists it in `SHA256SUMS`; the first executed package job must show the six symbols assets. Still owed: the regenerated rebase, an executed package job, and the owner-authorized draft and live rehearsals | Follow CP7, the rama 0.4 port, D5 and D6; when upstream publishes a new stable release, the workflow rebuilds the patch queue on it and publishes this fork's release with no manual step, installable with `curl … | bash` or `irm … | iex`, or fails visibly without publishing. |
+| 9. Automatic releases from upstream stable releases | Publication-free part implemented 2026-11-09: `upstream-auto-release.yml` (schedule disabled, `dry_run` defaults to true), `.github/scripts/upstream-auto-release.py` with 17 unit tests, and the install commands in `README.md`. Dry runs: `42710537654` takes the no-op path for an already released version; `42710811595` selects `rust-v0.167.0` and stops at patch 5, which does not apply to 0.167.0, without publishing. Added 2026-11-10: a patched macOS Bazel test gate (`macos-tests`, required by `report`; removed 2026-12-03, nextest is the gate) and package-only dry-run inputs (`package_dry_run`, `package_targets`, `skip_gates`, which a live run rejects) in `b2c96ecb45` and `a7d57b2247`; dry runs `42745751774` and `42746357053` stop at `Apply the patch queue`, so the package job is still unexecuted. A preview rebase of all 35 patches onto `rust-v0.167.0` (branch `cp9-rebase-preview`) applies, with conflicts resolved by hand in patches 5, 6, 9, 12, 13, 15, 27, 28 and 30, and its generators give empty diffs (`42811012504`); its first package dry run (`42836329215`) failed to compile, and the state of the fix is in "Current state" above. CP6 has closed, so the rebase can now land on `main`. `2f34040289` also publishes each target's `codex-symbols-<target>.tar.gz` and lists it in `SHA256SUMS`; the first executed package job must show the six symbols assets. Still owed: the regenerated rebase, an executed package job, and the owner-authorized draft and live rehearsals | Follow CP7, the rama 0.4 port, D5 and D6; when upstream publishes a new stable release, the workflow rebuilds the patch queue on it and publishes this fork's release with no manual step, installable with `curl … | bash` or `irm … | iex`, or fails visibly without publishing. |
 
 A checkpoint passes only when every required outcome has its scoped evidence or an explicit user exclusion. Record implementation commits, exact commands, toolchain/configuration, results, diagnostics and relevant timings. Then create a distinct descriptive annotated tag on its completing commit and record the tag/commit with its evidence. Apply the same completion rule to the approved supporting checklist items in the appendix. Intermediate fixes, source composition and component tests do not qualify for a completion tag.
 

@@ -10,8 +10,8 @@ name: Automatic upstream release
 # and installers into 3-day workflow artifacts only. skip_gates (dry runs only) skips the gate workflows so the package
 # build can be rehearsed alone on cheaper runners. Enabling the schedule below is the owner's step at acceptance.
 #
-# Gate coverage: Linux, Windows and macOS tests (the macOS one is the Bazel suite), lints on three platforms and the
-# six-target release build.
+# Gate coverage: Linux, Windows and macOS nextest suites (they test the Cargo-built binaries this fork ships; no Bazel
+# test job is a gate), lints on three platforms and the six-target release build.
 
 on:
   # schedule:
@@ -310,19 +310,6 @@ jobs:
       upstream_commit: ${{ needs.detect.outputs.upstream_commit }}
       package: --workspace
 
-  macos-tests:
-    name: macOS Bazel tests
-    needs: [detect, patch-check]
-    if: ${{ !inputs.skip_gates }}
-    # The called workflow's jobs request these permissions; the caller must grant them.
-    permissions:
-      contents: read
-      packages: write
-    uses: ./.github/workflows/baseline-macos-bazel-tests.yml
-    with:
-      patches: ${{ needs.detect.outputs.patches }}
-      upstream_commit: ${{ needs.detect.outputs.upstream_commit }}
-
   release-builds:
     name: Six-target release build and smoke checks
     needs: [detect, patch-check]
@@ -341,7 +328,7 @@ jobs:
 
   report:
     name: Gate report
-    needs: [detect, patch-check, platform-lints, macos-lints, windows-lints, linux-tests, windows-tests, macos-nextest, macos-tests, release-builds]
+    needs: [detect, patch-check, platform-lints, macos-lints, windows-lints, linux-tests, windows-tests, macos-nextest, release-builds]
     if: ${{ !cancelled() && needs.detect.outputs.action == 'release' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
