@@ -114,7 +114,7 @@ jobs:
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
         with:
           version: 0.14.0
-          use-cache: false
+          use-cache: true
 
       # Upstream's setup scripts call curl without -q, so they read this configuration through CURL_HOME. curl retries
       # timeouts and HTTP 408, 429, 500, 502, 503 and 504 responses, such as the 504s that GitHub release downloads and

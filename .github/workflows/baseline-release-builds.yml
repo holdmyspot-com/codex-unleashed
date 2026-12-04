@@ -15,7 +15,7 @@ on:
       cache:
         description: Use GHCR compiled outputs and Actions downloads for verified release targets
         type: boolean
-        default: false
+        default: true
       require_cache_hit:
         description: >-
           Requires cache=true; fail before compilation unless this build's own workspace layer (exact or seed, for the
@@ -92,7 +92,7 @@ on:
       cache:
         description: Use GHCR compiled outputs and Actions downloads for verified release targets
         type: boolean
-        default: false
+        default: true
       prune:
         description: After a cached build, delete obsolete caches; false only plans the deletions
         type: boolean
