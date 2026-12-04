@@ -46,6 +46,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - name: Read exact source and runner selection
         id: source
         run: |
@@ -66,6 +69,9 @@ jobs:
 
       - name: Own build state through later remote-session cleanup
         uses: ./.github/actions/focused-runtime-storage
+
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply test "${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE}"
 
       - name: Read upstream's pinned Rust toolchain
         id: upstream-rust
@@ -215,7 +221,8 @@ jobs:
         working-directory: upstream/codex-rs
         run: |
           set -uo pipefail
-          cargo nextest run --target "$TARGET" --cargo-profile ci-test -p codex-cli --test sandbox_tty --no-fail-fast --success-output immediate -E 'test(=sandbox_blocks_terminal_input_injection)' 2>&1 | tee "$FOCUSED_RUNTIME/evidence/test.log"
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo nextest run --target "$TARGET" --cargo-profile ci-test -p codex-cli --test sandbox_tty --no-fail-fast --success-output immediate -E 'test(=sandbox_blocks_terminal_input_injection)' 2>&1 | tee "$FOCUSED_RUNTIME/evidence/test.log"
           result=${PIPESTATUS[0]}
           if [[ "$result" == 0 ]] && grep -Fq 'skipping terminal injection test: nested Seatbelt is unavailable' "$FOCUSED_RUNTIME/evidence/test.log"; then
             printf 'The test returned without exercising sandbox assertions; retain this as unaccepted.\n' >&2

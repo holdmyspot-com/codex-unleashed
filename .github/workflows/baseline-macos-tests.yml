@@ -86,6 +86,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - name: Validate the selection and choose the shards
         id: plan
         env:
@@ -170,6 +173,9 @@ jobs:
         with:
           path: restart-metadata
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
 
       - name: Set up the Java tooling runtime
         uses: ./restart-metadata/.github/actions/setup-tooling
@@ -455,6 +461,9 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       # The downloaded archive and its extracted test executables need more disk than the hosted image leaves free on an
       # arm64 runner (about 44 GB before the reclaim), and the reclaim takes minutes, so it is skipped where the image
       # already leaves as much room as a reclaimed arm64 runner has (about 82 GB; an Intel runner has about 113 GB).
@@ -616,6 +625,11 @@ jobs:
           } | tee -a "$RUNNER_TEMP/baseline-macos-nextest-evidence/host.txt"
           test "$(sysctl -n kern.maxfilesperproc)" -ge 16384
 
+      # The shard only runs tests from the archive, so the smaller disk class suffices; the script still adds paging
+      # capacity and sizes the test processes to this runner's memory.
+      - name: Size the test run to this runner's memory and disk
+        run: bash restart-metadata/.github/scripts/fit-build-resources.sh apply check "${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE}"
+
       - name: Run the selection
         id: tests
         env:
@@ -702,6 +716,9 @@ jobs:
         with:
           path: restart-metadata
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
 
       - name: Set up the Java tooling runtime
         uses: ./restart-metadata/.github/actions/setup-tooling

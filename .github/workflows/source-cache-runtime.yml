@@ -40,6 +40,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - id: matrix
         env:
           SELECTED_TARGET: ${{ inputs.target || 'all' }}
@@ -85,6 +89,9 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
 
       - name: Prepare owned build and evidence directories
         run: |

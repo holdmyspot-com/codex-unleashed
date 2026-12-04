@@ -11,6 +11,8 @@
 # RELEASE_BUNDLE optionally selects the release binaries one machine builds: "primary" builds every binary except
 # codex-app-server, which "app-server" builds alone, so upstream's two release bundles can build in parallel. Unset
 # builds them all; any other value exits 2 before compilation.
+# MEMORY_LIMITER optionally names run-memory-limited.sh. When set, every Cargo compilation runs under it, so a runner that
+# runs out of memory fails the build with a logged out-of-memory error instead of being lost. Unset runs Cargo directly.
 set -euo pipefail
 
 : "${TARGET:?Set the release target}"
@@ -73,14 +75,19 @@ checkpoint() {
 #   Original Cargo arguments, forwarded individually without shell interpretation.
 # Environment:
 #   PATH: command search path for cargo.
+#   MEMORY_LIMITER: optional path of run-memory-limited.sh; when non-empty, Cargo runs under it.
 # Output:
 #   Forwards Cargo's standard output and standard error.
 # Side effects:
 #   Runs one compilation in the caller's working directory and environment.
 # Exit status:
-#   Cargo's status.
+#   Cargo's status; 137 when the memory limiter stopped the compilation for lack of memory.
 compile() {
-  cargo "$@"
+  if [[ -n "${MEMORY_LIMITER:-}" ]]; then
+    bash "$MEMORY_LIMITER" cargo "$@"
+  else
+    cargo "$@"
+  fi
 }
 
 if [[ -n "${RELEASE_PACKAGES+set}" ]]; then

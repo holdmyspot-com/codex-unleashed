@@ -57,6 +57,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       # These tests run in seconds with fake build tools, so a defect in a setup script fails the job before the build.
       - name: Test the setup scripts
         if: runner.os != 'Windows'

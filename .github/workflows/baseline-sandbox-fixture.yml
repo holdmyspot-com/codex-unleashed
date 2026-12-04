@@ -22,6 +22,9 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       - name: Build the tooling runtime
         uses: ./restart-metadata/.github/actions/setup-tooling
         with:
@@ -83,11 +86,17 @@ jobs:
           toolchain: ${{ steps.upstream-rust.outputs.channel }}
           targets: x86_64-unknown-linux-gnu
 
+      # Two small packages build here, so the lightest build class sizes the job; the build still runs under
+      # run-memory-limited.sh so that exhausting memory fails the step with a logged reason.
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply check "${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE}"
+
       - name: Build the helper and upstream bundled bubblewrap
         working-directory: codex-rs
         run: |
           set -euo pipefail
-          cargo build --target x86_64-unknown-linux-gnu --profile ci-test \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo build --target x86_64-unknown-linux-gnu --profile ci-test \
             -p codex-linux-sandbox -p codex-bwrap --bin codex-linux-sandbox --bin bwrap \
             2>&1 | tee "$RUNNER_TEMP/sandbox-fixture-evidence/build.log"
 

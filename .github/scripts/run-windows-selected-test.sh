@@ -49,7 +49,8 @@ fi
 if [[ -n "$TEST_SCRIPT" ]]; then
   [[ "$mode" == run ]] || { printf 'A script selection has no archive to build.\n' >&2; exit 1; }
   cd "$GITHUB_WORKSPACE/upstream"
-  pwsh -NoProfile -NonInteractive -File "$TEST_SCRIPT"
+  # A memory limit turns running out of memory into a logged failure instead of a lost runner.
+  bash "$script_dir/run-memory-limited.sh" pwsh -NoProfile -NonInteractive -File "$TEST_SCRIPT"
   exit
 fi
 
@@ -111,7 +112,8 @@ case "$mode" in
       for _ in $(seq "$(nproc)"); do yes > /dev/null & done
       trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
     fi
-    "${run_args[@]}"
+    # The same memory limit as the archive build, so running out of memory fails the run with a logged reason.
+    bash "$script_dir/run-memory-limited.sh" "${run_args[@]}"
     ;;
   *)
     printf 'Unknown mode %s.\n' "$mode" >&2

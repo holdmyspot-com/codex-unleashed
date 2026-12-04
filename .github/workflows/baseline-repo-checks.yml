@@ -27,6 +27,9 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       - name: Preserve restart inputs outside the source checkout
         id: inputs
         run: |
@@ -99,6 +102,9 @@ jobs:
         with:
           path: restart-metadata
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
 
       - name: Preserve restart inputs outside the source checkout
         id: inputs
@@ -175,6 +181,9 @@ jobs:
         with:
           path: restart-metadata
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
 
       - name: Set up the Java tooling runtime
         uses: ./restart-metadata/.github/actions/setup-tooling
@@ -262,6 +271,9 @@ jobs:
         with:
           path: restart-metadata
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
 
       - name: Set up the Java tooling runtime
         uses: ./restart-metadata/.github/actions/setup-tooling
@@ -376,6 +388,9 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       - name: Preserve restart inputs outside the source checkout
         id: inputs
         run: |
@@ -450,6 +465,9 @@ jobs:
         with:
           path: restart-metadata
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
 
       - name: Preserve restart inputs outside the source checkout
         id: inputs

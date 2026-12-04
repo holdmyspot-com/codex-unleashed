@@ -73,6 +73,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
         with:
           node-version-file: .nvmrc
@@ -121,6 +125,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - uses: ./.github/actions/setup-tooling
 
       - id: mode
@@ -311,6 +319,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - id: lookup
         env:
           GH_TOKEN: ${{ github.token }}
@@ -340,6 +352,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - uses: ./.github/actions/setup-tooling
 
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -524,6 +540,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - uses: ./.github/actions/setup-tooling
 
       - id: report
@@ -583,6 +603,10 @@ jobs:
         with:
           path: restart-metadata
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       - name: Select the maintained tooling JDK
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
@@ -793,6 +817,10 @@ jobs:
         with:
           path: restart-metadata
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       - name: Select the maintained tooling JDK
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
@@ -1076,7 +1104,13 @@ jobs:
               "$RUNNER_TEMP/voice-cache-incoming" "$RUNNER_TEMP/voice-cache-evidence"; then
             cache_hit=true
           else
-            bash .github/scripts/codex-voice-runtime.sh build \
+            # Windows keeps its own SystemRoot and architecture above, which the memory limiter's PowerShell host would
+            # inherit, so only the other systems build under run-memory-limited.sh.
+            voice_limiter=()
+            if [[ "$RUNNER_OS" != Windows ]]; then
+              voice_limiter=(bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh")
+            fi
+            ${voice_limiter[@]+"${voice_limiter[@]}"} bash .github/scripts/codex-voice-runtime.sh build \
               --upstream-root "$physical_source" --target "$TARGET" --build-commit "$build_commit" \
               --result-dir "$result_dir"
           fi
@@ -1476,6 +1510,9 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       - name: Select the maintained tooling JDK
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
@@ -1574,6 +1611,11 @@ jobs:
           # A voice helper identity query that fails keeps its stdout and stderr here; the evidence upload collects them.
           echo "CODEX_VOICE_DIAGNOSTICS_DIR=$RUNNER_TEMP/voice-helper-identity-$TARGET" >> "$GITHUB_ENV"
 
+      # The voice runtime builds under run-memory-limited.sh, so a memory-starved runner fails the step with a logged
+      # out-of-memory error instead of being lost.
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply release "$GITHUB_WORKSPACE"
+
       - name: Build the sealed voice runtime for this patched source
         id: voice-build
         env:
@@ -1605,7 +1647,13 @@ jobs:
               "$RUNNER_TEMP/voice-cache-incoming" "$RUNNER_TEMP/voice-cache-evidence"; then
             cache_hit=true
           else
-            bash .github/scripts/codex-voice-runtime.sh build \
+            # Windows keeps its own SystemRoot and architecture above, which the memory limiter's PowerShell host would
+            # inherit, so only the other systems build under run-memory-limited.sh.
+            voice_limiter=()
+            if [[ "$RUNNER_OS" != Windows ]]; then
+              voice_limiter=(bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh")
+            fi
+            ${voice_limiter[@]+"${voice_limiter[@]}"} bash .github/scripts/codex-voice-runtime.sh build \
               --upstream-root "$physical_source" --target "$TARGET" --build-commit "$build_commit" \
               --result-dir "$result_dir"
           fi
@@ -1697,6 +1745,9 @@ jobs:
         with:
           path: restart-metadata
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
 
       - name: Select the maintained tooling JDK
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
@@ -1887,6 +1938,11 @@ jobs:
           test -d "$result_dir/release"
           printf 'result_dir=%s\nrelease_dir=%s\nbuild_commit=%s\nverification_artifact=%s\ntooling_launcher=%s\n' \
             "$result_dir" "$result_dir/release" "$build_commit" "$verification_artifact" "$CODEX_TOOLING" >> "$GITHUB_OUTPUT"
+
+      # Upstream's package action cannot be wrapped by run-memory-limited.sh, so sizing is the protection here, as it is
+      # for the Compile and Package jobs: it caps Cargo's jobs to this runner's memory before the action runs.
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply release "$GITHUB_WORKSPACE"
 
       # The build operation installs the handed-over executables, checking them against this checkout's target and
       # source commit, instead of compiling them.
@@ -2115,6 +2171,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - uses: ./.github/actions/setup-tooling
 
       - name: Gather the built assets
@@ -2282,6 +2342,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
         with:
           node-version-file: .nvmrc
@@ -2421,6 +2484,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - uses: ./.github/actions/setup-tooling
 
       - name: Obtain assets retrieved from the draft
@@ -2524,6 +2591,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - name: Record the verified six-host draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2548,6 +2619,16 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Retrieve the memory protection
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: oom-guard-source
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./oom-guard-source/.github/actions/oom-guard
+
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.publish.outputs.tag }}

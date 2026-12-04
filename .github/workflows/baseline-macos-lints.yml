@@ -52,6 +52,9 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       - name: Preserve restart inputs outside the source checkout
         id: inputs
         env:
@@ -193,7 +196,8 @@ jobs:
           set -euo pipefail
           rustc -vV > "$RUNNER_TEMP/baseline-evidence/rust-toolchain.txt"
           cargo --version >> "$RUNNER_TEMP/baseline-evidence/rust-toolchain.txt"
-          cargo clippy --keep-going --target "$TARGET" --tests --profile dev --timings -- -D warnings \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo clippy --keep-going --target "$TARGET" --tests --profile dev --timings -- -D warnings \
             2>&1 | tee "$RUNNER_TEMP/baseline-evidence/clippy.log"
 
       - name: Save compiled dependencies to GHCR

@@ -35,6 +35,9 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       - name: Set up the Java tooling runtime
         uses: ./restart-metadata/.github/actions/setup-tooling
         with:

@@ -99,6 +99,9 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       - name: Set up the Java tooling runtime
         uses: ./restart-metadata/.github/actions/setup-tooling
         with:
@@ -281,7 +284,8 @@ jobs:
             curl --fail --location --retry 3 --retry-all-errors --output "$native/archives/$archive" "$url"
             printf '%s  %s\n' "$digest" "$native/archives/$archive" | sha256sum -c -
           done < "$native/sources.tsv"
-          python3 third_party/voice/build_native.py \
+          bash "$RUNNER_TEMP/run-memory-limited.sh" \
+            python3 third_party/voice/build_native.py \
             --archives "$native/archives" \
             --output "$native/build" \
             --cc /usr/bin/gcc --cxx /usr/bin/g++ \
@@ -357,7 +361,8 @@ jobs:
           # codex-rmcp-client's test servers (test_stdio_server, which also serves the node_repl tests, and the HTTP and
           # MCP 2026 servers) are found next to the test binaries. Upstream's full-workspace nextest archive carries
           # them; a run limited to other packages would not build them, so the tests that start them would fail.
-          cargo build --target x86_64-unknown-linux-gnu --profile ci-test \
+          bash "$RUNNER_TEMP/run-memory-limited.sh" \
+            cargo build --target x86_64-unknown-linux-gnu --profile ci-test \
             -p codex-linux-sandbox -p codex-bwrap --bin codex-linux-sandbox --bin bwrap \
             -p codex-rmcp-client --bins \
             2>&1 | tee "$RUNNER_TEMP/baseline-test-evidence/test-helper-build.log"
@@ -422,7 +427,7 @@ jobs:
           # The ci-test profile inherits the test profile, so the binary keeps upstream's debug assertions. Building it
           # there shares the test build's dependencies and the compiled-state cache; a separate debug build was
           # deleted to save disk and so rebuilt from scratch on every run.
-          cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-cli --bin codex
+          bash "$RUNNER_TEMP/run-memory-limited.sh" cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-cli --bin codex
           mkdir -p "$RUNNER_TEMP/baseline-test-inputs/helpers"
           cp "$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/ci-test/codex" "$RUNNER_TEMP/baseline-test-inputs/helpers/codex"
           df -h / | tee -a "$RUNNER_TEMP/baseline-test-evidence/disk-after-remote-env.txt"
@@ -472,7 +477,8 @@ jobs:
           set -euo pipefail
           # Upstream's write_schema_fixtures.py runs this ignored test with the same settings; the
           # Python SDK step it adds afterwards does not touch the precomputed exports.
-          env CODEX_APP_SERVER_SCHEMA_ROOT="$PWD/app-server-protocol/schema" CODEX_APP_SERVER_SCHEMA_EXPERIMENTAL=0 \
+          bash "$RUNNER_TEMP/run-memory-limited.sh" \
+            env CODEX_APP_SERVER_SCHEMA_ROOT="$PWD/app-server-protocol/schema" CODEX_APP_SERVER_SCHEMA_EXPERIMENTAL=0 \
             cargo-nextest nextest run --target x86_64-unknown-linux-gnu --cargo-profile ci-test \
             -p codex-app-server-protocol --lib --run-ignored only \
             -E 'test(=schema_fixtures_tests::write_schema_fixtures_from_env)'
@@ -526,7 +532,8 @@ jobs:
             for _ in $(seq "$(nproc)"); do nice -n 19 yes > /dev/null & done
             trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
           fi
-          if env "CARGO_BIN_EXE_codex-linux-sandbox=$helper" "CARGO_BIN_EXE_codex_linux_sandbox=$helper" \
+          if bash "$RUNNER_TEMP/run-memory-limited.sh" \
+            env "CARGO_BIN_EXE_codex-linux-sandbox=$helper" "CARGO_BIN_EXE_codex_linux_sandbox=$helper" \
             cargo-nextest nextest run --target x86_64-unknown-linux-gnu --cargo-profile ci-test \
             "${stress_args[@]}" "${package_args[@]}" \
             2>&1 | tee "$RUNNER_TEMP/baseline-test-evidence/red-nextest.log"; then
@@ -650,6 +657,9 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       - name: Reclaim unused hosted-image toolchains and record capacity
         run: |
           set -euo pipefail
@@ -669,6 +679,11 @@ jobs:
         uses: ./restart-metadata/.github/actions/setup-tooling
         with:
           tooling-root: ${{ github.workspace }}/restart-metadata
+
+      # The shard only runs tests from the archive, so the smaller disk class suffices; the script still adds swap and
+      # sizes the test processes to this runner's memory.
+      - name: Size the test run to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply check "$GITHUB_WORKSPACE"
 
       - name: Download the test inputs
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -892,7 +907,8 @@ jobs:
             (
               # Only the remote lane selects the Docker exec-server, as upstream's remote job alone does.
               if [[ "$lane" == remote ]]; then source "$RUNNER_TEMP/remote-test-env.sh"; fi
-              exec env "CARGO_BIN_EXE_codex-linux-sandbox=$helper" "CARGO_BIN_EXE_codex_linux_sandbox=$helper" \
+              exec bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+                env "CARGO_BIN_EXE_codex-linux-sandbox=$helper" "CARGO_BIN_EXE_codex_linux_sandbox=$helper" \
                 cargo-nextest nextest "${nextest_args[@]}"
             ) 2>&1 | tee "$RUNNER_TEMP/baseline-test-evidence/nextest-$lane.log"
             lane_status=${PIPESTATUS[0]}
@@ -1150,6 +1166,9 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
 
       - name: Set up the Java tooling runtime
         uses: ./.github/actions/setup-tooling

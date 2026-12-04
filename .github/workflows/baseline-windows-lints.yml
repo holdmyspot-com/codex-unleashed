@@ -52,6 +52,9 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       - name: Preserve restart inputs outside the source checkout
         id: inputs
         env:
@@ -213,7 +216,10 @@ jobs:
             "--shell", (Join-Path $env:VOICE_CYGWIN_ROOT "bin/bash.exe"),
             "--target", $env:TARGET
           )
-          & python @arguments 2>&1 | Tee-Object (Join-Path $env:RUNNER_TEMP "baseline-evidence/native-build.log")
+          # run-memory-limited.sh limits the build to the runner's commit limit, so a memory-starved runner fails this
+          # step with a logged out-of-memory error instead of being lost.
+          $bash = Join-Path $env:ProgramFiles "Git/bin/bash.exe"
+          & $bash (Join-Path $env:RUNNER_TEMP "oom-guard/run-memory-limited.sh") python @arguments 2>&1 | Tee-Object (Join-Path $env:RUNNER_TEMP "baseline-evidence/native-build.log")
           if ($LASTEXITCODE -ne 0) { throw "Native voice prerequisite build failed: $LASTEXITCODE" }
           Copy-Item (Join-Path $build "built.json") (Join-Path $env:RUNNER_TEMP "baseline-evidence/native-built.json")
           $prefix = Join-Path $build "prefix"
@@ -259,7 +265,8 @@ jobs:
           set -euo pipefail
           rustc -vV > "$RUNNER_TEMP/baseline-evidence/rust-toolchain.txt"
           cargo --version >> "$RUNNER_TEMP/baseline-evidence/rust-toolchain.txt"
-          cargo clippy --keep-going --target "$TARGET" --tests --profile dev --timings -- -D warnings \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo clippy --keep-going --target "$TARGET" --tests --profile dev --timings -- -D warnings \
             2>&1 | tee "$RUNNER_TEMP/baseline-evidence/clippy.log"
 
       - name: Save compiled dependencies to GHCR

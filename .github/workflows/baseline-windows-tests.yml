@@ -89,6 +89,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - name: Validate the selection, read the pinned upstream commit and choose the shards
         id: source
         env:
@@ -169,6 +172,9 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
 
       - name: Set up the Java tooling runtime
         uses: ./.github/actions/setup-tooling
@@ -325,7 +331,8 @@ jobs:
         run: |
           set -euo pipefail
           cd upstream/codex-rs
-          cargo build --target "$TARGET" --profile ci-test -p codex-windows-sandbox \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo build --target "$TARGET" --profile ci-test -p codex-windows-sandbox \
             --bin codex-windows-sandbox-setup --bin codex-command-runner
           target_dir="${CARGO_TARGET_DIR:-$PWD/target}/$TARGET/ci-test"
           mkdir -p "$RUNNER_TEMP/nextest-archive"
@@ -440,6 +447,9 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
 
       - name: Allow long paths
         run: git config --global core.longpaths true
@@ -565,6 +575,11 @@ jobs:
             printf 'CARGO_BIN_EXE_codex_command_runner=%s\n' "$(cygpath -w "$RUNNER_TEMP/nextest-archive/codex-command-runner.exe")"
           } >> "$GITHUB_ENV"
 
+      # The shard only runs tests from the archive, so the smaller disk class suffices; the script still adds paging
+      # capacity on the system drive and sizes the test processes to this runner's memory.
+      - name: Size the test run to this runner's memory and disk
+        run: bash .github/scripts/fit-build-resources.sh apply check "${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE}"
+
       # A Cargo selection's red phase runs in the archive job, which builds; a script selection needs no build.
       - name: Require the script to fail without the production changes
         if: inputs.red_restore != '' && inputs.script != ''
@@ -664,6 +679,9 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
 
       - name: Set up the Java tooling runtime
         uses: ./.github/actions/setup-tooling

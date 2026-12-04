@@ -69,6 +69,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - name: Read exact source and runner selection
         id: source
         run: |
@@ -79,6 +82,9 @@ jobs:
 
       - name: Own build state through later remote-session cleanup
         uses: ./.github/actions/focused-runtime-storage
+
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply test "${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE}"
 
       - name: Retrieve pristine selected upstream
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -280,7 +286,8 @@ jobs:
         working-directory: upstream/codex-rs
         run: |
           set -euo pipefail
-          cargo nextest list --target "$TARGET" --cargo-profile ci-test -p "$FOCUS_PACKAGE" --test "$FOCUS_TEST_BINARY" --list-type binaries-only --message-format json > "$FOCUSED_RUNTIME/evidence/binaries.json" 2> "$FOCUSED_RUNTIME/evidence/compile.log"
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo nextest list --target "$TARGET" --cargo-profile ci-test -p "$FOCUS_PACKAGE" --test "$FOCUS_TEST_BINARY" --list-type binaries-only --message-format json > "$FOCUSED_RUNTIME/evidence/binaries.json" 2> "$FOCUSED_RUNTIME/evidence/compile.log"
           cargo metadata --format-version 1 > "$FOCUSED_RUNTIME/evidence/cargo.json"
 
       - name: Run the compiled Windows case as a native standard user

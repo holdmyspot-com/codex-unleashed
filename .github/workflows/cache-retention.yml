@@ -40,6 +40,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - name: Collect releases, pinned references and cache inventories
         run: |
           set -euo pipefail

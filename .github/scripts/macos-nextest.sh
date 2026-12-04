@@ -84,7 +84,8 @@ run_archive() {
     for _ in $(seq "$(sysctl -n hw.logicalcpu)"); do yes > /dev/null & done
     trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
   fi
-  "${args[@]}"
+  # The same memory limit as the build, so running out of memory fails the run with a logged reason.
+  bash "$script_dir/run-memory-limited.sh" "${args[@]}"
 }
 
 case "${1:?usage: macos-nextest.sh apply-patches|build ARCHIVE|run ARCHIVE [SHARD COUNT]}" in

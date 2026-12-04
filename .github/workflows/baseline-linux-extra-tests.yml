@@ -38,6 +38,9 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       - name: Set up the Java tooling runtime
         uses: ./restart-metadata/.github/actions/setup-tooling
         with:
@@ -125,6 +128,11 @@ jobs:
           done
           df -h / "$RUNNER_TEMP" | tee "$evidence/disk-after.txt"
 
+      # The native voice build, the Cargo builds and the test run below each go through run-memory-limited.sh, so a
+      # memory-starved runner fails that step with a logged out-of-memory error instead of being lost.
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply test "${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE}"
+
       - name: Install Linux development prerequisites
         run: |
           set -euo pipefail
@@ -195,7 +203,8 @@ jobs:
             curl --fail --location --retry 3 --retry-all-errors --output "$native/archives/$archive" "$url"
             printf '%s  %s\n' "$digest" "$native/archives/$archive" | sha256sum -c -
           done < "$native/sources.tsv"
-          python3 third_party/voice/build_native.py \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            python3 third_party/voice/build_native.py \
             --archives "$native/archives" \
             --output "$native/build" \
             --cc /usr/bin/gcc --cxx /usr/bin/g++ \
@@ -276,13 +285,16 @@ jobs:
           set -euo pipefail
           evidence="$RUNNER_TEMP/baseline-extra-tests-evidence"
           # codex-rmcp-client's test servers are found next to the test binaries, so they are built with them.
-          cargo build --target x86_64-unknown-linux-gnu --profile ci-test \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo build --target x86_64-unknown-linux-gnu --profile ci-test \
             -p codex-linux-sandbox -p codex-bwrap --bin codex-linux-sandbox --bin bwrap \
             -p codex-rmcp-client --bins \
             2>&1 | tee "$evidence/test-helper-build.log"
-          cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-cli --bin codex \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-cli --bin codex \
             2>&1 | tee "$evidence/codex-build.log"
-          cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p wine-exec-test-runner \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p wine-exec-test-runner \
             2>&1 | tee -a "$evidence/codex-build.log"
           test -x "$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/ci-test/codex"
           test -x "$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/ci-test/wine-exec-test-runner"
@@ -296,7 +308,8 @@ jobs:
           AR_x86_64_pc_windows_gnu: x86_64-w64-mingw32-ar
         run: |
           set -euo pipefail
-          cargo build --target x86_64-pc-windows-gnu --profile ci-test -p wine-windows-fixtures \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo build --target x86_64-pc-windows-gnu --profile ci-test -p wine-windows-fixtures \
             2>&1 | tee "$RUNNER_TEMP/baseline-extra-tests-evidence/windows-build.log"
           test -f "$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/ci-test/exec-server.exe"
           test -f "$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/ci-test/wine-smoke.exe"
@@ -319,7 +332,8 @@ jobs:
           HISTORICAL_CODEX="$(release_entrypoint historical)"
           export LATEST_CODEX HISTORICAL_CODEX
           export RUN_WINE_EXEC_NEXTEST="$RUNNER_TEMP/run-wine-exec-nextest.sh"
-          bash "$RUNNER_TEMP/run-linux-extra-tests.sh" "$GITHUB_WORKSPACE/codex-rs" "$evidence/tests"
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            bash "$RUNNER_TEMP/run-linux-extra-tests.sh" "$GITHUB_WORKSPACE/codex-rs" "$evidence/tests"
 
       # A skip by design in the Wine-exec environment is allowed by the check; a remote-environment skip is not,
       # because the Wine exec-server is a remote environment.

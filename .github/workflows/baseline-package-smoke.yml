@@ -38,6 +38,9 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       - uses: ./restart-metadata/.github/actions/setup-tooling
         with:
           tooling-root: restart-metadata
@@ -145,6 +148,13 @@ jobs:
       - name: Fit the build into the hosted Linux runner's memory
         if: runner.os == 'Linux'
         run: bash "$RUNNER_TEMP/package-smoke-tools/fit-linux-build-memory.sh"
+
+      # Upstream's package action builds with Cargo and cannot be wrapped by run-memory-limited.sh. On macOS and Windows,
+      # which have no live-log memory sampler, sizing is the protection: it caps Cargo's jobs to the runner's memory and
+      # adds paging capacity before the build.
+      - name: Size Cargo to this runner's memory and disk
+        if: runner.os != 'Linux'
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply release "$GITHUB_WORKSPACE"
 
       - name: Build and smoke-test upstream's package archives
         id: package

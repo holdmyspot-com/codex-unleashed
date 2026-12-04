@@ -41,6 +41,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - name: Retain independent trusted driver
         run: |
           set -euo pipefail
@@ -96,6 +100,11 @@ jobs:
         if: steps.split.outputs.split == 'true'
         with:
           target: ${{ inputs.target }}
+      # The compile runs under run-memory-limited.sh, so a memory-starved runner fails the step with a logged
+      # out-of-memory error instead of being lost.
+      - name: Size Cargo to this runner's memory and disk
+        if: steps.split.outputs.split == 'true'
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply release "$GITHUB_WORKSPACE"
       - name: Compile and hand over the recorded executables
         id: compile
         if: steps.split.outputs.split == 'true'
@@ -105,7 +114,8 @@ jobs:
           set -euo pipefail
           # The release's compile job uses the same ARM macOS limit.
           export CARGO_BUILD_JOBS=2
-          bash "$CODEX_TOOLING" release-reproduction run-compile \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            bash "$CODEX_TOOLING" release-reproduction run-compile \
             --project-root "$REPRODUCTION_ROOT" --state "$PREPARED_STATE" \
             --release-dir "$REPRODUCTION_RELEASE" --workspace "$GITHUB_WORKSPACE" \
             --output-dir "$REPRODUCTION_OUTPUT"
@@ -151,6 +161,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - name: Retain independent trusted driver
         run: |
           set -euo pipefail
@@ -234,6 +248,9 @@ jobs:
       - name: Fit Linux build memory
         if: runner.os == 'Linux'
         run: bash "$REPRODUCTION_FORK/.github/scripts/fit-linux-build-memory.sh"
+      - name: Size Cargo to this runner's memory and disk
+        if: runner.os != 'Linux'
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply release "$GITHUB_WORKSPACE"
       - name: Download the executables compiled on the compile host
         if: needs.compile.outputs.split == 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -259,7 +276,8 @@ jobs:
           set -euo pipefail
           handoff_options=()
           if [[ "$SPLIT" == true ]]; then handoff_options=(--compiled-outputs "$RUNNER_TEMP/compiled-outputs"); fi
-          bash "$CODEX_TOOLING" release-reproduction run-prepared \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            bash "$CODEX_TOOLING" release-reproduction run-prepared \
             --project-root "$REPRODUCTION_ROOT" --state "$PREPARED_STATE" \
             --release-dir "$REPRODUCTION_RELEASE" --workspace "$GITHUB_WORKSPACE" \
             --output-dir "$REPRODUCTION_OUTPUT" ${handoff_options[@]+"${handoff_options[@]}"}

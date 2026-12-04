@@ -65,6 +65,9 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       - name: Build the tooling runtime
         uses: ./restart-metadata/.github/actions/setup-tooling
         with:
@@ -233,7 +236,8 @@ jobs:
         working-directory: codex-rs
         run: |
           set -euo pipefail
-          cargo clippy --keep-going --target "$TARGET" --tests --profile dev --timings -- -D warnings \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo clippy --keep-going --target "$TARGET" --tests --profile dev --timings -- -D warnings \
             2>&1 | tee "$RUNNER_TEMP/baseline-evidence/clippy.log"
 
       - name: Document every workspace crate with fatal rustdoc warnings
@@ -243,7 +247,8 @@ jobs:
           RUSTDOCFLAGS: -Dwarnings
         run: |
           set -euo pipefail
-          cargo doc --keep-going --target "$TARGET" --workspace --no-deps --profile dev --timings \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo doc --keep-going --target "$TARGET" --workspace --no-deps --profile dev --timings \
             2>&1 | tee "$RUNNER_TEMP/baseline-evidence/rustdoc.log"
 
       - name: Check direct dependencies with their own lint levels
@@ -263,7 +268,8 @@ jobs:
           export RUSTC_WRAPPER="$RUNNER_TEMP/direct-dependency-lints.sh"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/dependency-lints-target"
           chmod +x "$RUSTC_WRAPPER"
-          cargo check --keep-going --target "$TARGET" --tests --profile dev --timings \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo check --keep-going --target "$TARGET" --tests --profile dev --timings \
             2>&1 | tee "$evidence/dependency-lints.log"
           bash "$RUNNER_TEMP/fail-on-cargo-warnings.sh" "$evidence/dependency-lints.log" \
             > "$evidence/dependency-warnings.txt" 2>&1 || (( $? == 1 ))
@@ -327,6 +333,9 @@ jobs:
         with:
           path: restart-metadata
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
 
       - name: Build the tooling runtime
         uses: ./restart-metadata/.github/actions/setup-tooling
@@ -422,6 +431,11 @@ jobs:
         if: contains(inputs.generators, 'app-server-schema')
         uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
 
+      # The generators build the workspace crates that write the schemas, so Cargo is sized to this runner and each
+      # generator runs under run-memory-limited.sh.
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply check "$GITHUB_WORKSPACE"
+
       - name: Run the selected generators
         env:
           GENERATORS: ${{ inputs.generators }}
@@ -433,9 +447,9 @@ jobs:
             printf '::group::%s\n' "$generator"
             case "$generator" in
               # The experimental precomputed exports are a separate bundle that only --experimental rewrites.
-              app-server-schema) (cd codex-rs && python3 app-server-protocol/scripts/write_schema_fixtures.py && python3 app-server-protocol/scripts/write_schema_fixtures.py --experimental) ;;
-              config-schema) (cd codex-rs && cargo run -p codex-config-schema --bin codex-write-config-schema) ;;
-              hooks-schema) cargo run --manifest-path codex-rs/Cargo.toml -p codex-hooks --bin write_hooks_schema_fixtures ;;
+              app-server-schema) (cd codex-rs && bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" python3 app-server-protocol/scripts/write_schema_fixtures.py && bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" python3 app-server-protocol/scripts/write_schema_fixtures.py --experimental) ;;
+              config-schema) (cd codex-rs && bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" cargo run -p codex-config-schema --bin codex-write-config-schema) ;;
+              hooks-schema) bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" cargo run --manifest-path codex-rs/Cargo.toml -p codex-hooks --bin write_hooks_schema_fixtures ;;
             esac 2>&1 | tee "$evidence/$generator.log"
             printf '::endgroup::\n'
           done

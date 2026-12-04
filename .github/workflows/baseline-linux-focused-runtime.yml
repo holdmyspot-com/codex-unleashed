@@ -46,6 +46,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - name: Build the tooling runtime
         uses: ./.github/actions/setup-tooling
 
@@ -73,6 +76,12 @@ jobs:
 
       - name: Own build state through later remote-session cleanup
         uses: ./.github/actions/focused-runtime-storage
+
+      # The retained client builds and runs the test through its own shell, so run-memory-limited.sh cannot wrap that
+      # command. Sizing adds swap and caps Cargo's jobs for it, and the guard step keeps the runner out of the OOM killer's
+      # choice and streams memory samples into the live log.
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply test "${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE}"
 
       - name: Match upstream's daemon-test hashing optimization
         run: |

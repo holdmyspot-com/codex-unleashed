@@ -127,6 +127,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - id: matrix
         env:
           CACHE_ENABLED: ${{ inputs.cache }}
@@ -223,6 +227,9 @@ jobs:
         with:
           path: restart-metadata
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
 
       # The upstream checkout removes restart-metadata before the JDK action's post step.
       - name: Select the maintained tooling JDK
@@ -714,6 +721,8 @@ jobs:
           VERIFY_CLI_UNITS: ${{ inputs.verify_cli_units && matrix.bundle == 'primary' }}
           SELECTED_PACKAGES: ${{ inputs.packages }}
           QUIET_STOP_MINUTES: ${{ inputs.quiet_stop_minutes }}
+          # build-upstream-release.sh runs each Cargo compilation under this script.
+          MEMORY_LIMITER: ${{ runner.temp }}/oom-guard/run-memory-limited.sh
         run: |
           date +%s > "$RUNNER_TEMP/release-build-started"
           if [[ -n "$SELECTED_PACKAGES" ]]; then
@@ -986,6 +995,16 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Retrieve the memory protection
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: oom-guard-source
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./oom-guard-source/.github/actions/oom-guard
+
       - name: Retrieve the cross-compiled executable
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -1015,7 +1034,18 @@ jobs:
     timeout-minutes: 10
     permissions:
       actions: write
+      contents: read
     steps:
+      - name: Retrieve the memory protection
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: oom-guard-source
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./oom-guard-source/.github/actions/oom-guard
+
       - name: Collect the continuation requests
         id: requests
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093

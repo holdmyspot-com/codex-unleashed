@@ -38,6 +38,9 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./tooling-metadata/.github/actions/oom-guard
+
       - name: Build the tooling runtime
         uses: ./tooling-metadata/.github/actions/setup-tooling
         with:
@@ -172,6 +175,11 @@ jobs:
           set -euo pipefail
           CODEX_TEST_ORAS="$(command -v oras)" TMPDIR="$RUNNER_TEMP" bash "$RUNNER_TEMP/test-ghcr-cargo-target-cache.sh" 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/cache-transport-test.log"
 
+      # The two release builds below run under run-memory-limited.sh, so a memory-starved runner fails the build step with
+      # a logged out-of-memory error instead of being lost.
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply release "$CARGO_TARGET_DIR"
+
       - name: Log in to the GHCR cache
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -232,7 +240,7 @@ jobs:
           CARGO_LOG: cargo::compiler::fingerprint=info
         run: |
           set -euo pipefail
-          cargo build --target "$TARGET" --release --timings --bin bwrap 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/bwrap-fingerprints.log"
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" cargo build --target "$TARGET" --release --timings --bin bwrap 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/bwrap-fingerprints.log"
           grep -F 'cargo::compiler::fingerprint:' "$RUNNER_TEMP/baseline-evidence/bwrap-fingerprints.log"
           helper="$CARGO_TARGET_DIR/$TARGET/release/bwrap"
           strip --strip-debug --strip-unneeded "$helper"
@@ -248,7 +256,8 @@ jobs:
           STABLE_GIT_COMMIT="$(git rev-parse HEAD)"
           export STABLE_GIT_COMMIT
           set +e
-          timeout --signal=TERM --kill-after=30s 120s cargo build --target "$TARGET" --release --timings --bin codex --bin codex-code-mode-host --bin codex-responses-api-proxy 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/primary-fingerprints.log"
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            timeout --signal=TERM --kill-after=30s 120s cargo build --target "$TARGET" --release --timings --bin codex --bin codex-code-mode-host --bin codex-responses-api-proxy 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/primary-fingerprints.log"
           result=${PIPESTATUS[0]}
           set -e
           printf 'exit_status=%s\n' "$result" > "$RUNNER_TEMP/baseline-evidence/primary-observation.txt"

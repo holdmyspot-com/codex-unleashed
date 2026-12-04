@@ -36,6 +36,9 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
       - name: Preserve restart inputs outside the source checkout
         id: inputs
         run: |
@@ -94,6 +97,11 @@ jobs:
           done
           printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      # The dylint tools, the lint package's tests, the native voice prerequisites and the lint itself each run under
+      # run-memory-limited.sh below, so a runner without enough memory fails the step with a logged out-of-memory error.
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply check "$GITHUB_WORKSPACE"
+
       - uses: ./.github/actions/setup-ci
       - uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
       - name: Install nightly argument-comment-lint toolchain
@@ -137,8 +145,8 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/dylint-install-target
         run: |
-          cargo install --locked cargo-dylint --version "$CARGO_DYLINT_VERSION"
-          cargo install --locked dylint-link --version "$DYLINT_LINK_VERSION"
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" cargo install --locked cargo-dylint --version "$CARGO_DYLINT_VERSION"
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" cargo install --locked dylint-link --version "$DYLINT_LINK_VERSION"
       - name: Check Python wrapper syntax
         run: python3 -m py_compile tools/argument-comment-lint/wrapper_common.py tools/argument-comment-lint/run.py tools/argument-comment-lint/run-prebuilt-linter.py tools/argument-comment-lint/test_wrapper_common.py
       - name: Test Python wrapper helpers
@@ -164,7 +172,7 @@ jobs:
             argument-lint-test tools/argument-comment-lint/target 'cargo test in tools/argument-comment-lint'
       - name: Test argument comment lint package
         working-directory: tools/argument-comment-lint
-        run: cargo test
+        run: bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" cargo test
         env:
           RUST_MIN_STACK: "8388608" # 8 MiB
 
@@ -194,7 +202,8 @@ jobs:
             curl --fail --location --retry 3 --retry-all-errors --output "$native/archives/$archive" "$url"
             printf '%s  %s\n' "$digest" "$native/archives/$archive" | sha256sum -c -
           done < "$native/sources.tsv"
-          python3 third_party/voice/build_native.py \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            python3 third_party/voice/build_native.py \
             --archives "$native/archives" \
             --output "$native/build" \
             --cc /usr/bin/gcc --cxx /usr/bin/g++ \
@@ -208,7 +217,7 @@ jobs:
       # toolchain installed above. The run needs no compiled-cache line: it lints, and the Cargo outputs it writes
       # are not reused by another workflow.
       - name: Run the argument comment lint on codex-rs with cargo dylint
-        run: python3 tools/argument-comment-lint/run.py -- --lib --bins --tests --keep-going
+        run: bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" python3 tools/argument-comment-lint/run.py -- --lib --bins --tests --keep-going
 
       - name: Save compiled dependencies to GHCR
         if: always() && steps.lint_cache.conclusion == 'success'
