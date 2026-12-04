@@ -25,7 +25,18 @@ a test fixture that the change invalidates fails only when its tests run.
 
 Order each CI job so that its cheap, independent checks, such as script and tooling unit tests, run before its
 expensive build steps, or in a separate fast job that the expensive jobs depend on, so a defect they catch fails the
-run in minutes.
+run in minutes. A workflow with many expensive jobs starts with one preflight job that runs these checks once, and the
+expensive jobs depend on it; do not repeat a check that every job runs identically inside each expensive job.
+
+Treat a delegated change as unverified until its report lists the local checks it ran and their totals, such as the
+tooling Maven suite with CI's profile, each changed script's test, actionlint and the blob-size check. Before pushing
+or dispatching on a delegated change, confirm those results; if a check is missing, run it or send the work back.
+
+Before any full release rehearsal, prove each new or changed piece of CI infrastructure, such as a cache script, a
+memory wrapper, a lockfile regeneration or a build-environment change, in a focused run on every runner OS it touches:
+one job per OS that exercises the change (a single build, a single voice build, a script self-test, or a test-only
+nextest run from an earlier compiled archive), dispatched in parallel. A full rehearsal must not be the first run of
+any change.
 
 For a failure that reproduces only on one runner platform, iterate on a live session on that runner through the
 `remote-runner-session` skill instead of dispatching a new run for each attempt; dispatch again once the fix passes
@@ -80,7 +91,9 @@ disk, verify it at the scale of its largest consumer, not only in a focused run:
 Cancel, without asking, any CI run whose result can no longer count, such as a rehearsal that has already failed its
 gate, a run testing a superseded commit or a fix that was dropped, or a probe whose question is already answered, so it
 stops holding or waiting for runners. Keep a run whose remaining jobs still produce evidence you need, and wait for a
-remote debug session's run as the remote-runner rule describes.
+remote debug session's run as the remote-runner rule describes. Once a rehearsal fails its gate, keep it only while
+its remaining jobs exercise something that no focused run can test sooner; otherwise cancel it and get that evidence
+from focused runs.
 
 Push to verification, proof and scratch branches (any branch other than the default branch) and delete temporary
 branches you created once their run has answered its question, without asking. This includes subagents working on
