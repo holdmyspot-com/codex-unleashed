@@ -169,7 +169,10 @@ save() {
   repository="$(read_state "$state" repository)"
   upstream_ref="$(read_state "$state" upstream_ref)"
   # A build that started from empty outputs is clean; one that started from restored state is incremental.
-  if [[ "$(read_state "$state" build_kind)" == clean || "$(read_state "$state" restored_kind)" =~ ^(none|)$ ]]; then
+  # Git Bash's regex engine rejects an empty alternative such as ^(none|)$, so the unset case is tested apart.
+  local restored_kind
+  restored_kind="$(read_state "$state" restored_kind)"
+  if [[ "$(read_state "$state" build_kind)" == clean || -z "$restored_kind" || "$restored_kind" == none ]]; then
     label=clean
   else
     label=incremental
