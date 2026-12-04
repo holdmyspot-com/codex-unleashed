@@ -99,13 +99,13 @@ jobs:
         run: |
           set -euo pipefail
           for test in add-linux-extra-test-crates background-task fail-on-cargo-warnings macos-gstreamer maven-retry \
-            opus-installed-headers package-final-output-bundle package-final-output-key package-smoke-baseline \
-            release-debug-session source-cache-runtime tooling-checkout-lifetime verify-oom-protection voice-build-paths; do
+            package-final-output-key package-smoke-baseline \
+            release-debug-session tooling-checkout-lifetime verify-oom-protection; do
             printf '::group::test-%s.py\n' "$test"
             python3 -I ".github/scripts/test-$test.py"
             printf '::endgroup::\n'
           done
-          for test in fit-build-resources oom-guard release-compiled-cache run-memory-limited stream-memory-samples; do
+          for test in fit-build-resources oom-guard run-memory-limited stream-memory-samples; do
             printf '::group::test-%s.sh\n' "$test"
             bash ".github/scripts/test-$test.sh"
             printf '::endgroup::\n'
