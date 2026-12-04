@@ -55,3 +55,22 @@ launcher and requires its documented no-argument usage response and exit status.
 Build, dependency and temporary directories are isolated per job and removed at
 job completion. These hosted runs establish platform acceptance; a workflow
 syntax check alone does not establish that the Maven build or CodeQL scan ran.
+
+## Memory-exhaustion protection
+
+A hosted runner that runs out of memory is lost without a log. The `oom-protection-check` workflow runs on every change to
+`.github/workflows`, the guard action and the memory scripts, and fails when a job in any workflow, reusable and diagnostic
+ones included, does not start with the `.github/actions/oom-guard` action, or when a job that compiles or tests Rust or C/C++
+lacks a sizing step (`fit-build-resources.sh apply`) or runs outside `run-memory-limited.sh` with no reason recorded in
+`HEAVY_JOBS`. To run it locally:
+
+```bash
+python3 -I .github/scripts/verify-oom-protection.py          # the verdict
+python3 -I .github/scripts/verify-oom-protection.py --table  # one row per job
+python3 -I .github/scripts/test-verify-oom-protection.py
+bash .github/scripts/test-oom-guard.sh
+```
+
+A new job that compiles must be added to `HEAVY_JOBS` in `verify-oom-protection.py`, with an empty reason when it runs under
+`run-memory-limited.sh` and otherwise the reason it cannot. The per-job audit is in
+[evidence/oom-protection-audit.md](evidence/oom-protection-audit.md).

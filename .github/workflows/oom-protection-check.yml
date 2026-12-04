@@ -1,0 +1,72 @@
+name: oom-protection-check
+
+# Fails when a job in any workflow lacks protection against runner memory exhaustion (see
+# .github/scripts/verify-oom-protection.py), so a new or edited job cannot lose its runner to an out-of-memory condition
+# with no log. It is a separate, one-job workflow because every workflow edit triggers it, and tooling-ci runs six
+# Maven jobs.
+
+on:
+  push:
+    paths:
+      - .github/workflows/**
+      - .github/actions/oom-guard/**
+      - .github/scripts/oom-guard.sh
+      - .github/scripts/test-oom-guard.sh
+      - .github/scripts/verify-oom-protection.py
+      - .github/scripts/test-verify-oom-protection.py
+      - .github/scripts/fit-build-resources.sh
+      - .github/scripts/run-memory-limited.sh
+      - .github/scripts/run-memory-limited.ps1
+      - .github/scripts/stream-memory-samples.sh
+      - .github/scripts/macos-nextest.sh
+      - .github/scripts/run-windows-selected-test.sh
+      - .github/scripts/build-upstream-release.sh
+  pull_request:
+    paths:
+      - .github/workflows/**
+      - .github/actions/oom-guard/**
+      - .github/scripts/oom-guard.sh
+      - .github/scripts/test-oom-guard.sh
+      - .github/scripts/verify-oom-protection.py
+      - .github/scripts/test-verify-oom-protection.py
+      - .github/scripts/fit-build-resources.sh
+      - .github/scripts/run-memory-limited.sh
+      - .github/scripts/run-memory-limited.ps1
+      - .github/scripts/stream-memory-samples.sh
+      - .github/scripts/macos-nextest.sh
+      - .github/scripts/run-windows-selected-test.sh
+      - .github/scripts/build-upstream-release.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push or pull request update makes the older run's result moot; other events get a group of their own.
+concurrency:
+  group: oom-protection-check-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Every job is protected against memory exhaustion
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
+      # The tests are quick and need no workflow, so a defect in the check fails the job before the check runs on them.
+      - name: Test the guard and the check
+        run: |
+          set -euo pipefail
+          bash .github/scripts/test-oom-guard.sh
+          python3 -I .github/scripts/test-verify-oom-protection.py
+
+      - name: Verify that every job in every workflow is protected
+        run: |
+          set -euo pipefail
+          python3 -I .github/scripts/verify-oom-protection.py --table | tee "$RUNNER_TEMP/oom-protection-table.md"

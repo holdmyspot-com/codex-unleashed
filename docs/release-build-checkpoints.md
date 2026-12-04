@@ -701,7 +701,11 @@ different binary set, in one Cargo invocation, than the per-binary builds of
 Package jobs also size Cargo with `fit-build-resources.sh` and, on Linux, stream
 memory samples into the live log with `stream-memory-samples.sh`, because a runner
 lost to memory exhaustion leaves no log and upstream's actions cannot be wrapped by
-`run-memory-limited.sh`.
+`run-memory-limited.sh`. Every job in every workflow now starts with the
+`.github/actions/oom-guard` action, which does the Linux part of that for the whole job, and
+the `oom-protection-check` workflow fails when a job lacks it, lacks sizing for a build or
+test, or runs one outside `run-memory-limited.sh` without a recorded reason. The per-job
+audit is in [oom-protection-audit.md](evidence/oom-protection-audit.md).
 
 ## Clean verification after grouped-cache acceptance
 
