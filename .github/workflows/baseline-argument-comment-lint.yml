@@ -171,7 +171,37 @@ jobs:
         run: |
           set -euo pipefail
           sudo DEBIAN_FRONTEND=noninteractive apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config libcap-dev libasound2-dev libglib2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config libcap-dev libasound2-dev
+
+      - name: Verify and configure upstream V8 artifacts
+        uses: ./.github/actions/setup-rusty-v8
+        with:
+          target: x86_64-unknown-linux-gnu
+
+      # voice-host needs GStreamer 1.28 or newer, which Ubuntu 24.04 does not package. The Linux test workflows build the
+      # same prerequisites with upstream's recipe, and the lint needs their pkg-config metadata to check voice-host.
+      - name: Supply the native voice prerequisites using upstream's recipe
+        run: |
+          set -euo pipefail
+          native="$RUNNER_TEMP/baseline-argument-lint-native"
+          mkdir -p "$native/archives" "$native/tools"
+          curl --fail --location --retry 3 --retry-all-errors --output "$native/cmake.tar.gz" https://github.com/Kitware/CMake/releases/download/v3.31.8/cmake-3.31.8-linux-x86_64.tar.gz
+          printf '%s  %s\n' 630615d8e98ac33eba7fbe472626dff5c899c85af3c024585ae109166a6909d0 "$native/cmake.tar.gz" | sha256sum -c -
+          tar -xzf "$native/cmake.tar.gz" -C "$native/tools" --strip-components=1
+          jq -r '.sources[] | [.url, .archive, .sha256] | @tsv' third_party/voice/sources.json > "$native/sources.tsv"
+          while IFS=$'\t' read -r url archive digest; do
+            curl --fail --location --retry 3 --retry-all-errors --output "$native/archives/$archive" "$url"
+            printf '%s  %s\n' "$digest" "$native/archives/$archive" | sha256sum -c -
+          done < "$native/sources.tsv"
+          python3 third_party/voice/build_native.py \
+            --archives "$native/archives" \
+            --output "$native/build" \
+            --cc /usr/bin/gcc --cxx /usr/bin/g++ \
+            --cmake "$native/tools/bin/cmake" --make /usr/bin/make \
+            --pkg-config /usr/bin/pkg-config --shell /bin/bash \
+            --target x86_64-unknown-linux-gnu \
+            2>&1 | tee "$RUNNER_TEMP/baseline-argument-lint-evidence/native-build.log"
+          printf 'PKG_CONFIG_PATH=%s\n' "$native/build/prefix/lib/pkgconfig:$native/build/prefix/share/pkgconfig" >> "$GITHUB_ENV"
 
       # The dylint library is built from tools/argument-comment-lint by `cargo dylint --path`, with the nightly
       # toolchain installed above. The run needs no compiled-cache line: it lints, and the Cargo outputs it writes
