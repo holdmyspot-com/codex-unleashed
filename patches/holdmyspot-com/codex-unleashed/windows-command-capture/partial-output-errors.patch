@@ -1210,7 +1210,7 @@ index 0000000000..87024565c5
 +    let failure = match collect_output(
 +        |stdout| {
 +            stdout.extend_from_slice(b"out-prefix");
-+            Err(read_error(CaptureOperation::Peek, 5))
++            Err(read_error(CaptureOperation::Peek, /*code*/ 5))
 +        },
 +        |stderr| {
 +            stderr.extend_from_slice(b"err-prefix");
@@ -1239,7 +1239,7 @@ index 0000000000..87024565c5
 +        },
 +        |stderr| {
 +            stderr.extend_from_slice(b"err");
-+            Err(read_error(CaptureOperation::Peek, 6))
++            Err(read_error(CaptureOperation::Peek, /*code*/ 6))
 +        },
 +        || (0, false),
 +    ) {
@@ -1258,7 +1258,7 @@ index 0000000000..87024565c5
 +    let failure = match collect_output(
 +        |stdout| {
 +            stdout.extend_from_slice(b"out");
-+            Err(read_error(CaptureOperation::Read, 5))
++            Err(read_error(CaptureOperation::Read, /*code*/ 5))
 +        },
 +        |stderr| {
 +            stderr.extend_from_slice(b"err");
@@ -1285,7 +1285,7 @@ index 0000000000..87024565c5
 +        },
 +        |stderr| {
 +            stderr.extend_from_slice(b"err");
-+            Err(read_error(CaptureOperation::Read, 6))
++            Err(read_error(CaptureOperation::Read, /*code*/ 6))
 +        },
 +        || (0, false),
 +    ) {
@@ -1333,11 +1333,11 @@ index 0000000000..87024565c5
 +    let failure = match collect_output(
 +        |stdout| {
 +            stdout.extend_from_slice(b"out");
-+            Err(read_error(CaptureOperation::Peek, 5))
++            Err(read_error(CaptureOperation::Peek, /*code*/ 5))
 +        },
 +        |stderr| {
 +            stderr.extend_from_slice(b"err");
-+            Err(read_error(CaptureOperation::Read, 6))
++            Err(read_error(CaptureOperation::Read, /*code*/ 6))
 +        },
 +        || (0, true),
 +    ) {

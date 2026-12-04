@@ -208,7 +208,7 @@ jobs:
       # toolchain installed above. The run needs no compiled-cache line: it lints, and the Cargo outputs it writes
       # are not reused by another workflow.
       - name: Run the argument comment lint on codex-rs with cargo dylint
-        run: python3 tools/argument-comment-lint/run.py -- --lib --bins --tests
+        run: python3 tools/argument-comment-lint/run.py -- --lib --bins --tests --keep-going
 
       - name: Save compiled dependencies to GHCR
         if: always() && steps.lint_cache.conclusion == 'success'
