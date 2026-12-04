@@ -51,9 +51,9 @@ shellcheck .github/scripts/codex-package-operations.sh .github/scripts/test-code
 
 Run the producer fixture suite, Bash syntax check and ShellCheck commands above after applying this patch. These controlled fixtures do not establish native platform acceptance; the real producer and relocated package checks remain release gates.
 
-## Module lock restore
+## Tracked-change report
 
-`module-lock-restore.patch` is queue entry 158 and follows every other patch. `MODULE.bazel.lock` records each crate version of `codex-rs/Cargo.lock`, so a patch that changes `Cargo.lock` after the `regenerated-outputs` lock patches, such as `dependency-upgrades/advisory-fixes.patch` (156), makes Bazel rewrite the lock during the voice build. The release workflow requires a clean checkout after the producer and exited with status 1 and no message when the lock differed (rehearsal 47299493408). After its queries, the producer now saves `evidence/MODULE.bazel.lock.diff`, restores `MODULE.bazel.lock` with `git checkout` and reports both on standard error. When Bazel changed any other tracked file, the producer fails and names each path. The diff in the evidence holds the lock content that a regeneration needs.
+`tracked-change-report.patch` is queue entry 158 and follows every other patch. The release workflow requires a clean checkout after the producer. Bazel rewrites `MODULE.bazel.lock` when it does not match `codex-rs/Cargo.lock`, which happened when `dependency-upgrades/advisory-fixes.patch` (156) changed `Cargo.lock` after the `regenerated-outputs` lock patches, and the workflow then exited with status 1 and no message (rehearsal 47299493408). After its queries, the producer now fails when any tracked file differs from `HEAD`, names each path and saves the diff as `evidence/tracked-changes.diff`. It does not restore the file: a stale lock is fixed by regenerating `MODULE.bazel.lock` in the `regenerated-outputs` patches.
 
 Run the producer fixture suite, Bash syntax check and ShellCheck commands above after applying this patch; ShellCheck reports the existing SC2054 warning for the Windows `--extra_toolchains` argument.
 
