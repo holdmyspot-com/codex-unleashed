@@ -2,8 +2,8 @@
 .SYNOPSIS
 Install pinned Windows voice build prerequisites and retain installation evidence.
 .DESCRIPTION
-Run with PowerShell on Windows from the pinned upstream checkout after setup-msvc-env
-exposes MSVC. Requires SystemRoot, a host processor architecture, RUNNER_TEMP, and
+Run with PowerShell on Windows from the pinned upstream checkout after setup-bazel-ci
+prepares MSVC. Requires SystemRoot, a host processor architecture, RUNNER_TEMP, and
 GITHUB_ENV. Reads .github/scripts/voice-cygwin-snapshot.json from that checkout,
 downloads its binary and source archives from the upstream openai/codex release,
 and rejects any archive whose byte count or SHA-256 digest differs from the manifest.

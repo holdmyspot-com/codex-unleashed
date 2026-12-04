@@ -961,8 +961,12 @@ jobs:
         with:
           target: ${{ matrix.target }}
 
-      - name: Prepare upstream's shared CI environment for the selected target
-        uses: ./.github/actions/setup-ci
+      - name: Prepare the upstream Bazel host for the selected target
+        id: voice-bazel-host
+        uses: ./.github/actions/prepare-bazel-ci
+        with:
+          target: ${{ matrix.target }}
+          cache-scope: release-voice-${{ matrix.target }}
 
       - name: Expose the matching MSVC environment
         if: runner.os == 'Windows'
@@ -981,6 +985,13 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & "$env:VOICE_METADATA/setup-baseline-windows-voice.ps1" `
             -EvidenceDirectory $env:VOICE_EVIDENCE -Target $env:TARGET
+
+      - name: Recompute the selected Windows Bazel path
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+        run: ./.github/scripts/compute-bazel-windows-path.ps1 -Target $env:TARGET
 
       # Upstream builds its packages on a larger runner. This sizes Cargo's jobs, swap, disk and (on Windows) the page file to
       # the hosted runner, as the other release builds do. A run lost to memory exhaustion (job 144529981252) left no log.
@@ -1549,8 +1560,12 @@ jobs:
         with:
           target: x86_64-apple-darwin
 
-      - name: Prepare upstream's shared CI environment for the selected target
-        uses: ./.github/actions/setup-ci
+      - name: Prepare the upstream Bazel host for the selected target
+        id: voice-bazel-host
+        uses: ./.github/actions/prepare-bazel-ci
+        with:
+          target: x86_64-apple-darwin
+          cache-scope: release-voice-x86_64-apple-darwin
 
       - name: Select platform build settings
         run: |
