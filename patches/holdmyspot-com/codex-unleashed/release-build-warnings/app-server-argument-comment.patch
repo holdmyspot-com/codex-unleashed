@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Fri, 4 Dec 2026 03:03:04 -0500
+Subject: [PATCH] Comment the anonymous external time provider argument in the
+ app-server thread manager
+
+The argument-comment lint rejects the bare `None` passed for
+`external_time_provider` when `MessageProcessor::new` builds the thread manager,
+so the lint stops at `codex-app-server` and never reaches the crates that depend
+on it. Name the argument with `/*external_time_provider*/`.
+---
+ codex-rs/app-server/src/message_processor.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/codex-rs/app-server/src/message_processor.rs b/codex-rs/app-server/src/message_processor.rs
+index 0e9354b11c..357587f22c 100644
+--- a/codex-rs/app-server/src/message_processor.rs
++++ b/codex-rs/app-server/src/message_processor.rs
+@@ -420,7 +420,7 @@ impl MessageProcessor {
+                     outgoing.clone(),
+                     thread_state_manager.clone(),
+                 )),
+-                None,
++                /*external_time_provider*/ None,
+             );
+             match code_mode_session_provider {
+                 Some(provider) => manager.with_code_mode_session_provider(provider),
+-- 
+2.43.0
+

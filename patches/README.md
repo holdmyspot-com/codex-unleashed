@@ -168,6 +168,7 @@ The release applies these patches in this order:
 154. [flaky-tests/windows-x64-event-waits.patch](holdmyspot-com/codex-unleashed/flaky-tests/windows-x64-event-waits.patch)
 155. [flaky-tests/tcp-tunnel-test-port-reservation.patch](holdmyspot-com/codex-unleashed/flaky-tests/tcp-tunnel-test-port-reservation.patch)
 156. [dependency-upgrades/advisory-fixes.patch](holdmyspot-com/codex-unleashed/dependency-upgrades/advisory-fixes.patch)
+157. [release-build-warnings/app-server-argument-comment.patch](holdmyspot-com/codex-unleashed/release-build-warnings/app-server-argument-comment.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 

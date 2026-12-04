@@ -5,8 +5,8 @@ Subject: [PATCH] Observe approved probe replies before resolving the
  independent review
 
 ---
- codex-rs/core/tests/suite/network_approval.rs | 78 +++++++++++++++----
- 1 file changed, 62 insertions(+), 16 deletions(-)
+ codex-rs/core/tests/suite/network_approval.rs | 83 +++++++++++++++----
+ 1 file changed, 67 insertions(+), 16 deletions(-)
 
 diff --git a/codex-rs/core/tests/suite/network_approval.rs b/codex-rs/core/tests/suite/network_approval.rs
 index fda3992..c56ed70 100644
@@ -147,7 +147,7 @@ index fda3992..c56ed70 100644
          );
          let args = network_probe_args(&command, &environment.environment_id);
          calls.push(ev_function_call(id, "exec_command", &args.to_string()));
-@@ -3557,10 +3585,28 @@ fn remote_network_proxy_request_command(marker: &str) -> String {
+@@ -3557,10 +3585,33 @@ fn remote_network_proxy_request_command(marker: &str) -> String {
      network_proxy_request_command(NETWORK_TEST_HOST, marker, Duration::from_secs(10))
  }
  
@@ -156,7 +156,12 @@ index fda3992..c56ed70 100644
 +}
 +
  fn network_proxy_request_command(host: &str, marker: &str, read_timeout: Duration) -> String {
-+    network_proxy_request_command_with_marker(host, marker, read_timeout, None)
++    network_proxy_request_command_with_marker(
++        host,
++        marker,
++        read_timeout,
++        /*completion_marker*/ None,
++    )
 +}
 +
 +fn network_proxy_request_command_with_marker(

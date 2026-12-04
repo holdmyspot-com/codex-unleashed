@@ -417,7 +417,7 @@ index d0ca131874..292afe4856 100644
 +#[test]
 +fn windows_capture_zero_exit_is_output_bearing_failure() {
 +    let raw_output = RawExecToolCallOutput {
-+        exit_status: synthetic_exit_status(0),
++        exit_status: synthetic_exit_status(/*code*/ 0),
 +        stdout: StreamOutput {
 +            text: b"stdout prefix".to_vec(),
 +            truncated_after_lines: None,
@@ -459,7 +459,7 @@ index d0ca131874..292afe4856 100644
 +#[test]
 +fn windows_capture_diagnostic_survives_empty_capped_streams() {
 +    let raw_output = RawExecToolCallOutput {
-+        exit_status: synthetic_exit_status(0),
++        exit_status: synthetic_exit_status(/*code*/ 0),
 +        stdout: StreamOutput {
 +            text: Vec::new(),
 +            truncated_after_lines: None,
@@ -499,7 +499,7 @@ index d0ca131874..292afe4856 100644
 +#[test]
 +fn windows_capture_finalization_preserves_failure_precedence() {
 +    let raw_output = RawExecToolCallOutput {
-+        exit_status: synthetic_exit_status_for_code(7),
++        exit_status: synthetic_exit_status_for_code(/*code*/ 7),
 +        stdout: StreamOutput {
 +            text: b"Access is denied".to_vec(),
 +            truncated_after_lines: None,
@@ -536,7 +536,7 @@ index d0ca131874..292afe4856 100644
 +#[test]
 +fn windows_capture_nonzero_exit_keeps_its_code_on_truncation() {
 +    let raw_output = RawExecToolCallOutput {
-+        exit_status: synthetic_exit_status_for_code(7),
++        exit_status: synthetic_exit_status_for_code(/*code*/ 7),
 +        stdout: StreamOutput {
 +            text: b"stdout prefix".to_vec(),
 +            truncated_after_lines: None,
@@ -573,7 +573,7 @@ index d0ca131874..292afe4856 100644
 +#[test]
 +fn windows_capture_finalization_keeps_ordinary_results() {
 +    let raw_output = RawExecToolCallOutput {
-+        exit_status: synthetic_exit_status_for_code(3),
++        exit_status: synthetic_exit_status_for_code(/*code*/ 3),
 +        stdout: StreamOutput {
 +            text: b"ordinary output".to_vec(),
 +            truncated_after_lines: None,
@@ -685,8 +685,8 @@ index 2d5262ee9b..41fedd1467 100644
 +            &["cmd".to_string()],
 +            cwd,
 +            ExecCommandSource::UnifiedExecInteraction,
-+            None,
-+            None,
++            /*process_id*/ None,
++            /*plugin_attribution*/ None,
 +        )
 +        .finish(
 +            ToolEventCtx::new(
@@ -694,10 +694,10 @@ index 2d5262ee9b..41fedd1467 100644
 +                turn.as_ref(),
 +                turn.model_info(),
 +                "capture-call",
-+                None,
++                /*turn_diff_tracker*/ None,
 +            ),
 +            Err(error),
-+            None,
++            /*applied_patch_delta*/ None,
 +        )
 +        .await
 +        .expect_err("capture failure must be returned to the model");

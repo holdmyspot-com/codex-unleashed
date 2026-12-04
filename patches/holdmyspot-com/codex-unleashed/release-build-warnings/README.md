@@ -9,6 +9,7 @@
   4. `rmcp-client-doc-links.patch`: rustdoc's bare-URL warnings in `codex-rmcp-client` (queued after `fatal-warnings`).
   5. `workspace-rustdoc.patch`: rustdoc's warnings in the other 22 workspace crates (queued after 4).
   6. `stale-cargo-deny-entries.patch`: cargo-deny's warnings about `deny.toml` entries that match no crate (queued after the dependency upgrades; see its section for the advisories and why it is needed).
+  7. `app-server-argument-comment.patch`: the argument-comment lint's rejection of an anonymous `None` in `codex-app-server` (queued last).
 
 The inventory these come from, with the warnings left open and why, is [warning-inventory.md](../../../../docs/warning-inventory.md).
 
@@ -109,6 +110,12 @@ The patch deletes seven entries from `codex-rs/deny.toml` that match nothing in 
 `rust-v0.171.0` already removed the exceptions for `RUSTSEC-2026-0410` (`zstd-sys`) and `RUSTSEC-2026-0418` (`libz-sys`). The `async-trait` wrapper for `hickory-proto` stays, because the rama 0.4 port is dropped and upstream's rama 0.3 keeps `hickory-proto` 0.25.2, which depends on `async-trait`.
 
 Verification: derived from the lockfile, the advisory database and each crate's published license; `cargo deny check` has not run on this queue yet. After applying the queue, run it in `codex-rs`; it must report none of the seven warnings.
+
+## app-server-argument-comment.patch
+
+`MessageProcessor::new` passes a bare `None` as the last argument of `ThreadManager::new` (`external_time_provider`). The argument-comment lint (`-D uncommented-anonymous-literal-argument`) rejects it, and because cargo skips the crates that depend on a failed unit, the lint then never reaches `codex-app-server`'s dependents. The patch names the argument as `/*external_time_provider*/ None`; it changes no behavior.
+
+Verification: argument-comment-lint run `47291189895` reported the line at `app-server/src/message_processor.rs:423`.
 
 ## Rebase onto rust-v0.171.0
 
