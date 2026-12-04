@@ -6,8 +6,8 @@ Subject: [PATCH] test: verify installed voice resources survive relocation
 Exercise packaged voice resources from the installed directory so
 release verification detects missing or misplaced runtime files.
 ---
- .../tests/installed_package_runtime.rs        | 98 +++++++++++++++++++
- 1 file changed, 98 insertions(+)
+ .../tests/installed_package_runtime.rs        | 101 +++++++++++++++++
+ 1 file changed, 101 insertions(+)
  create mode 100644 codex-rs/voice-host/tests/installed_package_runtime.rs
 
 diff --git a/codex-rs/voice-host/tests/installed_package_runtime.rs b/codex-rs/voice-host/tests/installed_package_runtime.rs
@@ -15,7 +15,7 @@ new file mode 100644
 index 0000000000..6887a776d4
 --- /dev/null
 +++ b/codex-rs/voice-host/tests/installed_package_runtime.rs
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,101 @@
 +//! Exercise initialization using a physical installed package supplied by its caller.
 +
 +use std::fs;
@@ -81,8 +81,11 @@ index 0000000000..6887a776d4
 +    let executable_name = if cfg!(windows) { "codex.exe" } else { "codex" };
 +    let executable_path = package_bin.join(executable_name);
 +    let executable_path = fs::canonicalize(executable_path)?;
-+    let install_context =
-+        InstallContext::from_exe(cfg!(target_os = "macos"), Some(&executable_path), None);
++    let install_context = InstallContext::from_exe(
++        cfg!(target_os = "macos"),
++        Some(&executable_path),
++        /*method_override*/ None,
++    );
 +    let package = install_context
 +        .package_layout
 +        .context("installed package has no primary package layout")?;
