@@ -1,12 +1,19 @@
 # Runs a bash script in a Windows job object whose JobMemoryLimit is the commit limit less ReserveMiB, for
 # run-memory-limited.sh. Samples the job's memory to the log, and writes "out-of-memory <details>" to Result when the
 # job's peak reached the limit, or "ok" otherwise. Exits with the script's exit code.
+#
+# PowerShell 7 prepends its own module directories to PSModulePath, and the script's processes inherit that. Windows
+# PowerShell 5.1 then fails to load its built-in modules from them ("Get-Acl : The 'Get-Acl' command was found in the
+# module 'Microsoft.PowerShell.Security', but the module could not be loaded"), which failed codex-uds' ACL tests in run
+# 47325300678. OriginalPSModulePath is the caller's PSModulePath, which the script's processes get back; when it is
+# empty, they get none.
 param(
   [Parameter(Mandatory)] [string] $Shell,
   [Parameter(Mandatory)] [string] $Script,
   [Parameter(Mandatory)] [int] $ReserveMiB,
   [Parameter(Mandatory)] [int] $SampleSeconds,
-  [Parameter(Mandatory)] [string] $Result
+  [Parameter(Mandatory)] [string] $Result,
+  [string] $OriginalPSModulePath = ''
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
@@ -62,6 +69,11 @@ $limitMiB = $commitMiB - $ReserveMiB
 Write-Output ("Memory limit: {0} MiB of a {1} MiB commit limit ({2} MiB RAM)" -f $limitMiB, $commitMiB,
   [long]($os.TotalVisibleMemorySize / 1024))
 $job = [MemoryJob]::Create([ulong]$limitMiB * 1MB)
+if ($OriginalPSModulePath -ne '') {
+  $env:PSModulePath = $OriginalPSModulePath
+} else {
+  Remove-Item -Path Env:PSModulePath -ErrorAction SilentlyContinue
+}
 # Start the shell suspended is not available to Start-Process, so it is assigned at once after starting; the build's
 # compiler processes start later and inherit the job.
 $process = Start-Process -FilePath $Shell -ArgumentList ('"' + $Script + '"') -NoNewWindow -PassThru

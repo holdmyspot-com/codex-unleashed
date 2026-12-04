@@ -35,7 +35,10 @@ expect_jobs 3 linux test 4 15982 $((3071 + 8192))
 # Run 46186000214: four jobs with only the image swap were OOM-killed.
 expect_jobs 3 linux test 4 15982 3071
 expect_jobs 4 linux check 4 15982 3071
-expect_jobs 4 windows release 4 16379 2944
+# Run 47325300678: four jobs of the primary bundle committed 17371 MiB, over the 17275 MiB cap that the image's own
+# page file leaves, so they need the 8 GiB of added paging, and fit three jobs without it.
+expect_jobs 4 windows release 4 16379 $((2944 + 8192))
+expect_jobs 3 windows release 4 16379 2944
 expect_jobs 2 windows test 4 16379 $((2944 + 8192))
 # Run 46199293172: two jobs exhausted the default commit limit.
 expect_jobs 1 windows test 4 16379 2944

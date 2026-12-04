@@ -28,7 +28,10 @@ set -euo pipefail
 #     kernel's memory pressure level instead of a byte limit.
 # jobs = min(cpus, floor(budget / job_mib)). Each job_mib below is the per-job peak that the hosted runners' measured
 # outcomes require, so the plan reproduces each measured-good job count and never cuts parallelism further:
-#   release: Linux 6144 (3 jobs with 12 GiB swap finish; 4 exhausted memory and swap), Windows 4096 (4 jobs finish),
+#   release: Linux 6144 (3 jobs with 12 GiB swap finish; 4 exhausted memory and swap), Windows 4608 (4 jobs finish with
+#     8 GiB more paging; four jobs of the primary bundle committed 17371 MiB and run-memory-limited.sh stopped them at the
+#     17275 MiB cap that the image's 2944 MiB page file leaves in run 47325300678, though the same builds had finished
+#     without the cap; with no added paging the plan gives 3 jobs),
 #     macOS 2816 (Apple Silicon: 2 jobs in 2842 s, 3 jobs swapped for 6007 s; Intel: 4 jobs finish).
 #   test: Linux 5120 (4 jobs with 3 GiB swap were OOM-killed in run 46186000214; 3 jobs with 8 GiB more finish),
 #     Windows 10240 (2 jobs exhausted a 19323 MiB commit limit in run 46199293172; 2 jobs finish with 8 GiB more
@@ -62,7 +65,7 @@ usage() {
 job_mib() {
   case "$1:$2" in
     linux:release) echo 6144 ;;
-    windows:release) echo 4096 ;;
+    windows:release) echo 4608 ;;
     macos:release) echo 2816 ;;
     linux:test) echo 5120 ;;
     windows:test) echo 10240 ;;
@@ -78,7 +81,7 @@ job_mib() {
 added_swap_mib() {
   case "$1:$2" in
     linux:release) echo 12288 ;;
-    linux:test|windows:test) echo 8192 ;;
+    linux:test|windows:release|windows:test) echo 8192 ;;
     *) echo 0 ;;
   esac
 }
@@ -235,7 +238,11 @@ apply() {
   if ((swap > 0)); then
     case "$os" in
       linux) add_linux_swap "$directory" "$needed" "$swap" ;;
-      windows) add_windows_page_file "$swap" ;;
+      windows)
+        # Without the paging the plan above counts only the existing page file and sizes the jobs to it, so a failure to
+        # add it costs parallelism, not the build.
+        add_windows_page_file "$swap" || printf '::warning::Adding paging capacity failed; the build is sized to the existing page file.\n'
+        ;;
     esac
   fi
   read -r cpus memory measured_swap <<< "$(measure "$os")"
