@@ -134,6 +134,11 @@ jobs:
           zsh --version
           bwrap --version
           x86_64-w64-mingw32-gcc --version
+          # rama-dns 0.4 declares `#[link(name = "Dnsapi")]`, and the Windows import library is case-insensitive while
+          # MinGW-w64's libdnsapi.a is not, so the linker looks for a file that the package does not ship.
+          mingw_lib=/usr/x86_64-w64-mingw32/lib
+          test -f "$mingw_lib/libdnsapi.a"
+          sudo ln -sf libdnsapi.a "$mingw_lib/libDnsapi.a"
           mkdir -p "$RUNNER_TEMP/baseline-extra-tests-cargo-home"
           printf 'CARGO_HOME=%s\n' "$RUNNER_TEMP/baseline-extra-tests-cargo-home" >> "$GITHUB_ENV"
 
