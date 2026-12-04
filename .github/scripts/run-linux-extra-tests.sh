@@ -37,6 +37,18 @@ printf '%s\n' '[profile.default.junit]' 'store-success-output = true' 'store-fai
 failed=()
 cd "$codex_rs"
 
+# keep_reports <name> <marker file>: copies the JUnit reports that nextest wrote since the marker into the evidence
+# directory. nextest stores them under the target directory of the workspace it resolves, so both candidates are searched,
+# and the directories found are recorded so that an empty result shows where to look.
+keep_reports() {
+  local name="$1" marker="$2" report
+  find "$CARGO_TARGET_DIR" "$codex_rs/target" -type d -name nextest 2>/dev/null > "$evidence/nextest-locations-$name.txt" || true
+  while IFS= read -r report; do
+    mkdir -p "$evidence/reports/$name"
+    cp --parents "$report" "$evidence/reports/$name"
+  done < <(find "$CARGO_TARGET_DIR" "$codex_rs/target" -name junit.xml -newer "$marker" 2>/dev/null)
+}
+
 # run_group <name> <extra environment NAME=VALUE>... -- <nextest arguments>
 run_group() {
   local name="$1"
@@ -44,7 +56,8 @@ run_group() {
   local group_env=()
   while [[ "$1" != -- ]]; do group_env+=("$1"); shift; done
   shift
-  rm -rf "${CARGO_TARGET_DIR:?}/nextest"
+  local marker="$evidence/marker-$name"
+  touch "$marker"
   printf '::group::%s\n' "$name"
   set +e
   env "${wine_env[@]}" "${group_env[@]}" \
@@ -54,7 +67,7 @@ run_group() {
   local status=${PIPESTATUS[0]}
   set -e
   printf '::endgroup::\n'
-  if [[ -d "$CARGO_TARGET_DIR/nextest" ]]; then mv "$CARGO_TARGET_DIR/nextest" "$evidence/reports/$name"; fi
+  keep_reports "$name" "$marker"
   printf '%s=%s\n' "$name" "$status" | tee -a "$evidence/group-status.txt"
   if [[ "$status" != 0 ]]; then failed+=("$name"); fi
 }
@@ -79,7 +92,7 @@ done
 printf '%s\n' --target x86_64-unknown-linux-gnu --cargo-profile ci-test --no-fail-fast \
   --tool-config-file "keep-output:$keep_output" \
   -E 'kind(test) & (package(codex-core) | package(codex-app-server))' > "$evidence/wine-exec-nextest-arguments.txt"
-rm -rf "${CARGO_TARGET_DIR:?}/nextest"
+touch "$evidence/marker-wine-exec"
 printf '::group::wine-exec\n'
 set +e
 env "${wine_env[@]}" "CARGO_BIN_EXE_wine-windows-exec-server=$windows/exec-server.exe" \
@@ -89,7 +102,7 @@ env "${wine_env[@]}" "CARGO_BIN_EXE_wine-windows-exec-server=$windows/exec-serve
 status=${PIPESTATUS[0]}
 set -e
 printf '::endgroup::\n'
-if [[ -d "$CARGO_TARGET_DIR/nextest" ]]; then mv "$CARGO_TARGET_DIR/nextest" "$evidence/reports/wine-exec"; fi
+keep_reports wine-exec "$evidence/marker-wine-exec"
 printf 'wine-exec=%s\n' "$status" | tee -a "$evidence/group-status.txt"
 if [[ "$status" != 0 ]]; then failed+=(wine-exec); fi
 
