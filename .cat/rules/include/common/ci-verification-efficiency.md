@@ -38,6 +38,10 @@ one job per OS that exercises the change (a single build, a single voice build, 
 nextest run from an earlier compiled archive), dispatched in parallel. A full rehearsal must not be the first run of
 any change.
 
+Workflow inputs that control whether a run uses its caches default to using them. When dispatching a focused run,
+state whether it starts cold or from cache and why: start cold only when cold behavior is what the run tests, such as
+a build's peak memory or a clean-build cache entry, and pass the cache input explicitly either way.
+
 For a failure that reproduces only on one runner platform, iterate on a live session on that runner through the
 `remote-runner-session` skill instead of dispatching a new run for each attempt; dispatch again once the fix passes
 there.
