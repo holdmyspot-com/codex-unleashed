@@ -130,8 +130,8 @@ run_macos() {
     if ((elapsed % sample_seconds == 0)); then
       printf 'memory-sample %s available=%s%% lowest=%s%%\n' "$(date -u +%H:%M:%S)" "$level" "$lowest"
     fi
-    sleep 2
-    elapsed=$((elapsed + 2))
+    sleep 1
+    elapsed=$((elapsed + 1))
   done
   wait "$pid" || status=$?
   return "$status"

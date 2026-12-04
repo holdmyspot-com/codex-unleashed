@@ -445,6 +445,9 @@ jobs:
           cache-targets: false
           cache-bin: false
           add-rust-environment-hash-key: false
+          # Both bundles of a target restore the same entry; only the primary saves it, because two jobs of one run
+          # saving one key leave the second with "Unable to reserve cache".
+          save-if: ${{ matrix.bundle == 'primary' }}
           shared-key: ${{ matrix.target }}
 
       - name: Install upstream's Zig prerequisite
@@ -453,6 +456,9 @@ jobs:
         with:
           version: 0.14.0
           use-cache: ${{ inputs.cache }}
+          # setup-zig saves under its job id, the Zig version and this key, so the two bundles of one target, which
+          # share an architecture, must differ here to each keep their own cache.
+          cache-key: ${{ matrix.bundle }}
 
       - name: Exclude generated Zig cache from checkout source inventory
         if: runner.os == 'Linux'

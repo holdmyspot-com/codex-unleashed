@@ -128,6 +128,19 @@ The eight controlled cases in `.github/scripts/test-setup-msvc-env.ps1` model th
 `VsDevCmd.bat` and run under PowerShell on Linux or macOS. They cover a first run, reuse, case and separator variants,
 three runs in one job, another target, another host, an unset tools directory and a missing directory.
 
+## Package build memory limiter
+
+`package-build-limiter.patch` is queue entry 159 and requires entries 1–158.
+The package action builds with `cargo build` inside `codex-package-operations.sh`, so a workflow step cannot wrap
+the build in `.github/scripts/run-memory-limited.sh`, and a job that ran out of memory lost its runner without a log
+(job 145255754290). When `CODEX_PACKAGE_BUILD_LIMITER` names a Bash script, `run_recorded` runs each `cargo` command
+as the arguments of that script. The command record under `commands/` keeps the `cargo` argument vector without the
+script, so the reproducer sees the same commands as before. Other tools, such as `strip` and `sha256sum`, and every
+operation without the variable run as before.
+
+The shell fixtures in `.github/scripts/test-codex-package-operations.sh` add one case: with a stand-in limiter, both
+Cargo builds run through it, no other tool does, the record omits it, and a failing build keeps its exit status.
+
 ## Workspace lockfile versions
 
 Earlier queues carried `workspace_package_versions.patch`, which changed 171 `version = "0.0.0"` lines in `codex-rs/Cargo.lock` to `0.167.0`. It fixed one release version and broke the test and lint workflows, which rewrite `workspace.package.version` to `0.0.0` before applying the queue. The patch is retired, and the release workflow performs the same edit after the last patch with `codex-tooling align-workspace-lock --source-root ROOT`, taking the version from `codex-rs/Cargo.toml`, and commits it with fixed author, message and dates so that the recorded source commit and tree are reproducible. It makes no commit when the lockfile already matches. For 0.167.0 the resulting lockfile is byte-identical to the one the retired patch produced. See [package identity](../../../../docs/package-identity.md).

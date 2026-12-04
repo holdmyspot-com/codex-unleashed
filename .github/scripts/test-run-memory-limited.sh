@@ -113,6 +113,21 @@ else
   cat "$work/out"
 fi
 
+# The macOS path runs here against a stand-in for sysctl. An interval that is not a multiple of the watchdog's tick
+# must still produce a sample every interval, so a 3-second interval over a 5-second command gives samples at 0 and 3.
+printf '#!/usr/bin/env bash\necho 80\n' > "$bin/sysctl"
+chmod +x "$bin/sysctl"
+status=0
+RUNNER_OS=macOS RUNNER_TEMP="$work/temp" PATH="$bin:$PATH" MEMORY_SAMPLE_SECONDS=3 \
+  bash "$script" sleep 5 > "$work/out" 2>&1 || status=$?
+samples="$(grep -c '^memory-sample ' "$work/out" || true)"
+if [[ "$status" == 0 && "$samples" == 2 ]]; then
+  pass 'the macOS watchdog samples at the requested interval'
+else
+  fail "macOS sampling: status $status, $samples samples"
+  cat "$work/out"
+fi
+
 status=0
 RUNNER_OS=Linux RUNNER_TEMP="$work/temp" bash "$script" > "$work/out" 2>&1 || status=$?
 if [[ "$status" == 2 ]] && grep -q '^usage:' "$work/out"; then

@@ -525,6 +525,23 @@ public final class CargoCachePartsTest
     }
 
     /**
+     * Publishes a layer whose verified tag is accepted by the registry while its partial variant is not (129
+     * characters, as the aarch64 musl dependency layer's was), without fetching the partial variant.
+     *
+     * @throws IOException if fixture storage or archive operations fail
+     */
+    @Test public void longTagWhosePartialVariantExceedsTheRegistryLimitStillPublishes() throws IOException
+    {
+        try (Fixture fixture = new Fixture())
+        {
+            fixture.writeUnits();
+            String tag = "t".repeat(121);
+            requireThat(fixture.run("push", "repo:" + tag, "repo:" + tag, "codex"), "longTagPush").isEqualTo(0);
+            requireThat(Files.exists(fixture.root.resolve("registry").resolve(tag)), "longTagPublished").isTrue();
+        }
+    }
+
+    /**
      * Carries prior hardlink owners across changed bytes, keeps symlinks opaque and uses Unicode code-point ordering.
      *
      * @throws IOException if supported fixture filesystem operations fail
@@ -938,6 +955,9 @@ public final class CargoCachePartsTest
             {
                 case "manifest fetch" ->
                 {
+                    if (last.length() - last.lastIndexOf(':') - 1 > 128)
+                        return new CargoCacheParts.Result(1, "", "Error: \"" + last + "\": invalid reference: " +
+                            "invalid tag\n");
                     Path path = root.resolve(last.substring(last.lastIndexOf(':') + 1));
                     if (!Files.exists(path)) return new CargoCacheParts.Result(1, "", "MANIFEST_UNKNOWN\n");
                     String content = "{\"content\":" + Files.readString(path) + ",\"digest\":\"sha256:" +

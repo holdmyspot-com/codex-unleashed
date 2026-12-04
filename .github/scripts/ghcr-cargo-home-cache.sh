@@ -32,10 +32,12 @@ archive_tar=tar
 if command -v gtar > /dev/null 2>&1; then
   archive_tar=gtar
 fi
+# The file is read from standard input: GNU sha256sum prefixes its output line with a backslash when the file name
+# contains one, as a Windows runner's checkout path does, and that backslash made the key an invalid registry tag.
 if command -v sha256sum > /dev/null 2>&1; then
-  lock_digest="$(sha256sum "$CODEX_REPO_ROOT/codex-rs/Cargo.lock" | cut -d ' ' -f 1)"
+  lock_digest="$(sha256sum < "$CODEX_REPO_ROOT/codex-rs/Cargo.lock" | cut -d ' ' -f 1)"
 else
-  lock_digest="$(shasum -a 256 "$CODEX_REPO_ROOT/codex-rs/Cargo.lock" | cut -d ' ' -f 1)"
+  lock_digest="$(shasum -a 256 < "$CODEX_REPO_ROOT/codex-rs/Cargo.lock" | cut -d ' ' -f 1)"
 fi
 # Save reuses the key restore computed: the build can rewrite Cargo.lock in between.
 key_file="$RUNNER_TEMP/cargo-home-cache.lock-digest"

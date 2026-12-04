@@ -100,11 +100,13 @@ jobs:
           set -euo pipefail
           for test in add-linux-extra-test-crates background-task fail-on-cargo-warnings macos-gstreamer maven-retry \
             package-final-output-key package-smoke-baseline \
-            release-debug-session tooling-checkout-lifetime verify-oom-protection; do
+            release-debug-session tooling-checkout-lifetime verify-cache-steps verify-oom-protection; do
             printf '::group::test-%s.py\n' "$test"
             python3 -I ".github/scripts/test-$test.py"
             printf '::endgroup::\n'
           done
+          # Each workflow's cache restores need a save, and no cache directory may lie inside the checkout.
+          python3 -I .github/scripts/verify-cache-steps.py
           for test in fit-build-resources oom-guard run-memory-limited stream-memory-samples; do
             printf '::group::test-%s.sh\n' "$test"
             bash ".github/scripts/test-$test.sh"
@@ -621,6 +623,8 @@ jobs:
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: packed
+      # Memory samples every 5 seconds while this job builds: job 145255754290 lost its runner between two 30-second samples.
+      MEMORY_SAMPLE_SECONDS: "5"
     defaults:
       run:
         shell: bash
@@ -711,6 +715,11 @@ jobs:
           # Sets CARGO_BUILD_JOBS from the measured memory: two on this ARM runner (three CPUs, 7 GB), which took 2,842 s
           # with two jobs and 6,007 s with three in cold rebuilds of the heaviest libraries.
           bash "$RUNNER_TEMP/fit-build-resources.sh" apply release "$GITHUB_WORKSPACE"
+
+      # The build action's Cargo builds run as the arguments of this script (patch 159), which stops the build with a
+      # logged reason when macOS runs short of memory and samples memory every 5 seconds.
+      - name: Run the Cargo builds under the memory limiter
+        run: echo "CODEX_PACKAGE_BUILD_LIMITER=$RUNNER_TEMP/oom-guard/run-memory-limited.sh" >> "$GITHUB_ENV"
 
       - name: Select release binaries
         run: |
@@ -835,6 +844,8 @@ jobs:
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ contains(matrix.target, 'apple') && 'packed' || 'off' }}
+      # Memory samples every 5 seconds while this job builds: job 145255754290 lost its runner between two 30-second samples.
+      MEMORY_SAMPLE_SECONDS: "5"
     defaults:
       run:
         shell: bash
@@ -923,6 +934,20 @@ jobs:
             git -c core.longpaths=true -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
               am --committer-date-is-author-date "$RUNNER_TEMP/downstream-$patch"
           done
+
+      # The compiled-state cache snapshots every tracked file and every untracked file that no ignore rule covers, and
+      # refuses to save when one differs from the snapshot taken before the build. The package build writes four directories
+      # into the checkout that upstream's .gitignore does not cover: symbols-dist/ and dist/ (package actions), .cargo-home/
+      # (upstream's build-cargo-package-binaries action hard-codes it as the Linux Cargo home) and .zig-cache/ (setup-zig
+      # points Zig's caches at it, and zig cc writes it under the working directory of whichever compile runs, so it is
+      # excluded at any depth). Runs 47325300678 and 47393686833 refused to save: every Linux job listed .zig-cache/ and
+      # symbols-dist/, and every Windows job listed symbols-dist/. Excluding them before the snapshot keeps both the
+      # snapshot and the receipt's clean check strict for source files. Every other path the build writes is already
+      # ignored upstream (codex-rs/target, bazel-*, __pycache__, .venv).
+      - name: Keep the package build's output directories out of the source inventory
+        run: |
+          set -euo pipefail
+          printf '/dist/\n/symbols-dist/\n/.cargo-home/\n.zig-cache/\n' >> "$(git rev-parse --git-path info/exclude)"
 
       - name: Prepare retained package worker
         if: needs.detect.outputs.live != 'true' && inputs.package_public_key != ''
@@ -1054,8 +1079,9 @@ jobs:
           set -euo pipefail
           bash "$RUNNER_TEMP/fit-build-resources.sh" apply release "$CARGO_TARGET_DIR"
 
-      # The upstream package action cannot be wrapped by run-memory-limited.sh, so this sampler writes into whichever step
-      # is running. The runner streams that to the live log, which survives a lost runner when a file does not.
+      # The upstream package action cannot be wrapped as a whole, but its Cargo builds run under run-memory-limited.sh
+      # through CODEX_PACKAGE_BUILD_LIMITER (set below on Linux and macOS). This sampler also writes into whichever step is
+      # running. The runner streams that to the live log, which survives a lost runner when a file does not.
       - name: Sample memory into the live log
         if: runner.os == 'Linux'
         run: bash "$RUNNER_TEMP/release-cache/stream-memory-samples.sh" start
@@ -1071,6 +1097,13 @@ jobs:
           fi
           if [[ "$TARGET" == x86_64-pc-windows-msvc ]]; then
             echo 'LIBSQLITE3_FLAGS=SQLITE_DISABLE_INTRINSIC' >> "$GITHUB_ENV"
+          fi
+          # The package action's Cargo builds run as the arguments of this script (patch 159), so a build that runs out of
+          # memory fails with a logged reason and 5-second samples instead of losing the runner. Windows keeps its own
+          # SystemRoot and architecture for the voice build, which the limiter's PowerShell host would inherit, so only the
+          # other systems limit the build.
+          if [[ "$RUNNER_OS" != Windows ]]; then
+            echo "CODEX_PACKAGE_BUILD_LIMITER=$RUNNER_TEMP/oom-guard/run-memory-limited.sh" >> "$GITHUB_ENV"
           fi
           # A voice helper identity query that fails keeps its stdout and stderr here; the evidence upload collects them.
           echo "CODEX_VOICE_DIAGNOSTICS_DIR=$RUNNER_TEMP/voice-helper-identity-$TARGET" >> "$GITHUB_ENV"
@@ -1434,13 +1467,8 @@ jobs:
           UPSTREAM_COMMIT: ${{ needs.detect.outputs.upstream_commit }}
         run: |
           set -euo pipefail
-          # The manifest tool rejects any untracked file. The package build writes four directories into the checkout that
-          # upstream's .gitignore does not cover: symbols-dist/ and dist/ (package actions), .cargo-home/ (upstream's
-          # build-cargo-package-binaries action hard-codes it as the Linux Cargo home) and .zig-cache/ (zig cc, which
-          # writes it under the working directory of whichever compile runs, so it is excluded at any depth). Every other
-          # path it writes is already ignored upstream (codex-rs/target, bazel-*, __pycache__, .venv). Excluding exactly
-          # these directories keeps the tool's clean check strict for source files.
-          printf '/dist/\n/symbols-dist/\n/.cargo-home/\n.zig-cache/\n' >> "$(git rev-parse --git-path info/exclude)"
+          # The manifest tool rejects any untracked file. The step after the patch queue already excluded the build's four
+          # output directories, which keeps this clean check strict for source files.
           git status --porcelain --untracked-files=normal
           bash "$CODEX_TOOLING" release-manifest receipt \
             --source "$GITHUB_WORKSPACE" --patch-repo "$RUNNER_TEMP/manifest-patch-repo" \
@@ -1527,6 +1555,8 @@ jobs:
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: packed
+      # Memory samples every 5 seconds while this job builds: job 145255754290 lost its runner between two 30-second samples.
+      MEMORY_SAMPLE_SECONDS: "5"
     defaults:
       run:
         shell: bash

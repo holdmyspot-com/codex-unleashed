@@ -70,7 +70,7 @@ HEAVY_JOBS = {
     ("diagnose-cargo-fingerprints.yml", "diagnose"): "",
     ("reproduce-release.yml", "compile"): "",
     ("reproduce-release.yml", "reproduce"): "",
-    ("upstream-auto-release.yml", "compile"): UPSTREAM_ACTION,
+    ("upstream-auto-release.yml", "compile"): "",
     ("upstream-auto-release.yml", "package"): "",
     ("upstream-auto-release.yml", "voice-intel"): "",
     ("upstream-auto-release.yml", "package-intel"): UPSTREAM_ACTION,

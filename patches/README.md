@@ -170,6 +170,7 @@ The release applies these patches in this order:
 156. [dependency-upgrades/advisory-fixes.patch](holdmyspot-com/codex-unleashed/dependency-upgrades/advisory-fixes.patch)
 157. [release-build-warnings/app-server-argument-comment.patch](holdmyspot-com/codex-unleashed/release-build-warnings/app-server-argument-comment.patch)
 158. [release-voice-runtime/tracked-change-report.patch](holdmyspot-com/codex-unleashed/release-voice-runtime/tracked-change-report.patch)
+159. [release-reproduction/package-build-limiter.patch](holdmyspot-com/codex-unleashed/release-reproduction/package-build-limiter.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 

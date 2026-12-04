@@ -65,6 +65,8 @@ public final class CargoCacheParts
 {
     /** Current multipart artifact format. */
     public static final String ARTIFACT = "application/vnd.codex-unleashed.cargo-target.v2";
+    /** The longest tag a registry accepts. */
+    private static final int MAXIMUM_TAG_LENGTH = 128;
     /** Compressed tar layer format. */
     private static final String LAYER = "application/vnd.codex-unleashed.cargo-target.tar+zstd";
     /** Durable target-relative ownership record. */
@@ -681,6 +683,11 @@ public final class CargoCacheParts
         }
         for (String candidate : candidates)
         {
+            // A registry refuses a tag of more than 128 characters, so no entry exists under one, and ORAS reports it
+            // as an invalid reference rather than a missing one. The partial variant of a long verified tag is such a
+            // tag; skipping it keeps the layer's verified save from failing on a candidate that cannot exist.
+            if (candidate.length() - candidate.lastIndexOf(':') - 1 > MAXIMUM_TAG_LENGTH)
+                continue;
             Manifest fetched = fetch(scope, command, candidate);
             if (fetched != null && ARTIFACT.equals(fetched.content.path("artifactType").asString()))
                 for (JsonNode layer : fetched.content.path("layers"))

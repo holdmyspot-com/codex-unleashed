@@ -689,4 +689,15 @@ home_cache "$fixture/home-denied.log" save
 expect_log 'Cargo home cache save failed' "$fixture/home-denied.log"
 unset CARGO_CACHE_RETRY_BASE_SECONDS CODEX_TEST_ORAS_REFUSE_FILE CODEX_TEST_ORAS_REFUSE_MESSAGE
 
+# A checkout path with a backslash, as on Windows, still yields a key that is a valid registry tag (GNU sha256sum prints
+# a backslash before the digest when the file name given to it contains one).
+slash_root="$fixture/back\\slash"
+mkdir -p "$slash_root/codex-rs"
+printf lock-three > "$slash_root/codex-rs/Cargo.lock"
+rm -f -- "$RUNNER_TEMP/cargo-home-cache.lock-digest"
+CARGO_CACHE_REPOSITORY="$repository" CODEX_REPO_ROOT="$slash_root" CARGO_HOME="$fixture/slash-home" \
+  RUNNER_OS=Windows RUNNER_ARCH=X64 bash "$script_root/ghcr-cargo-home-cache.sh" restore > "$fixture/slash-restore.log" 2>&1
+expect_log "cargo_home_cache=miss exact=cargo-home-v1-windows-x64-$(printf lock-three | sha256sum | cut -d ' ' -f 1)$" \
+  "$fixture/slash-restore.log"
+
 printf 'PASS: archive bytes/timestamps/links, executable retention, compatible aliases, release association, successful/partial isolation, invalid alias rejection, changed-input miss, transport failure propagation, write retries and a non-fatal failed save, layered families, layered orchestration\n'

@@ -175,6 +175,9 @@ jobs:
         with:
           version: 0.14.0
           use-cache: true
+          # setup-zig saves under its job id, the Zig version and this key, so the jobs of one run that share an
+          # architecture (clippy, rustdoc and dependency-lints on x86_64) must differ here to each keep their own cache.
+          cache-key: ${{ matrix.check }}
 
       # Upstream's setup scripts call curl without -q, so they read this configuration through CURL_HOME. curl retries
       # timeouts and HTTP 408, 429, 500, 502, 503 and 504 responses, such as the 504s that GitHub release downloads and
