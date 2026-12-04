@@ -1,0 +1,146 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Fri, 4 Dec 2026 06:05:58 -0500
+Subject: [PATCH] ci: restore the module lock that Bazel rewrites during the
+ voice build
+
+Bazel records each crate version of codex-rs/Cargo.lock in MODULE.bazel.lock and rewrites the file when a patch that runs after the lock's regeneration, such as the advisory fixes, changes Cargo.lock. The rewrite changes no build input, but the release workflow requires a clean checkout after the build and exited without a message when it was not. The producer now records the rewrite as evidence, restores MODULE.bazel.lock, reports both on standard error, and fails naming every path when Bazel changed any other tracked file.
+---
+ .github/scripts/codex-voice-runtime.sh      | 37 +++++++++++++++
+ .github/scripts/test-codex-voice-runtime.sh | 51 +++++++++++++++++++++
+ 2 files changed, 88 insertions(+)
+
+diff --git a/.github/scripts/codex-voice-runtime.sh b/.github/scripts/codex-voice-runtime.sh
+index dd94355..d8d5ec4 100755
+--- a/.github/scripts/codex-voice-runtime.sh
++++ b/.github/scripts/codex-voice-runtime.sh
+@@ -316,6 +316,42 @@ query_native_executable() {
+   QUERY_EXECUTABLE="$resolved_path"
+ }
+ 
++# Restores the Bazel module lock file that Bazel rewrote and rejects any other change to the checkout.
++# Bazel records every crate version of codex-rs/Cargo.lock in MODULE.bazel.lock, and it rewrites that file when a patch that
++# runs after the lock's regeneration changes Cargo.lock. The rewrite changes no build input, but the release workflow requires
++# a clean checkout after the build and exits without a message when it is not.
++# Arguments:
++# - Absolute upstream checkout and the evidence directory.
++# Side effects:
++# - Writes evidence/MODULE.bazel.lock.diff and restores MODULE.bazel.lock when Bazel rewrote only that file.
++# Exit status:
++# - 0 when the tracked files match HEAD afterward; otherwise exits with a diagnostic that names each changed path.
++restore_bazel_module_lock() {
++  local upstream_root="$1"
++  local evidence_root="$2"
++  local changes
++  local remaining
++
++  if changes="$(git -C "$upstream_root" status --porcelain --untracked-files=no)"; then :; else
++    fail "cannot read the status of upstream checkout $upstream_root"
++  fi
++  if [[ -z "$changes" ]]; then
++    return 0
++  fi
++  if [[ "$changes" != ' M MODULE.bazel.lock' ]]; then
++    fail "Bazel changed tracked files in the upstream checkout (git status --porcelain):"$'\n'"$changes"
++  fi
++  git -C "$upstream_root" diff --no-color -- MODULE.bazel.lock > "$evidence_root/MODULE.bazel.lock.diff" ||
++    fail "cannot record the MODULE.bazel.lock change in $evidence_root/MODULE.bazel.lock.diff"
++  git -C "$upstream_root" checkout -- MODULE.bazel.lock ||
++    fail 'cannot restore MODULE.bazel.lock after Bazel rewrote it'
++  remaining="$(git -C "$upstream_root" status --porcelain --untracked-files=no)"
++  if [[ -n "$remaining" ]]; then
++    fail "tracked files still differ from HEAD after restoring MODULE.bazel.lock:"$'\n'"$remaining"
++  fi
++  printf 'codex-voice-runtime: Bazel rewrote MODULE.bazel.lock because a patch changed Cargo.lock after the lock was regenerated; restored it and kept the change in %s/MODULE.bazel.lock.diff\n' "$evidence_root" >&2
++}
++
+ # Requires a regular build output before any release files are staged.
+ # Arguments:
+ # - Build output path and its caller-readable role.
+@@ -564,6 +600,7 @@ main() {
+   query_native_executable "$upstream_root" "$evidence_root" "$runtime_suffix" "$runner_os" "$tools_root" "$system_root" "$windows_architecture" \
+     //codex-rs/voice-host:voice-host-installed_package_runtime-test installed-test-output 'installed-package runtime test executable'
+   installed_test_source="$QUERY_EXECUTABLE"
++  restore_bazel_module_lock "$upstream_root" "$evidence_root"
+   require_build_file "$helper_source" 'voice-host helper'
+   require_build_file "$runtime_source/runtime.json" 'voice runtime receipt'
+   if [[ -d "$runtime_source" ]]; then :; else
+diff --git a/.github/scripts/test-codex-voice-runtime.sh b/.github/scripts/test-codex-voice-runtime.sh
+index f56ff65..8d02482 100755
+--- a/.github/scripts/test-codex-voice-runtime.sh
++++ b/.github/scripts/test-codex-voice-runtime.sh
+@@ -99,6 +99,21 @@ if [[ "${1:-}" == -C && "${3:-}" == rev-parse ]]; then
+   fi
+   exit 0
+ fi
++# The fixture checkout is not a repository: its tracked-file status is the content of fake-git-status, which the fake Bazel
++# build writes when it rewrites a tracked file.
++if [[ "${1:-}" == -C && "${3:-}" == status ]]; then
++  if [[ -f "$2/fake-git-status" ]]; then cat "$2/fake-git-status"; fi
++  exit 0
++fi
++if [[ "${1:-}" == -C && "${3:-}" == diff ]]; then
++  printf 'fake MODULE.bazel.lock diff\n'
++  exit 0
++fi
++if [[ "${1:-}" == -C && "${3:-}" == checkout ]]; then
++  printf '%s\n' "$*" > "$2/fake-git-checkout"
++  rm -f -- "$2/fake-git-status"
++  exit 0
++fi
+ exec /usr/bin/git "$@"
+ FAKE_GIT
+   cat > "$bin/uname" <<'FAKE_UNAME'
+@@ -241,6 +256,12 @@ if [[ "$command" == build ]]; then
+     exit 98
+   fi
+   if [[ -n "${FAKE_CHANGE_COMMIT_AFTER_BUILD:-}" ]]; then : > "$FAKE_GIT_CHANGE_MARKER"; fi
++  case "${FAKE_BAZEL_REWRITES:-}" in
++    lock) printf ' M MODULE.bazel.lock\n' > fake-git-status ;;
++    other) printf ' M MODULE.bazel.lock\n M codex-rs/Cargo.lock\n' > fake-git-status ;;
++    '') ;;
++    *) printf 'unknown fake rewrite mode: %s\n' "$FAKE_BAZEL_REWRITES" >&2; exit 103 ;;
++  esac
+   runtime="bazel-bin/third_party/voice/native_runtime_$suffix"
+   case "$suffix" in
+     linux_x86_64) voice_target=x86_64-unknown-linux-gnu ;;
+@@ -626,6 +647,36 @@ check_windows_query_line_endings() {
+ 
+ check_windows_query_line_endings
+ 
++# Bazel rewrites MODULE.bazel.lock when a patch changes Cargo.lock after the lock was regenerated. The producer restores
++# that file, keeps the change as evidence and reports it; any other tracked change fails with the changed paths named.
++check_bazel_module_lock_restored() {
++  local root
++  local result="$TEST_ROOT/lock-rewrite result"
++
++  make_fixture lock-rewrite
++  root="$FIXTURE_ROOT"
++  rm -f -- "$TEST_ROOT/git-changed" "$TEST_ROOT/build-arguments.txt" "$TEST_ROOT/query-arguments.txt" "$TEST_ROOT/query-runner-arguments.txt"
++  run_producer "$root" x86_64-unknown-linux-musl Linux x86_64 "$EXPECTED_COMMIT" "$result" FAKE_BAZEL_REWRITES=lock \
++    || fail 'producer rejected a build that only rewrote MODULE.bazel.lock'
++  assert_file "$result/completed" 'completed result after a MODULE.bazel.lock rewrite'
++  assert_file "$result/evidence/MODULE.bazel.lock.diff" 'retained MODULE.bazel.lock change'
++  assert_equal 'fake MODULE.bazel.lock diff' "$(cat "$result/evidence/MODULE.bazel.lock.diff")" 'retained MODULE.bazel.lock change content'
++  assert_absent "$root/fake-git-status" 'MODULE.bazel.lock rewrite after restoration'
++  assert_equal "-C $root checkout -- MODULE.bazel.lock" "$(cat "$root/fake-git-checkout")" 'MODULE.bazel.lock restoration command'
++  if grep -Fq -- 'restored it and kept the change' "$TEST_ROOT/logs/x86_64-unknown-linux-musl.stderr"; then :; else
++    fail 'producer did not report the MODULE.bazel.lock restoration'
++  fi
++}
++
++check_bazel_module_lock_restored
++
++# A build that changes another tracked file fails with every changed path in the message and keeps only evidence.
++check_failed_case rewritten-cargo-lock x86_64-unknown-linux-musl Linux x86_64 FAKE_BAZEL_REWRITES=other
++if grep -Fq -- ' M codex-rs/Cargo.lock' "$TEST_ROOT/logs/x86_64-unknown-linux-musl.stderr"; then :; else
++  fail 'producer did not name the tracked file that Bazel changed'
++fi
++assert_absent "$TEST_ROOT/rewritten-cargo-lock result/evidence/MODULE.bazel.lock.diff" 'MODULE.bazel.lock diff for a rejected rewrite'
++
+ # The producer rejects invalid targets and source identities before creating state or invoking Bazel.
+ check_preflight_failure unsupported-target x86_64-wasm32-wasi Linux x86_64 "$EXPECTED_COMMIT"
+ check_failed_case changed-source-before x86_64-unknown-linux-musl Linux x86_64 FAKE_GIT_COMMIT="$CHANGED_COMMIT"
+-- 
+2.43.0
+
