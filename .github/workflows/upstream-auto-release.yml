@@ -121,7 +121,6 @@ jobs:
           tooling_test_root="$RUNNER_TEMP/release-helper-tests"
           mkdir -p "$tooling_test_root/build" "$tooling_test_root/tmp"
           export TMPDIR="$tooling_test_root/tmp" TMP="$tooling_test_root/tmp" TEMP="$tooling_test_root/tmp"
-          export JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$tooling_test_root/tmp"
           test_context="$tooling_test_root/test_context.json"
           jq -n --arg working_directory "$GITHUB_WORKSPACE" --arg temporary_directory "$tooling_test_root/tmp" \
             '{format_version: 1, working_directory: $working_directory,
