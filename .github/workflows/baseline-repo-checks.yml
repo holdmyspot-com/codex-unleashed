@@ -243,6 +243,15 @@ jobs:
         shell: bash
         run: rm -rf -- "$RUNNER_TEMP/codex-tooling"
 
+      # The upstream checkout cleaned the workspace, deleting restart-metadata that the local action's post steps need at job
+      # end; check it out again last, after every check of the upstream source has run.
+      - name: Restore restart inputs for the post steps
+        if: always()
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: restart-metadata
+          persist-credentials: false
+
   formatting:
     name: just fmt-check and Prettier
     runs-on: ubuntu-24.04
@@ -346,6 +355,15 @@ jobs:
         if: always()
         shell: bash
         run: rm -rf -- "$RUNNER_TEMP/codex-tooling"
+
+      # The upstream checkout cleaned the workspace, deleting restart-metadata that the local action's post steps need at job
+      # end; check it out again last, after every check of the upstream source has run.
+      - name: Restore restart inputs for the post steps
+        if: always()
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: restart-metadata
+          persist-credentials: false
 
   cargo-deny:
     name: cargo-deny

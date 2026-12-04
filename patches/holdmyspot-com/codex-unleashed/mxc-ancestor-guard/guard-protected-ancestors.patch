@@ -10,8 +10,8 @@ other children writable, so the protected path stays where it is while its sibli
 ancestors are still left ungranted, and a protected path that does not exist yet does not guard its ancestors.
 ---
  codex-rs/mxc-sandbox/src/policy.rs       | 118 +++++++++-
- codex-rs/mxc-sandbox/src/policy_tests.rs | 265 ++++++++++++++++++++++-
- 2 files changed, 373 insertions(+), 10 deletions(-)
+ codex-rs/mxc-sandbox/src/policy_tests.rs | 262 ++++++++++++++++++++++-
+ 2 files changed, 370 insertions(+), 10 deletions(-)
 
 diff --git a/codex-rs/mxc-sandbox/src/policy.rs b/codex-rs/mxc-sandbox/src/policy.rs
 index 82ca625d20..483610f798 100644
@@ -247,7 +247,7 @@ index 0fd8d550b3..ff94220f42 100644
      let mut expected = [file, directory, missing];
      expected.sort();
      assert_eq!(
-@@ -993,3 +1007,238 @@ fn non_unicode_paths_fail_before_launch() -> Result<()> {
+@@ -993,3 +1007,235 @@ fn non_unicode_paths_fail_before_launch() -> Result<()> {
      }
      Ok(())
  }
@@ -453,10 +453,7 @@ index 0fd8d550b3..ff94220f42 100644
 +    let mut readonly = vec![missing_read_only.as_path()];
 +    readonly.extend(metadata.iter().map(PathBuf::as_path));
 +    assert_eq!(
-+        (
-+            request.readwrite_paths,
-+            request.readonly_paths,
-+        ),
++        (request.readwrite_paths, request.readonly_paths),
 +        (sorted_strings(&[&workspace]), sorted_strings(&readonly))
 +    );
 +    Ok(())

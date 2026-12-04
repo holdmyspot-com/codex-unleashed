@@ -351,3 +351,12 @@ jobs:
       - name: Remove the owned tooling runtime
         if: always()
         run: rm -rf -- "$RUNNER_TEMP/codex-tooling"
+
+      # The upstream checkout cleaned the workspace, deleting restart-metadata that the local action's post steps need at job
+      # end; check it out again last, after every use of the upstream source.
+      - name: Restore restart inputs for the post steps
+        if: always()
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: restart-metadata
+          persist-credentials: false
