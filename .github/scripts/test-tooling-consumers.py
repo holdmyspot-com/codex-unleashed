@@ -61,7 +61,13 @@ class ToolingConsumerTest(unittest.TestCase):
             vendor = root / "vendor"
             vendor.mkdir()
             for name in ("one.patch", "two.patch"):
-                (vendor / name).write_bytes(b"From 0000 Mon Sep 17 00:00:00 2001\n")
+                # The queue check requires the From and Date fields, which make every job's git am build the same HEAD.
+                (vendor / name).write_bytes(
+                    b"From 0000 Mon Sep 17 00:00:00 2001\n"
+                    b"From: Gili Tzabari <cowwoc2020@gmail.com>\n"
+                    b"Date: Mon, 1 Jan 2001 00:00:00 +0000\n"
+                    b"Subject: [PATCH] probe\n"
+                )
             result = run_tooling("upstream-auto-release", "patches", "--readme", readme)
 
             self.assertEqual(result.returncode, 0, result.stderr)
