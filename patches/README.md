@@ -167,7 +167,6 @@ The release applies these patches in this order:
 153. [flaky-tests/oversized-exchange-client-close.patch](holdmyspot-com/codex-unleashed/flaky-tests/oversized-exchange-client-close.patch)
 154. [flaky-tests/windows-x64-event-waits.patch](holdmyspot-com/codex-unleashed/flaky-tests/windows-x64-event-waits.patch)
 155. [flaky-tests/tcp-tunnel-test-port-reservation.patch](holdmyspot-com/codex-unleashed/flaky-tests/tcp-tunnel-test-port-reservation.patch)
-156. [flaky-tests/tui-unit-test-threads-macos-x86_64.patch](holdmyspot-com/codex-unleashed/flaky-tests/tui-unit-test-threads-macos-x86_64.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 
