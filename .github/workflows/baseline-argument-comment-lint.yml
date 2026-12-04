@@ -3,7 +3,8 @@ name: Stable upstream argument-comment lint
 # Mirrors upstream's argument-comment lint jobs (rust-ci-full.yml): the lint package tests and the lint of codex-rs.
 # Upstream lints codex-rs through a Bazel aspect; this fork runs no Bazel, so the lint of codex-rs goes through
 # `cargo dylint` with the source-build wrapper tools/argument-comment-lint/run.py. The wrapper lints every workspace
-# package with all targets, as the Bazel aspect does, and promotes both lints to errors.
+# package and promotes both lints to errors. It lints libraries, binaries and tests, the target kinds the Bazel aspect
+# builds; benches and examples have no Bazel targets, so upstream has never linted them.
 
 on:
   workflow_dispatch:
@@ -207,7 +208,7 @@ jobs:
       # toolchain installed above. The run needs no compiled-cache line: it lints, and the Cargo outputs it writes
       # are not reused by another workflow.
       - name: Run the argument comment lint on codex-rs with cargo dylint
-        run: python3 tools/argument-comment-lint/run.py
+        run: python3 tools/argument-comment-lint/run.py -- --lib --bins --tests
 
       - name: Save compiled dependencies to GHCR
         if: always() && steps.lint_cache.conclusion == 'success'
