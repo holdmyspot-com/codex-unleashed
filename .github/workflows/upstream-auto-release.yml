@@ -65,10 +65,16 @@ permissions:
   contents: read
 
 jobs:
+  # The one place that runs, once per run, the checks whose result does not depend on a job's runner OS: the whole tooling
+  # Maven suite with the profile and properties tooling-ci uses, and every .github/scripts self-test that needs neither a
+  # native build nor the assembled tooling. Every other job needs this job through detect. The Baseline jobs only build the
+  # cache helper; the native cache archive transport test stays in each Baseline job because it exercises that job's OS.
   unit-tests:
-    name: Release helper tests
+    name: Preflight checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: 1.95.0
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -85,23 +91,44 @@ jobs:
           distribution: zulu
           java-version: 27.0.1
 
-      - name: Verify Java release helper behavior
+      - name: Select the native Cargo fixture toolchain
+        uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582
+
+      # These run in seconds, so a defect in a script fails the run before the Maven suite starts.
+      - name: Test the scripts
+        run: |
+          set -euo pipefail
+          for test in add-linux-extra-test-crates background-task fail-on-cargo-warnings macos-gstreamer maven-retry \
+            opus-installed-headers package-final-output-bundle package-final-output-key package-smoke-baseline \
+            release-debug-session source-cache-runtime tooling-checkout-lifetime verify-oom-protection voice-build-paths; do
+            printf '::group::test-%s.py\n' "$test"
+            python3 -I ".github/scripts/test-$test.py"
+            printf '::endgroup::\n'
+          done
+          for test in fit-build-resources oom-guard release-compiled-cache run-memory-limited stream-memory-samples; do
+            printf '::group::test-%s.sh\n' "$test"
+            bash ".github/scripts/test-$test.sh"
+            printf '::endgroup::\n'
+          done
+          node --test .github/scripts/test-codex-version-banner.mjs .github/scripts/test-verify-local-npm.mjs \
+            .github/scripts/test-release-publication.mjs .github/scripts/test-readback-draft-assets.mjs \
+            .github/scripts/test-draft-rehearsal-completion.mjs .github/scripts/test-verify-app-server-package.mjs \
+            .github/scripts/test-verify-voice-installer.mjs
+
+      - name: Verify the tooling tests
         run: |
           set -euo pipefail
           tooling_test_root="$RUNNER_TEMP/release-helper-tests"
           mkdir -p "$tooling_test_root/build" "$tooling_test_root/tmp"
           export TMPDIR="$tooling_test_root/tmp" TMP="$tooling_test_root/tmp" TEMP="$tooling_test_root/tmp"
           export JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$tooling_test_root/tmp"
-          bash .github/scripts/maven-retry.sh "$tooling_test_root/maven" -q -f tooling/cli/pom.xml \
-            "-Dtooling.build.directory=$tooling_test_root/build" \
-            -Dtest=UpstreamAutoReleaseTest,PackageLicenseTest,PackageIdentityTest,ReleaseManifestTest,ReleaseManifestNativeInputsTest,CompiledOutputHandoffTest,MainTest,BlobSizeCommandTest,BlobSizePolicyTest test
-
-      - name: Verify release helper behavior
-        run: |
-          set -euo pipefail
-          node --test .github/scripts/test-codex-version-banner.mjs .github/scripts/test-verify-local-npm.mjs \
-            .github/scripts/test-release-publication.mjs .github/scripts/test-readback-draft-assets.mjs \
-            .github/scripts/test-draft-rehearsal-completion.mjs
+          test_context="$tooling_test_root/test_context.json"
+          jq -n --arg working_directory "$GITHUB_WORKSPACE" --arg temporary_directory "$tooling_test_root/tmp" \
+            '{format_version: 1, working_directory: $working_directory,
+              temporary_directory: $temporary_directory, environment: env}' > "$test_context"
+          bash .github/scripts/maven-retry.sh "$tooling_test_root/maven" -q -f tooling/cli/pom.xml -Pruntime \
+            "-Dtooling.build.directory=$tooling_test_root/build" "-Djava.io.tmpdir=$tooling_test_root/tmp" \
+            "-Dquiet.build.test.context=$test_context" verify
 
   detect:
     name: Detect the upstream release
