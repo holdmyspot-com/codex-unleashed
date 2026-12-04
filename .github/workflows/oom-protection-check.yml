@@ -12,6 +12,7 @@ on:
       - .github/actions/oom-guard/**
       - .github/scripts/oom-guard.sh
       - .github/scripts/test-oom-guard.sh
+      - .github/scripts/test-run-memory-limited.sh
       - .github/scripts/verify-oom-protection.py
       - .github/scripts/test-verify-oom-protection.py
       - .github/scripts/fit-build-resources.sh
@@ -27,6 +28,7 @@ on:
       - .github/actions/oom-guard/**
       - .github/scripts/oom-guard.sh
       - .github/scripts/test-oom-guard.sh
+      - .github/scripts/test-run-memory-limited.sh
       - .github/scripts/verify-oom-protection.py
       - .github/scripts/test-verify-oom-protection.py
       - .github/scripts/fit-build-resources.sh
@@ -64,6 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           bash .github/scripts/test-oom-guard.sh
+          bash .github/scripts/test-run-memory-limited.sh
           python3 -I .github/scripts/test-verify-oom-protection.py
 
       - name: Verify that every job in every workflow is protected

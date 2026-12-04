@@ -5,9 +5,10 @@ set -euo pipefail
 # instead of losing the runner. A lost runner ends the job with only "The runner has received a shutdown signal"
 # (exit 143) and skips every later step, including evidence uploads (Linux archive job 141040061181).
 #
-#   Linux    The command runs in its own systemd scope whose MemoryMax leaves MEMORY_RESERVE_MIB of RAM to the runner.
-#            Swap still absorbs peaks; when the scope cannot reclaim more, the kernel kills a process inside the scope
-#            only. The runner's own processes are also excluded from the kernel's OOM choice.
+#   Linux    The command runs in its own systemd scope whose MemoryMax leaves MEMORY_RESERVE_MIB of RAM to the runner,
+#            as the caller's user with all the caller's groups. Swap still absorbs peaks; when the scope cannot reclaim
+#            more, the kernel kills a process inside the scope only. The runner's own processes are also excluded from
+#            the kernel's OOM choice.
 #   Windows  The command runs in a job object whose JobMemoryLimit is the commit limit (RAM plus page file) less
 #            MEMORY_RESERVE_MIB. An allocation past the limit fails inside the command; the runner keeps its memory.
 #   macOS    There is no per-process-group limit, so a watchdog stops the command's process group when the kernel's
@@ -66,9 +67,16 @@ run_linux() {
   printf '%s\0' "$@" >> "$work/command"
   chmod 644 "$work/command"
   since="$(date '+%Y-%m-%d %H:%M:%S')"
+  # systemd-run's --uid drops the caller's supplementary groups, which loses the docker group and so access to the Docker
+  # socket (the remote test lane failed with "permission denied while trying to connect to the Docker daemon socket" in
+  # run 47325300678). The scope therefore starts as root and setpriv switches to the caller's user, primary group and
+  # every supplementary group.
+  local groups
+  groups="$(id -G | tr ' ' ',')"
   sudo systemd-run --scope --quiet --collect --unit="$unit" -p MemoryMax="${limit_mib}M" \
-    --uid="$(id -u)" --gid="$(id -g)" --working-directory="$PWD" \
-    -- bash -c 'mapfile -d "" -t items < "$1"; exec env -i "${items[@]}"' memory-limited "$work/command" || status=$?
+    --working-directory="$PWD" \
+    -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --groups="$groups" \
+    bash -c 'mapfile -d "" -t items < "$1"; exec env -i "${items[@]}"' memory-limited "$work/command" || status=$?
   kill "$sampler" 2>/dev/null || true
   local kernel_log=""
   if ((status != 0)); then
@@ -86,9 +94,14 @@ run_windows() {
   printf '%q ' "$@" > "$work/command.sh"
   shell_path="$(cygpath -w "$(command -v bash)")"
   output="$work/result.txt"
+  # PowerShell 7 changes PSModulePath for its child processes; the script gets the caller's value back.
+  local module_path=()
+  if [[ -n "${PSModulePath:-}" ]]; then
+    module_path=(-OriginalPSModulePath "$PSModulePath")
+  fi
   pwsh -NoProfile -NonInteractive -File "$(cygpath -w "$(dirname "$0")/run-memory-limited.ps1")" \
     -Shell "$shell_path" -Script "$(cygpath -w "$work/command.sh")" -ReserveMiB "$reserve_mib" \
-    -SampleSeconds "$sample_seconds" -Result "$(cygpath -w "$output")" || status=$?
+    -SampleSeconds "$sample_seconds" -Result "$(cygpath -w "$output")" "${module_path[@]}" || status=$?
   if [[ "$(cat "$output" 2>/dev/null)" == out-of-memory* ]]; then
     out_of_memory "$label" "$(sed 's/^out-of-memory //' "$output")"
   fi
