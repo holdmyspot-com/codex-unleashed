@@ -1,8 +1,8 @@
 # Dependency upgrades (CP7)
 
 - Applies to: upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`.
-- Prerequisites: every earlier patch in the queue, through `rust-toolchain/rust-1.99.patch` (patch 25).
-- Patches, in order: `compatible-updates.patch`, `latest-releases-1.patch`, `latest-releases-2.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`.
+- Prerequisites: every earlier patch in the queue, through `rust-toolchain/rust-1.99.patch` (patch 25). `advisory-fixes.patch` is queued last (patch 156) and requires the whole queue before it, because it edits lockfile entries that `transitive-updates.patch` last wrote.
+- Patches, in order: `compatible-updates.patch`, `latest-releases-1.patch`, `latest-releases-2.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`, then `advisory-fixes.patch` (queue position 156).
 
 ## Intent
 
@@ -64,6 +64,23 @@ Adapts the Bazel build to the direct upgrades and changes nothing else. A transi
 - zbus 6.2.1 (the direct upgrade in `latest-releases-1.patch`) turns on the zruntime `event`, `broadcast` and `lock` features through its default features, but the Bazel crate resolver builds zruntime 0.2.2 without them, so a Linux-only `annotation_select` adds the features zbus's defaults request (native Bazel test run `42749909191`).
 
 Owner decision 2026-11-22: a whole-lockfile `cargo update`, which an earlier version of this patch carried, is not part of the queue. Its security fixes (openssl 0.10.82, libz-sys 1.1.32, event-listener 5.4.2, quick-xml 0.41 through plist 1.10.3 and wayland-scanner 0.31.11) are not taken; "Audits" below lists what stays open. What followed from the sweep is dropped with it: the `-sys` version labels for GStreamer and the removed glib-sys, gobject-sys and gio-sys entries in `MODULE.bazel`, the `prost-types` label in `bazel/toolchains/prost/BUILD.bazel`, the `std` feature that `codex-utils-pty` requested from winapi (the locked serial2 0.2.33 still turns it on), the `deny.toml` exception changes, and the three `MODULE.bazel.lock` patches (`transitive-updates-bazel-lock-1.patch` to `-3.patch`), which the sweep made necessary. `stale-cargo-deny-entries.patch` removes the `deny.toml` entries that the direct upgrades made stale.
+
+### advisory-fixes.patch
+
+Raises four locked crates to the releases that fix the RustSec advisories published after `transitive-updates.patch`, with `cargo update -p <crate> --precise <version>` for each, and ignores the one advisory that no release fixes:
+
+| Crate | From | To | Advisory |
+|---|---|---|---|
+| url | 2.5.8 | 2.5.9 | RUSTSEC-2026-0592 (`Url::origin()` stack overflow); also moves form_urlencoded 1.2.2 to 1.2.3 |
+| cookie | 0.18.1 | 0.18.3 | RUSTSEC-2026-0594 (repeated private-cookie nonces after fork) |
+| etherparse | 0.21.0 | 0.21.1 | RUSTSEC-2026-0596 (IPv6 extension header out-of-bounds read); `codex-linux-sandbox` pins `=0.21.0`, so its requirement moves to `=0.21.1` |
+| curve25519-dalek | 5.0.0 | 5.1.0 | RUSTSEC-2026-0620 (AVX-512 scalar multiplication), the copy `ed25519-dalek 3.0.0` uses |
+
+The bumps are semver-compatible. `MODULE.bazel.lock` is not regenerated, since Bazel no longer runs in CI. The patch keeps the placeholder workspace versions (`0.0.0`) in `Cargo.lock`.
+
+Ignored, with a removal condition in `codex-rs/deny.toml` and `codex-rs/.cargo/audit.toml` (owner decision, 2026-12-04: scoped ignores):
+- `RUSTSEC-2026-0620` for `curve25519-dalek 4.1.3`: no 4.x release contains the fix. It comes from `x25519-dalek 2.0.1` (used by `age 0.12.1` and `clatter 2.3.0`) and `crypto_box 0.9.1` (used by `codex-agent-identity`). The fix needs `x25519-dalek 3.0.0` and `crypto_box 0.10`, a pre-release, which `age` and `clatter` do not yet allow.
+- `RUSTSEC-2026-0543` (`chrono` unmaintained, all versions): upstream's `deny.toml` already ignores it, and the entry stays. `chrono 0.4.45` is a direct dependency of about 30 workspace crates and also comes from rmcp, mxc-sdk, oauth2, schemars, sqlx-core and sqlx-sqlite; moving off it means replacing it with `time` or `jiff` throughout.
 
 ## Held back
 
