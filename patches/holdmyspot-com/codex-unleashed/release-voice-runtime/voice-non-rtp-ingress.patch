@@ -127,7 +127,7 @@ index fd99291cbc..9352659177 100644
 +            transport_protocol: TransportProtocol::UDP,
 +            ecn: Some(EcnCodepoint::Ect0),
 +        },
-+        11,
++        /*source*/ 11,
 +        b"first sender left",
 +        vec![Attribute::DeliverToApplication],
 +    );
@@ -139,7 +139,7 @@ index fd99291cbc..9352659177 100644
 +            transport_protocol: TransportProtocol::TCP,
 +            ecn: Some(EcnCodepoint::Ce),
 +        },
-+        22,
++        /*source*/ 22,
 +        b"second sender left",
 +        vec![Attribute::RecoveredByFec, Attribute::DeliverToApplication],
 +    );
