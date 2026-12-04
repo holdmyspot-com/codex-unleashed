@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Judges a failed package smoke run by its test failures, the way the nextest and Bazel workflows judge theirs.
+# Judges a failed package smoke run by its test failures, the way the nextest workflows judge theirs.
 #
 # Upstream's build-codex-packages action builds the package archives and then runs pytest over them in one step, so a
 # failing smoke test also fails the build. When that step fails, this script checks that the build produced every archive

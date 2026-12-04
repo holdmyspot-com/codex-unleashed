@@ -212,10 +212,7 @@ jobs:
       - uses: ./.github/actions/setup-rusty-v8
         with:
           target: ${{ inputs.target }}
-      - uses: ./.github/actions/prepare-bazel-ci
-        with:
-          target: ${{ inputs.target }}
-          cache-scope: reproduction-voice-${{ inputs.target }}
+      - uses: ./.github/actions/setup-ci
       - uses: ./.github/actions/setup-msvc-env
         if: runner.os == 'Windows'
         with:
@@ -227,10 +224,6 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & "$env:REPRODUCTION_FORK/.github/scripts/setup-baseline-windows-voice.ps1" `
             -EvidenceDirectory "$env:REPRODUCTION_OUTPUT/windows-setup" -Target $env:TARGET
-      - name: Recompute Windows Bazel path
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./.github/scripts/compute-bazel-windows-path.ps1 -Target $env:TARGET
       - name: Fit Linux build memory
         if: runner.os == 'Linux'
         run: bash "$REPRODUCTION_FORK/.github/scripts/fit-linux-build-memory.sh"

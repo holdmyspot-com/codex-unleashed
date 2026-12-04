@@ -62,7 +62,7 @@ case "$mode" in
     build_args=(cargo nextest archive --target "$TARGET" --cargo-profile ci-test)
     if [[ "$TEST_PACKAGE" == --workspace ]]; then
       # voice-host links GStreamer through pkg-config, which hosted Windows runners cannot provide; the
-      # native voice runtime is covered by the Bazel and release builds.
+      # native voice runtime is covered by the release builds.
       build_args+=(--workspace --exclude codex-voice-host)
     else
       read -r -a packages <<< "$TEST_PACKAGE"
