@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
 # Checks stream-memory-samples.sh on Linux: a fake runner worker (a copy of Bash with its own process name) runs a step whose
 # standard output is a pipe, and the sampler must put its samples into that pipe and into the sample file.
-# TMPDIR names owned test storage; the fixture is removed on exit. Other platforms skip.
+# Test storage is created under TMPDIR when set, else the system temporary directory; it is removed on exit. Other platforms skip.
 set -euo pipefail
 
 if [[ "$(uname -s)" != Linux ]]; then
   printf 'SKIP: the live-log sampler is Linux-only\n'
   exit 0
 fi
-: "${TMPDIR:?Set TMPDIR to owned test storage}"
 script_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-fixture="$(mktemp -d "$TMPDIR/memory-samples-test.XXXXXX")"
+fixture="$(mktemp -d -t memory-samples-test.XXXXXX)"
 trap 'bash "$script_root/stream-memory-samples.sh" stop 2> /dev/null || true; rm -rf -- "$fixture"' EXIT
 export RUNNER_TEMP="$fixture" RUNNER_OS=Linux MEMORY_SAMPLE_SECONDS=1 MEMORY_SAMPLE_WORKER=FakeRunWorker
 cp "$(command -v bash)" "$fixture/FakeRunWorker"
