@@ -117,7 +117,7 @@ public final class VoiceReleaseWiringTest
 			Map<String, JsonNode> steps = packageSteps(document.path("jobs").path("package").path("steps"));
 			String buildBody = requiredRun(steps, "voice-build").path("run").asText();
 			String verifyBody = requiredRun(steps, "voice-final-verification").path("run").asText();
-			verifyProducerBlock(buildBody, temporary, environment);
+			verifyProducerBlock(buildBody, repository, temporary, environment);
 			verifyArchiveBlock(verifyBody, temporary, environment);
 		}
 	}
@@ -349,10 +349,10 @@ public final class VoiceReleaseWiringTest
 	 * @param inheritedEnvironment actual test context environment
 	 * @throws IOException if fixture files or process output cannot be handled
 	 */
-	private static void verifyProducerBlock(String body, Path temporary, Map<String, String> inheritedEnvironment)
-		throws IOException
+	private static void verifyProducerBlock(String body, Path repository, Path temporary,
+		Map<String, String> inheritedEnvironment) throws IOException
 	{
-		ProducerFixture success = producerFixture(temporary, inheritedEnvironment, "success");
+		ProducerFixture success = producerFixture(repository, temporary, inheritedEnvironment, "success");
 		ProcessResult built = runShell(body, success.source(), success.environment());
 		requireThat(built.status(), "producerSuccess").withContext(built.output(), "output").isEqualTo(0);
 		String[] arguments = Files.readString(success.producerLog()).split("\0", -1);
@@ -372,12 +372,12 @@ public final class VoiceReleaseWiringTest
 		requireThat(outputs, "commitOutput").contains("build_commit=" + success.sourceCommit());
 		requireThat(success.source().toString(), "sourcePathContainsSpace").contains(" ");
 
-		ProducerFixture failed = producerFixture(temporary, inheritedEnvironment, "failure");
+		ProducerFixture failed = producerFixture(repository, temporary, inheritedEnvironment, "failure");
 		ProcessResult failure = runShell(body, failed.source(), failed.environment());
 		requireThat(failure.status(), "producerFailurePropagates").isEqualTo(23);
 		requireThat(Files.exists(failed.output()), "failedProducerPublishesNoOutputs").isFalse();
 
-		ProducerFixture mutated = producerFixture(temporary, inheritedEnvironment, "mutate");
+		ProducerFixture mutated = producerFixture(repository, temporary, inheritedEnvironment, "mutate");
 		ProcessResult mutation = runShell(body, mutated.source(), mutated.environment());
 		requireThat(mutation.status(), "sourceMutationRejected").isNotEqualTo(0);
 		requireThat(Files.exists(mutated.output()), "mutatedSourcePublishesNoOutputs").isFalse();
@@ -659,14 +659,15 @@ public final class VoiceReleaseWiringTest
 	/**
 	 * Creates a patched source fixture and a boundary producer for one workflow scenario.
 	 *
+	 * @param repository checkout that holds the maintained memory-limiter script
 	 * @param temporary test-owned temporary directory
 	 * @param inheritedEnvironment actual process environment from test context
 	 * @param scenario producer result behavior
 	 * @return isolated workflow scenario
 	 * @throws IOException if fixture setup fails
 	 */
-	private static ProducerFixture producerFixture(Path temporary, Map<String, String> inheritedEnvironment,
-		String scenario) throws IOException
+	private static ProducerFixture producerFixture(Path repository, Path temporary,
+		Map<String, String> inheritedEnvironment, String scenario) throws IOException
 	{
 		Path root = Files.createDirectories(temporary.resolve("voice fixture " + scenario + "-" + UUID.randomUUID()));
 		Path source = Files.createDirectories(root.resolve("patched source with spaces"));
@@ -690,6 +691,9 @@ public final class VoiceReleaseWiringTest
 			"if [[ \"$VOICE_SCENARIO\" == mutate ]]; then printf changed >> \"$VOICE_SOURCE_TRACKED\"; fi\n";
 		Files.writeString(source.resolve(".github/scripts/codex-voice-runtime.sh"), fake);
 		Path runnerTemp = Files.createDirectories(root.resolve("runner temp with spaces"));
+		// The oom-guard action installs the maintained limiter here, and the block runs the producer under it.
+		Path guard = Files.createDirectories(runnerTemp.resolve("oom-guard"));
+		Files.copy(repository.resolve(".github/scripts/run-memory-limited.sh"), guard.resolve("run-memory-limited.sh"));
 		Path output = root.resolve("step-output");
 		Path resultDirectory = runnerTemp.resolve("voice-build-aarch64-pc-windows-msvc");
 		Map<String, String> environment = new HashMap<>(inheritedEnvironment);
@@ -697,7 +701,9 @@ public final class VoiceReleaseWiringTest
 		environment.put("RUNNER_TEMP", runnerTemp.toString());
 		environment.put("GITHUB_OUTPUT", output.toString());
 		environment.put("TARGET", "aarch64-pc-windows-msvc");
-		environment.put("RUNNER_OS", "Linux");
+		// The macOS branch of the limiter runs the command in a watched process group without sudo or systemd, which
+		// the Linux branch needs and a developer machine may lack; the block treats every non-Windows system alike.
+		environment.put("RUNNER_OS", "macOS");
 		environment.put("VOICE_WINDOWS_SYSTEM_ROOT", "");
 		environment.put("VOICE_WINDOWS_HOST_ARCH", "");
 		environment.put("VOICE_PRODUCER_LOG", log.toString());
