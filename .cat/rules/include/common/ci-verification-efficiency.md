@@ -82,6 +82,10 @@ gate, a run testing a superseded commit or a fix that was dropped, or a probe wh
 stops holding or waiting for runners. Keep a run whose remaining jobs still produce evidence you need, and wait for a
 remote debug session's run as the remote-runner rule describes.
 
+Push to verification, proof and scratch branches (any branch other than the default branch) and delete temporary
+branches you created once their run has answered its question, without asking. This includes subagents working on
+the session's behalf. Pushing to the default branch still follows its own rules.
+
 Run each kind of CI operation once per set of inputs. When several jobs or workflows need the same output, such as
 the same executables, archive or setup, produce it in one job and hand it to the others, or save it to a cache the
 first time and restore it everywhere after. Before adding a job, check whether another job already produces what it
@@ -119,7 +123,11 @@ fixtures to their Cargo binary targets and include the packages that build
 them. Check `binaries-metadata.json` in the archive before interpreting failures
 from a focused run. A missing helper makes that test run inconclusive.
 
-Use the repository's `.github/scripts/run-memory-limited.sh` for a build that can exhaust runner memory.
+Give every job in every workflow, including reusable, diagnostic and proof workflows, out-of-memory protection, so a
+job that runs out of memory fails with a diagnosable error instead of losing the runner without a log. Size builds to
+the runner with the repository's resource-fitting scripts and run each job's main commands under
+`.github/scripts/run-memory-limited.sh` or the memory sampler. Add the protection when adding a job, and keep the
+repository check that rejects a job without it passing.
 
 When a test fails under load or on a slow runner, including when it fails on pristine upstream as well, fix its
 readiness logic rather than its timeout: replace a fixed sleep or a check that races the work with a wait on the
