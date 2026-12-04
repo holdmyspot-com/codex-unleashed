@@ -16,6 +16,6 @@ tokio = { workspace = true, features = ["io-util", "process", "rt", "time"] }
 
 [dev-dependencies]
 codex-utils-pty = { workspace = true }
-futures = { workspace = true }
+futures = { workspace = true, features = ["std"] }
 pretty_assertions = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
