@@ -171,7 +171,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo DEBIAN_FRONTEND=noninteractive apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config libcap-dev libasound2-dev
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config libcap-dev libasound2-dev libglib2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
       # The dylint library is built from tools/argument-comment-lint by `cargo dylint --path`, with the nightly
       # toolchain installed above. The run needs no compiled-cache line: it lints, and the Cargo outputs it writes
