@@ -77,3 +77,4 @@ The release applies these patches in this order:
 67. [flaky-tests/windows-sandbox-helper-sharing-violation.patch](holdmyspot-com/codex-unleashed/flaky-tests/windows-sandbox-helper-sharing-violation.patch)
 68. [flaky-tests/windows-arm64-load-timeouts.patch](holdmyspot-com/codex-unleashed/flaky-tests/windows-arm64-load-timeouts.patch)
 69. [flaky-tests/macos-arm64-daemon-timeouts.patch](holdmyspot-com/codex-unleashed/flaky-tests/macos-arm64-daemon-timeouts.patch)
+70. [dependency-upgrades/advisory-fixes.patch](holdmyspot-com/codex-unleashed/dependency-upgrades/advisory-fixes.patch)

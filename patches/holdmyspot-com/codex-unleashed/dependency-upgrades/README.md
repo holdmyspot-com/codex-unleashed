@@ -1,8 +1,8 @@
 # Dependency upgrades (CP7)
 
 - Applies to: upstream `openai/codex` tag `rust-v0.167.0`, commit `086ccc833bc9cf01024ad2dd6af7dbd421b6bf9a`.
-- Prerequisites: every earlier patch in the queue, through `rust-toolchain/rust-1.99.patch` (patch 28).
-- Patches, in order: `compatible-updates.patch`, `latest-releases.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`.
+- Prerequisites: every earlier patch in the queue, through `rust-toolchain/rust-1.99.patch` (patch 28). `advisory-fixes.patch` is queued last (patch 70) and requires the whole queue before it, because it edits lockfile entries that `transitive-updates.patch` last wrote.
+- Patches, in order: `compatible-updates.patch`, `latest-releases.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`, then `advisory-fixes.patch` (queue position 70).
 
 ## Intent
 
@@ -57,6 +57,22 @@ Fixes what the new releases change at run time or in test expectations:
 ### transitive-updates.patch
 
 Runs `cargo update`, so every transitive dependency moves to the highest release its dependents allow (owner decision, 2026-11-09). This takes the security fixes in openssl 0.10.82, libz-sys 1.1.32, event-listener 5.4.2, quick-xml (through plist 1.10.3 and wayland-scanner 0.31.11) and aws-config 1.13.1, which moves to p256 0.14. rama-error, rama-macros and rama-utils stay at `0.3.0-alpha.4`: cargo lets `^0.3.0-alpha.4` select the 0.3.0 releases, but rama-error 0.3.0 removes `OpaqueError`, which rama-core 0.3.0-alpha.4 imports (platform lint run `42712058990`). The rama 0.4 port replaces all of them. serial2 0.2.39 no longer turns on winapi's `std` feature, without which winapi defines its own `c_void` and the ConPTY code in `codex-utils-pty` fails to compile against `std::ffi::c_void` (Windows lint run `42712979197`), so `codex-utils-pty` now requests `std` itself. The Bazel labels that name a crate version follow the update: `@crates//:cc-1.11.1` in the MXC annotation in `MODULE.bazel` and `@crates//:prost-types-0.14.4` in `bazel/toolchains/prost/BUILD.bazel` (Bazel Clippy run `42737946018` failed on the old labels). zstd-sys 2.1.2 now leaves `-fvisibility=hidden` off for MSVC targets itself, so upstream's Bazel crate patch `patches/zstd-sys_windows_msvc_include_dirs.patch` keeps only the MSVC include directories, rebased onto the 2.1.2 `build.rs` (native Bazel test run `42745094672` failed to apply the old patch). The `MODULE.bazel` annotations that give the GStreamer `-sys` build scripts their `pkg-config` environment name each crate version, so they follow gstreamer-sys, gstreamer-base-sys, gstreamer-app-sys and gstreamer-audio-sys to 0.25.4, and the glib-sys 0.22.8, gobject-sys 0.22.6 and gio-sys 0.22.8 entries, which the lockfile no longer contains, are removed beside upstream's 0.22.9 entries (native Bazel test run `42749909191` could not find GStreamer 1.28 through `pkg-config`). The Bazel crate resolver builds zruntime 0.2.2 without the `event`, `broadcast` and `lock` features that zbus 6.2.1 turns on, so a Linux-only annotation adds the features zbus's default features request (same run). `deny.toml` drops the exceptions for advisories the upgrades fixed (yaml-rust RUSTSEC-2024-0320, quick-xml RUSTSEC-2026-0194 and -0195, zstd RUSTSEC-2026-0391 and -0398), which cargo-deny reports as `advisory-not-detected`, and adds the owner-accepted libsqlite3-sys RUSTSEC-2026-0459 with its reason, so upstream's `cargo deny check` passes on the patched tree (repo-checks run `42761462170`). `MODULE.bazel.lock` is regenerated to match.
+
+### advisory-fixes.patch
+
+Raises three locked crates to the releases that fix the RustSec advisories published after `transitive-updates.patch`, with `cargo update -p <crate> --precise <version>` for each, and changes only `codex-rs/Cargo.lock`:
+
+| Crate | From | To | Advisory |
+|---|---|---|---|
+| url | 2.5.8 | 2.5.9 | RUSTSEC-2026-0592 (`Url::origin()` stack overflow); also moves form_urlencoded 1.2.2 to 1.2.3 |
+| cookie | 0.18.2 | 0.18.3 | RUSTSEC-2026-0594 (repeated private-cookie nonces after fork) |
+| curve25519-dalek | 5.0.0 | 5.1.0 | RUSTSEC-2026-0620 (AVX-512 scalar multiplication), the copy `ed25519-dalek 3.0.0` uses |
+
+All three are semver-compatible, so no `Cargo.toml` changes. `MODULE.bazel.lock` is not regenerated, since Bazel no longer runs in CI. A `cargo update` run on the patched tree also moved the placeholder workspace versions and unrelated crates (syn, getrandom); the patch keeps only the four package entries above.
+
+Still open after this patch, because no release fixes them within the current requirements:
+- `RUSTSEC-2026-0620` for `curve25519-dalek 4.1.3`: no 4.x release contains the fix. It comes from `x25519-dalek 2.0.1` (used by `age 0.12.1` and `clatter 2.3.0`) and `crypto_box 0.9.1` (used by `codex-agent-identity`). The fix needs `x25519-dalek 3.0.0` and `crypto_box 0.10`, a pre-release, which `age` and `clatter` do not yet allow.
+- `RUSTSEC-2026-0543` (`chrono` unmaintained, all versions): `chrono 0.4.45` is a direct dependency of about 30 workspace crates and also comes from rmcp, mxc-sdk, oauth2, schemars, sqlx-core and sqlx-sqlite. Moving off it means replacing it with `time` or `jiff` throughout.
 
 ## Held back
 
