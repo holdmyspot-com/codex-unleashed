@@ -23,7 +23,7 @@ sleep 1
 bash "$script_root/stream-memory-samples.sh" start
 wait "$worker"
 sleep 1
-grep -Eq '^memory-sample [0-9:]+ used=[0-9]+MiB available=[0-9]+MiB swap=[0-9]+MiB top=' "$fixture/live.log" ||
+grep -Eq '^memory-sample [0-9:]+ used=[0-9]+MiB available=[0-9]+MiB swap=[0-9]+MiB top=.* load=[0-9.?]+ root_free=[0-9?]+MiB work_free=[0-9?]+MiB io_pressure=[0-9.?]+ memory_pressure=[0-9.?]+$' "$fixture/live.log" ||
   { printf 'FAIL: no sample reached the step output:\n' >&2; cat "$fixture/live.log" >&2; exit 1; }
 test "$(grep -c '^memory-sample' "$fixture/live.log")" -ge 2
 grep -q '^memory-sample' "$fixture/memory-live-samples.log"

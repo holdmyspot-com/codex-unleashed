@@ -32,6 +32,8 @@ PAIRS = {
     "ghcr-cargo-home-cache.sh": ("restore", "save"),
     "package-final-output-cache.sh": ("restore", "publish"),
     "macos-sealed-voice-cache.sh": ("restore", "save"),
+    "ghcr-voice-runtime-cache.sh": ("restore", "save"),
+    "ghcr-package-archives-cache.sh": ("restore", "save"),
 }
 SCRIPT_CALL = re.compile(r"(" + "|".join(re.escape(name) for name in PAIRS) + r")[\"']?\s+(restore|save|publish)\b")
 # lint-compiled-cache.sh is often held in a variable and called as: bash "$cache" save

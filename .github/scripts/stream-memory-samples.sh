@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Samples a Linux runner's memory every MEMORY_SAMPLE_SECONDS into the live log of whichever step is running, and into
+# Samples a Linux runner's memory, load, disk and I/O pressure every MEMORY_SAMPLE_SECONDS into the live log of whichever step is running, and into
 # $RUNNER_TEMP/memory-live-samples.log. A runner lost to memory exhaustion leaves no log, so the live log is the only record
 # that survives (see run-memory-limited.sh), but a step that runs an upstream action cannot be wrapped by that script.
 # This sampler instead runs beside the job: it writes each sample to the standard output of the newest process that the
@@ -20,13 +20,22 @@ usage() {
 }
 [[ $# == 1 && "${RUNNER_OS:-Linux}" == Linux ]] || usage
 
-# Prints one line: the time, memory and swap in use, the memory available, and the largest process.
+# Prints one line: the time, memory and swap in use, the memory available, the largest process, and the load, the free disk
+# space of the root and of the workspace, and the io and memory pressure of the last 10 s (the kernel's PSI averages, when it
+# has them). A runner lost mid-step leaves nothing else, so these fields show whether it was starved of disk or I/O.
 sample() {
-  local used available swap
+  local used available swap load root_free work_free io_pressure memory_pressure
   read -r used available < <(free -m | awk '/^Mem:/ { print $3, $7 }')
   swap="$(free -m | awk '/^Swap:/ { print $3 }')"
-  printf 'memory-sample %s used=%sMiB available=%sMiB swap=%sMiB top=%s\n' "$(date -u +%H:%M:%S)" "$used" "$available" \
-    "${swap:-0}" "$(ps -eo rss=,comm= --sort=-rss | head -n 1 | awk '{ printf "%dMiB %s", $1 / 1024, $2 }')"
+  load="$(cut -d ' ' -f 1 /proc/loadavg 2> /dev/null || true)"
+  root_free="$(df -Pm / 2> /dev/null | awk 'NR == 2 { print $4 }')"
+  work_free="$(df -Pm "${GITHUB_WORKSPACE:-$RUNNER_TEMP}" 2> /dev/null | awk 'NR == 2 { print $4 }')"
+  io_pressure="$(awk '$1 == "some" { sub("avg10=", "", $2); print $2 }' /proc/pressure/io 2> /dev/null || true)"
+  memory_pressure="$(awk '$1 == "some" { sub("avg10=", "", $2); print $2 }' /proc/pressure/memory 2> /dev/null || true)"
+  printf 'memory-sample %s used=%sMiB available=%sMiB swap=%sMiB top=%s load=%s root_free=%sMiB work_free=%sMiB io_pressure=%s memory_pressure=%s\n' \
+    "$(date -u +%H:%M:%S)" "$used" "$available" "${swap:-0}" \
+    "$(ps -eo rss=,comm= --sort=-rss | head -n 1 | awk '{ printf "%dMiB %s", $1 / 1024, $2 }')" \
+    "${load:-?}" "${root_free:-?}" "${work_free:-?}" "${io_pressure:-?}" "${memory_pressure:-?}"
 }
 
 # Writes a line to the live log: to the newest child of the runner's worker whose output is a pipe.

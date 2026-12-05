@@ -665,6 +665,9 @@ home_root="$fixture/home cache"
 mkdir -p "$home_root/codex-rs" "$home_root/cargo home/registry/cache"
 printf lock-one > "$home_root/codex-rs/Cargo.lock"
 printf crate > "$home_root/cargo home/registry/cache/crate-1.0.crate"
+# A git checkout whose files are new, as a fresh clone leaves them.
+mkdir -p "$home_root/cargo home/git/checkouts/repo-1/abc/src"
+printf source > "$home_root/cargo home/git/checkouts/repo-1/abc/src/lib.rs"
 # Runs the Cargo home script with tracing into the log named by the first argument, and prints the log if the script fails.
 home_cache() {
   local log="$1"
@@ -684,9 +687,17 @@ printf 1 > "$CODEX_TEST_ORAS_REFUSE_FILE"
 home_cache "$fixture/home-save.log" save
 expect_log 'refused for a transient reason' "$fixture/home-save.log"
 expect_log 'cargo_home_cache=saved' "$fixture/home-save.log"
-rm -rf -- "$home_root/cargo home/registry"
+expect_log 'cargo_home_checkout_times=fixed' "$fixture/home-save.log"
+rm -rf -- "$home_root/cargo home/registry" "$home_root/cargo home/git"
 home_cache "$fixture/home-restore.log" restore
 expect_log 'cargo_home_cache=hit' "$fixture/home-restore.log"
+expect_log 'cargo_home_checkout_times=already-fixed' "$fixture/home-restore.log"
+test "$(cat "$home_root/cargo home/git/checkouts/repo-1/abc/src/lib.rs")" = source ||
+  { printf 'FAIL: the restored git checkout file differs\n' >&2; false; }
+# Neither the saved nor the restored checkout is newer than 2001-01-01, so no restored output is older than it.
+test -z "$(TZ=UTC find "$home_root/cargo home/git/checkouts" -newermt 2001-01-01 -print)" ||
+  { printf 'FAIL: a restored git checkout file is newer than the fixed time\n' >&2; false; }
+# A file that a build adds to a restored checkout is given the fixed time as well when the next entry is saved.
 test "$(cat "$home_root/cargo home/registry/cache/crate-1.0.crate")" = crate ||
   { printf 'FAIL: the restored crate differs\n' >&2; cat -- "$fixture/home-restore.log" >&2; false; }
 printf lock-two > "$home_root/codex-rs/Cargo.lock"
@@ -705,7 +716,7 @@ printf lock-three > "$slash_root/codex-rs/Cargo.lock"
 rm -f -- "$RUNNER_TEMP/cargo-home-cache.lock-digest"
 CARGO_CACHE_REPOSITORY="$repository" CODEX_REPO_ROOT="$slash_root" CARGO_HOME="$fixture/slash-home" \
   RUNNER_OS=Windows RUNNER_ARCH=X64 bash "$script_root/ghcr-cargo-home-cache.sh" restore > "$fixture/slash-restore.log" 2>&1
-expect_log "cargo_home_cache=miss exact=cargo-home-v1-windows-x64-$(printf lock-three | sha256sum | cut -d ' ' -f 1)$" \
+expect_log "cargo_home_cache=miss exact=cargo-home-v2-windows-x64-$(printf lock-three | sha256sum | cut -d ' ' -f 1)$" \
   "$fixture/slash-restore.log"
 
 printf 'PASS: archive bytes/timestamps/links, executable retention, compatible aliases, release association, successful/partial isolation, invalid alias rejection, changed-input miss, transport failure propagation, write retries and a non-fatal failed save, layered families, layered orchestration\n'

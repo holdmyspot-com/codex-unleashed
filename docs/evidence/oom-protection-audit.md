@@ -20,7 +20,7 @@ runtime builds. All 73 jobs had no guard: a runner lost to memory left no sample
    the memory scripts to `$RUNNER_TEMP/oom-guard`, where a job's later steps run them after an upstream checkout has
    cleaned the workspace. On Linux it sets the runner's own processes to `oom_score_adj` -1000, so the kernel kills a
    build or test process, which fails the job with a log, instead of the runner, and it starts
-   `stream-memory-samples.sh`, which writes memory, swap and the largest process into the live log every 30 seconds.
+   `stream-memory-samples.sh`, which writes memory, swap, the largest process, the load, the free disk space and the I/O and memory pressure into the live log every 30 seconds.
    On macOS and Windows it prints the memory total and pressure or commit limit at the start of the job. Jobs with no
    checkout of this repository get a sparse `.github` checkout first.
 2. **Sizing, every job that compiles, links, tests or lints Rust or C/C++.** `fit-build-resources.sh apply <class> <dir>`

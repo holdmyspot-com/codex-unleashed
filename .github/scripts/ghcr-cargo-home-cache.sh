@@ -1,22 +1,40 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Transfer Cargo's download state (registry index, downloaded crates and git database) under a
-# cargo-home-v1 tag keyed by the OS, the architecture and the hash of codex-rs/Cargo.lock as it is when the
+# Transfer Cargo's download state (registry index, downloaded crates, git database and git checkouts) under a
+# cargo-home-v2 tag keyed by the OS, the architecture and the hash of codex-rs/Cargo.lock as it is when the
 # command runs, so run it after the patches are applied. Restore falls back to the newest saved entry for the same
 # OS and architecture (the -latest tag) on a miss. Save pushes only when no entry exists for the exact key, and
-# moves -latest to it. Extracted sources (registry/src, git/checkouts) and bin are not stored: Cargo re-extracts the
-# sources from the stored state. Every outcome exits 0: an unavailable cache costs time, never the build. A registry
-# call refused for a passing reason (a rate limit or a server error) is repeated up to five times first.
-# Requires oras to be logged in, CARGO_CACHE_REPOSITORY, CODEX_REPO_ROOT and RUNNER_TEMP in the environment.
+# moves -latest to it. The extracted registry sources (registry/src) and bin are not stored: Cargo re-extracts the
+# sources from the stored crates, whose files keep the modification time of the crate archive.
+#
+# The git checkouts are stored because a fresh one costs a network clone of every submodule (rusty_v8 has about 20, the
+# Windows build spent 5.5 minutes on them) and because its files then carry the time of the clone. A build script that
+# lists them in rerun-if-changed (v8's) is rerun, and the crates built with it recompile, when a file is newer than
+# the build script's recorded output; a compiled state restored from an earlier run therefore recompiled v8 and the
+# crates that use it after every exact hit. Every file under git/checkouts is therefore given a fixed old time
+# (2001-01-01 UTC), after a restore and before a save, so no restored output is older than a checkout. This script
+# never touches a source file of the workspace.
+#
+# The path is CARGO_HOME, or the default of the operating system. The build's own path can differ: upstream's
+# build-cargo-package-binaries sets it to $GITHUB_WORKSPACE/.cargo-home on Linux after any earlier step, so the
+# workflow passes that path in CARGO_HOME for this script.
+#
+# Every outcome exits 0: an unavailable cache costs time, never the build. A registry call refused for a passing
+# reason (a rate limit or a server error) is repeated up to five times first.
+# Requires oras to be logged in and RUNNER_TEMP. CARGO_CACHE_REPOSITORY defaults to ghcr.io/<repository owner>/<the
+# package named by cargo-cache-package beside this script>; CODEX_REPO_ROOT defaults to GITHUB_WORKSPACE.
 if [[ $# != 1 || ( "$1" != restore && "$1" != save ) ]]; then
   printf 'usage: %s <restore|save>\n' "$0" >&2
   exit 2
 fi
 operation="$1"
-: "${CARGO_CACHE_REPOSITORY:?Set the GHCR cache repository}"
-: "${CODEX_REPO_ROOT:?Set the source checkout}"
 : "${RUNNER_TEMP:?RUNNER_TEMP must name owned cache-transfer storage}"
+if [[ -z "${CARGO_CACHE_REPOSITORY:-}" ]]; then
+  CARGO_CACHE_REPOSITORY="ghcr.io/$(printf '%s' "${GITHUB_REPOSITORY_OWNER:?Set the GHCR cache repository}" |
+    LC_ALL=C tr '[:upper:]' '[:lower:]')/$(cat "$(dirname -- "${BASH_SOURCE[0]}")/cargo-cache-package")"
+fi
+: "${CODEX_REPO_ROOT:=${GITHUB_WORKSPACE:?Set the source checkout}}"
 
 cargo_home="${CARGO_HOME:-}"
 if [[ -z "$cargo_home" ]]; then
@@ -46,10 +64,10 @@ if [[ "$operation" == save && -s "$key_file" ]]; then
 else
   printf '%s\n' "$lock_digest" > "$key_file"
 fi
-family="cargo-home-v1-$(printf '%s-%s' "$RUNNER_OS" "$RUNNER_ARCH" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+family="cargo-home-v2-$(printf '%s-%s' "$RUNNER_OS" "$RUNNER_ARCH" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
 exact="$family-$lock_digest"
 latest="$family-latest"
-state_paths=(registry/index registry/cache git/db)
+state_paths=(registry/index registry/cache git/db git/checkouts)
 
 work_directory="$(mktemp -d "$RUNNER_TEMP/codex-cargo-home.XXXXXX")"
 trap 'rm -rf -- "$work_directory"' EXIT
@@ -94,6 +112,19 @@ oras_retry() {
   done
 }
 
+# Gives every file under git/checkouts that is newer than the fixed time that time (find -quit is not in macOS find, so
+# sed ends the listing), so a checkout is never newer than the
+# outputs a compiled state restored beside it holds. The time is given as a local one with TZ=UTC because GNU and BSD
+# touch (macOS) agree on -t but not on -d.
+normalize_checkout_times() {
+  local checkouts="$cargo_home/git/checkouts" changed
+  [[ -d "$checkouts" ]] || return 0
+  changed="$(TZ=UTC find "$checkouts" -newermt 2001-01-01 -print | sed -n 1p)"
+  [[ -n "$changed" ]] || { printf 'cargo_home_checkout_times=already-fixed\n'; return 0; }
+  TZ=UTC find "$checkouts" -newermt 2001-01-01 -exec touch -h -t 200101010000 {} +
+  printf 'cargo_home_checkout_times=fixed\n'
+}
+
 resolve() {
   oras_retry oras resolve "$CARGO_CACHE_REPOSITORY:$1" 2> /dev/null
 }
@@ -112,6 +143,7 @@ case "$operation" in
       if digest="$(resolve "$tag")"; then
         ( cd "$work_directory" && oras_retry oras pull "$CARGO_CACHE_REPOSITORY@$digest" --output . ) || soft
         "$archive_tar" --zstd -xf - -C "$cargo_home" < "$archive"
+        normalize_checkout_times
         printf 'cargo_home_cache=hit tag=%s digest=%s\n' "$tag" "$digest"
         exit 0
       fi
@@ -131,6 +163,7 @@ case "$operation" in
       printf 'cargo_home_cache=empty home=%s\n' "$cargo_home"
       exit 0
     fi
+    normalize_checkout_times
     "$archive_tar" --format=pax --zstd -cf - -C "$cargo_home" "${existing[@]}" > "$archive"
     du -sk "$archive"
     ( cd "$work_directory" && oras_retry oras push "$CARGO_CACHE_REPOSITORY:$exact,$latest" \
