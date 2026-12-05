@@ -286,8 +286,11 @@ jobs:
         working-directory: upstream/codex-rs
         run: |
           set -euo pipefail
+          # The wrapper prints memory samples to stdout, so nextest writes its JSON to the file itself.
+          export BINARIES_JSON="$FOCUSED_RUNTIME/evidence/binaries.json"
           bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
-            cargo nextest list --target "$TARGET" --cargo-profile ci-test -p "$FOCUS_PACKAGE" --test "$FOCUS_TEST_BINARY" --list-type binaries-only --message-format json > "$FOCUSED_RUNTIME/evidence/binaries.json" 2> "$FOCUSED_RUNTIME/evidence/compile.log"
+            bash -c 'cargo nextest list --target "$TARGET" --cargo-profile ci-test -p "$FOCUS_PACKAGE" --test "$FOCUS_TEST_BINARY" --list-type binaries-only --message-format json > "$BINARIES_JSON"' \
+            > "$FOCUSED_RUNTIME/evidence/compile.log" 2>&1
           cargo metadata --format-version 1 > "$FOCUSED_RUNTIME/evidence/cargo.json"
 
       - name: Run the compiled Windows case as a native standard user
