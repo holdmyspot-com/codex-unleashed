@@ -181,6 +181,36 @@ restore_prestrip_executables() {
   done < <(cd "$store" && find . -type f -print0)
 }
 
+# Prints where the build's time went, from the Cargo timing report that the build wrote after the restore. Upstream's
+# package build passes --timings, and the report lists every compiled unit with its start and duration, so the long
+# silent stretch after the last "Compiling" line (the link-time optimization of each executable) can be read from the job
+# log. A missing or unreadable report prints a note and never fails the save.
+report_cargo_timings() {
+  local report
+  report="$(find "$CARGO_TARGET_DIR/cargo-timings" -maxdepth 1 -name 'cargo-timing-*.html' \
+    -newer "$CARGO_TARGET_DIR/.codex-release-cache-restore" 2> /dev/null | LC_ALL=C sort | tail -n 1)"
+  if [[ -z "$report" ]]; then
+    printf 'No Cargo timing report was written after the restore, so no unit was built.\n'
+    return 0
+  fi
+  python3 -I - "$report" <<'PY' || printf '::warning::The Cargo timing report %s could not be summarized.\n' "$report"
+import json
+import sys
+
+text = open(sys.argv[1], encoding="utf-8").read()
+marker = "UNIT_DATA = "
+start = text.index(marker) + len(marker)
+units, _ = json.JSONDecoder().raw_decode(text[start:])
+rows = sorted(units, key=lambda unit: unit["duration"], reverse=True)
+finish = max(unit["start"] + unit["duration"] for unit in units)
+print("cargo-timing units=%d wall=%.0fs report=%s" % (len(units), finish, sys.argv[1]))
+for unit in rows[:12]:
+    print("cargo-timing unit=%s %s mode=%s start=%.0fs duration=%.0fs end=%.0fs" % (
+        unit["name"], unit["version"], unit.get("mode", ""), unit["start"], unit["duration"],
+        unit["start"] + unit["duration"]))
+PY
+}
+
 restore_state() {
   local line="$1"
   shift
@@ -281,6 +311,7 @@ save_state() {
       2>&1 | tee "$evidence/source-cache-record.log"
   fi
   restore_prestrip_executables
+  report_cargo_timings
   df -Pk "$CARGO_TARGET_DIR" "$RUNNER_TEMP" | tee "$evidence/disk-save.txt"
   local status=0
   CARGO_CACHE_STAGE=final CARGO_CACHE_BUILD_KIND=incremental \
