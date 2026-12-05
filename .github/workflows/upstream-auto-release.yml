@@ -116,7 +116,7 @@ jobs:
           done
           # Each workflow's cache restores need a save, and no cache directory may lie inside the checkout.
           python3 -I .github/scripts/verify-cache-steps.py
-          for test in fit-build-resources oom-guard run-memory-limited stream-memory-samples; do
+          for test in fit-build-resources keep-v8-binding-time oom-guard run-memory-limited stream-memory-samples; do
             printf '::group::test-%s.sh\n' "$test"
             bash ".github/scripts/test-$test.sh"
             printf '::endgroup::\n'
@@ -931,7 +931,7 @@ jobs:
           cp restart-metadata/.github/scripts/release-compiled-cache.sh restart-metadata/.github/scripts/cargo-cache-layers.sh \
             restart-metadata/.github/scripts/ghcr-cargo-target-cache.sh restart-metadata/.github/scripts/native-abi.sh \
             restart-metadata/.github/scripts/ghcr-cargo-home-cache.sh restart-metadata/.github/scripts/ghcr-voice-runtime-cache.sh \
-            restart-metadata/.github/scripts/ghcr-package-archives-cache.sh \
+            restart-metadata/.github/scripts/ghcr-package-archives-cache.sh restart-metadata/.github/scripts/keep-v8-binding-time.sh \
             restart-metadata/.github/scripts/stream-memory-samples.sh restart-metadata/.github/cargo-cache-package \
             "$RUNNER_TEMP/release-cache/"
           if [[ -d restart-metadata/docs/test-baselines ]]; then
@@ -1172,8 +1172,11 @@ jobs:
           # memory fails with a logged reason and 5-second samples instead of losing the runner. Windows keeps its own
           # SystemRoot and architecture for the voice build, which the limiter's PowerShell host would inherit, so only the
           # other systems limit the build.
+          # Every Cargo command also runs under keep-v8-binding-time.sh first, which restores the V8 binding file's time after
+          # upstream's build action downloads it again (see the script), so an exact compiled-state hit recompiles nothing.
+          echo "CODEX_PACKAGE_BUILD_LIMITER=$RUNNER_TEMP/release-cache/keep-v8-binding-time.sh" >> "$GITHUB_ENV"
           if [[ "$RUNNER_OS" != Windows ]]; then
-            echo "CODEX_PACKAGE_BUILD_LIMITER=$RUNNER_TEMP/oom-guard/run-memory-limited.sh" >> "$GITHUB_ENV"
+            echo "CODEX_INNER_BUILD_LIMITER=$RUNNER_TEMP/oom-guard/run-memory-limited.sh" >> "$GITHUB_ENV"
           fi
           # A voice helper identity query that fails keeps its stdout and stderr here; the evidence upload collects them.
           echo "CODEX_VOICE_DIAGNOSTICS_DIR=$RUNNER_TEMP/voice-helper-identity-$TARGET" >> "$GITHUB_ENV"
@@ -1384,6 +1387,17 @@ jobs:
             echo 'CARGO_LOG=cargo::core::compiler::fingerprint=info'
             echo 'CARGO_TERM_VERBOSE=true'
           } >> "$GITHUB_ENV"
+
+      # The restore gave an unchanged V8 binding file its recorded time; upstream's build action downloads the file again
+      # before its first Cargo command. This copy keeps the restored time for keep-v8-binding-time.sh.
+      - name: Keep the V8 binding file as the restore prepared it
+        if: env.RUSTY_V8_SRC_BINDING_PATH != ''
+        run: |
+          set -euo pipefail
+          binding="$RUSTY_V8_SRC_BINDING_PATH"
+          if command -v cygpath > /dev/null 2>&1; then binding="$(cygpath -u "$binding")"; fi
+          cp -p "$binding" "$RUNNER_TEMP/v8-binding-prepared"
+          echo "CODEX_V8_BINDING_PREPARED=$RUNNER_TEMP/v8-binding-prepared" >> "$GITHUB_ENV"
 
       - name: Build and smoke-test upstream's package archives
         id: package
