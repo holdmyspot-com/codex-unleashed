@@ -42,10 +42,6 @@ Workflow inputs that control whether a run uses its caches default to using them
 state whether it starts cold or from cache and why: start cold only when cold behavior is what the run tests, such as
 a build's peak memory or a clean-build cache entry, and pass the cache input explicitly either way.
 
-For a failure that reproduces only on one runner platform, iterate on a live session on that runner through the
-`remote-runner-session` skill instead of dispatching a new run for each attempt; dispatch again once the fix passes
-there.
-
 Before pushing a new CI verification branch, run the repository's blob-size check against the current remote default
 branch and the exact commit to be pushed. The check covers all newly reachable commits, including inherited versions
 of files. If it fails, resolve the offending history before dispatching verification.
@@ -83,14 +79,8 @@ rehearsal while the fix's focused proof runs, and cancel the rehearsal if the pr
 failures in parallel, not one after another.
 
 Before relying on a change to shared CI infrastructure, such as a cache, a registry client or a step that uses runner
-disk, verify it at the scale of its largest consumer, not only in a focused run:
-
-- Compare its request rate with the service's published limits, counting concurrent jobs times per-job parallelism times
-	requests per transfer, and retry every registry operation, writes as well as reads, with backoff that honors
-	`retry-after`.
-- Run it once cold at full size, such as the full-workspace build, logging free disk after each step, and confirm the
-	headroom the later steps need.
-- Treat the failure of an optimization, such as a cache write, as a warning that never fails the job.
+disk, verify it at the scale of its largest consumer, not only in a focused run: run it once cold at full size, such as
+the full-workspace build, logging free disk after each step, and confirm the headroom the later steps need.
 
 Cancel, without asking, any CI run whose result can no longer count, such as a rehearsal that has already failed its
 gate, a run testing a superseded commit or a fix that was dropped, or a probe whose question is already answered, so it
@@ -166,15 +156,14 @@ When a test fails under load or on a slow runner, including when it fails on pri
 readiness logic rather than its timeout: replace a fixed sleep or a check that races the work with a wait on the
 actual marker, event or state the test asserts. Keep a timeout on every such wait so that a broken test fails instead of
 hanging, and set it well above the slowest observed passing time, several times that time, because it is only a
-fallback. Raising a timeout is not a fix for a race or a fixed sleep. When the root cause is genuinely slow work rather
+fallback. When the root cause is genuinely slow work rather
 than a wait, and the test's result is correct but arrives late, such as a slow but correct process start, report the
 slowness and consider raising that test's timeout, scoped to the affected tests, to several times the slowest observed
 passing time. Prove the fix under the load the failing gate actually produces:
 the same runner type, test parallelism and co-scheduled targets, without synthetic load such as CPU spinners, repeated
 often enough that the test failed within that repeat count before the fix. During those runs, sample the runner's
 memory use and swap activity (for example `vm_stat` and `memory_pressure` on macOS, `vmstat` on Linux) and keep the
-samples as evidence, because swapping stalls threads much as CPU starvation does. Synthetic load exaggerates contention beyond
-any real run, so a failure that occurs only under it is no evidence against the fix. Use synthetic load only as a
+samples as evidence, because swapping stalls threads much as CPU starvation does. Use synthetic load only as a
 separate diagnostic, and do not judge slowness under it as a product defect without reporting it as such.
 
 A change to the test environment that every test shares, such as TEMP, HOME, PATH, the working drive or test

@@ -66,5 +66,4 @@ private static void ensureClassInitialized(Class<?> owner)
 
 Do not use reflection, including `Class.forName()`, `java.lang.reflect`, `java.lang.invoke` lookups, accessibility
 overrides, or reflective member lookup/invocation. The sole exception is the
-`MethodHandles.lookup().ensureInitialized()` call in a SharedSecrets façade's `ensureClassInitialized` helper. Do not
-use reflection to bypass module boundaries, access private state, or create test-only seams.
+`MethodHandles.lookup().ensureInitialized()` call in a SharedSecrets façade's `ensureClassInitialized` helper.
