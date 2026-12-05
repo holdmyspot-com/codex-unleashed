@@ -186,9 +186,12 @@ restore_prestrip_executables() {
 # silent stretch after the last "Compiling" line (the link-time optimization of each executable) can be read from the job
 # log. A missing or unreadable report prints a note and never fails the save.
 report_cargo_timings() {
-  local report
-  report="$(find "$CARGO_TARGET_DIR/cargo-timings" -maxdepth 1 -name 'cargo-timing-*.html' \
-    -newer "$CARGO_TARGET_DIR/.codex-release-cache-restore" 2> /dev/null | LC_ALL=C sort | tail -n 1)"
+  local report=''
+  # A build that never ran Cargo has no report directory, which is not a failure.
+  if [[ -d "$CARGO_TARGET_DIR/cargo-timings" ]]; then
+    report="$(find "$CARGO_TARGET_DIR/cargo-timings" -maxdepth 1 -name 'cargo-timing-*.html' \
+      -newer "$CARGO_TARGET_DIR/.codex-release-cache-restore" | LC_ALL=C sort | tail -n 1)"
+  fi
   if [[ -z "$report" ]]; then
     printf 'No Cargo timing report was written after the restore, so no unit was built.\n'
     return 0
