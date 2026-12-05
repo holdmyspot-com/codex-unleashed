@@ -123,6 +123,13 @@ crate feeds, treat the missing cache as a defect and add or narrow one; do not a
 When reporting a build's duration,
 state whether it started cold, from a partial restore or from an exact hit, and how many crates it compiled.
 
+When an audit, a run or a delegated report shows a defect that these rules say to fix, such as uncached repeated work,
+a rebuild after an exact cache hit or an unexplained runner loss, start fixing it at once, in parallel with the work it
+does not block. Do not list it as an open item, a risk or a proposal and move on, and do not wait for the user to ask.
+If fixing it would disturb a run that must not change, such as a rehearsal of a release commit, do the fix on a
+separate branch and say when it will land. Report a defect as left unfixed only with the evidence that it cannot be
+fixed now and what fixing it would take.
+
 Before caching a slow CI setup step, trace which outputs downstream steps consume
 and which side effects the step provides. If a focused job only needs Cargo to
 align workspace versions, verify the existing lockfile first and run the original
