@@ -657,6 +657,15 @@ jobs:
         with:
           tooling-root: ${{ github.workspace }}/restart-metadata
 
+      # The upstream checkout below removes restart-metadata, and the post step of the tooling action reads its action.yml
+      # from there, so the file and the committed tooling tree are kept for the steps that follow.
+      - name: Keep the tooling action and tree for the steps after the upstream checkout
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tooling-action"
+          cp restart-metadata/.github/actions/setup-tooling/action.yml "$RUNNER_TEMP/tooling-action/"
+          git -C restart-metadata rev-parse --verify "HEAD:tooling" > "$RUNNER_TEMP/tooling-action/tree.txt"
+
       - name: Keep the patch queue and the build sizing script outside the upstream checkout
         run: |
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
@@ -776,8 +785,7 @@ jobs:
           read -r -a binaries <<< "$NEEDED_BINARIES"
           bash "$CARGO_CACHE_SCRIPTS/release-compiled-cache.sh" restore cross "${binaries[@]}"
 
-      # Cargo's downloaded crates, git database and git checkouts, with the checkouts' files given a fixed old time, so the
-      # build neither downloads nor reclones them and no restored output is older than a checkout (see
+      # Cargo's downloaded crates, git database and git checkouts, so the build neither downloads nor reclones them (see
       # ghcr-cargo-home-cache.sh). The compiled state restores to the path above, so a miss only means a download.
       - name: Restore Cargo's downloaded sources
         id: cargo-home-restore
@@ -861,6 +869,12 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
+      - name: Keep the tooling action readable for its post step
+        if: always()
+        run: |
+          mkdir -p restart-metadata/.github/actions/setup-tooling
+          cp "$RUNNER_TEMP/tooling-action/action.yml" restart-metadata/.github/actions/setup-tooling/
+
   package:
     name: Package - ${{ matrix.target }}
     needs: [detect, patch-check]
@@ -908,6 +922,15 @@ jobs:
         uses: ./restart-metadata/.github/actions/setup-tooling
         with:
           tooling-root: ${{ github.workspace }}/restart-metadata
+
+      # The upstream checkout below removes restart-metadata, and the post step of the tooling action reads its action.yml
+      # from there, so the file and the committed tooling tree are kept for the steps that follow.
+      - name: Keep the tooling action and tree for the steps after the upstream checkout
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tooling-action"
+          cp restart-metadata/.github/actions/setup-tooling/action.yml "$RUNNER_TEMP/tooling-action/"
+          git -C restart-metadata rev-parse --verify "HEAD:tooling" > "$RUNNER_TEMP/tooling-action/tree.txt"
 
       - name: Preserve voice release metadata before upstream checkout
         run: |
@@ -1471,7 +1494,7 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s' "$GHCR_TOKEN" | oras login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          tooling_tree="$(git -C restart-metadata rev-parse --verify "HEAD:tooling")"
+          tooling_tree="$(cat "$RUNNER_TEMP/tooling-action/tree.txt")"
           if bash "$RUNNER_TEMP/release-cache/ghcr-package-archives-cache.sh" restore "$TARGET" "$RUNNER_TEMP" \
             "$RUNNER_TEMP/package-legal-metadata" "$GITHUB_WORKSPACE/dist/$TARGET" "$SOURCE_COMMIT" "$tooling_tree" \
             "$GITHUB_WORKSPACE"; then
@@ -1721,6 +1744,12 @@ jobs:
         if: always()
         run: rm -rf -- "$RUNNER_TEMP/codex-tooling"
 
+      - name: Keep the tooling action readable for its post step
+        if: always()
+        run: |
+          mkdir -p restart-metadata/.github/actions/setup-tooling
+          cp "$RUNNER_TEMP/tooling-action/action.yml" restart-metadata/.github/actions/setup-tooling/
+
   voice-intel:
     name: Voice - x86_64-apple-darwin
     needs: [detect, patch-check]
@@ -1762,6 +1791,15 @@ jobs:
         uses: ./restart-metadata/.github/actions/setup-tooling
         with:
           tooling-root: ${{ github.workspace }}/restart-metadata
+
+      # The upstream checkout below removes restart-metadata, and the post step of the tooling action reads its action.yml
+      # from there, so the file and the committed tooling tree are kept for the steps that follow.
+      - name: Keep the tooling action and tree for the steps after the upstream checkout
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tooling-action"
+          cp restart-metadata/.github/actions/setup-tooling/action.yml "$RUNNER_TEMP/tooling-action/"
+          git -C restart-metadata rev-parse --verify "HEAD:tooling" > "$RUNNER_TEMP/tooling-action/tree.txt"
 
       - name: Preserve voice release metadata before upstream checkout
         run: |
@@ -1959,6 +1997,12 @@ jobs:
         if: always()
         run: rm -rf -- "$RUNNER_TEMP/codex-tooling"
 
+      - name: Keep the tooling action readable for its post step
+        if: always()
+        run: |
+          mkdir -p restart-metadata/.github/actions/setup-tooling
+          cp "$RUNNER_TEMP/tooling-action/action.yml" restart-metadata/.github/actions/setup-tooling/
+
   package-intel:
     # Shares the package job's name so run readers that select jobs by name see all six packages.
     name: Package - x86_64-apple-darwin
@@ -1998,6 +2042,15 @@ jobs:
         uses: ./restart-metadata/.github/actions/setup-tooling
         with:
           tooling-root: ${{ github.workspace }}/restart-metadata
+
+      # The upstream checkout below removes restart-metadata, and the post step of the tooling action reads its action.yml
+      # from there, so the file and the committed tooling tree are kept for the steps that follow.
+      - name: Keep the tooling action and tree for the steps after the upstream checkout
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tooling-action"
+          cp restart-metadata/.github/actions/setup-tooling/action.yml "$RUNNER_TEMP/tooling-action/"
+          git -C restart-metadata rev-parse --verify "HEAD:tooling" > "$RUNNER_TEMP/tooling-action/tree.txt"
 
       - name: Preserve voice release metadata before upstream checkout
         run: |
@@ -2381,6 +2434,12 @@ jobs:
       - name: Remove the tooling runtime
         if: always()
         run: rm -rf -- "$RUNNER_TEMP/codex-tooling"
+
+      - name: Keep the tooling action readable for its post step
+        if: always()
+        run: |
+          mkdir -p restart-metadata/.github/actions/setup-tooling
+          cp "$RUNNER_TEMP/tooling-action/action.yml" restart-metadata/.github/actions/setup-tooling/
 
   publish:
     name: Publish the release
