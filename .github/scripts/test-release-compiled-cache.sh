@@ -234,8 +234,9 @@ git -C "$GITHUB_WORKSPACE" reset -q --hard HEAD~1
 # Editing a patch's content keeps the patch list and the identity but changes the patched workspace, so the exact entry
 # of the earlier content must miss and the incremental entry's seed be restored instead of an exact hit that would save
 # nothing.
-printf 'edited patch\n' >> "$GITHUB_WORKSPACE/codex-rs/Cargo.toml"
-git -C "$GITHUB_WORKSPACE" commit -q -a -m 'edited patch'
+printf 'edited patch\n' > "$GITHUB_WORKSPACE/codex-rs/patched.rs"
+git -C "$GITHUB_WORKSPACE" add codex-rs/patched.rs
+git -C "$GITHUB_WORKSPACE" commit -q -m 'edited patch'
 rm -rf -- "$CARGO_TARGET_DIR" "$evidence"
 bash "$cache" restore pkg "${binaries[@]}" > /dev/null 2>&1
 test "$(state_value "$state" restored_kind)" = seed
