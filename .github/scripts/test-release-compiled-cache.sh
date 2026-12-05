@@ -70,6 +70,12 @@ done
 printf '%s' "${FIXTURE_DOWNLOAD:-same}" > "$output"
 CURL
 chmod +x "$fixture/bin/curl"
+# A strip that marks the file it rewrites, standing in for the packaging step's in-place strip.
+cat > "$fixture/bin/strip" <<'STRIP'
+#!/usr/bin/env bash
+printf stripped >> "${@: -1}"
+STRIP
+chmod +x "$fixture/bin/strip"
 export GITHUB_PATH="$fixture/github-path"
 : > "$GITHUB_PATH"
 # The freshness and lock commands need a real workspace; the cache commands are the real ones. Linux packages a native
@@ -206,6 +212,14 @@ bash "$cache" restore pkg "${binaries[@]}" > "$fixture/restore-next.log" 2>&1 ||
   { cat "$fixture/restore-next.log"; false; }
 test "$(state_value "$state" restored_kind)" = seed
 test "$(state_value "$state" restored_label)" = clean
+# The packaging step strips the executables in place before the save, and Cargo does not relink a restored executable
+# that it finds fresh, so the save must hold what Cargo linked: the guard copies an executable aside before it is stripped
+# and the save puts it back with its modification time.
+executable="$CARGO_TARGET_DIR/$TARGET/release/codex"
+printf linked > "$executable"
+touch -d '2020-01-01 00:00:00 UTC' "$executable"
+PATH="$guard_path:$PATH" strip --strip-debug "$executable"
+test "$(cat "$executable")" = linkedstripped
 fake_build two
 bash "$cache" save true > "$fixture/save-next.log" 2>&1 || { cat "$fixture/save-next.log"; false; }
 test "$(state_value "$state" saved_label)" = incremental
@@ -217,6 +231,8 @@ rm -rf -- "$CARGO_TARGET_DIR" "$evidence"
 bash "$cache" restore pkg "${binaries[@]}" > /dev/null 2>&1
 test "$(state_value "$state" restored)" = "pull $next_tag"
 test "$(state_value "$state" restored_label)" = incremental
+test "$(cat "$executable")" = linked
+test "$(stat -c %Y "$executable")" = 1577836800
 
 # A line has its own entries: the cross-compiling line finds none of the package line's.
 rm -rf -- "$CARGO_TARGET_DIR" "$evidence"

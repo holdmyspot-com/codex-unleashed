@@ -77,17 +77,17 @@ clear_target_directory() {
   fi
 }
 
-# Puts a curl in front of the later steps' PATH that leaves a file of the V8 download directory untouched when a download
-# reproduces its bytes. Upstream's build action downloads the verified V8 binding again after this restore, and a
-# rewritten file has a new modification time, which makes Cargo rerun the V8 build script and rebuild V8 and the
-# crates that use it even on an exact hit (warm runs 47455689577: three crates recompiled). The restore had set that
-# file's time from its content record; the guard keeps it.
-install_download_guard() {
-  [[ -n "${GITHUB_PATH:-}" ]] || return 0
-  local real guard_directory directory_for_path
+# Writes the download guard, a curl for the later steps' PATH that leaves a file of the V8 download directory untouched when
+# a download reproduces its bytes. Upstream's build action downloads the verified V8 binding again after this restore, and
+# a rewritten file has a new modification time, which makes Cargo rerun the V8 build script and rebuild V8 and the crates
+# that use it even on an exact hit (warm runs 47455689577: three crates recompiled). The restore had set that file's time
+# from its content record; the guard keeps it.
+#
+# Arguments:
+#   guard_directory: Directory that receives the curl.
+write_download_guard() {
+  local guard_directory="$1" real
   real="$(command -v curl)" || return 0
-  guard_directory="$RUNNER_TEMP/download-guard"
-  mkdir -p "$guard_directory"
   cat > "$guard_directory/curl" <<GUARD
 #!/usr/bin/env bash
 real='$real'
@@ -114,11 +114,71 @@ fi
 exec "\$real" "\$@"
 GUARD
   chmod +x "$guard_directory/curl"
+}
+
+# Writes the pre-strip guard: a strip and an objcopy for the later steps' PATH that copy an executable of the target
+# directory aside before the first command that touches it. Upstream's packaging step strips the executables in place, and
+# the compiled state is saved after it, so a restored executable would be stripped: Cargo finds it fresh and does not
+# relink it, the packaging step then finds no symbols in codex-code-mode-host, and the symbol files of the others come out
+# empty. The save puts the copies back (see restore_prestrip_executables).
+#
+# Arguments:
+#   guard_directory: Directory that receives the commands.
+write_prestrip_guard() {
+  local guard_directory="$1" tool real target_directory
+  target_directory="$(cd "$CARGO_TARGET_DIR" && pwd -P)"
+  for tool in strip objcopy; do
+    real="$(command -v "$tool")" || continue
+    cat > "$guard_directory/$tool" <<GUARD
+#!/usr/bin/env bash
+real='$real'
+target_directory='$target_directory'
+store='$RUNNER_TEMP/prestrip'
+for argument in "\$@"; do
+  if [[ -f "\$argument" && ! -L "\$argument" ]]; then
+    absolute="\$(cd "\$(dirname "\$argument")" && pwd -P)/\$(basename "\$argument")"
+    if [[ "\$absolute" == "\$target_directory"/* ]]; then
+      relative="\${absolute#"\$target_directory"/}"
+      if [[ ! -e "\$store/\$relative" ]]; then
+        mkdir -p "\$store/\$(dirname "\$relative")"
+        cp -p -- "\$absolute" "\$store/\$relative"
+      fi
+    fi
+  fi
+done
+exec "\$real" "\$@"
+GUARD
+    chmod +x "$guard_directory/$tool"
+  done
+}
+
+# Puts the download guard, and on Linux and macOS the pre-strip guard, in front of the later steps' PATH.
+install_guards() {
+  [[ -n "${GITHUB_PATH:-}" ]] || return 0
+  local guard_directory directory_for_path
+  guard_directory="$RUNNER_TEMP/release-cache-guards"
+  rm -rf -- "$guard_directory" "$RUNNER_TEMP/prestrip"
+  mkdir -p "$guard_directory"
+  write_download_guard "$guard_directory"
+  case "$TARGET" in
+    *-windows-*) ;;
+    *) write_prestrip_guard "$guard_directory" ;;
+  esac
   directory_for_path="$guard_directory"
   if command -v cygpath > /dev/null 2>&1; then
     directory_for_path="$(cygpath -w "$guard_directory")"
   fi
   printf '%s\n' "$directory_for_path" >> "$GITHUB_PATH"
+}
+
+# Puts back the executables that the packaging step stripped, so that the saved state holds what Cargo linked. The copies
+# keep the modification times that the build gave them.
+restore_prestrip_executables() {
+  local store="$RUNNER_TEMP/prestrip" file
+  [[ -d "$store" ]] || return 0
+  while IFS= read -r -d '' file; do
+    cp -p -- "$store/$file" "$CARGO_TARGET_DIR/$file"
+  done < <(cd "$store" && find . -type f -print0)
 }
 
 restore_state() {
@@ -149,6 +209,12 @@ restore_state() {
   } > "$evidence/cache-lockfile.txt"
   # The build command: the job's own binary set, built in one invocation.
   printf 'line=%s\nbinaries=%s\n' "$line" "$*" > "$evidence/cache-selection.txt"
+  # A package job saves the unstripped executables (restore_prestrip_executables). Entries that earlier package jobs saved
+  # held stripped ones, which Cargo does not relink, so this line keeps them out of every restore. A compile job strips
+  # nothing, so its entries stay valid.
+  if [[ "$line" == pkg ]]; then
+    printf 'executables=unstripped\n' >> "$evidence/cache-selection.txt"
+  fi
   {
     printf '%s\n' "$UPSTREAM_COMMIT" "${BUILD_IDENTITY:-}"
     # shellcheck disable=SC2086 # The patch queue is a space-separated list of paths without spaces.
@@ -183,7 +249,7 @@ restore_state() {
   for binary in "$@"; do
     [[ "$binary" == *-* ]] && rm -f -- "${CARGO_TARGET_DIR:?}/${TARGET:?}/release/${binary:?}.pdb"
   done
-  install_download_guard
+  install_guards
   summarize "Compiled-state cache $TARGET-$line: restored $(sed -n 's/^restored_kind=//p' "$state" | tail -n 1), label $(sed -n 's/^restored_label=//p' "$state" | tail -n 1)."
 }
 
@@ -214,6 +280,7 @@ save_state() {
     run_codex_tooling clean-cached-release-binaries --record-source-inputs "$GITHUB_WORKSPACE/codex-rs" "$TARGET" \
       2>&1 | tee "$evidence/source-cache-record.log"
   fi
+  restore_prestrip_executables
   df -Pk "$CARGO_TARGET_DIR" "$RUNNER_TEMP" | tee "$evidence/disk-save.txt"
   local status=0
   CARGO_CACHE_STAGE=final CARGO_CACHE_BUILD_KIND=incremental \
