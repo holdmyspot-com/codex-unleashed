@@ -21,7 +21,9 @@ the artifact every test job uses, may take longer; split every job that can be s
 Before pushing a change that CI will verify, run locally every check that CI would run on it and that does not need
 a native build: the full test suite of each changed tooling module with the build profile and properties CI uses,
 each changed script's test, and the workflow and shell linters. Compiling is not a substitute for running the tests;
-a test fixture that the change invalidates fails only when its tests run.
+a test fixture that the change invalidates fails only when its tests run. Run those checks in the environment CI gives them, not the local
+sandbox's: the same environment variables, such as `TMPDIR` and `JAVA_TOOL_OPTIONS`, the same working directory and the
+same network access. A test that passes only because of a local setting is not checked.
 
 Order each CI job so that its cheap, independent checks, such as script and tooling unit tests, run before its
 expensive build steps, or in a separate fast job that the expensive jobs depend on, so a defect they catch fails the
@@ -76,7 +78,8 @@ rehearsal.
 
 Do not wait on one run before starting work that only depends on it passing. Once a fix is pushed, dispatch the next
 rehearsal while the fix's focused proof runs, and cancel the rehearsal if the proof fails. Investigate independent
-failures in parallel, not one after another.
+failures in parallel, not one after another. When a delegated agent's run finishes, read its result yourself and act on
+it, such as by merging a proven fix, instead of waiting for the agent's final report.
 
 Before relying on a change to shared CI infrastructure, such as a cache, a registry client or a step that uses runner
 disk, verify it at the scale of its largest consumer, not only in a focused run: run it once cold at full size, such as
