@@ -731,6 +731,14 @@ jobs:
       # The build action below runs this same step; running it first fixes CARGO_TARGET_DIR for the cache restore.
       - uses: ./.github/actions/setup-ci
 
+      # The build action below runs this step too, after the restore; the source-input snapshot records only inputs it
+      # prepared, so the restore must see the same V8 environment as the save (run 47426065561: with the step after the
+      # restore, the save refused with "were not prepared"). The repeat in the build action writes the same values.
+      - name: Verify and configure upstream V8 artifacts
+        uses: ./.github/actions/setup-rusty-v8
+        with:
+          target: x86_64-apple-darwin
+
       - name: Set up the GHCR cache transport
         id: release-cache-oras
         continue-on-error: true

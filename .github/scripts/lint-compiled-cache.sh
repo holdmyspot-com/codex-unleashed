@@ -182,8 +182,11 @@ case "${1:-}" in
   restore)
     [[ $# == 5 ]] || usage
     # The unreadable-state case is a cache fault, not a lint fault: run cold with an empty target directory.
-    if ! bash "$0" _restore "${@:2}"; then
-      printf '::warning::The compiled-cache restore for %s failed; this lint runs without it.\n' "$3"
+    status=0
+    bash "$0" _restore "${@:2}" || status=$?
+    if [[ "$status" != 0 ]]; then
+      printf '::warning::The compiled-cache restore for %s failed with status %s (the cause is in this step'"'"'s log above); this lint runs without it.\n' \
+        "$3" "$status"
       rm -rf -- "$4"
       mkdir -p "$4"
       rm -f -- "$cache_root/$3.state"
@@ -191,8 +194,11 @@ case "${1:-}" in
     ;;
   save)
     [[ $# == 4 ]] || usage
-    if ! bash "$0" _save "${@:2}"; then
-      printf '::warning::The compiled-cache save for %s failed; the lint result is unaffected.\n' "$3"
+    status=0
+    bash "$0" _save "${@:2}" || status=$?
+    if [[ "$status" != 0 ]]; then
+      printf '::warning::The compiled-cache save for %s failed with status %s (the cause is in this step'"'"'s log above); the lint result is unaffected.\n' \
+        "$3" "$status"
     fi
     ;;
   _restore) restore_state "${@:2}" ;;
