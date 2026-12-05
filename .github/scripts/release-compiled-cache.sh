@@ -125,6 +125,15 @@ restore_state() {
   grep -E '^(build_kind|restored|restored_kind|restored_label|exact_hit)=' "$state" > "$evidence/compiled-cache-label.txt"
   run_codex_tooling clean-cached-release-binaries "$GITHUB_WORKSPACE/codex-rs" "$TARGET" "$@" \
     2>&1 | tee "$evidence/source-cache-prepare.log"
+  # The packaging step copies each hyphenated binary's PDB (Cargo names it with underscores) to the hyphenated name, and
+  # skips the copy when that file exists. Cargo does not own the copy, so a restored one describes the earlier build while
+  # a relinked executable carries a new debug signature (warm run 47455689577, Windows arm: the symbol-signature smoke
+  # test failed). Removing the copies makes the packaging step copy the PDB that the build produced. Other platforms
+  # have no such files.
+  local binary
+  for binary in "$@"; do
+    [[ "$binary" == *-* ]] && rm -f -- "${CARGO_TARGET_DIR:?}/${TARGET:?}/release/${binary:?}.pdb"
+  done
   summarize "Compiled-state cache $TARGET-$line: restored $(sed -n 's/^restored_kind=//p' "$state" | tail -n 1), label $(sed -n 's/^restored_label=//p' "$state" | tail -n 1)."
 }
 

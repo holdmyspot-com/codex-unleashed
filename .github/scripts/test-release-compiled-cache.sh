@@ -131,6 +131,10 @@ fake_build() {
   printf '%s' "$1" > "$CARGO_TARGET_DIR/$TARGET/release/deps/libcodex_core-1111111111111111.rlib"
   mkdir -p "$CARGO_TARGET_DIR/$TARGET/release/.fingerprint/codex-core-1111111111111111"
   printf fp > "$CARGO_TARGET_DIR/$TARGET/release/.fingerprint/codex-core-1111111111111111/lib-codex_core"
+  # Cargo's PDBs, and the hyphenated copy that the Windows packaging step makes of one.
+  printf pdb > "$CARGO_TARGET_DIR/$TARGET/release/codex.pdb"
+  printf pdb > "$CARGO_TARGET_DIR/$TARGET/release/codex_app_server.pdb"
+  printf stale > "$CARGO_TARGET_DIR/$TARGET/release/codex-app-server.pdb"
 }
 resolve() { "$CODEX_TEST_ORAS" resolve --oci-layout "$registry:$1"; }
 
@@ -159,6 +163,11 @@ bash "$cache" restore pkg "${binaries[@]}" > /dev/null 2>&1
 test "$(state_value "$state" restored_kind)" = exact
 test "$(state_value "$state" restored_label)" = clean
 test "$(cat "$CARGO_TARGET_DIR/$TARGET/release/deps/libcodex_core-1111111111111111.rlib")" = one
+# The packaging step skips its PDB copy when one exists, so a restored copy of an earlier build must not survive; Cargo's
+# own PDBs stay.
+test -f "$CARGO_TARGET_DIR/$TARGET/release/codex.pdb"
+test -f "$CARGO_TARGET_DIR/$TARGET/release/codex_app_server.pdb"
+test ! -e "$CARGO_TARGET_DIR/$TARGET/release/codex-app-server.pdb"
 bash "$cache" save true > "$fixture/save-warm.log" 2>&1
 grep -q 'nothing to upload' "$fixture/save-warm.log"
 
