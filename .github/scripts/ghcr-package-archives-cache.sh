@@ -128,7 +128,7 @@ case "$operation" in
       exit 3
     fi
     mkdir "$work/archives"
-    if ! tar -xf "$work/pulled/package-archives.tar" -C "$work/archives"; then
+    if ! tar -xf - -C "$work/archives" < "$work/pulled/package-archives.tar"; then
       printf 'package_archives_cache=miss tag=%s reason=extract-failed\n' "$tag"
       exit 3
     fi
@@ -168,8 +168,9 @@ case "$operation" in
       printf 'package_archives_cache=present tag=%s\n' "$tag"
       exit 0
     fi
-    # The archives are already compressed, so they are stored in a plain tar.
-    ( cd "$archive_root" && tar -cf "$work/package-archives.tar" "${archives[@]}" )
+    # The archives are already compressed, so they are stored in a plain tar. GNU tar reads "D:" in a -f path as a host name,
+    # so the file is only ever opened by the shell (as in the other cache scripts).
+    ( cd "$archive_root" && tar -cf - "${archives[@]}" > "$work/package-archives.tar" )
     du -sk "$work/package-archives.tar"
     if ( cd "$work" && oras_retry oras push "$CARGO_CACHE_REPOSITORY:$tag" \
       --artifact-type application/vnd.codex-unleashed.package-archives.v1 \
