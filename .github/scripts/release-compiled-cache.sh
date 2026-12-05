@@ -186,17 +186,20 @@ restore_prestrip_executables() {
 # silent stretch after the last "Compiling" line (the link-time optimization of each executable) can be read from the job
 # log. A missing or unreadable report prints a note and never fails the save.
 report_cargo_timings() {
-  local report=''
+  local reports=''
   # A build that never ran Cargo has no report directory, which is not a failure.
   if [[ -d "$CARGO_TARGET_DIR/cargo-timings" ]]; then
-    report="$(find "$CARGO_TARGET_DIR/cargo-timings" -maxdepth 1 -name 'cargo-timing-*.html' \
-      -newer "$CARGO_TARGET_DIR/.codex-release-cache-restore" | LC_ALL=C sort | tail -n 1)"
+    reports="$(find "$CARGO_TARGET_DIR/cargo-timings" -maxdepth 1 -name 'cargo-timing-*.html' \
+      -newer "$CARGO_TARGET_DIR/.codex-release-cache-restore" | LC_ALL=C sort)"
   fi
-  if [[ -z "$report" ]]; then
+  if [[ -z "$reports" ]]; then
     printf 'No Cargo timing report was written after the restore, so no unit was built.\n'
     return 0
   fi
-  python3 -I - "$report" <<'PY' || printf '::warning::The Cargo timing report %s could not be summarized.\n' "$report"
+  # One report per cargo build command; an exact hit has reports whose units are all fresh and so are not listed.
+  local report
+  while IFS= read -r report; do
+    python3 -I - "$report" <<'PY' || printf '::warning::The Cargo timing report %s could not be summarized.\n' "$report"
 import json
 import sys
 
@@ -205,13 +208,14 @@ marker = "UNIT_DATA = "
 start = text.index(marker) + len(marker)
 units, _ = json.JSONDecoder().raw_decode(text[start:])
 rows = sorted(units, key=lambda unit: unit["duration"], reverse=True)
-finish = max(unit["start"] + unit["duration"] for unit in units)
+finish = max((unit["start"] + unit["duration"] for unit in units), default=0)
 print("cargo-timing units=%d wall=%.0fs report=%s" % (len(units), finish, sys.argv[1]))
 for unit in rows[:12]:
     print("cargo-timing unit=%s %s mode=%s start=%.0fs duration=%.0fs end=%.0fs" % (
         unit["name"], unit["version"], unit.get("mode", ""), unit["start"], unit["duration"],
         unit["start"] + unit["duration"]))
 PY
+  done <<< "$reports"
 }
 
 restore_state() {
