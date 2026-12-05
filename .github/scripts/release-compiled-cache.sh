@@ -77,6 +77,50 @@ clear_target_directory() {
   fi
 }
 
+# Puts a curl in front of the later steps' PATH that leaves a file of the V8 download directory untouched when a download
+# reproduces its bytes. Upstream's build action downloads the verified V8 binding again after this restore, and a
+# rewritten file has a new modification time, which makes Cargo rerun the V8 build script and rebuild V8 and the
+# crates that use it even on an exact hit (warm runs 47455689577: three crates recompiled). The restore had set that
+# file's time from its content record; the guard keeps it.
+install_download_guard() {
+  [[ -n "${GITHUB_PATH:-}" ]] || return 0
+  local real guard_directory directory_for_path
+  real="$(command -v curl)" || return 0
+  guard_directory="$RUNNER_TEMP/download-guard"
+  mkdir -p "$guard_directory"
+  cat > "$guard_directory/curl" <<GUARD
+#!/usr/bin/env bash
+real='$real'
+arguments=("\$@")
+output_index=-1
+for index in "\${!arguments[@]}"; do
+  if [[ "\${arguments[index]}" == -o || "\${arguments[index]}" == --output ]]; then
+    output_index=\$((index + 1))
+  fi
+done
+if ((output_index > 0)) && [[ -f "\${arguments[output_index]}" ]] &&
+  [[ "\$(basename "\$(dirname "\${arguments[output_index]}")")" == rusty_v8 ]]; then
+  target="\${arguments[output_index]}"
+  download="\$(mktemp)"
+  arguments[output_index]="\$download"
+  status=0
+  "\$real" "\${arguments[@]}" || status=\$?
+  if ((status == 0)) && ! cmp -s "\$download" "\$target"; then
+    cp -- "\$download" "\$target" || status=\$?
+  fi
+  rm -f -- "\$download"
+  exit "\$status"
+fi
+exec "\$real" "\$@"
+GUARD
+  chmod +x "$guard_directory/curl"
+  directory_for_path="$guard_directory"
+  if command -v cygpath > /dev/null 2>&1; then
+    directory_for_path="$(cygpath -w "$guard_directory")"
+  fi
+  printf '%s\n' "$directory_for_path" >> "$GITHUB_PATH"
+}
+
 restore_state() {
   local line="$1"
   shift
@@ -109,6 +153,9 @@ restore_state() {
     printf '%s\n' "$UPSTREAM_COMMIT" "${BUILD_IDENTITY:-}"
     # shellcheck disable=SC2086 # The patch queue is a space-separated list of paths without spaces.
     printf '%s\n' ${PATCHES:-}
+    # The patched tree itself: editing a patch's content leaves the list above unchanged, and the exact entry of the
+    # earlier content would then be restored as an exact hit, which saves nothing, so the edit would rebuild every run.
+    git -C "$GITHUB_WORKSPACE" rev-parse 'HEAD^{tree}'
   } > "$evidence/cache-source.txt"
   cp "$GITHUB_WORKSPACE/codex-rs/Cargo.lock" "$evidence/source-Cargo.lock"
   git -C "$GITHUB_WORKSPACE" rev-parse HEAD > "$evidence/source-commit"
@@ -134,6 +181,7 @@ restore_state() {
   for binary in "$@"; do
     [[ "$binary" == *-* ]] && rm -f -- "${CARGO_TARGET_DIR:?}/${TARGET:?}/release/${binary:?}.pdb"
   done
+  install_download_guard
   summarize "Compiled-state cache $TARGET-$line: restored $(sed -n 's/^restored_kind=//p' "$state" | tail -n 1), label $(sed -n 's/^restored_label=//p' "$state" | tail -n 1)."
 }
 

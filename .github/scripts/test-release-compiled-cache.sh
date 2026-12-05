@@ -60,6 +60,18 @@ else
 fi
 CARGO
 chmod +x "$fixture/bin/rustc" "$fixture/bin/cargo"
+# A curl that writes FIXTURE_DOWNLOAD to its -o file, and the file the restore adds the download guard's directory to.
+cat > "$fixture/bin/curl" <<'CURL'
+#!/usr/bin/env bash
+while (($#)); do
+  if [[ "$1" == -o ]]; then output="$2"; shift; fi
+  shift
+done
+printf '%s' "${FIXTURE_DOWNLOAD:-same}" > "$output"
+CURL
+chmod +x "$fixture/bin/curl"
+export GITHUB_PATH="$fixture/github-path"
+: > "$GITHUB_PATH"
 # The freshness and lock commands need a real workspace; the cache commands are the real ones. Linux packages a native
 # launcher; other runners package a Bash launcher.
 if [[ "$RUNNER_OS" == Linux ]]; then
@@ -171,6 +183,21 @@ test ! -e "$CARGO_TARGET_DIR/$TARGET/release/codex-app-server.pdb"
 bash "$cache" save true > "$fixture/save-warm.log" 2>&1
 grep -q 'nothing to upload' "$fixture/save-warm.log"
 
+# Upstream's build action downloads the V8 binding again after the restore. A download that reproduces the file's bytes
+# must leave it alone, because its modification time makes Cargo rerun the V8 build script; one that changes them lands.
+guarded="$RUNNER_TEMP/rusty_v8"
+mkdir -p "$guarded"
+printf same > "$guarded/binding.rs"
+touch -d '2020-01-01 00:00:00 UTC' "$guarded/binding.rs"
+guard_path="$(tail -n 1 "$GITHUB_PATH")"
+PATH="$guard_path:$PATH" curl -fsSL https://example.invalid/binding -o "$guarded/binding.rs"
+test "$(stat -c %Y "$guarded/binding.rs")" = 1577836800
+FIXTURE_DOWNLOAD=different PATH="$guard_path:$PATH" curl -fsSL https://example.invalid/binding -o "$guarded/binding.rs"
+test "$(cat "$guarded/binding.rs")" = different
+test "$(stat -c %Y "$guarded/binding.rs")" -gt 1577836800
+PATH="$guard_path:$PATH" curl -fsSL https://example.invalid/other -o "$RUNNER_TEMP/elsewhere.txt"
+test "$(cat "$RUNNER_TEMP/elsewhere.txt")" = same
+
 # The next release restores the earlier release's seed, so it saves incremental and leaves the clean entry alone.
 clean_manifest="$(resolve "$cold_tag")"
 rm -rf -- "$CARGO_TARGET_DIR" "$evidence"
@@ -195,6 +222,18 @@ test "$(state_value "$state" restored_label)" = incremental
 rm -rf -- "$CARGO_TARGET_DIR" "$evidence"
 bash "$cache" restore cross "${binaries[@]}" > /dev/null 2>&1
 test "$(state_value "$state" restored_kind)" = none
+
+# Editing a patch's content keeps the patch list and the identity but changes the patched tree, so the exact entry of the
+# earlier content must miss and the incremental entry's seed be restored instead of an exact hit that would save nothing.
+printf 'edited patch\n' >> "$GITHUB_WORKSPACE/codex-rs/Cargo.toml"
+git -C "$GITHUB_WORKSPACE" commit -q -a -m 'edited patch'
+rm -rf -- "$CARGO_TARGET_DIR" "$evidence"
+bash "$cache" restore pkg "${binaries[@]}" > /dev/null 2>&1
+test "$(state_value "$state" restored_kind)" = seed
+git -C "$GITHUB_WORKSPACE" reset -q --hard HEAD~1
+rm -rf -- "$CARGO_TARGET_DIR" "$evidence"
+bash "$cache" restore pkg "${binaries[@]}" > /dev/null 2>&1
+test "$(state_value "$state" restored_kind)" = exact
 
 # A compiler that changed after the restore is not saved.
 FIXTURE_RUSTC=1.96.0 bash "$cache" save true > "$fixture/save-compiler.log" 2>&1
