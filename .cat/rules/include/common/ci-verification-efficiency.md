@@ -117,6 +117,15 @@ upstream release version they were built for and follow the same retention as re
 stable releases. Record each restore's
 label in the job's evidence.
 
+Treat compilation after an exact compiled-state cache hit as a defect until evidence shows otherwise: with identical
+inputs the build should compile nothing, and after a change it should recompile only the changed crates and the crates
+that depend on them. Before explaining a long build as an unavoidable rebuild, or claiming that the cache cannot help,
+find out which crates recompiled and why, for example with `CARGO_LOG=cargo::core::compiler::fingerprint=info`. Common
+causes are source timestamps reset by a fresh checkout, a key that covers more inputs than the cached outputs depend
+on, and environment or flag changes. Every job that restores compiled state also restores or normalises source
+freshness, as the release-build workflow's content-checked freshness step does. When reporting a build's duration,
+state whether it started cold, from a partial restore or from an exact hit, and how many crates it compiled.
+
 Before caching a slow CI setup step, trace which outputs downstream steps consume
 and which side effects the step provides. If a focused job only needs Cargo to
 align workspace versions, verify the existing lockfile first and run the original
