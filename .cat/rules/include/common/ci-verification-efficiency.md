@@ -121,7 +121,12 @@ crate, executable and later step reusable instead of invalidating the whole work
 significant time on work whose inputs match an earlier run, such as compiling or linking an executable that no changed
 crate feeds, treat the missing cache as a defect and add or narrow one; do not accept the time as inherent to the build.
 When reporting a build's duration,
-state whether it started cold, from a partial restore or from an exact hit, and how many crates it compiled.
+state whether it started cold, from a partial restore or from an exact hit, and how many crates it compiled. Count compiled crates with a pattern that matches Cargo's colored output, or
+set `CARGO_TERM_COLOR=never` first, and confirm the count against the cargo `Finished` time: a count of zero beside a
+build that took minutes means the count is wrong.
+
+Skip work that only reproduces what a job already restored. After an exact cache hit, do not checkpoint, save or upload
+the restored state again, and do not re-run any step whose outputs were part of the hit.
 
 When an audit, a run or a delegated report shows a defect that these rules say to fix, such as uncached repeated work,
 a rebuild after an exact cache hit or an unexplained runner loss, start fixing it at once, in parallel with the work it
