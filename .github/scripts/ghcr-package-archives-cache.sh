@@ -128,7 +128,8 @@ case "$operation" in
       exit 3
     fi
     mkdir "$work/archives"
-    if ! tar -xf - -C "$work/archives" < "$work/pulled/package-archives.tar"; then
+    # The same host-name rule applies to -C with a "D:\" path, so enter the directory with cd instead.
+    if ! ( cd "$work/archives" && tar -xf - ) < "$work/pulled/package-archives.tar"; then
       printf 'package_archives_cache=miss tag=%s reason=extract-failed\n' "$tag"
       exit 3
     fi
