@@ -123,7 +123,14 @@ that depend on them. Before explaining a long build as an unavoidable rebuild, o
 find out which crates recompiled and why, for example with `CARGO_LOG=cargo::core::compiler::fingerprint=info`. Common
 causes are source timestamps reset by a fresh checkout, a key that covers more inputs than the cached outputs depend
 on, and environment or flag changes. Every job that restores compiled state also restores or normalises source
-freshness, as the release-build workflow's content-checked freshness step does. When reporting a build's duration,
+freshness, as the release-build workflow's content-checked freshness step does.
+
+Cache every portion of a build whose inputs did not change, not only the dependencies. Key each cached layer on only the
+inputs its outputs depend on, so that a change to one patch or crate leaves the cached outputs of every unaffected
+crate, executable and later step reusable instead of invalidating the whole workspace layer. When a job spends
+significant time on work whose inputs match an earlier run, such as compiling or linking an executable that no changed
+crate feeds, treat the missing cache as a defect and add or narrow one; do not accept the time as inherent to the build.
+When reporting a build's duration,
 state whether it started cold, from a partial restore or from an exact hit, and how many crates it compiled.
 
 Before caching a slow CI setup step, trace which outputs downstream steps consume
