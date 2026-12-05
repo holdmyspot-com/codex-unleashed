@@ -1287,7 +1287,12 @@ jobs:
       - name: Log why Cargo recompiles each crate
         if: inputs.cargo_fingerprint_log && inputs.dry_run
         shell: bash
-        run: echo 'CARGO_LOG=cargo::core::compiler::fingerprint=info' >> "$GITHUB_ENV"
+        # CARGO_LOG printed nothing in run 47502630405's Windows build. Verbose output prints each unit's Dirty reason.
+        run: |
+          {
+            echo 'CARGO_LOG=cargo::core::compiler::fingerprint=info'
+            echo 'CARGO_TERM_VERBOSE=true'
+          } >> "$GITHUB_ENV"
 
       - name: Build and smoke-test upstream's package archives
         id: package
