@@ -78,8 +78,7 @@ rehearsal.
 
 Do not wait on one run before starting work that only depends on it passing. Once a fix is pushed, dispatch the next
 rehearsal while the fix's focused proof runs, and cancel the rehearsal if the proof fails. Investigate independent
-failures in parallel, not one after another. When a delegated agent's run finishes, read its result yourself and act on
-it, such as by merging a proven fix, instead of waiting for the agent's final report.
+failures in parallel, not one after another.
 
 Before relying on a change to shared CI infrastructure, such as a cache, a registry client or a step that uses runner
 disk, verify it at the scale of its largest consumer, not only in a focused run: run it once cold at full size, such as
