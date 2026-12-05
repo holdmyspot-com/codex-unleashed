@@ -153,9 +153,11 @@ restore_state() {
     printf '%s\n' "$UPSTREAM_COMMIT" "${BUILD_IDENTITY:-}"
     # shellcheck disable=SC2086 # The patch queue is a space-separated list of paths without spaces.
     printf '%s\n' ${PATCHES:-}
-    # The patched tree itself: editing a patch's content leaves the list above unchanged, and the exact entry of the
-    # earlier content would then be restored as an exact hit, which saves nothing, so the edit would rebuild every run.
-    git -C "$GITHUB_WORKSPACE" rev-parse 'HEAD^{tree}'
+    # The patched Rust workspace itself: editing a patch's content leaves the list above unchanged, and the exact entry of
+    # the earlier content would then be restored as an exact hit, which saves nothing, so the edit would rebuild every
+    # run. Only codex-rs is hashed, because nothing the build compiles lies outside it: a patch to a workflow, a script or
+    # a document leaves the outputs, and so the key, as they were.
+    git -C "$GITHUB_WORKSPACE" rev-parse 'HEAD:codex-rs'
   } > "$evidence/cache-source.txt"
   cp "$GITHUB_WORKSPACE/codex-rs/Cargo.lock" "$evidence/source-Cargo.lock"
   git -C "$GITHUB_WORKSPACE" rev-parse HEAD > "$evidence/source-commit"

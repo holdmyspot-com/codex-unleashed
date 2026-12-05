@@ -223,8 +223,17 @@ rm -rf -- "$CARGO_TARGET_DIR" "$evidence"
 bash "$cache" restore cross "${binaries[@]}" > /dev/null 2>&1
 test "$(state_value "$state" restored_kind)" = none
 
-# Editing a patch's content keeps the patch list and the identity but changes the patched tree, so the exact entry of the
-# earlier content must miss and the incremental entry's seed be restored instead of an exact hit that would save nothing.
+# A change outside the Rust workspace leaves the outputs, and so the exact entry, as they were.
+printf 'document\n' > "$GITHUB_WORKSPACE/README.md"
+git -C "$GITHUB_WORKSPACE" add README.md
+git -C "$GITHUB_WORKSPACE" commit -q -m 'document'
+rm -rf -- "$CARGO_TARGET_DIR" "$evidence"
+bash "$cache" restore pkg "${binaries[@]}" > /dev/null 2>&1
+test "$(state_value "$state" restored_kind)" = exact
+git -C "$GITHUB_WORKSPACE" reset -q --hard HEAD~1
+# Editing a patch's content keeps the patch list and the identity but changes the patched workspace, so the exact entry
+# of the earlier content must miss and the incremental entry's seed be restored instead of an exact hit that would save
+# nothing.
 printf 'edited patch\n' >> "$GITHUB_WORKSPACE/codex-rs/Cargo.toml"
 git -C "$GITHUB_WORKSPACE" commit -q -a -m 'edited patch'
 rm -rf -- "$CARGO_TARGET_DIR" "$evidence"
