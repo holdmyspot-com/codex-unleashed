@@ -9,12 +9,9 @@ set -euo pipefail
 # sources from the stored crates, whose files keep the modification time of the crate archive.
 #
 # The git checkouts are stored because a fresh one costs a network clone of every submodule (rusty_v8 has about 20, the
-# Windows build spent 5.5 minutes on them) and because its files then carry the time of the clone. A build script that
-# lists them in rerun-if-changed (v8's) is rerun, and the crates built with it recompile, when a file is newer than
-# the build script's recorded output; a compiled state restored from an earlier run therefore recompiled v8 and the
-# crates that use it after every exact hit. Every file under git/checkouts is therefore given a fixed old time
-# (2001-01-01 UTC), after a restore and before a save, so no restored output is older than a checkout. This script
-# never touches a source file of the workspace.
+# Windows build spent 5.5 minutes on them). Their file times do not matter to the compiled state: Cargo fingerprints a
+# git dependency by its revision. The file that made an exact hit recompile v8 is not in the Cargo home at all (see
+# keep-v8-binding-time.sh). This script never touches a source file of the workspace.
 #
 # The path is CARGO_HOME, or the default of the operating system. The build's own path can differ: upstream's
 # build-cargo-package-binaries sets it to $GITHUB_WORKSPACE/.cargo-home on Linux after any earlier step, so the
@@ -112,19 +109,6 @@ oras_retry() {
   done
 }
 
-# Gives every file under git/checkouts that is newer than the fixed time that time (find -quit is not in macOS find, so
-# sed ends the listing), so a checkout is never newer than the
-# outputs a compiled state restored beside it holds. The time is given as a local one with TZ=UTC because GNU and BSD
-# touch (macOS) agree on -t but not on -d.
-normalize_checkout_times() {
-  local checkouts="$cargo_home/git/checkouts" changed
-  [[ -d "$checkouts" ]] || return 0
-  changed="$(TZ=UTC find "$checkouts" -newermt 2001-01-01 -print | sed -n 1p)"
-  [[ -n "$changed" ]] || { printf 'cargo_home_checkout_times=already-fixed\n'; return 0; }
-  TZ=UTC find "$checkouts" -newermt 2001-01-01 -exec touch -h -t 200101010000 {} +
-  printf 'cargo_home_checkout_times=fixed\n'
-}
-
 resolve() {
   oras_retry oras resolve "$CARGO_CACHE_REPOSITORY:$1" 2> /dev/null
 }
@@ -143,7 +127,6 @@ case "$operation" in
       if digest="$(resolve "$tag")"; then
         ( cd "$work_directory" && oras_retry oras pull "$CARGO_CACHE_REPOSITORY@$digest" --output . ) || soft
         "$archive_tar" --zstd -xf - -C "$cargo_home" < "$archive"
-        normalize_checkout_times
         printf 'cargo_home_cache=hit tag=%s digest=%s\n' "$tag" "$digest"
         exit 0
       fi
@@ -163,7 +146,6 @@ case "$operation" in
       printf 'cargo_home_cache=empty home=%s\n' "$cargo_home"
       exit 0
     fi
-    normalize_checkout_times
     "$archive_tar" --format=pax --zstd -cf - -C "$cargo_home" "${existing[@]}" > "$archive"
     du -sk "$archive"
     ( cd "$work_directory" && oras_retry oras push "$CARGO_CACHE_REPOSITORY:$exact,$latest" \

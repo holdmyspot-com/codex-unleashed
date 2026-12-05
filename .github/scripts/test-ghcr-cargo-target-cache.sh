@@ -687,17 +687,11 @@ printf 1 > "$CODEX_TEST_ORAS_REFUSE_FILE"
 home_cache "$fixture/home-save.log" save
 expect_log 'refused for a transient reason' "$fixture/home-save.log"
 expect_log 'cargo_home_cache=saved' "$fixture/home-save.log"
-expect_log 'cargo_home_checkout_times=fixed' "$fixture/home-save.log"
 rm -rf -- "$home_root/cargo home/registry" "$home_root/cargo home/git"
 home_cache "$fixture/home-restore.log" restore
 expect_log 'cargo_home_cache=hit' "$fixture/home-restore.log"
-expect_log 'cargo_home_checkout_times=already-fixed' "$fixture/home-restore.log"
 test "$(cat "$home_root/cargo home/git/checkouts/repo-1/abc/src/lib.rs")" = source ||
   { printf 'FAIL: the restored git checkout file differs\n' >&2; false; }
-# Neither the saved nor the restored checkout is newer than 2001-01-01, so no restored output is older than it.
-test -z "$(TZ=UTC find "$home_root/cargo home/git/checkouts" -newermt 2001-01-01 -print)" ||
-  { printf 'FAIL: a restored git checkout file is newer than the fixed time\n' >&2; false; }
-# A file that a build adds to a restored checkout is given the fixed time as well when the next entry is saved.
 test "$(cat "$home_root/cargo home/registry/cache/crate-1.0.crate")" = crate ||
   { printf 'FAIL: the restored crate differs\n' >&2; cat -- "$fixture/home-restore.log" >&2; false; }
 printf lock-two > "$home_root/codex-rs/Cargo.lock"
