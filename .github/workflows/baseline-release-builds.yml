@@ -709,6 +709,7 @@ jobs:
           CACHE_TAG: ${{ steps.cache_inputs.outputs.tag }}
           CACHE_SEED_TAG: ${{ steps.cache_inputs.outputs.seed_tag }}
           CACHE_ENABLED: ${{ inputs.cache }}
+          CACHE_STATE: ${{ steps.cache_inputs.outputs.state }}
           TRACE_SIGNALS: ${{ inputs.trace_signals }}
           VERIFY_CLI_UNITS: ${{ inputs.verify_cli_units && matrix.bundle == 'primary' }}
           SELECTED_PACKAGES: ${{ inputs.packages }}
@@ -720,7 +721,9 @@ jobs:
           if [[ -n "$SELECTED_PACKAGES" ]]; then
             export RELEASE_PACKAGES="$SELECTED_PACKAGES"
           fi
-          if [[ "$CACHE_ENABLED" == true ]]; then
+          # An exact hit already holds every binary's outputs, so checkpointing it would re-upload the restored state.
+          if [[ "$CACHE_ENABLED" == true ]] \
+            && [[ "$(sed -n 's/^exact_hit=//p' "$CACHE_STATE" | tail -n 1)" != true ]]; then
             export RELEASE_CHECKPOINT_COMMAND="$RUNNER_TEMP/checkpoint-upstream-release.sh"
           fi
           # fit-build-resources.sh set CARGO_BUILD_JOBS from this runner's measured memory. Cold rebuilds of the heaviest
