@@ -76,6 +76,36 @@ public final class SourceInputChangesTest
 	}
 
 	/**
+	 * Spaces files that share a timestamp in path order, so that the newest file of a package does not depend on
+	 * directory order.
+	 *
+	 * @throws IOException if writing, change application, or cleanup fails
+	 */
+	@Test
+	public void separatesTiedTimestampsInPathOrder() throws IOException
+	{
+		try (Fixture fixture = new Fixture())
+		{
+			Path first = fixture.file("a.rs");
+			Path second = fixture.file("b.rs");
+			Path changedFirst = fixture.file("c.rs");
+			Path changedSecond = fixture.file("d.rs");
+			JsonNode previous = fixture.previous(Map.of("a.rs", "same", "b.rs", "same", "c.rs", "old", "d.rs", "old"),
+				Map.of("b.rs", fixture.nanos(BEFORE), "a.rs", fixture.nanos(BEFORE)));
+			SourceInputChanges.apply(fixture.scope, fixture.current(Map.of("a.rs", "same", "b.rs", "same", "c.rs", "new",
+				"d.rs", "new")), previous, Optional.empty(), CLOCK);
+			requireThat(Files.getLastModifiedTime(second).toInstant(), "second").
+				isEqualTo(NativeTimestampRange.expected(fixture.root, BEFORE));
+			requireThat(Files.getLastModifiedTime(first).toInstant(), "first").
+				isLessThan(Files.getLastModifiedTime(second).toInstant());
+			requireThat(Files.getLastModifiedTime(changedFirst).toInstant(), "changedFirst").
+				isEqualTo(NativeTimestampRange.expected(fixture.root, NOW));
+			requireThat(Files.getLastModifiedTime(changedSecond).toInstant(), "changedSecond").
+				isGreaterThan(Files.getLastModifiedTime(changedFirst).toInstant());
+		}
+	}
+
+	/**
 	 * Invalidates a reverted source if an interrupted build used a different version of that source.
 	 *
 	 * @throws IOException if fixture access or cleanup fails
