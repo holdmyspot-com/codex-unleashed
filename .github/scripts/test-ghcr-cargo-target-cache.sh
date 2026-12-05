@@ -621,6 +621,14 @@ test "$(cat "$CODEX_TEST_ORAS_REFUSE_FILE")" = 0
 test "$(wc -l < "$CODEX_TEST_ORAS_REFUSE_FILE.attempts")" -ge 2
 bash "$cache" pull-partial "$repository" "$rate_tag" "$fixture/rate-limited restored" rust-v0.164.0
 cmp "$release/codex" "$fixture/rate-limited restored/$target/release/codex"
+# GHCR answers some pushes with "unknown: unknown error" (run 47482731896's macOS arm workspace layer), which a repeat cures.
+export CODEX_TEST_ORAS_REFUSE_MESSAGE='Error from destination registry for "ghcr.io/example/cache@sha256:04a5": unknown: unknown error'
+unknown_tag="cargo-v3-$target-$(printf unknown-error | sha256sum | cut -d ' ' -f 1)"
+printf 1 > "$CODEX_TEST_ORAS_REFUSE_FILE"
+: > "$CODEX_TEST_ORAS_REFUSE_FILE.attempts"
+bash "$cache" push-partial "$repository" "$unknown_tag" "$fixture/source target" rust-v0.164.0 > "$fixture/unknown.log" 2>&1
+expect_log 'refused for a transient reason' "$fixture/unknown.log"
+expect_log 'cache_result=saved' "$fixture/unknown.log"
 unset CARGO_CACHE_RETRY_BASE_SECONDS
 
 if [[ "${CARGO_CACHE_PARTS:-}" != 1 ]]; then

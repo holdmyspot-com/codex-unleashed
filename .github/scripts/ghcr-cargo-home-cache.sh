@@ -70,7 +70,7 @@ oras_retry() {
       rm -f -- "$error_file"
       return 0
     fi
-    if ((attempt == 5)) || ! grep -Eiq 'toomanyrequests|too many requests|(^|[^0-9])429([^0-9]|$)|rate limit|retry-after|internal server error|bad gateway|service unavailable|gateway time-?out|status code 5[0-9]{2}|status: 5[0-9]{2}|http 5[0-9]{2}|stream error|protocol_error|internal_error|goaway|connection reset|connection refused|broken pipe|unexpected eof|i/o timeout|timed out|timeout|temporarily unavailable' "$error_file"; then
+    if ((attempt == 5)) || ! grep -Eiq 'toomanyrequests|too many requests|(^|[^0-9])429([^0-9]|$)|rate limit|retry-after|internal server error|bad gateway|service unavailable|gateway time-?out|status code 5[0-9]{2}|status: 5[0-9]{2}|http 5[0-9]{2}|stream error|protocol_error|internal_error|goaway|connection reset|connection refused|broken pipe|unexpected eof|i/o timeout|timed out|timeout|temporarily unavailable|unknown: unknown error' "$error_file"; then
       rm -f -- "$error_file"
       return "$status"
     fi

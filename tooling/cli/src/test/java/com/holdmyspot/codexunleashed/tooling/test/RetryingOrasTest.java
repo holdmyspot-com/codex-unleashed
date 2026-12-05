@@ -107,7 +107,8 @@ public final class RetryingOrasTest
 				{"response status code 500: Internal Server Error\n"},
 				{"stream error: stream ID 7; PROTOCOL_ERROR; received from peer\n"},
 				{"read tcp 10.1.0.4:443: connection reset by peer\n"},
-				{"net/http: TLS handshake timeout\n"}
+				{"net/http: TLS handshake timeout\n"},
+				{"Error from destination registry for \"ghcr.io/example/cache@sha256:04a5\": unknown: unknown error\n"}
 			};
 	}
 

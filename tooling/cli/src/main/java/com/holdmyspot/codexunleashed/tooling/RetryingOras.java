@@ -19,8 +19,9 @@ import static io.github.cowwoc.requirements13.java.DefaultJavaValidators.require
  * push replaces itself.
  * <p>
  * A failed command is retried, up to {@value #MAX_ATTEMPTS} attempts in all, only when its stderr reports a rate limit
- * ({@code 429}, {@code toomanyrequests}), a server error ({@code 5xx}) or a broken connection. Any other failure, such
- * as a missing reference, a denied token or a full disk, is returned at once. Each pause is the larger of the
+ * ({@code 429}, {@code toomanyrequests}), a server error ({@code 5xx}, or the {@code unknown: unknown error} that
+ * GHCR answers a push with) or a broken connection. Any other failure, such as a missing reference, a denied token or
+ * a full disk, is returned at once. Each pause is the larger of the
  * registry's {@code retry-after} and an exponential backoff from {@link #BASE_DELAY}, which grows with the attempt and
  * carries up to half again as much random jitter so that parallel jobs do not retry together. A pause never exceeds
  * {@link #MAX_DELAY}; a registry that asks to wait longer than {@link #MAX_RETRY_AFTER} is not waited for.
@@ -42,7 +43,7 @@ public final class RetryingOras implements CargoCacheParts.Oras
 		"rate limit|retry-after|internal server error|bad gateway|service unavailable|gateway time-?out|" +
 		"status code 5[0-9]{2}|status: 5[0-9]{2}|http 5[0-9]{2}|stream error|protocol_error|internal_error|goaway|" +
 		"connection reset|connection refused|broken pipe|unexpected eof|i/o timeout|timed out|timeout|" +
-		"temporarily unavailable");
+		"temporarily unavailable|unknown: unknown error");
 	/** The registry's {@code retry-after}, as a Go duration ({@code 11.6ms}) or a count of seconds. */
 	private static final Pattern RETRY_AFTER = Pattern.compile("(?i)retry-after:\\s*([0-9][0-9a-z.µμ]*)");
 	/** One component of a Go duration. */
