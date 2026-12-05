@@ -51,6 +51,10 @@ on:
         description: Optional SSH public key for dry-run package workers; connect to each selected worker before packaging
         type: string
         default: ""
+      cargo_fingerprint_log:
+        description: Dry runs only; make the package build log why Cargo recompiles each crate (CARGO_LOG fingerprint=info)
+        type: boolean
+        default: false
 
 # One run at a time per requested release and mode. The publish job adds a per-version group and re-checks the fork's
 # releases, because the version a scheduled run resolves is unknown until detection has run.
@@ -1278,6 +1282,12 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then binaries="$binaries bwrap"; fi
           read -r -a binary_list <<< "$binaries"
           bash "$CARGO_CACHE_SCRIPTS/release-compiled-cache.sh" restore pkg "${binary_list[@]}"
+
+      # Diagnostic only: Cargo prints the reason each unit is dirty. CARGO_LOG is not part of any cache key.
+      - name: Log why Cargo recompiles each crate
+        if: inputs.cargo_fingerprint_log && inputs.dry_run
+        shell: bash
+        run: echo 'CARGO_LOG=cargo::core::compiler::fingerprint=info' >> "$GITHUB_ENV"
 
       - name: Build and smoke-test upstream's package archives
         id: package
