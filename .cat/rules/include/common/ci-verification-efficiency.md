@@ -125,7 +125,11 @@ crate feeds, treat the missing cache as a defect and add or narrow one; do not a
 When reporting a build's duration,
 state whether it started cold, from a partial restore or from an exact hit, and how many crates it compiled. Count compiled crates with a pattern that matches Cargo's colored output, or
 set `CARGO_TERM_COLOR=never` first, and confirm the count against the cargo `Finished` time: a count of zero beside a
-build that took minutes means the count is wrong.
+build that took minutes means the count is wrong. A compile count is not the whole check: before calling any run fast
+or a cache fix proven, list every step's duration and the timestamps inside the slow ones, and compare each with the
+work it had to do. A step that had nothing to do but took more than a few seconds, a fixed delay repeated per command,
+or a self-test or download that repeats unchanged work is a defect to fix under the paragraph below, in the same turn
+it is found.
 
 Skip work that only reproduces what a job already restored. After an exact cache hit, do not checkpoint, save or upload
 the restored state again, and do not re-run any step whose outputs were part of the hit.
