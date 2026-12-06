@@ -286,6 +286,9 @@ jobs:
             restart-metadata/tooling/cli/src/main/java/com/holdmyspot/codexunleashed/tooling/{Main,CargoCacheKeys,CargoCacheParts,VerifyCargoLock}.java \
             > "$evidence/cache-wrapper-inputs.sha256"
           printf 'commit=%s\n' "$(cat "$evidence/upstream-commit")" >> "$GITHUB_OUTPUT"
+          # The transport self-test exercises only scripts and tooling from these two trees.
+          printf 'self_test_trees=%s-%s\n' "$(git -C restart-metadata rev-parse HEAD:.github)" \
+            "$(git -C restart-metadata rev-parse HEAD:tooling)" >> "$GITHUB_OUTPUT"
         env:
           DEBUG_PUBLIC_KEY: ${{ inputs.public_key }}
           UPSTREAM_COMMIT: ${{ inputs.upstream_commit }}
@@ -477,9 +480,35 @@ jobs:
           cp "$directory/.curlrc" "$directory/_curlrc"
           printf 'CURL_HOME=%s\n' "$directory" >> "$GITHUB_ENV"
 
+      # install-musl-build-tools.sh skips each OpenSSL and libcap build already under codex-musl-tools-<target>, so a
+      # restored directory leaves it only the apt installs. The key matches the release workflow's musl cache.
+      - name: Identify the musl build inputs
+        id: musl-inputs
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          printf 'image=%s\n' "$(printf '%s-%s' "${ImageOS:-unknown}" "${ImageVersion:-unknown}" | tr -c 'A-Za-z0-9_.\n-' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the musl build inputs
+        id: musl-restore
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/codex-musl-tools-${{ matrix.target }}
+          key: musl-inputs-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.musl-inputs.outputs.image }}-${{ matrix.target }}-${{ hashFiles('.github/scripts/install-musl-build-tools.sh', '.github/scripts/install-musl-openssl.sh') }}
+
       - name: Install upstream's musl build inputs
         if: runner.os == 'Linux'
         run: bash .github/scripts/install-musl-build-tools.sh
+
+      - name: Save the musl build inputs
+        if: runner.os == 'Linux' && steps.musl-restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/codex-musl-tools-${{ matrix.target }}
+          key: musl-inputs-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.musl-inputs.outputs.image }}-${{ matrix.target }}-${{ hashFiles('.github/scripts/install-musl-build-tools.sh', '.github/scripts/install-musl-openssl.sh') }}
 
       - name: Select upstream's musl entropy configuration
         if: runner.os == 'Linux'
@@ -537,13 +566,32 @@ jobs:
           url: ${{ runner.os == 'Windows' && 'https://github.com/oras-project/oras/releases/download/v1.3.1/oras_1.3.1_windows_amd64.zip' || '' }}
           checksum: ${{ runner.os == 'Windows' && '8cf69e46f966e592ad36261c05b8f59c02125743b7261c03f6badc3919b40cb0' || '' }}
 
-      - name: Verify native cache archive transport
+      # A passing self-test is recorded under the trees it exercised, so an unchanged rerun skips it.
+      - name: Look up an earlier pass of the cache transport self-test
+        id: self_test
         if: inputs.cache
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/cache-self-test-passed
+          key: cache-self-test-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.musl-inputs.outputs.image || runner.os }}-${{ steps.inputs.outputs.self_test_trees }}
+
+      - name: Verify native cache archive transport
+        if: inputs.cache && steps.self_test.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           CODEX_TEST_ORAS="$(command -v oras)" TMPDIR="$RUNNER_TEMP" bash "$RUNNER_TEMP/test-ghcr-cargo-target-cache.sh" 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/cache-transport-test.log"
           python3 "$RUNNER_TEMP/test-build-upstream-release.py" 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/build-stage-test.log"
           python3 "$RUNNER_TEMP/test-codex-tooling-launch.py" 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/codex-tooling-launch-test.log"
+          date -u +%FT%TZ > "$RUNNER_TEMP/cache-self-test-passed"
+
+      - name: Record the cache transport self-test pass
+        if: inputs.cache && steps.self_test.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/cache-self-test-passed
+          key: cache-self-test-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.musl-inputs.outputs.image || runner.os }}-${{ steps.inputs.outputs.self_test_trees }}
 
       - name: Log in to the GHCR cache
         if: inputs.cache
