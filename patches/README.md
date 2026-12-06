@@ -172,6 +172,7 @@ The release applies these patches in this order:
 158. [release-voice-runtime/tracked-change-report.patch](holdmyspot-com/codex-unleashed/release-voice-runtime/tracked-change-report.patch)
 159. [release-reproduction/package-build-limiter.patch](holdmyspot-com/codex-unleashed/release-reproduction/package-build-limiter.patch)
 160. [flaky-tests/windows-database-backup-rename-retry.patch](holdmyspot-com/codex-unleashed/flaky-tests/windows-database-backup-rename-retry.patch)
+161. [flaky-tests/shell-snapshot-cleanup-state-db.patch](holdmyspot-com/codex-unleashed/flaky-tests/shell-snapshot-cleanup-state-db.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 
