@@ -865,6 +865,10 @@ jobs:
           CACHE_STATE: ${{ steps.cache_inputs.outputs.state }}
         run: |
           set -euo pipefail
+          # An exact hit whose build still compiled a crate holds outputs Cargo would rebuild again, so it is saved anew.
+          if grep -qE '^ *Compiling ' <(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP"/baseline-evidence/cargo-build-*.log); then
+            printf 'exact_hit=false\n' | tee -a "$CACHE_STATE"
+          fi
           bash "$RUNNER_TEMP/cargo-cache-layers.sh" save "$CACHE_STATE" "$CARGO_TARGET_DIR" true \
             "$CARGO_CACHE_WORKSPACE_METADATA" 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/compiled-cache-save.log"
           grep -E '^saved_label=' "$CACHE_STATE" >> "$RUNNER_TEMP/baseline-evidence/compiled-cache-label.txt" || true
