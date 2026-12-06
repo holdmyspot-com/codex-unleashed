@@ -233,15 +233,52 @@ jobs:
 
       # The upstream checkout removes restart-metadata before the JDK action's post step.
       - name: Select the maintained tooling JDK
+        id: java
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: zulu
           java-version: 27.0.1
 
+      # Same key as .github/actions/setup-tooling, which this job cannot use: the upstream checkout deletes the action's
+      # directory before its post steps run.
+      - name: Identify the tooling runtime inputs
+        id: tooling_key
+        env:
+          JAVA_VERSION: ${{ steps.java.outputs.version }}
+        run: |
+          set -uo pipefail
+          key=""
+          tree="$(git -C restart-metadata rev-parse --verify --quiet HEAD:tooling 2>/dev/null)" || tree=""
+          dirty="$(git -C restart-metadata status --porcelain -- tooling 2>/dev/null)" || dirty="unknown"
+          script_hash="$(git hash-object -- restart-metadata/.github/scripts/setup-tooling.sh 2>/dev/null)" || script_hash=""
+          if [[ -n "$tree" && -z "$dirty" && -n "$script_hash" && -n "$JAVA_VERSION" ]]; then
+            key="tooling-runtime-clean-v1-${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS:-unknown}-jdk${JAVA_VERSION}-${tree}-${script_hash}"
+            key="${key//[,\/ ]/_}"
+          fi
+          printf 'value=%s\n' "$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the tooling runtime
+        id: tooling_restore
+        if: steps.tooling_key.outputs.value != ''
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/codex-tooling/build/runtime
+          key: ${{ steps.tooling_key.outputs.value }}
+
       - name: Build the tooling runtime
         env:
           TOOLING_ROOT: restart-metadata
+          TOOLING_RUNTIME_RESTORED: ${{ steps.tooling_restore.outputs.cache-hit == 'true' }}
         run: bash restart-metadata/.github/scripts/setup-tooling.sh
+
+      - name: Save the tooling runtime
+        if: steps.tooling_key.outputs.value != '' && steps.tooling_restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/codex-tooling/build/runtime
+          key: ${{ steps.tooling_key.outputs.value }}
 
       - name: Preserve restart inputs outside the source checkout
         id: inputs
@@ -296,8 +333,6 @@ jobs:
       - name: Preserve the cache helper before upstream checkout
         run: |
           set -euo pipefail
-          cp -R restart-metadata/tooling/cli "$RUNNER_TEMP/source-cache-helper"
-          cp restart-metadata/.github/scripts/maven-retry.sh "$RUNNER_TEMP/maven-retry.sh"
           mkdir -p "$RUNNER_TEMP/source-cache-temp"
           printf 'TMPDIR=%s\n' "$RUNNER_TEMP/source-cache-temp" >> "$GITHUB_ENV"
           (
@@ -343,16 +378,18 @@ jobs:
 
       # The helper's tests run once per release run in the unit-tests preflight job of upstream-auto-release.yml; this
       # job builds the runtime that its later steps run.
-      - name: Build the bundled cache helper
+      - name: Select the bundled cache helper
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/baseline-evidence"
           java -version 2> "$evidence/cache-helper-java-version.txt"
           mvn -version > "$evidence/cache-helper-maven-version.txt"
-          bash "$RUNNER_TEMP/maven-retry.sh" "$RUNNER_TEMP/source-cache-maven" -e -f "$RUNNER_TEMP/source-cache-helper/pom.xml" -Pruntime \
-            -DskipTests "-Dtooling.build.directory=$RUNNER_TEMP/source-cache-verification/build" \
-            "-Djava.io.tmpdir=$TMPDIR" package 2>&1 | tee "$evidence/cache-helper-build.log"
-          printf 'CODEX_SOURCE_CACHE_TOOL=%s\n' "$RUNNER_TEMP/source-cache-verification/build/runtime/bin/codex-tooling" >> "$GITHUB_ENV"
+          # The tooling runtime was built or restored from the same tooling/cli tree, so the helper reuses it.
+          tool="$CODEX_TOOLING"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            tool="$(cygpath -u "$tool")"
+          fi
+          printf 'CODEX_SOURCE_CACHE_TOOL=%s\n' "$tool" >> "$GITHUB_ENV"
 
       - name: Apply the selected downstream patches
         id: source
