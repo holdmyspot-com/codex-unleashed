@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { completeDraft, findCompletedDraft } from './draft-rehearsal-completion.mjs';
+import { completeDraft, draftTag, findCompletedDraft } from './draft-rehearsal-completion.mjs';
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const targets = [
@@ -103,4 +103,16 @@ test('a changed exact release ID invalidates the completion record', async () =>
   await completeDraft(request, completion, targets, api);
   release.id = 43;
   await assert.rejects(findCompletedDraft(rerun, targets, api), /differs from its original rehearsal/);
+});
+
+test('a draft that the API reports as untagged is identified by its marker or name', async () => {
+  const { request, rerun, tag, release, completion, api } = fixture();
+  release.tag_name = 'untagged-ed1d8647013d252baef4';
+  await completeDraft(request, completion, targets, api);
+  assert.equal(await findCompletedDraft(rerun, targets, api), tag);
+  release.body = 'Original notes';
+  release.name = 'Codex Unleashed ' + tag.slice('rust-v'.length);
+  assert.equal(draftTag(release), tag);
+  release.name = 'unrelated';
+  assert.equal(draftTag(release), 'untagged-ed1d8647013d252baef4');
 });

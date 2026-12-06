@@ -602,6 +602,52 @@ public final class UpstreamAutoReleaseTest
 	}
 
 	/**
+	 * A draft that GitHub reports as untagged still reserves its build number, and a rerun of its own request
+	 * resumes it.
+	 *
+	 * @throws IOException if the release fixtures cannot be accessed
+	 */
+	@Test
+	public void untaggedDraftReservesItsTag() throws IOException
+	{
+		Path root = Files.createTempDirectory("upstream-auto-release-untagged-");
+		try
+		{
+			String commit = "a".repeat(40);
+			String marker = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
+				"{\"tag\":\"rust-v0.167.0+1\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			String body = "<!-- cp9-draft-started:" + marker + " -->";
+			Path upstream = Files.writeString(root.resolve("upstream.json"), "[{\"tag_name\":\"rust-v0.167.0\"}]");
+			Path fork = root.resolve("fork.json");
+			Files.writeString(fork, "[{\"tag_name\":\"untagged-ed1d8647013d252baef4\",\"draft\":true," +
+				"\"name\":\"Codex Unleashed 0.167.0+1\",\"body\":\"" + body + "\"}]");
+			Result byMarker = invoke("detect", "--upstream-releases", upstream.toString(), "--fork-releases",
+				fork.toString());
+			requireThat(byMarker.output, "marker_tag").contains("tag=rust-v0.167.0+2");
+			Files.writeString(fork, "[{\"tag_name\":\"untagged-ed1d8647013d252baef4\",\"draft\":true," +
+				"\"name\":\"Codex Unleashed 0.167.0+3\",\"body\":\"\"}]");
+			Result byName = invoke("detect", "--upstream-releases", upstream.toString(), "--fork-releases",
+				fork.toString());
+			requireThat(byName.output, "name_tag").contains("tag=rust-v0.167.0+4");
+
+			Path assets = Files.createDirectory(root.resolve("assets"));
+			Files.writeString(assets.resolve("a.txt"), "a");
+			Path notes = Files.writeString(root.resolve("notes.md"), "Notes");
+			String[] request = publicationArguments(fork, assets, notes, commit, "b".repeat(40), "", "rust-v0.167.0+3");
+			String[] rehearsal = java.util.Arrays.copyOf(request, request.length + 2);
+			rehearsal[request.length] = "--draft-rehearsal";
+			rehearsal[request.length + 1] = "true";
+			Result foreign = invoke(rehearsal);
+			requireThat(foreign.status, "foreign_untagged_status").isEqualTo(1);
+			requireThat(foreign.diagnostics, "foreign_untagged_diagnostic").contains("different publication request");
+		}
+		finally
+		{
+			deleteTree(root);
+		}
+	}
+
+	/**
 	 * Builds command arguments for a publication scenario.
 	 *
 	 * @param releases operation input

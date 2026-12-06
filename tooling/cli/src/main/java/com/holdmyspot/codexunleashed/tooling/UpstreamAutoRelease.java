@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -40,6 +41,14 @@ public final class UpstreamAutoRelease
 	 * Implements the corresponding release workflow operation.
 	 */
 	private static final Pattern FORK_TAG = Pattern.compile("rust-v(\\d+)\\.(\\d+)\\.(\\d+)\\+(\\d+)");
+	/**
+	 * Matches the draft-started marker that records the tag of a draft rehearsal.
+	 */
+	private static final Pattern DRAFT_STARTED = Pattern.compile("<!-- cp9-draft-started:([A-Za-z0-9_-]+) -->");
+	/**
+	 * Matches the name of a draft release, which carries the fork version.
+	 */
+	private static final Pattern DRAFT_NAME = Pattern.compile("Codex Unleashed (\\d+\\.\\d+\\.\\d+\\+\\d+)");
 	/**
 	 * Implements the corresponding release workflow operation.
 	 */
@@ -176,8 +185,7 @@ public final class UpstreamAutoRelease
 		List<List<Integer>> published = new ArrayList<>();
 		for (JsonNode release : fork)
 		{
-			String tag = string(release, "tag_name");
-			Version releaseVersion = forkVersion(tag);
+			Version releaseVersion = forkVersion(forkReleaseTag(scope, release));
 			if (releaseVersion == null)
 				continue;
 			if (releaseVersion.parts.equals(candidate.parts))
@@ -225,6 +233,49 @@ public final class UpstreamAutoRelease
 		writeFields(out, Map.of("action", action, "reason", reason, "version", version, "build", build.toString(),
 			"tag", tag, "release_name", version + "+" + build, "upstream_tag", candidate.tag),
 			List.of("action", "reason", "version", "build", "tag", "release_name", "upstream_tag"));
+	}
+
+	/**
+	 * Returns the fork release tag that a release record names. GitHub reports a draft whose Git tag does not exist
+	 * with an {@code untagged-*} tag_name, so a draft falls back to the tag in its draft-started marker, then to the
+	 * version in its name.
+	 *
+	 * @param scope the JSON services
+	 * @param release a fork release record
+	 * @return the tag, or the record's {@code tag_name} if no fork tag can be determined
+	 */
+	private static String forkReleaseTag(ToolingScope scope, JsonNode release)
+	{
+		String tag = string(release, "tag_name");
+		if (forkVersion(tag) != null || !bool(release, "draft", false))
+			return tag;
+		String body = text(release, "body");
+		if (body != null)
+		{
+			Matcher marker = DRAFT_STARTED.matcher(body);
+			if (marker.find())
+			{
+				try
+				{
+					String recorded = text(scope.getJsonMapper().readTree(
+						new String(Base64.getUrlDecoder().decode(marker.group(1)), StandardCharsets.UTF_8)), "tag");
+					if (recorded != null && forkVersion(recorded) != null)
+						return recorded;
+				}
+				catch (IllegalArgumentException | tools.jackson.core.JacksonException _)
+				{
+					// A malformed marker falls back to the release name.
+				}
+			}
+		}
+		String name = text(release, "name");
+		if (name != null)
+		{
+			Matcher named = DRAFT_NAME.matcher(name);
+			if (named.matches() && forkVersion("rust-v" + named.group(1)) != null)
+				return "rust-v" + named.group(1);
+		}
+		return tag;
 	}
 
 	/**
@@ -422,7 +473,7 @@ public final class UpstreamAutoRelease
 		List<JsonNode> matches = new ArrayList<>();
 		for (JsonNode release : releases)
 		{
-			String releaseTag = string(release, "tag_name");
+			String releaseTag = forkReleaseTag(scope, release);
 			Version releaseVersion = forkVersion(releaseTag);
 			if (releaseTag.equals(tag))
 				matches.add(release);

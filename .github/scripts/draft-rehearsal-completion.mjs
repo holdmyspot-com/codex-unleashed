@@ -28,13 +28,31 @@ function readMarker(body, name) {
   return JSON.parse(Buffer.from(matches[0][1], 'base64url').toString('utf8'));
 }
 
+const FORK_TAG = /^rust-v\d+\.\d+\.\d+\+[1-9][0-9]*$/;
+
+/**
+ * Returns a draft's fork tag. GitHub reports a draft without a Git tag as `untagged-*`, so the tag comes from
+ * `tag_name` when valid, else from the draft-started marker, else from the release name.
+ */
+export function draftTag(release) {
+  if (FORK_TAG.test(release.tag_name)) return release.tag_name;
+  try {
+    const tag = readMarker(release.body, 'started')?.tag;
+    if (typeof tag === 'string' && FORK_TAG.test(tag)) return tag;
+  } catch {
+    // A malformed marker falls back to the release name.
+  }
+  const named = /^Codex Unleashed (\d+\.\d+\.\d+\+[1-9][0-9]*)$/.exec(release.name ?? '');
+  return named ? `rust-v${named[1]}` : release.tag_name;
+}
+
 function requestMatches(record, request) {
   return record?.head === request.head && record.upstreamTag === request.upstreamTag &&
     record.upstreamSha === request.upstreamSha;
 }
 
 function assertDraftIdentity(release, start) {
-  if (release.draft !== true || release.tag_name !== start.tag || release.target_commitish !== start.head ||
+  if (release.draft !== true || draftTag(release) !== start.tag || release.target_commitish !== start.head ||
       !start.tag.startsWith(`${start.upstreamTag}+`) ||
       !ID.test(start.tag.slice(start.upstreamTag.length + 1)) || !ID.test(start.runId)) {
     throw new Error('Retained draft does not match its original rehearsal identity');
@@ -93,7 +111,7 @@ async function verifyAssets(release, completion, api) {
 /** Checks the prior draft and its original hosted evidence before returning a no-op tag. */
 export async function findCompletedDraft(request, targets, api) {
   const drafts = (await api.releases()).filter(release => release.draft === true &&
-    release.target_commitish === request.head && release.tag_name.startsWith(`${request.upstreamTag}+`));
+    release.target_commitish === request.head && draftTag(release).startsWith(`${request.upstreamTag}+`));
   const matching = drafts.map(release => ({ release, start: readMarker(release.body, 'started') }))
     .filter(({ start }) => requestMatches(start, request));
   if (matching.length > 1) throw new Error('Multiple draft rehearsals match this release identity');

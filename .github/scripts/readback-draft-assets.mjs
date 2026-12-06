@@ -7,6 +7,7 @@ import { lstat, mkdtemp, open, readdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { draftTag } from './draft-rehearsal-completion.mjs';
 
 const run = promisify(execFile);
 const OPTIONS = ['repo', 'release-id', 'tag', 'expected-assets', 'output'];
@@ -78,7 +79,7 @@ export async function readbackDraftAssets({ repo, releaseId, tag, expectedAssets
   const endpoint = `repos/${repo}/releases`;
   const release = await api.metadata(`${endpoint}/${releaseId}`);
   if (!Number.isSafeInteger(release?.id) || String(release.id) !== releaseId ||
-      release.draft !== true || release.tag_name !== tag) {
+      release.draft !== true || draftTag(release) !== tag) {
     throw new Error('The supplied ID does not identify the expected draft release');
   }
 
