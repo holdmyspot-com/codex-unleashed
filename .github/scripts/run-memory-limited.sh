@@ -73,7 +73,9 @@ run_linux() {
   # every supplementary group.
   local groups
   groups="$(id -G | tr ' ' ',')"
-  sudo systemd-run --scope --quiet --collect --unit="$unit" -p MemoryMax="${limit_mib}M" \
+  # A build at its limit swaps heavily; low CPU and I/O weights keep the runner's own processes responsive meanwhile,
+  # since hosted runners that stopped answering were lost mid-build with no logs.
+  sudo systemd-run --scope --quiet --collect --unit="$unit" -p MemoryMax="${limit_mib}M" -p CPUWeight=20 -p IOWeight=20 \
     --working-directory="$PWD" \
     -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --groups="$groups" \
     bash -c 'mapfile -d "" -t items < "$1"; exec env -i "${items[@]}"' memory-limited "$work/command" || status=$?
