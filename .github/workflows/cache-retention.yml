@@ -126,11 +126,12 @@ jobs:
             [ -n "$package" ] || continue
             policy_args=()
             if [[ "$policy" == release-alias ]]; then policy_args+=(--require-release-alias); fi
+            # Versions pushed while the inventory was paged shift later pages, so one version can be listed twice.
             jq -n \
               --slurpfile releases "$evidence/upstream-releases.jsonl" \
               --slurpfile versions "$evidence/versions-$package.jsonl" \
               --rawfile protected "$evidence/protected-refs.txt" \
-              '{releases: $releases, package_versions: $versions,
+              '{releases: $releases, package_versions: ($versions | unique_by(.id)),
                 protected_upstream_refs: ($protected | split("\n") | map(select(length > 0)) | unique)}' \
               | "$helper" plan-ghcr-retention "${policy_args[@]}" > "$evidence/plan-$package.json"
             jq -r '.retained_releases[]' "$evidence/plan-$package.json" >> "$evidence/retained-releases.txt"
