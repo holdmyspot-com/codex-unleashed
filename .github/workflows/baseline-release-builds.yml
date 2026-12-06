@@ -323,8 +323,8 @@ jobs:
             restart-metadata/tooling/cli/src/main/java/com/holdmyspot/codexunleashed/tooling/{Main,CargoCacheKeys,CargoCacheParts,VerifyCargoLock}.java \
             > "$evidence/cache-wrapper-inputs.sha256"
           printf 'commit=%s\n' "$(cat "$evidence/upstream-commit")" >> "$GITHUB_OUTPUT"
-          # The transport self-test exercises only scripts and tooling from these two trees.
-          printf 'self_test_trees=%s-%s\n' "$(git -C restart-metadata rev-parse HEAD:.github)" \
+          # The transport self-test exercises only these scripts and tooling, plus the ORAS version its cache key names.
+          printf 'self_test_trees=%s-%s\n' "$(git -C restart-metadata rev-parse HEAD:.github/scripts)" \
             "$(git -C restart-metadata rev-parse HEAD:tooling)" >> "$GITHUB_OUTPUT"
         env:
           DEBUG_PUBLIC_KEY: ${{ inputs.public_key }}
@@ -611,7 +611,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/cache-self-test-passed
-          key: cache-self-test-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.musl-inputs.outputs.image || runner.os }}-${{ steps.inputs.outputs.self_test_trees }}
+          key: cache-self-test-v1-oras1.3.1-${{ runner.os }}-${{ runner.arch }}-${{ steps.musl-inputs.outputs.image || runner.os }}-${{ steps.inputs.outputs.self_test_trees }}
 
       - name: Verify native cache archive transport
         if: inputs.cache && steps.self_test.outputs.cache-hit != 'true'
@@ -628,7 +628,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/cache-self-test-passed
-          key: cache-self-test-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.musl-inputs.outputs.image || runner.os }}-${{ steps.inputs.outputs.self_test_trees }}
+          key: cache-self-test-v1-oras1.3.1-${{ runner.os }}-${{ runner.arch }}-${{ steps.musl-inputs.outputs.image || runner.os }}-${{ steps.inputs.outputs.self_test_trees }}
 
       - name: Log in to the GHCR cache
         if: inputs.cache
