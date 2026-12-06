@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
+const RETRY_DELAYS_MS = [5_000, 15_000, 45_000];
 const WORKFLOW = '.github/workflows/upstream-auto-release.yml';
 const SHA = /^[0-9a-f]{40}$/;
 const DIGEST = /^[0-9a-f]{64}$/;
@@ -137,12 +138,22 @@ export async function completeDraft(request, completion, targets, api) {
   if (!existing) await api.updateBody(completion.releaseId, `${release.body.trimEnd()}\n\n${marker('completed', record)}\n`);
 }
 
-function github(repo) {
+export function github(repo) {
+  // GitHub answers some requests with a transient server error (HTTP 502 failed rehearsal run 47611400039's completion);
+  // every request here is a read or a PATCH that sets the same body, so repeating one is safe.
   async function bytes(endpoint, ...args) {
-    const { stdout } = await run('gh', ['api', endpoint, ...args], {
-      encoding: 'buffer', maxBuffer: 16 * 1024 * 1024
-    });
-    return stdout;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const { stdout } = await run('gh', ['api', endpoint, ...args], {
+          encoding: 'buffer', maxBuffer: 16 * 1024 * 1024
+        });
+        return stdout;
+      } catch (error) {
+        const transient = /HTTP (5\d\d|429)/.test(String(error.stderr ?? error.message));
+        if (!transient || attempt >= RETRY_DELAYS_MS.length + 1) throw error;
+        await new Promise(resolve => setTimeout(resolve, RETRY_DELAYS_MS[attempt - 1]));
+      }
+    }
   }
   async function json(endpoint, ...args) {
     return JSON.parse(await bytes(endpoint, ...args));
