@@ -53,7 +53,10 @@ run_linux() {
     echo -1000 | sudo tee "/proc/$runner_pid/oom_score_adj" > /dev/null || true
   done
   printf 'Memory limit: %d MiB of %d MiB RAM, swap allowed\n' "$limit_mib" "$total_mib"
-  (while sleep "$sample_seconds"; do
+  # The sampler ends its sleep when stopped: an orphaned sleep would hold the caller's stdout open, so a command that
+  # finishes at once would still wait out the sample period.
+  (trap 'kill "$pause" 2>/dev/null; exit 0' TERM
+  while sleep "$sample_seconds" & pause=$!; wait "$pause"; do
     peak="$(cat "$cgroup/memory.peak" 2>/dev/null || echo 0)"
     printf '%s\n' "$peak" > "$work/peak"
     printf 'memory-sample %s scope=%dMiB peak=%dMiB %s\n' "$(date -u +%H:%M:%S)" \
