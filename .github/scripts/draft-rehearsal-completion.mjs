@@ -165,7 +165,8 @@ export function github(repo) {
     release: id => json(`${releases}/${id}`),
     releases: async () => (await json(`${releases}?per_page=100`, '--paginate', '--slurp')).flat(),
     workflow: id => json(`${runs}/${id}`),
-    jobs: async id => (await json(`${runs}/${id}/jobs?filter=latest&per_page=100`, '--paginate', '--slurp'))
+    // GitHub fails a 100-job page of a large rehearsal run with HTTP 502 every time (run 47611400039); 30 succeeds.
+    jobs: async id => (await json(`${runs}/${id}/jobs?filter=latest&per_page=30`, '--paginate', '--slurp'))
       .flatMap(page => page.jobs),
     asset: id => bytes(`${releases}/assets/${id}`, '-H', 'Accept: application/octet-stream'),
     async updateBody(id, body) {
