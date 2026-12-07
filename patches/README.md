@@ -174,6 +174,7 @@ The release applies these patches in this order:
 160. [flaky-tests/windows-database-backup-rename-retry.patch](holdmyspot-com/codex-unleashed/flaky-tests/windows-database-backup-rename-retry.patch)
 161. [flaky-tests/shell-snapshot-cleanup-state-db.patch](holdmyspot-com/codex-unleashed/flaky-tests/shell-snapshot-cleanup-state-db.patch)
 162. [flaky-tests/exec-test-websocket-refusal.patch](holdmyspot-com/codex-unleashed/flaky-tests/exec-test-websocket-refusal.patch)
+163. [flaky-tests/macos-x86-64-cpu-bound-test-timeouts.patch](holdmyspot-com/codex-unleashed/flaky-tests/macos-x86-64-cpu-bound-test-timeouts.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 
