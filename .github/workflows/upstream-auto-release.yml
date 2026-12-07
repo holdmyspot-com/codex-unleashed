@@ -149,6 +149,10 @@ jobs:
     needs: unit-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # GitHub lists draft releases only to a token that can write contents. Without them, detect would reuse the build
+    # number of an existing draft.
+    permissions:
+      contents: write
     outputs:
       action: ${{ steps.detect.outputs.action }}
       reason: ${{ steps.detect.outputs.reason }}
