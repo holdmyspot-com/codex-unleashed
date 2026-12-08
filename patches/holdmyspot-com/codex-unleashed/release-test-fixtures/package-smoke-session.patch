@@ -1,0 +1,40 @@
+From eaf04ad283580df30eded97d1bd9a86a49ce3a86 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Tue, 1 Dec 2026 09:43:58 -0500
+Subject: [PATCH] Wait for packaged code-mode command completion
+
+---
+ .../codex_package/smoke_tests/test_codex_package.py | 13 ++++++++++---
+ 1 file changed, 10 insertions(+), 3 deletions(-)
+
+diff --git a/scripts/codex_package/smoke_tests/test_codex_package.py b/scripts/codex_package/smoke_tests/test_codex_package.py
+index c3cb0df578..0d44f2f084 100644
+--- a/scripts/codex_package/smoke_tests/test_codex_package.py
++++ b/scripts/codex_package/smoke_tests/test_codex_package.py
+@@ -419,8 +419,15 @@ def test_app_server_runs_code_mode_through_python_sdk(
+                         "call_id": "package-smoke",
+                         "name": "exec",
+                         "input": (
+-                            "text(JSON.stringify(await tools.exec_command("
+-                            f"{json.dumps(exec_arguments)})))"
++                            f"let result = await tools.exec_command({json.dumps(exec_arguments)});"
++                            "let output = result.output;"
++                            "for (let attempt = 0; result.session_id != null && attempt < 5; attempt++) {"
++                            "  result = await tools.write_stdin({"
++                            "    session_id: result.session_id, chars: '', yield_time_ms: 10000"
++                            "  });"
++                            "  output += result.output;"
++                            "}"
++                            "text(JSON.stringify({...result, output}));"
+                         ),
+                     },
+                 },
+@@ -451,7 +458,7 @@ def test_app_server_runs_code_mode_through_python_sdk(
+         )
+     execution = json.loads(output)
+     execution_output = execution["output"]
+-    assert execution["exit_code"] == 0, execution_output
++    assert execution.get("exit_code") == 0, execution
+     assert "ripgrep" in execution_output, execution_output
+ 
+     # Each entrypoint must execute the ripgrep bundled in its own package.

@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Wed, 2 Dec 2026 18:08:46 -0500
+Subject: [PATCH] Close the client before waiting for the oversized-exchange
+ server thread
+
+The oversized exchange test serves a 384 KiB token response from a tiny_http
+thread, and the client rejects it after reading 64 KiB. The test then joined
+the server thread while still holding the auth that owns the client and its
+current-thread runtime. That runtime drives the connection's task only inside
+block_on, so after the client returned its error the socket stayed open and
+nothing read it. Once the loopback buffers filled, the server's write blocked,
+the join never returned and nextest ended the test at its 60 second timeout
+on both tries.
+
+The test now drops the auth before the join. Closing the connection makes the
+server's write fail, which the server thread already ignores, so the thread
+ends whatever the scheduler or the loopback buffer sizes do.
+---
+ codex-rs/responses-api-proxy/src/auth_tests.rs | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/codex-rs/responses-api-proxy/src/auth_tests.rs b/codex-rs/responses-api-proxy/src/auth_tests.rs
+index c8fb755af5..d704675ede 100644
+--- a/codex-rs/responses-api-proxy/src/auth_tests.rs
++++ b/codex-rs/responses-api-proxy/src/auth_tests.rs
+@@ -252,6 +252,11 @@ fn oversized_exchange_never_becomes_a_cached_credential() {
+         unreachable!()
+     };
+     assert!(state.lock().unwrap().cached.is_none());
++    // The client stops reading after 64 KiB of the 384 KiB response, but its connection task runs
++    // only while the runtime is driven, so the socket stays open and the server's write blocks
++    // once the loopback buffers fill. Dropping the auth closes the connection, which fails that
++    // write and lets the server thread end.
++    drop(auth);
+     worker.join().unwrap();
+ }
+ 
+-- 
+2.43.0
+

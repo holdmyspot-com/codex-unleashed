@@ -1,0 +1,33 @@
+{
+  "failed": [
+    "codex-core exec::tests::process_exec_tool_call_preserves_full_buffer_capture_policy::with_expiration",
+    "codex-core::all suite::exec_policy::powershell_independent_literal_commands_preserve_url_launch_checks",
+    "codex-core::all suite::subagent_notifications::subagent_stop_replaces_stop_and_skips_internal_subagents",
+    "codex-core::all suite::unified_exec::exec_command_uses_installed_environment_shell_policy_with_explicit_overrides",
+    "codex-core::all suite::unified_exec_mxc_powershell::mxc_exec_command_starts_powershell::unreadable_ancestor",
+    "codex-exec-server::capability_discovery sandboxed_discovery_batches_roots_without_combining_different_permissions",
+    "codex-exec-server::exec_process windows_sandbox::tmpdir_uses_command_environment_over_rpc::mxc",
+    "codex-tui app::sidebar_subagents::status::tests::opens_agent_transcript_beside_parent_and_returns_to_chooser",
+    "codex-tui markdown_render::inline_directives::tests::file_citation_after_local_link_soft_break_starts_a_new_line_snapshot",
+    "codex-tui pets::tests::kitty_local_file_pet_image_uses_file_reference_without_inline_payload",
+    "codex-v8-poc tests::sandbox_feature_matches_linked_v8",
+    "codex-windows-sandbox unified_exec::tests::legacy_capture_cancellation_terminates_descendants_without_timeout",
+    "codex-windows-sandbox unified_exec::tests::legacy_non_tty_powershell_interrupt_terminates_process",
+    "codex-windows-sandbox unified_exec::tests::legacy_tty_powershell_emits_output_and_accepts_input"
+  ],
+  "platform": "windows-aarch64",
+  "runner": "nextest",
+  "tests_executed": 23981,
+  "timed_out": [
+    "codex-app-server-daemon update_loop::tests::powershell_installer_is_noninteractive_and_reports_script_failure",
+    "codex-cli::worktree interactive_worktree_start_and_fork_bind_owner_before_turn",
+    "codex-core client::tool_metadata::tests::message_budget_removes_residual_values_and_markers_when_ordinary_input_fits",
+    "codex-core compact::tests::local_compaction_retries_preserve_instructions_and_tool_metadata::metadata_enabled",
+    "codex-core::all suite::code_mode::code_mode_excludes_mcp_servers_using_their_configured_identity",
+    "codex-core::windows_sandbox repository_skills_tests::windows_elevated_repository_skills_enforce_cached_read_denials",
+    "codex-shell-command command_safety::powershell_parser::tests::parser_process_rejects_named_blocks",
+    "codex-shell-command command_safety::powershell_parser::tests::parser_process_rejects_stop_parsing_forms",
+    "codex-shell-command command_safety::powershell_parser::tests::parser_process_rejects_using_statements"
+  ],
+  "upstream_commit": "3d86e43b075adeba2193ec5c22ac92f55afd82e6"
+}

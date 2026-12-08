@@ -1,0 +1,15 @@
+[package]
+name = "wine-exec-server-test-support"
+version.workspace = true
+edition = "2024"
+license.workspace = true
+
+[lib]
+path = "../../exec-server/testing/wine_exec_server.rs"
+doctest = false
+
+[dependencies]
+anyhow = { workspace = true }
+codex-utils-cargo-bin = { workspace = true }
+tokio = { workspace = true, features = ["io-util"] }
+wine-test-support = { path = "../wine-test-support" }

@@ -32,7 +32,7 @@ class ReleaseDebugPreparationTest(unittest.TestCase):
 
     def test_staged_action_executes_without_changing_upstream_inventory(self):
         """The staged local action runs while Git continues to report only its original source."""
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             repository,source,evidence=self.fixture(Path(tmp))
             result=self.prepare(repository,source,evidence)
             self.assertEqual(result.returncode,0,result.stderr)
@@ -45,7 +45,7 @@ class ReleaseDebugPreparationTest(unittest.TestCase):
     def test_existing_action_and_stale_readiness_are_rejected(self):
         """Preparation cannot overwrite upstream action files or trust an earlier readiness signal."""
         for conflict in ['action','readiness']:
-            with self.subTest(conflict=conflict),tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as tmp:
+            with self.subTest(conflict=conflict),tempfile.TemporaryDirectory() as tmp:
                 repository,source,evidence=self.fixture(Path(tmp))
                 if conflict=='action':
                     action=repository/'.github/actions/debug-failed-runner';action.mkdir(parents=True)
@@ -61,7 +61,7 @@ class ReleaseDebugPreparationTest(unittest.TestCase):
 
     def test_client_barrier_preserves_state_until_actual_ready_signal(self):
         """The release waits with partial outputs intact until the connected client publishes readiness."""
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             repository,source,evidence=self.fixture(Path(tmp))
             prepared=self.prepare(repository,source,evidence)
             self.assertEqual(prepared.returncode,0,prepared.stderr)
@@ -82,7 +82,7 @@ class ReleaseDebugPreparationTest(unittest.TestCase):
 
     def test_windows_runner_paths_are_converted_before_staging(self):
         """Windows runner path records reach the same Git Bash staging boundary after cygpath conversion."""
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             repository,source,evidence=self.fixture(root)
             commands=root/'commands';commands.mkdir()
@@ -104,7 +104,7 @@ class ReleaseDebugPreparationTest(unittest.TestCase):
         steps=workflow['jobs']['build']['steps']
         staging=next((step for step in steps if step.get('name')=='Prepare retained release worker'),None)
         self.assertIsNotNone(staging,'Workflow has no retained-worker preparation')
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             repository,source,evidence=self.fixture(root)
             source.rename(root/'release-debug-action')
@@ -125,7 +125,7 @@ class WorkflowSelectionTest(unittest.TestCase):
         import yaml
         workflow=yaml.load((SCRIPTS.parent/'workflows/baseline-release-builds.yml').read_text(),Loader=yaml.BaseLoader)
         step=workflow['jobs']['select']['steps'][-1]
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             output=Path(tmp)/'output'
             environment=dict(os.environ,CACHE_ENABLED='false',CACHE_HIT_REQUIRED='false',SELECTED_TARGET=target,
                 VERIFY_INVALIDATION='false',TRACE_SIGNALS='false',

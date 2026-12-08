@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Wed, 2 Dec 2026 04:40:00 +0000
+Subject: [PATCH] Send the daybreak exec tests straight to HTTP instead of
+ retrying WebSocket
+
+The daybreak tests run five or six `codex-exec` processes each against a
+wiremock server from `start_mock_server`, which answers the Responses
+WebSocket upgrade with 404. Each process retried the upgrade before it fell
+back to HTTP, so every process took about 7 seconds instead of about 0.4, and
+exec_resumes_and_forks_the_saved_daybreak_choice and
+exec_resolves_daybreak_for_api_keys_and_allows_an_off_override took 33 to 47
+seconds on an Intel macOS runner and exceeded nextest's 60 second limit under
+load. The shared fixture now uses `start_sse_server`, which refuses the
+upgrade with 426 so that each process selects HTTP at once, as the resume
+tests already do.
+---
+ codex-rs/exec/tests/suite/daybreak.rs | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/exec/tests/suite/daybreak.rs b/codex-rs/exec/tests/suite/daybreak.rs
+index 3faf58d8cd..b412d0d367 100644
+--- a/codex-rs/exec/tests/suite/daybreak.rs
++++ b/codex-rs/exec/tests/suite/daybreak.rs
+@@ -162,7 +162,9 @@ async fn exec_custom_provider_daybreak_uses_capability() -> anyhow::Result<()> {
+ async fn configured_daybreak_exec() -> anyhow::Result<(TestCodexExecBuilder, wiremock::MockServer)>
+ {
+     let test = test_codex_exec();
+-    let server = responses::start_mock_server().await;
++    // Each test runs several `codex-exec` processes. Refusing the WebSocket upgrade with 426 sends
++    // each one straight to HTTP instead of retrying the upgrade, which took seconds per process.
++    let server = responses::start_sse_server().await;
+     let token = concat!(
+         "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.",
+         "eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9wbGFuX3R5cGUiOiJlbnRlcnByaXNlIiwiY2hhdGdwdF9hY2NvdW50X2lkIjoid29ya3NwYWNlIn19.",
+-- 
+2.43.0
+

@@ -1,0 +1,37 @@
+From 23145af1c029aee694617ac71dff5712708b1f69 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Tue, 1 Dec 2026 00:36:09 -0500
+Subject: [PATCH] Apply PowerShell parser scheduling to the archived tests
+
+---
+ codex-rs/.config/nextest.toml | 8 +++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
+index 1de5ebd6f3..e78198fad5 100644
+--- a/codex-rs/.config/nextest.toml
++++ b/codex-rs/.config/nextest.toml
+@@ -69,15 +69,15 @@ max-threads = 1
+ [test-groups.windows_process_heavy]
+ max-threads = 2
+ 
+-[test-groups.windows_arm64_powershell_parser]
++[test-groups.windows_powershell_parser]
+ max-threads = 1
+ 
+ [[profile.default.overrides]]
+-# Each parser test starts a PowerShell availability probe and a parser child.
+-# Run them one at a time on Windows ARM64 to avoid concurrent startup stalls.
+-platform = { target = 'aarch64-pc-windows-msvc' }
++# These Windows-only tests each start a PowerShell probe and a parser child.
+ filter = 'package(=codex-shell-command) & test(/^command_safety::powershell_parser::tests::parser_process_/)'
+-test-group = 'windows_arm64_powershell_parser'
++test-group = 'windows_powershell_parser'
++# Windows PowerShell 5.1 can take about 24 s to start under full-suite load, and each test starts it twice.
++slow-timeout = { period = "1m", terminate-after = 4 }
+ 
+ [[profile.default.overrides]]
+ # Do not add new tests here
+-- 
+2.43.0
+

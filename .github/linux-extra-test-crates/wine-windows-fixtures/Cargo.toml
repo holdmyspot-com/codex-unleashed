@@ -1,0 +1,21 @@
+# Windows executables that the Wine tests run. Build this package for a Windows target; it links only
+# codex-exec-server, as upstream's fixture does.
+[package]
+name = "wine-windows-fixtures"
+version.workspace = true
+edition = "2024"
+license.workspace = true
+
+[[bin]]
+name = "exec-server"
+path = "../../exec-server/testing/exec_server.rs"
+
+[[bin]]
+name = "wine-smoke"
+path = "../../../bazel/rules/testing/wine/fixtures/windows_smoke.rs"
+
+[dependencies]
+codex-exec-server = { workspace = true }
+codex-http-client = { workspace = true }
+codex-utils-pty = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread"] }

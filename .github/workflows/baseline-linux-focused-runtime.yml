@@ -46,6 +46,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
+      - name: Build the tooling runtime
+        uses: ./.github/actions/setup-tooling
+
       - name: Read exact source and runner selection
         id: source
         run: |
@@ -70,6 +76,12 @@ jobs:
 
       - name: Own build state through later remote-session cleanup
         uses: ./.github/actions/focused-runtime-storage
+
+      # The retained client builds and runs the test through its own shell, so run-memory-limited.sh cannot wrap that
+      # command. Sizing adds swap and caps Cargo's jobs for it, and the guard step keeps the runner out of the OOM killer's
+      # choice and streams memory samples into the live log.
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply test "${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE}"
 
       - name: Match upstream's daemon-test hashing optimization
         run: |
@@ -147,7 +159,7 @@ jobs:
         run: |
           set -euo pipefail
           # Retries from a mirror outside ubuntu.com when the image's Ubuntu servers fail.
-          sudo python3 -I .github/scripts/apt-install-with-fallback.py build-essential pkg-config libcap-dev libasound2-dev bubblewrap bison flex strace
+          sudo bash "$CODEX_TOOLING" apt-install-with-fallback build-essential pkg-config libcap-dev libasound2-dev bubblewrap bison flex strace
           {
             uname -a
             nproc
@@ -378,3 +390,8 @@ jobs:
           path: ${{ env.FOCUSED_RUNTIME }}/evidence
           retention-days: 3
           if-no-files-found: error
+
+      - name: Remove the job-owned tooling runtime
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/codex-tooling"

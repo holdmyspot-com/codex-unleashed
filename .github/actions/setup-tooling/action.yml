@@ -1,0 +1,74 @@
+name: Set up Java tooling runtime
+description: >-
+  Provide the Codex tooling launcher in job-owned temporary state, restoring the runtime that an earlier job built from
+  the same tooling sources, JDK and runner image, and saving it after a build
+inputs:
+  tooling-root:
+    description: Checkout that holds tooling/cli, when it is not the workspace root
+    default: ${{ github.workspace }}
+runs:
+  using: composite
+  steps:
+    - name: Select the maintained tooling JDK
+      id: java
+      uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      with:
+        distribution: zulu
+        java-version: 27.0.1
+
+    # The runtime is built from an empty build directory, so its entries carry the clean label. The key covers every
+    # input of the build: the committed tooling tree (tooling/cli and its quality configuration), the installed JDK that
+    # jlink copies into the runtime, the runner image and architecture, and the setup script that fixes the Maven
+    # arguments. A checkout with uncommitted tooling changes, or without readable git metadata, gets no key and builds.
+    - name: Identify the tooling runtime inputs
+      id: key
+      shell: bash
+      env:
+        TOOLING_ROOT: ${{ inputs.tooling-root }}
+        JAVA_VERSION: ${{ steps.java.outputs.version }}
+        SETUP_SCRIPT: ${{ github.action_path }}/../../scripts/setup-tooling.sh
+      run: |
+        set -uo pipefail
+        key=""
+        tree="$(git -C "$TOOLING_ROOT" rev-parse --verify --quiet HEAD:tooling 2>/dev/null)" || tree=""
+        dirty="$(git -C "$TOOLING_ROOT" status --porcelain -- tooling 2>/dev/null)" || dirty="unknown"
+        script_hash="$(git hash-object -- "$SETUP_SCRIPT" 2>/dev/null)" || script_hash=""
+        if [[ -n "$tree" && -z "$dirty" && -n "$script_hash" && -n "$JAVA_VERSION" ]]; then
+          key="tooling-runtime-clean-v1-${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS:-unknown}-jdk${JAVA_VERSION}-${tree}-${script_hash}"
+          key="${key//[,\/ ]/_}"
+        else
+          echo "::warning::Tooling runtime cache disabled: the tooling tree is uncommitted or its git metadata is unavailable; the runtime is built."
+        fi
+        printf 'value=%s\n' "$key" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the tooling runtime
+      id: restore
+      if: steps.key.outputs.value != ''
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/codex-tooling/build/runtime
+        key: ${{ steps.key.outputs.value }}
+
+    - name: Provide the tooling runtime
+      id: provide
+      shell: bash
+      env:
+        TOOLING_ROOT: ${{ inputs.tooling-root }}
+        TOOLING_RUNTIME_RESTORED: ${{ steps.restore.outputs.cache-hit == 'true' }}
+        TOOLING_RUNTIME_KEY: ${{ steps.key.outputs.value }}
+      run: |
+        if [[ "$TOOLING_RUNTIME_RESTORED" == true ]]; then
+          echo "Tooling runtime cache: hit, label clean, key $TOOLING_RUNTIME_KEY"
+        elif [[ -n "$TOOLING_RUNTIME_KEY" ]]; then
+          echo "Tooling runtime cache: miss; building"
+        fi
+        bash "$GITHUB_ACTION_PATH/../../scripts/setup-tooling.sh"
+
+    - name: Save the tooling runtime
+      if: steps.key.outputs.value != '' && steps.restore.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/codex-tooling/build/runtime
+        key: ${{ steps.key.outputs.value }}

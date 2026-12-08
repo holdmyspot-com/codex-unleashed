@@ -12,16 +12,23 @@ on:
       - tooling/cli/src/build/**
       - tooling/cli/src/test/**
       - .github/scripts/ghcr-cargo-target-cache.sh
+      - .github/scripts/cargo-cache-layers.sh
+      - .github/scripts/ghcr-cargo-home-cache.sh
       - .github/scripts/test-build-upstream-release.py
       - .github/scripts/fail-on-cargo-warnings.sh
       - .github/scripts/test-fail-on-cargo-warnings.py
-      - .github/scripts/bazel-cc-disk-cache.sh
-      - .github/scripts/test-bazel-cc-disk-cache.py
       - .github/scripts/test-ghcr-cargo-target-cache.sh
-      - .github/scripts/watch-quiet-build.py
-      - .github/scripts/test-watch-quiet-build.py
+      - .github/scripts/test-cargo-cache-build-script-inputs.sh
+      - .github/scripts/fit-build-resources.sh
+      - .github/scripts/test-fit-build-resources.sh
+      - .github/scripts/release-compiled-cache.sh
+      - .github/scripts/test-release-compiled-cache.sh
+      - .github/scripts/stream-memory-samples.sh
+      - .github/scripts/test-stream-memory-samples.sh
       - .github/scripts/release-debug-session.sh
       - .github/scripts/test-release-debug-session.py
+      - .github/scripts/maven-retry.sh
+      - .github/scripts/test-maven-retry.py
       - .github/workflows/baseline-release-builds.yml
       - .github/release-matrix.json
   workflow_dispatch:
@@ -34,6 +41,12 @@ on:
 permissions:
   contents: read
 
+# A newer push or pull request update makes the older run's result moot; other events, including calls from another
+# workflow, get a group of their own so they never queue behind or cancel each other.
+concurrency:
+  group: release-checkpoint-tests-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   select:
     runs-on: ubuntu-24.04
@@ -43,6 +56,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - id: matrix
         env:
           SELECTED_TARGET: ${{ inputs.target || 'all' }}
@@ -69,6 +86,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582
       - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
         with:
@@ -78,6 +99,25 @@ jobs:
           version: 1.3.1
           url: ${{ runner.os == 'Windows' && 'https://github.com/oras-project/oras/releases/download/v1.3.1/oras_1.3.1_windows_amd64.zip' || '' }}
           checksum: ${{ runner.os == 'Windows' && '8cf69e46f966e592ad36261c05b8f59c02125743b7261c03f6badc3919b40cb0' || '' }}
+      # These tests need neither the helper nor its JDK, so a defect they catch fails the job within minutes.
+      - name: Run script tests that need no cache helper
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/checkpoint-tests" "$RUNNER_TEMP/checkpoint-evidence"
+          export TMPDIR="$RUNNER_TEMP/checkpoint-tests"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            export GIT_REDIRECT_STDIN=NUL
+          fi
+          bash .github/scripts/test-fit-build-resources.sh \
+            2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/build-resources.log"
+          python3 .github/scripts/test-build-upstream-release.py \
+            2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/stages.log"
+          python3 .github/scripts/test-fail-on-cargo-warnings.py \
+            2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/warning-gate.log"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            python3 .github/scripts/test-release-debug-session.py \
+              2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/debug-session.log"
+          fi
       - name: Set up the helper build JDK
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
@@ -88,12 +128,47 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/checkpoint-tests/temp" "$RUNNER_TEMP/checkpoint-evidence"
           export TMPDIR="$RUNNER_TEMP/checkpoint-tests/temp"
-          mvn -B -ntp -e -f tooling/cli/pom.xml -Pruntime \
+          test_context="$RUNNER_TEMP/checkpoint-tests/test_context.json"
+          jq -n --arg working_directory "$GITHUB_WORKSPACE" \
+            --arg temporary_directory "$TMPDIR" \
+            '{format_version: 1, working_directory: $working_directory,
+              temporary_directory: $temporary_directory, environment: env}' > "$test_context"
+          bash .github/scripts/maven-retry.sh "$RUNNER_TEMP/checkpoint-tests/maven" -q -f tooling/cli/pom.xml -Pruntime \
             "-Dtooling.build.directory=$RUNNER_TEMP/checkpoint-tests/build" \
-            "-Dmaven.repo.local=$RUNNER_TEMP/checkpoint-tests/maven" \
-            "-Djava.io.tmpdir=$TMPDIR" verify \
+            "-Djava.io.tmpdir=$TMPDIR" \
+            "-Dquiet.build.test.context=$test_context" verify \
             2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/helper-build.log"
           printf 'CODEX_SOURCE_CACHE_TOOL=%s\n' "$RUNNER_TEMP/checkpoint-tests/build/runtime/bin/codex-tooling" >> "$GITHUB_ENV"
+      - name: Run prepared runtime watcher boundary tests
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: |
+          set -euo pipefail
+          checkpoint_root="$RUNNER_TEMP/checkpoint-tests"
+          checkpoint_evidence="$RUNNER_TEMP/checkpoint-evidence"
+          mkdir -p "$checkpoint_root" "$checkpoint_evidence"
+          boundary_temp="$(mktemp -d "$checkpoint_root/watcher-boundary-temp.XXXXXXXX")"
+          boundary_context="$checkpoint_root/watcher-boundary-context.json"
+          boundary_build="$checkpoint_root/watcher-boundary-build"
+          mkdir -p "$boundary_build"
+          export TMPDIR="$boundary_temp" TMP="$boundary_temp" TEMP="$boundary_temp"
+          [[ -f "$RUNNER_TEMP/checkpoint-tests/build/runtime/bin/codex-tooling" ]]
+          jq -n --arg working_directory "$GITHUB_WORKSPACE" \
+            --arg temporary_directory "$boundary_temp" \
+            '{format_version: 1, working_directory: $working_directory,
+              temporary_directory: $temporary_directory, environment: env}' > "$boundary_context"
+          maven_status=0
+          bash .github/scripts/maven-retry.sh "$RUNNER_TEMP/checkpoint-tests/maven" -q -f tooling/cli/pom.xml \
+            "-Dtooling.build.directory=$boundary_build" \
+            "-Djava.io.tmpdir=$boundary_temp" \
+            "-Dquiet.build.runtime=$RUNNER_TEMP/checkpoint-tests/build/runtime" \
+            "-Dquiet.build.test.context=$boundary_context" \
+            -Dtest=QuietBuildWatchBoundaryTest test \
+            2>&1 | tee "$checkpoint_evidence/watcher-boundary-maven.log" || maven_status=$?
+          if [[ -d "$boundary_build/surefire-reports" ]]; then
+            cp -a "$boundary_build/surefire-reports" \
+              "$checkpoint_evidence/watcher-boundary-surefire-reports"
+          fi
+          exit "$maven_status"
       - name: Verify archive parts and incremental release stages
         run: |
           set -euo pipefail
@@ -104,17 +179,15 @@ jobs:
           fi
           CODEX_TEST_ORAS="$(command -v oras)" bash .github/scripts/test-ghcr-cargo-target-cache.sh \
             2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/transport.log"
-          python3 .github/scripts/test-build-upstream-release.py \
-            2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/stages.log"
-          python3 .github/scripts/test-fail-on-cargo-warnings.py \
-            2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/warning-gate.log"
-          python3 .github/scripts/test-bazel-cc-disk-cache.py \
-            2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/bazel-cc-cache.log"
+          CODEX_TEST_ORAS="$(command -v oras)" bash .github/scripts/test-cargo-cache-build-script-inputs.sh \
+            2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/build-script-inputs.log"
           if [[ "$RUNNER_OS" == Linux ]]; then
-            python3 .github/scripts/test-watch-quiet-build.py \
-              2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/quiet-build-watch.log"
-            python3 .github/scripts/test-release-debug-session.py \
-              2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/debug-session.log"
+            CODEX_TEST_ORAS="$(command -v oras)" bash .github/scripts/test-release-compiled-cache.sh \
+              2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/release-compiled-cache.log"
+            bash .github/scripts/test-stream-memory-samples.sh \
+              2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/stream-memory-samples.log"
+            python3 .github/scripts/test-maven-retry.py \
+              2>&1 | tee "$RUNNER_TEMP/checkpoint-evidence/maven-retry.log"
           fi
       - name: Preserve checkpoint verification evidence
         if: always()

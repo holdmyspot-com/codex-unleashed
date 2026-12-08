@@ -1,0 +1,646 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Mon, 30 Nov 2026 04:13:38 -0500
+Subject: [PATCH] Trace Intel external editor startup readiness
+
+---
+ codex-rs/rollout/src/state_db.rs              | 21 ++++++++++
+ codex-rs/state/src/runtime.rs                 | 27 +++++++++++++
+ codex-rs/state/src/sqlite.rs                  | 25 ++++++++++++
+ codex-rs/tui/src/app/event_dispatch.rs        |  1 +
+ codex-rs/tui/src/app/startup.rs               |  7 ++++
+ codex-rs/tui/src/app_server_session.rs        | 10 ++++-
+ codex-rs/tui/src/lib.rs                       | 10 +++++
+ codex-rs/tui/src/startup_orchestration.rs     | 28 +++++++++++++
+ .../tui/tests/suite/external_editor_tests.rs  | 40 ++++++++++++++++++-
+ 9 files changed, 165 insertions(+), 4 deletions(-)
+
+diff --git a/codex-rs/rollout/src/state_db.rs b/codex-rs/rollout/src/state_db.rs
+index 4cf78a2..9cc2463 100644
+--- a/codex-rs/rollout/src/state_db.rs
++++ b/codex-rs/rollout/src/state_db.rs
+@@ -98,6 +98,25 @@ async fn try_init_with_roots_inner(
+     default_model_provider_id: String,
+     backfill_lease_seconds: Option<i64>,
+ ) -> anyhow::Result<StateDbHandle> {
++    let mark_db_stage = |label| {
++        use std::io::Write;
++        let Some(home) = std::env::var_os("CODEX_HOME") else {
++            return;
++        };
++        let path = std::path::PathBuf::from(home).join("startup-trace/db-stages.log");
++        let epoch_ms = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH)
++            .unwrap_or_default()
++            .as_millis();
++        if let Ok(mut file) = std::fs::OpenOptions::new()
++            .create(true)
++            .append(true)
++            .open(path)
++        {
++            let _ = writeln!(file, "{epoch_ms} {label}");
++        }
++    };
++    mark_db_stage("starting state runtime");
+     let runtime =
+         codex_state::StateRuntime::init(sqlite.clone(), default_model_provider_id.clone())
+             .await
+@@ -107,6 +126,7 @@ async fn try_init_with_roots_inner(
+                     sqlite.home().display()
+                 )
+             })?;
++    mark_db_stage("state runtime initialized; entering backfill gate");
+     let backfill_gate_started = Instant::now();
+     let backfill_gate_result = wait_for_backfill_gate(
+         runtime.as_ref(),
+@@ -115,6 +135,7 @@ async fn try_init_with_roots_inner(
+         backfill_lease_seconds,
+     )
+     .await;
++    mark_db_stage("backfill gate returned");
+     codex_state::record_backfill_gate(
+         /*telemetry*/ None,
+         backfill_gate_started.elapsed(),
+diff --git a/codex-rs/state/src/runtime.rs b/codex-rs/state/src/runtime.rs
+index b28083f..920be7b 100644
+--- a/codex-rs/state/src/runtime.rs
++++ b/codex-rs/state/src/runtime.rs
+@@ -139,6 +139,25 @@ impl StateRuntime {
+         default_provider: String,
+         telemetry_override: Option<&dyn DbTelemetry>,
+     ) -> anyhow::Result<Arc<Self>> {
++        let mark_db_stage = |label| {
++            use std::io::Write;
++            let Some(home) = std::env::var_os("CODEX_HOME") else {
++                return;
++            };
++            let path = std::path::PathBuf::from(home).join("startup-trace/db-stages.log");
++            let epoch_ms = std::time::SystemTime::now()
++                .duration_since(std::time::UNIX_EPOCH)
++                .unwrap_or_default()
++                .as_millis();
++            if let Ok(mut file) = std::fs::OpenOptions::new()
++                .create(true)
++                .append(true)
++                .open(path)
++            {
++                let _ = writeln!(file, "{epoch_ms} {label}");
++            }
++        };
++        mark_db_stage("creating sqlite home");
+         tokio::fs::create_dir_all(sqlite.home()).await?;
+         let state_migrator = runtime_state_migrator();
+         let logs_migrator = runtime_logs_migrator();
+@@ -150,6 +169,7 @@ impl StateRuntime {
+         let goals_path = sqlite.goals_db_path();
+         let memories_path = sqlite.memories_db_path();
+         let queue_path = sqlite.queue_db_path();
++        mark_db_stage("opening state pool");
+         let pool = match sqlite
+             .open_state_db(&state_migrator, telemetry_override)
+             .await
+@@ -160,7 +180,9 @@ impl StateRuntime {
+                 return Err(err);
+             }
+         };
++        mark_db_stage("state pool opened");
+         let has_memories_v2 = tokio::fs::try_exists(sqlite.memories_v2_db_path()).await?;
++        mark_db_stage("opening logs pool");
+         let (logs_pool, diagnostic_logs_error) = match sqlite
+             .open_logs_db(&logs_migrator, telemetry_override)
+             .await
+@@ -178,6 +200,7 @@ impl StateRuntime {
+                 )),
+             ),
+         };
++        mark_db_stage("opening goals pool");
+         let goals_pool = match sqlite
+             .open_goals_db(&goals_migrator, telemetry_override)
+             .await
+@@ -189,6 +212,7 @@ impl StateRuntime {
+                 return Err(err);
+             }
+         };
++        mark_db_stage("opening memories pool");
+         let memories_pool = match sqlite
+             .open_memories_db(&memories_migrator, telemetry_override)
+             .await
+@@ -208,6 +232,7 @@ impl StateRuntime {
+                 return Err(err);
+             }
+         };
++        mark_db_stage("opening queue pool");
+         let queue_pool = match sqlite
+             .open_queue_db(&queue_migrator, telemetry_override)
+             .await
+@@ -226,6 +251,7 @@ impl StateRuntime {
+             }
+         };
+         let started = Instant::now();
++        mark_db_stage("ensuring backfill state row");
+         let backfill_state_result = ensure_backfill_state_row_in_pool(pool.as_ref()).await;
+         crate::telemetry::record_init_result(
+             telemetry_override,
+@@ -246,6 +272,7 @@ impl StateRuntime {
+             return Err(err);
+         }
+         let started = Instant::now();
++        mark_db_stage("reading thread timestamps");
+         let thread_timestamp_millis_result: anyhow::Result<(Option<i64>, Option<i64>)> =
+             sqlx::query_as(
+                 "SELECT (SELECT MAX(updated_at_ms) FROM threads), (SELECT MAX(recency_at_ms) FROM threads)",
+diff --git a/codex-rs/state/src/sqlite.rs b/codex-rs/state/src/sqlite.rs
+index 733cf1d..9c51076 100644
+--- a/codex-rs/state/src/sqlite.rs
++++ b/codex-rs/state/src/sqlite.rs
+@@ -396,6 +396,12 @@ impl SqliteConfig {
+     ) -> anyhow::Result<SqlitePool> {
+         let path = spec.path(self);
+         let started = Instant::now();
++        let mark = |stage| {
++            if matches!(spec.kind, DbKind::State) {
++                mark_primary_sqlite_stage(stage);
++            }
++        };
++        mark("opening primary SQLite connection and validating");
+         let pool_result = self
+             .open_read_write_pool_with_spec(path.as_path(), Some(spec), telemetry_override)
+             .await;
+@@ -409,14 +415,17 @@ impl SqliteConfig {
+         let pool = pool_result.map_err(|source| {
+             RuntimeDbInitError::new(spec.label, "open", path.as_path(), source)
+         })?;
++        mark("primary SQLite connection validated");
+         let started = Instant::now();
+         let migrate_result = async {
+             if matches!(spec.kind, DbKind::State) {
++                mark("checking legacy recency migration");
+                 repair_legacy_recency_migration_version(&pool, migrator).await?;
+             }
+             // SQLx's SQLite migration lock is a no-op. Keep version checks and changes in
+             // one transaction, retrying from a fresh snapshot after a concurrent migration.
+             // A current schema needs only a read lock, including when opened on NFS.
++            mark("running transactional schema migrations");
+             retry_on_busy(|| async {
+                 let mut transaction = pool.begin().await?;
+                 if let Err(error) = migrator
+@@ -431,6 +440,7 @@ impl SqliteConfig {
+             .await
+         }
+         .await;
++        mark("transactional schema migrations returned");
+         telemetry::record_init_result(
+             telemetry_override,
+             spec.kind,
+@@ -629,3 +639,18 @@ async fn probe_nfs(home: &Path, probe: &OnceCell<bool>) -> anyhow::Result<bool>
+ #[cfg(test)]
+ #[path = "sqlite_tests.rs"]
+ mod tests;
++
++fn mark_primary_sqlite_stage(label: &str) {
++    use std::io::Write;
++    let Some(home) = std::env::var_os("CODEX_HOME") else {
++        return;
++    };
++    let path = std::path::PathBuf::from(home).join("startup-trace/db-stages.log");
++    let epoch_ms = std::time::SystemTime::now()
++        .duration_since(std::time::UNIX_EPOCH)
++        .unwrap_or_default()
++        .as_millis();
++    if let Ok(mut file) = std::fs::OpenOptions::new().append(true).open(path) {
++        let _ = writeln!(file, "{epoch_ms} {label}");
++    }
++}
+diff --git a/codex-rs/tui/src/app/event_dispatch.rs b/codex-rs/tui/src/app/event_dispatch.rs
+index 1f85a4e..496efc0 100644
+--- a/codex-rs/tui/src/app/event_dispatch.rs
++++ b/codex-rs/tui/src/app/event_dispatch.rs
+@@ -433,6 +433,7 @@ impl App {
+                 }
+             }
+             AppEvent::StartupThreadStarted { result, .. } => {
++                tracing::info!("mode-picker startup stage: dispatching startup event");
+                 self.handle_startup_thread_started(app_server, result)
+                     .await?;
+             }
+diff --git a/codex-rs/tui/src/app/startup.rs b/codex-rs/tui/src/app/startup.rs
+index dbfcb25..87edb10 100644
+--- a/codex-rs/tui/src/app/startup.rs
++++ b/codex-rs/tui/src/app/startup.rs
+@@ -336,6 +336,7 @@ impl App {
+         // Adopt actual launch ownership before constructing session-local preferences.
+         startup_try!(tui.prepare_owned_screen(config.tui_fullscreen_transcript));
+         let mut local_settings = crate::local_settings::LocalSettings::for_tui(&config, tui);
++        tracing::info!("mode-picker startup stage: app startup entered");
+         let startup_started_at = Instant::now();
+         if let SessionSelection::Resume(target) | SessionSelection::Fork(target) =
+             &session_selection
+@@ -398,6 +399,7 @@ impl App {
+         let cwd = startup_config_cwd(&config, &app_server, &app_server_target)
+             .display()
+             .to_string();
++        tracing::info!("mode-picker startup stage: reading effective config");
+         let startup_config = match startup_draft
+             .run_until(tui, async {
+                 let request_handle = app_server.request_handle();
+@@ -423,6 +425,7 @@ impl App {
+                 return shutdown_on_startup_error(app_server, &mut other_backends, err).await;
+             }
+         };
++        tracing::info!("mode-picker startup stage: effective config received");
+         let statusline_feature_enabled = startup_config
+             .as_ref()
+             .is_some_and(|response| statusline_enabled(&response.config));
+@@ -442,6 +445,7 @@ impl App {
+             &harness_overrides,
+             &loader_overrides,
+         );
++        tracing::info!("mode-picker startup stage: awaiting startup bootstrap");
+         let bootstrap = match bootstrap {
+             Some(bootstrap) => bootstrap,
+             None => match startup_draft
+@@ -472,6 +476,7 @@ impl App {
+             has_platform_os = app_server.app_server_platform_os().is_some(),
+             "connected app-server platform"
+         );
++        tracing::info!("mode-picker startup stage: startup bootstrap complete");
+         let bootstrap_ms = bootstrap.duration.as_millis();
+         if !server_owned_fresh_bootstrap
+             && matches!(&session_selection, SessionSelection::AgentsOverview)
+@@ -559,6 +564,7 @@ impl App {
+         {
+             tracing::warn!(%error, "TUI task delegation is unavailable without its MCP server");
+         }
++        tracing::info!("mode-picker startup stage: dynamic tool setup complete");
+         let mut provider_writes = HashMap::new();
+         let model_catalog = Arc::new(
+             ModelCatalog::new(available_models.clone())
+@@ -608,6 +614,7 @@ impl App {
+                 &initial_prompt,
+                 &initial_images,
+             );
++        tracing::info!("mode-picker startup stage: creating startup thread and widget");
+         let thread_and_widget_started_at = Instant::now();
+         let pending_startup_thread_start = matches!(
+             &session_selection,
+diff --git a/codex-rs/tui/src/app_server_session.rs b/codex-rs/tui/src/app_server_session.rs
+index a470453..308da5e 100644
+--- a/codex-rs/tui/src/app_server_session.rs
++++ b/codex-rs/tui/src/app_server_session.rs
+@@ -951,9 +951,12 @@ impl AppServerSession {
+                 // Cloud activation supplies the model. Fetch the catalog on picker demand.
+                 return Ok(Vec::new());
+             }
+-            models::list(mode, handle, request_id).await.map_err(|err| {
++            tracing::info!("mode-picker startup stage: sending model/list");
++            let models = models::list(mode, handle, request_id).await.map_err(|err| {
+                 bootstrap_request_error("model/list failed during TUI bootstrap", err)
+-            })
++            });
++            tracing::info!("mode-picker startup stage: model/list finished");
++            models
+         }
+     }
+ 
+@@ -2426,6 +2429,7 @@ pub(crate) async fn start_thread_with_request_handle(
+     launch_choices: StartupLaunchChoices,
+ ) -> Result<AppServerStartedThread> {
+     let request_id = RequestId::String(format!("startup-thread-start-{}", Uuid::new_v4()));
++    tracing::info!("mode-picker startup stage: preparing request");
+     let mut params = thread_start_params_with_reviewer(
+         &config,
+         thread_params_mode,
+@@ -2442,12 +2446,14 @@ pub(crate) async fn start_thread_with_request_handle(
+         params.daybreak_enabled = (config.daybreak_enabled && !config.ephemeral).then_some(true);
+         thread_tool_transport.configure(&mut params);
+     }
++    tracing::info!("mode-picker startup stage: sending thread/start");
+     let (response, _history_support, task_tools_available) =
+         request_thread_start_with_history_fallback(&request_handle, request_id, params)
+             .await
+             .map_err(|err| {
+                 bootstrap_request_error("thread/start failed during TUI bootstrap", err)
+             })?;
++    tracing::info!("mode-picker startup stage: received thread/start");
+     let convention = Platform::from_platform_os(request_handle.platform_os()).path_convention();
+     let cwd = decode_thread_cwd(&response.cwd, convention)?;
+     let mut started = started_thread_from_start_response(
+diff --git a/codex-rs/tui/src/lib.rs b/codex-rs/tui/src/lib.rs
+index cb2bcc8..3ee1de8 100644
+--- a/codex-rs/tui/src/lib.rs
++++ b/codex-rs/tui/src/lib.rs
+@@ -1208,6 +1208,7 @@ async fn run_ratatui_app(
+         tracing::error!("panic: {info}");
+         prev_hook(info);
+     }));
++    tracing::info!("mode-picker startup stage: outer launch entered");
+     let (mut tui, mut terminal_restore_guard, mut startup_draft) = startup_draft.into_parts();
+ 
+     #[cfg(not(debug_assertions))]
+@@ -1259,6 +1260,7 @@ async fn run_ratatui_app(
+         )
+         .await
+     };
++    tracing::info!("mode-picker startup stage: connecting initial app server");
+     let startup_app_server = startup_draft
+         .run_until(
+             &mut tui,
+@@ -1270,6 +1272,7 @@ async fn run_ratatui_app(
+             ),
+         )
+         .await;
++    tracing::info!("mode-picker startup stage: initial app server connect returned");
+     let mut app_server_session = match startup_app_server {
+         Ok(Ok(app_server)) => {
+             tui.terminal_size_tags = launch_telemetry.record(match &app_server_target {
+@@ -1333,9 +1336,11 @@ async fn run_ratatui_app(
+     let Some(active_app_server) = app_server.as_mut() else {
+         unreachable!("app server should exist when auth is required");
+     };
++    tracing::info!("mode-picker startup stage: reading login status");
+     let login_status = startup_draft
+         .run_until(&mut tui, get_login_status(active_app_server))
+         .await;
++    tracing::info!("mode-picker startup stage: login status returned");
+     let (login_status, mut startup_account) = match login_status {
+         Ok(Ok((login_status, account))) => (login_status, Some(account)),
+         Ok(Err(err)) => {
+@@ -1798,6 +1803,7 @@ async fn run_ratatui_app(
+         return Err(err.into());
+     }
+ 
++    tracing::info!("mode-picker startup stage: resolving launch directory");
+     let current_cwd = config.cwd.clone();
+     let fallback_cwd = match resolve_startup_resume_or_fork_cwd(
+         backend_id,
+@@ -1849,6 +1855,7 @@ async fn run_ratatui_app(
+         resume_picker::SessionSelection::StartFresh
+     ) && (cli.resume_picker || cli.fork_picker);
+ 
++    tracing::info!("mode-picker startup stage: loading selected launch config");
+     let reloaded_config = match &session_selection {
+         resume_picker::SessionSelection::Resume(_) | resume_picker::SessionSelection::Fork(_) => {
+             startup_draft
+@@ -1882,6 +1889,7 @@ async fn run_ratatui_app(
+         }
+         _ => Ok(config),
+     };
++    tracing::info!("mode-picker startup stage: selected launch config returned");
+     let mut config = match reloaded_config {
+         Ok(config) => config,
+         Err(err) => {
+@@ -2157,6 +2165,7 @@ async fn run_ratatui_app(
+         && (config.model_provider.is_amazon_bedrock()
+             || !matches!(app_server_target, AppServerTarget::Embedded));
+     let guidance_request_handle = app_server.request_handle();
++    tracing::info!("mode-picker startup stage: checking gateway sign-in");
+     let gateway_sign_in = async {
+         if !uses_remote_workspace
+             && let Some(prompt) = startup_draft
+@@ -2186,6 +2195,7 @@ async fn run_ratatui_app(
+         shutdown_startup_session(Some(app_server), &mut terminal_restore_guard).await;
+         return Err(err);
+     }
++    tracing::info!("mode-picker startup stage: gateway sign-in check returned");
+     let startup_prefetch_started_at = Instant::now();
+     // Fetch the catalog alongside hooks/list. Fresh starts choose the model after config/read.
+     app_server.prefetch_model_list();
+diff --git a/codex-rs/tui/src/startup_orchestration.rs b/codex-rs/tui/src/startup_orchestration.rs
+index ce51253..3a62661 100644
+--- a/codex-rs/tui/src/startup_orchestration.rs
++++ b/codex-rs/tui/src/startup_orchestration.rs
+@@ -352,6 +352,15 @@ pub(super) async fn run_main_inner(
+         screen.transcript_mode.is_owned(),
+         screen.use_alt_screen,
+     );
++    let mut launch_stage_timestamps = Vec::new();
++    let mut mark_launch_stage = |label| {
++        let epoch_ms = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH)
++            .unwrap_or_default()
++            .as_millis();
++        launch_stage_timestamps.push((label, epoch_ms));
++    };
++    mark_launch_stage("startup draft construction");
+     let mut startup_draft = startup_draft::StartupDraft::new(
+         initialized_terminal,
+         terminal_restore_guard,
+@@ -360,6 +369,7 @@ pub(super) async fn run_main_inner(
+         screen,
+     )?;
+ 
++    mark_launch_stage("startup draft constructed");
+     let implicit_connection = explicit_remote_endpoint.is_none();
+     let default_daemon = if implicit_connection && reuse_implicit_local_daemon {
+         startup_draft
+@@ -387,6 +397,7 @@ pub(super) async fn run_main_inner(
+     )?;
+     // The pre-paint bootstrap used these same local/remote config inputs. Reuse it here;
+     // implicit daemon discovery above changes transport, not the client configuration cwd.
++    mark_launch_stage("reading screen reader settings");
+     let screen_reader_result = if !loader_overrides.ignore_user_config {
+         startup_draft
+             .run_until(screen_reader::initialize(
+@@ -396,6 +407,7 @@ pub(super) async fn run_main_inner(
+     } else {
+         Ok(())
+     };
++    mark_launch_stage("loading cloud config bundle");
+     let cloud_config_bundle = startup_draft
+         .run_until(cloud_config_bundle_for_app_server_target(
+             &app_server_target,
+@@ -404,6 +416,7 @@ pub(super) async fn run_main_inner(
+             &embedded_network_policy,
+         ))
+         .await??;
++    mark_launch_stage("cloud config bundle loaded");
+     let bootstrap_config_toml = &bootstrap_config.config_toml;
+ 
+     let cwd_override = if app_server_target.uses_remote_workspace() {
+@@ -510,6 +523,7 @@ pub(super) async fn run_main_inner(
+         ..Default::default()
+     };
+ 
++    mark_launch_stage("loading effective startup config");
+     let mut config = startup_draft
+         .run_until(load_config_or_exit(
+             cli_kv_overrides.clone(),
+@@ -527,6 +541,7 @@ pub(super) async fn run_main_inner(
+         config.cwd.as_path(),
+     );
+ 
++    mark_launch_stage("effective startup config loaded");
+     let mut cloud_config_bundle = if workload_identity_selected {
+         cloud_config_bundle
+     } else {
+@@ -569,6 +584,7 @@ pub(super) async fn run_main_inner(
+     } else {
+         None
+     };
++    mark_launch_stage("selecting daemon startup");
+     let auto_start_daemon = cfg!(any(unix, windows))
+         && (cli.agents_overview || config.features.enabled(Feature::DaemonAutoStart))
+         && implicit_connection
+@@ -651,6 +667,7 @@ pub(super) async fn run_main_inner(
+             daemon_exclusion = Some("this Windows launcher");
+         }
+     }
++    mark_launch_stage("checking daemon compatibility");
+     let compatibility_warning = daemon_recovery::check(
+         &mut startup_draft,
+         &app_server_target,
+@@ -659,6 +676,7 @@ pub(super) async fn run_main_inner(
+         managed_daemon,
+     )
+     .await?;
++    mark_launch_stage("daemon compatibility checked");
+     if compatibility_warning.is_some() {
+         app_server_target = AppServerTarget::Embedded;
+         daemon_exclusion = Some("daemon feature settings");
+@@ -694,6 +712,7 @@ pub(super) async fn run_main_inner(
+ 
+     remove_legacy_tui_log_file(config.codex_home.as_path());
+ 
++    mark_launch_stage("initializing telemetry");
+     let otel_originator = originator().value;
+     let otel = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+         codex_app_server_client::build_otel_provider(
+@@ -726,6 +745,7 @@ pub(super) async fn run_main_inner(
+             None
+         }
+     };
++    mark_launch_stage("telemetry initialized");
+     let metrics = otel
+         .as_ref()
+         .and_then(codex_otel::OtelProvider::metrics)
+@@ -849,12 +869,14 @@ pub(super) async fn run_main_inner(
+         launch_tags
+     };
+     let launch_telemetry = daemon_telemetry::Launch(Some(launch_telemetry));
++    mark_launch_stage("initializing state database");
+     let state_db = startup_draft
+         .run_until(init_state_db_for_app_server_target(
+             &config,
+             &app_server_target,
+         ))
+         .await??;
++    mark_launch_stage("state database initialized");
+     let config_toml_log_dir_configured = config
+         .config_layer_stack
+         .effective_config()
+@@ -890,6 +912,7 @@ pub(super) async fn run_main_inner(
+         }
+     }
+ 
++    mark_launch_stage("validating local launch config");
+     if !app_server_target.uses_remote_workspace() && !workload_identity_selected {
+         #[allow(clippy::print_stderr)]
+         if let Err(err) = startup_draft
+@@ -911,6 +934,7 @@ pub(super) async fn run_main_inner(
+         }
+     }
+ 
++    mark_launch_stage("local launch config validated");
+     let (tui_file_layer, _tui_file_log_guard) = if config_toml_log_dir_configured {
+         let log_dir = config.log_dir.clone();
+         std::fs::create_dir_all(&log_dir)?;
+@@ -986,6 +1010,7 @@ pub(super) async fn run_main_inner(
+         .clone()
+         .map(|layer| layer.with_filter(log_db::default_filter()));
+ 
++    mark_launch_stage("installing tracing subscriber");
+     let _ = tracing_subscriber::registry()
+         .with(tui_file_layer)
+         .with(feedback_layer)
+@@ -994,6 +1019,9 @@ pub(super) async fn run_main_inner(
+         .with(otel_logger_layer)
+         .with(otel_tracing_layer)
+         .try_init();
++    for (stage, epoch_ms) in launch_stage_timestamps {
++        tracing::info!("mode-picker startup stage: {stage} at {epoch_ms} ms since epoch");
++    }
+     if let Some(error) = state_db.as_ref().and_then(|db| db.diagnostic_logs_error()) {
+         tracing::warn!(
+             event.name = "diagnostic_database_unavailable",
+diff --git a/codex-rs/tui/tests/suite/external_editor_tests.rs b/codex-rs/tui/tests/suite/external_editor_tests.rs
+index c4ac0b6..bd8cffa 100644
+--- a/codex-rs/tui/tests/suite/external_editor_tests.rs
++++ b/codex-rs/tui/tests/suite/external_editor_tests.rs
+@@ -20,6 +20,12 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+     ] {
+         let home = tempfile::tempdir()?;
+         write_test_config_with_bundled_models(home.path(), &repo_root)?;
++        let config_path = home.path().join("config.toml");
++        let log_dir = home.path().join("startup-trace");
++        std::fs::create_dir_all(&log_dir)?;
++        let log_dir_toml = toml::Value::String(log_dir.to_string_lossy().into_owned());
++        let config = std::fs::read_to_string(&config_path)?;
++        std::fs::write(&config_path, format!("log_dir = {log_dir_toml}\n{config}"))?;
+         let editor = home.path().join("editor.sh");
+         codex_utils_cargo_bin::write_executable(
+             &editor,
+@@ -54,8 +60,38 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+         let codex = codex_utils_cargo_bin::cargo_bin("codex-tui")
+             .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
+         let mut terminal = PtyCodex::start_binary(&codex, &repo_root, home, &args, Some(&editor))?;
+-        terminal.wait_for_startup()?;
+-        terminal.wait_for_screen("GPT-5.6-Terra")?;
++        let startup = terminal.wait_for_startup();
++        let header_seen = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH)
++            .unwrap_or_default()
++            .as_millis();
++        let readiness = startup.and_then(|()| terminal.wait_for_screen_with_timeout("GPT-5.6-Terra", Duration::from_secs(/*secs*/ 60)));
++        if readiness.is_err() {
++            let deadline_seen = std::time::SystemTime::now()
++                .duration_since(std::time::UNIX_EPOCH)
++                .unwrap_or_default()
++                .as_millis();
++            eprintln!(
++                "external editor startup: header wait ended at {header_seen} ms, readiness failed at {deadline_seen} ms"
++            );
++            let db_stages =
++                std::fs::read_to_string(log_dir.join("db-stages.log")).unwrap_or_default();
++            for line in db_stages.lines() {
++                eprintln!("external editor database stage: {line}");
++            }
++            let log = std::fs::read_to_string(log_dir.join("codex-tui.log")).unwrap_or_default();
++            for line in log
++                .lines()
++                .filter(|line| {
++                    line.contains("mode-picker startup stage")
++                        || line.contains("app_server.thread_start.send_response")
++                })
++                .take(96)
++            {
++                eprintln!("external editor startup trace: {line}");
++            }
++        }
++        readiness?;
+         terminal.write_input(b"initial draft")?;
+         terminal.wait_for_screen("initial draft")?;
+         terminal.write_input(b"\x07")?;
+diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
+index dbdf35d..eb62f18 100644
+--- a/codex-rs/tui/tests/suite/focus_palette.rs
++++ b/codex-rs/tui/tests/suite/focus_palette.rs
+@@ -558,7 +558,15 @@ impl PtyCodex {
+     }
+ 
+     pub(super) fn wait_for_screen(&mut self, text: &str) -> Result<()> {
+-        let deadline = Instant::now() + STARTUP_TIMEOUT;
++        self.wait_for_screen_with_timeout(text, STARTUP_TIMEOUT)
++    }
++
++    pub(super) fn wait_for_screen_with_timeout(
++        &mut self,
++        text: &str,
++        timeout: Duration,
++    ) -> Result<()> {
++        let deadline = Instant::now() + timeout;
+         while Instant::now() < deadline {
+             self.read_output(Duration::from_millis(/*millis*/ 50))?;
+             self.answer_startup_queries()?;
+-- 
+2.43.0
+

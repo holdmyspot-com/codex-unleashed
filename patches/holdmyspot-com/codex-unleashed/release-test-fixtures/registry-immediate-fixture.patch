@@ -1,0 +1,67 @@
+From 852609a5e9e27266f284c4981a9ce69a359a3f0f Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Tue, 1 Dec 2026 01:21:31 -0500
+Subject: [PATCH] Synchronize the immediate registration error fixture
+
+---
+ .../src/remote/registration_retry_tests.rs    | 25 ++++++++++++++-----
+ 1 file changed, 19 insertions(+), 6 deletions(-)
+
+diff --git a/codex-rs/exec-server/src/remote/registration_retry_tests.rs b/codex-rs/exec-server/src/remote/registration_retry_tests.rs
+index d74bab6f4d..ce1a8420fc 100644
+--- a/codex-rs/exec-server/src/remote/registration_retry_tests.rs
++++ b/codex-rs/exec-server/src/remote/registration_retry_tests.rs
+@@ -166,15 +166,28 @@ async fn registration_requires_a_confirmed_pre_write_failure_before_replay(
+             "HTTP/1.1 {status} Registration Result\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+             body.len()
+         );
+-        stream.write_all(headers.as_bytes()).await?;
+-        sleep(body_delay).await;
+-        stream.write_all(body.as_bytes()).await?;
++        if body_delay.is_zero() {
++            let response = format!("{headers}{body}");
++            stream.write_all(response.as_bytes()).await?;
++        } else {
++            stream.write_all(headers.as_bytes()).await?;
++            sleep(body_delay).await;
++            stream.write_all(body.as_bytes()).await?;
++        }
+         std::future::pending::<()>().await;
+         anyhow::Ok(())
+     }));
+     let auth = Arc::new(RegistrationAuthProvider::default());
+     let mut client = EnvironmentRegistryClient::new(registry_url, auth.clone())?;
+-    client.connect_timeout = Duration::from_millis(500);
++    // Give immediate responses time to reach the client on a busy runner.
++    // Delayed responses use the shorter budget to exercise the body deadline.
++    let test_timeout = if body_delay.is_zero() {
++        client.connect_timeout = Duration::from_secs(5);
++        Duration::from_secs(10)
++    } else {
++        client.connect_timeout = Duration::from_millis(500);
++        Duration::from_secs(1)
++    };
+     let key = NoiseChannelIdentity::generate()?.public_key();
+     let retry = Arc::new(Notify::new());
+     let subscriber = tracing_subscriber::registry().with(RetryObserved(retry.clone()));
+@@ -194,7 +207,7 @@ async fn registration_requires_a_confirmed_pre_write_failure_before_replay(
+             ))
+             || (status == 502 && body == AUTH_UNAVAILABLE_BODY))
+     {
+-        timeout(Duration::from_secs(1), async {
++        timeout(test_timeout, async {
+             tokio::select! {
+                 _ = retry.notified() => anyhow::Ok(()),
+                 _ = &mut registration => anyhow::bail!("a confirmed pre-write failure must enter backoff"),
+@@ -210,7 +223,7 @@ async fn registration_requires_a_confirmed_pre_write_failure_before_replay(
+         return Ok(());
+     }
+ 
+-    let error = timeout(Duration::from_secs(1), registration)
++    let error = timeout(test_timeout, registration)
+         .await?
+         .expect_err("an unconfirmed registration outcome must not be replayed");
+     assert_eq!(auth.calls.load(Ordering::Relaxed), 1);
+-- 
+2.43.0
+

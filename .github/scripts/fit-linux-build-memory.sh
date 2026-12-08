@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Fits a release build into a hosted Linux runner's memory: adds a 12 GB swap file, limits Cargo to three concurrent
+# Fits a release build into a hosted Linux runner's memory: adds a 12 GB swap file, limits Cargo to two (x86-64) or three (ARM) concurrent
 # jobs through GITHUB_ENV, and starts a background sampler that writes memory use every 20 seconds to
 # $RUNNER_TEMP/memory-samples.log, so an out-of-memory run leaves evidence for a later step to print.
 #
@@ -14,6 +14,8 @@ set -euo pipefail
 # unchanged. Swap absorbs the link-time peaks.
 #
 # usage: fit-linux-build-memory.sh
+# Environment: SWAP_GB, the swap file size in GB (default 12). A job whose build output nearly fills the root disk
+# passes a smaller size, because the swap file shares that disk.
 # Exit status: 0 on success; 2 when not run on a Linux runner; otherwise the failing tool's.
 if [[ $# != 0 || "${RUNNER_OS:-}" != Linux ]]; then
   printf 'usage: %s (on a Linux GitHub Actions runner)\n' "$0" >&2
@@ -26,11 +28,28 @@ swapfile=/mnt/codex-build-swap
 if [[ ! -d /mnt ]] || [[ "$(df --output=avail -BG /mnt | tail -1 | tr -dc 0-9)" -lt 20 ]]; then
   swapfile=/codex-build-swap
 fi
-sudo fallocate -l 12G "$swapfile"
+swap_gb="${SWAP_GB:-12}"
+if [[ ! "$swap_gb" =~ ^[1-9][0-9]*$ ]]; then
+  printf 'SWAP_GB must be a positive whole number of GB: %s\n' "$swap_gb" >&2
+  exit 2
+fi
+sudo fallocate -l "${swap_gb}G" "$swapfile"
 sudo chmod 600 "$swapfile"
 sudo mkswap "$swapfile"
 sudo swapon "$swapfile"
 free -h
-echo 'CARGO_BUILD_JOBS=3' >> "$GITHUB_ENV"
+# The x86-64 hosted runner (4 CPUs, 16 GB) lost communication with the server at the same point of the package build
+# in attempts 3 and 4 of draft rehearsal 47944813137 (about 47 minutes in, with three jobs and 12 GB of swap), the
+# signature of memory starvation, so it takes two jobs. The ARM runner keeps the three jobs it was measured with.
+if [[ "$(uname -m)" == x86_64 ]]; then
+  echo 'CARGO_BUILD_JOBS=2' >> "$GITHUB_ENV"
+else
+  echo 'CARGO_BUILD_JOBS=3' >> "$GITHUB_ENV"
+fi
+# A lost runner leaves no log, so keep the runner's own processes out of the kernel's OOM choice: a memory peak then
+# kills a build or test process, which fails visibly, instead of the runner (runs 45363974415 and 45364179895).
+for runner_pid in $(pgrep -f 'Runner\.(Listener|Worker)' || true); do
+  echo -1000 | sudo tee "/proc/$runner_pid/oom_score_adj" > /dev/null || true
+done
 nohup setsid bash -c 'while true; do date -u +%H:%M:%S; free -m | sed -n "1,3p"; ps -eo rss,comm --sort=-rss | sed -n "1,4p"; sleep 20; done' \
   > "$RUNNER_TEMP/memory-samples.log" 2>&1 < /dev/null &

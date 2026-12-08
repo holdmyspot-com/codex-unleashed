@@ -7,11 +7,8 @@ inputs:
   restart-root:
     description: Checkout that holds .github/scripts
     default: ${{ github.workspace }}
-  tag:
-    description: Exact cache tag from test-compiled-cache-restore
-    required: true
-  seed-tag:
-    description: Compatible seed tag from test-compiled-cache-restore
+  state:
+    description: State file from test-compiled-cache-restore
     required: true
   build-succeeded:
     description: "true when the test build finished, whatever the test results; a failed build saves a partial cache"
@@ -34,17 +31,36 @@ runs:
       shell: bash
       env:
         RESTART_ROOT: ${{ inputs.restart-root }}
-        CACHE_TAG: ${{ inputs.tag }}
-        CACHE_SEED_TAG: ${{ inputs.seed-tag }}
+        CACHE_STATE: ${{ inputs.state }}
         BUILD_SUCCEEDED: ${{ inputs.build-succeeded }}
         CARGO_CACHE_STAGE: codex
       run: |
         set -euo pipefail
         evidence="$FOCUSED_RUNTIME/evidence"
-        operation=push-partial
+        verified=false
+        cp "$evidence/native-abi.txt" "$CARGO_TARGET_DIR/.codex-native-abi"
         if [[ "$BUILD_SUCCEEDED" == true ]]; then
           bash "$CODEX_SOURCE_CACHE_TOOL" clean-cached-release-binaries --record-source-inputs --profile ci-test \
             "$CODEX_REPO_ROOT/codex-rs" "$TARGET" 2>&1 | tee "$evidence/cache-record.log"
-          operation=push
+          verified=true
         fi
-        bash "$RESTART_ROOT/.github/scripts/ghcr-cargo-target-cache.sh" "$operation" "$CARGO_CACHE_REPOSITORY" "$CACHE_TAG" "$CARGO_TARGET_DIR" "$(cat "$RESTART_ROOT/.github/upstream-ref")" "$CACHE_SEED_TAG" 2>&1 | tee "$evidence/save.log"
+        # The save stages archives under RUNNER_TEMP, next to what the later steps write there. Record the free space
+        # before and after it, and remove whatever staging it leaves, so that a later step never inherits the disk
+        # that the save consumed (run 46950277721: the disk was full before the save and the packaging then failed).
+        disk_report() {
+          printf '== disk %s the compiled-state save %s ==\n' "$1" "$(date -u +%H:%M:%S)"
+          df -Pk "$CARGO_TARGET_DIR" "$RUNNER_TEMP"
+        }
+        disk_report before | tee -a "$evidence/disk-save.txt"
+        status=0
+        bash "$RESTART_ROOT/.github/scripts/cargo-cache-layers.sh" save "$CACHE_STATE" "$CARGO_TARGET_DIR" "$verified" \
+          "$evidence/workspace.json" 2>&1 | tee "$evidence/save.log" || status=$?
+        grep -E '^saved_label=' "$CACHE_STATE" >> "$evidence/restored.txt" || true
+        for staging in "$RUNNER_TEMP"/codex-ghcr-cache.*; do
+          if [[ -e "$staging" ]]; then
+            printf 'Removing the save staging left behind: %s\n' "$staging" | tee -a "$evidence/disk-save.txt"
+            rm -rf -- "$staging"
+          fi
+        done
+        disk_report after | tee -a "$evidence/disk-save.txt"
+        exit "$status"

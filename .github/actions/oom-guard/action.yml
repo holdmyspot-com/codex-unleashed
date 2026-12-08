@@ -1,0 +1,18 @@
+name: Guard the runner against memory exhaustion
+description: >-
+  Copies the memory-protection scripts to $RUNNER_TEMP/oom-guard, where later steps of the job run them after an upstream
+  checkout has cleaned the workspace, and on Linux keeps the runner's own processes out of the kernel's out-of-memory choice
+  and streams memory samples into the live log. Every job in .github/workflows starts with this action, which
+  verify-oom-protection.py enforces.
+runs:
+  using: composite
+  steps:
+    - name: Install the memory protection
+      shell: bash
+      run: |
+        set -euo pipefail
+        root="$GITHUB_ACTION_PATH"
+        if command -v cygpath > /dev/null 2>&1; then
+          root="$(cygpath -u "$root")"
+        fi
+        bash "$root/../../scripts/oom-guard.sh" start

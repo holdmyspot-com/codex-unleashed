@@ -1,5 +1,5 @@
 name: Prepare focused runtime cache inputs
-description: Build the bundled freshness helper and run upstream V8 verification against the nested checkout
+description: Provide the cached tooling runtime as the freshness helper and run upstream V8 verification against the nested checkout
 inputs:
   tooling-root:
     description: Checkout that holds tooling/cli, when it is not the workspace root
@@ -8,27 +8,72 @@ runs:
   using: composite
   steps:
     - name: Select the helper's native JDK
+      id: java
       uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
       with:
         distribution: zulu
         java-version: 27.0.1
 
-    - name: Build the accepted helper and verify upstream V8 inputs
+    # Same key and runtime path as .github/actions/setup-tooling, which this action cannot call: a composite action
+    # resolves a local `uses` against the workspace root, but callers run this one from a nested checkout.
+    - name: Identify the tooling runtime inputs
+      id: tooling_key
+      shell: bash
+      env:
+        TOOLING_ROOT: ${{ inputs.tooling-root }}
+        JAVA_VERSION: ${{ steps.java.outputs.version }}
+        SETUP_SCRIPT: ${{ github.action_path }}/../../scripts/setup-tooling.sh
+      run: |
+        set -uo pipefail
+        key=""
+        tree="$(git -C "$TOOLING_ROOT" rev-parse --verify --quiet HEAD:tooling 2>/dev/null)" || tree=""
+        dirty="$(git -C "$TOOLING_ROOT" status --porcelain -- tooling 2>/dev/null)" || dirty="unknown"
+        script_hash="$(git hash-object -- "$SETUP_SCRIPT" 2>/dev/null)" || script_hash=""
+        if [[ -n "$tree" && -z "$dirty" && -n "$script_hash" && -n "$JAVA_VERSION" ]]; then
+          key="tooling-runtime-clean-v1-${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS:-unknown}-jdk${JAVA_VERSION}-${tree}-${script_hash}"
+          key="${key//[,\/ ]/_}"
+        fi
+        printf 'value=%s\n' "$key" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the tooling runtime
+      id: tooling_restore
+      if: steps.tooling_key.outputs.value != ''
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/codex-tooling/build/runtime
+        key: ${{ steps.tooling_key.outputs.value }}
+
+    - name: Build the tooling runtime
+      shell: bash
+      env:
+        TOOLING_ROOT: ${{ inputs.tooling-root }}
+        TOOLING_RUNTIME_RESTORED: ${{ steps.tooling_restore.outputs.cache-hit == 'true' }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/setup-tooling.sh"
+
+    - name: Save the tooling runtime
+      if: steps.tooling_key.outputs.value != '' && steps.tooling_restore.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/codex-tooling/build/runtime
+        key: ${{ steps.tooling_key.outputs.value }}
+
+    - name: Verify upstream V8 inputs
       shell: bash
       env:
         TOOLING_ROOT: ${{ inputs.tooling-root }}
       run: |
         set -euo pipefail
         evidence="$FOCUSED_RUNTIME/evidence"
-        helper="$FOCUSED_RUNTIME/source-cache-helper"
         mkdir -p "$FOCUSED_RUNTIME/v8-setup"
         java -version 2> "$evidence/cache-helper-java-version.txt"
         mvn -version > "$evidence/cache-helper-maven-version.txt"
-        mvn -B -ntp -f "$TOOLING_ROOT/tooling/cli/pom.xml" -Pruntime -DskipTests \
-          "-Dtooling.build.directory=$helper" \
-          "-Dmaven.repo.local=$FOCUSED_RUNTIME/source-cache-maven" \
-          "-Djava.io.tmpdir=$TMPDIR" package 2>&1 | tee "$evidence/cache-helper-build.log"
-        tool="$helper/runtime/bin/codex-tooling"
+        # The runtime was built or restored from the same tooling/cli tree by the step above.
+        tool="$RUNNER_TEMP/codex-tooling/build/runtime/bin/codex-tooling"
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          tool="$(cygpath -u "$tool")"
+        fi
         bash "$tool" upstream-v8-script "$CODEX_REPO_ROOT/.github/actions/setup-rusty-v8/action.yml" \
           > "$FOCUSED_RUNTIME/v8-setup/setup.sh"
         GITHUB_WORKSPACE="$CODEX_REPO_ROOT" RUNNER_TEMP="$FOCUSED_RUNTIME/v8-setup" \

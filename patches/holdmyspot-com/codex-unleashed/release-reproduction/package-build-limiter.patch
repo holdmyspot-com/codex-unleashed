@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Fri, 4 Dec 2026 15:51:50 -0500
+Subject: [PATCH] ci: let the package build run its Cargo commands under a
+ memory limiter
+
+The package action builds with `cargo build` inside codex-package-operations.sh,
+which a workflow step cannot wrap. A job that ran out of memory there lost its
+runner without a log. When CODEX_PACKAGE_BUILD_LIMITER names a Bash script, the
+operation now runs each `cargo` command it records as the arguments of that
+script, and records the command without the script. Without the variable the
+commands run as before.
+---
+ .github/scripts/codex-package-operations.sh   | 10 +++++--
+ .../scripts/test-codex-package-operations.sh  | 30 +++++++++++++++++++
+ 2 files changed, 38 insertions(+), 2 deletions(-)
+
+diff --git a/.github/scripts/codex-package-operations.sh b/.github/scripts/codex-package-operations.sh
+index 1eb87d90b3..e6466f1544 100644
+--- a/.github/scripts/codex-package-operations.sh
++++ b/.github/scripts/codex-package-operations.sh
+@@ -148,7 +148,9 @@ profile_assignments() {
+ #
+ # Arguments:
+ #   Description: The executable and its individually separated arguments.
+-# Environment: Uses the result directory and command index owned by the active operation.
++# Environment: Uses the result directory and command index owned by the active operation. When
++#   CODEX_PACKAGE_BUILD_LIMITER names a Bash script and the executable is cargo, cargo runs as the arguments of that
++#   script, which limits and samples its memory; the record keeps the command without the script.
+ # Side effects: Creates the next NUL-delimited commands/NNNN.argv file.
+ # Exit status: The invoked executable's status.
+ run_recorded() {
+@@ -160,7 +162,11 @@ run_recorded() {
+   for argument in "$@"; do
+     printf '%s\0' "$argument" >> "$command_file" || return $?
+   done
+-  "$@"
++  if [[ "$1" == cargo && -n "${CODEX_PACKAGE_BUILD_LIMITER:-}" ]]; then
++    bash "$CODEX_PACKAGE_BUILD_LIMITER" "$@"
++  else
++    "$@"
++  fi
+ }
+ 
+ # Creates an empty result directory owned by this operation.
+diff --git a/.github/scripts/test-codex-package-operations.sh b/.github/scripts/test-codex-package-operations.sh
+index e0510024bb..f48560a360 100644
+--- a/.github/scripts/test-codex-package-operations.sh
++++ b/.github/scripts/test-codex-package-operations.sh
+@@ -306,6 +306,36 @@ STUB
+   done
+   export CARGO_TARGET_DIR="$target_dir"
+ 
++  local limiter="${test_root}/fixture limiter.sh" cargo_before
++  cat > "$limiter" <<'STUB'
++#!/usr/bin/env bash
++set -euo pipefail
++printf '%s\n' "$*" >> "${FIXTURE_LOG_DIR}/limiter.log"
++exec "$@"
++STUB
++  result_dir="${test_root}/limited build result"
++  cargo_before="$(cat "${fixture_logs}/cargo.count")"
++  CODEX_PACKAGE_BUILD_LIMITER="$limiter" bash "$operations_script" build-binaries \
++    --target "$target" --runner-os Linux --build-mode release \
++    --binaries 'codex codex-app-server' --target-dir "$target_dir" --result-dir "$result_dir"
++  assert_equal 'limiter ran both Cargo builds and no other tool' \
++    "cargo build --target ${target} --release --timings --bin bwrap
++cargo build --target ${target} --release --timings --bin codex --bin codex-app-server" \
++    "$(cat "${fixture_logs}/limiter.log")"
++  assert_equal 'limited build ran both Cargo builds' $((cargo_before + 2)) "$(cat "${fixture_logs}/cargo.count")"
++  assert_argv "${result_dir}/commands/0001.argv" cargo build --target "$target" --release --timings --bin bwrap
++  assert_equal 'limited build result is complete' true "$(cat "${result_dir}/completed")"
++  rm -f -- "${fixture_logs}/limiter.log"
++  result_dir="${test_root}/limited failed build result"
++  if CARGO_FAIL_STATUS=41 CODEX_PACKAGE_BUILD_LIMITER="$limiter" bash "$operations_script" build-binaries \
++    --target "$target" --runner-os Linux --build-mode release \
++    --binaries 'codex codex-app-server' --target-dir "$target_dir" --result-dir "$result_dir"; then
++    fail 'Failed Cargo command under the limiter unexpectedly succeeded'
++  else
++    status=$?
++  fi
++  assert_equal 'failure status through the limiter' 41 "$status"
++
+   result_dir="${test_root}/Windows build result"
+   bash "$operations_script" build-binaries \
+     --target x86_64-pc-windows-msvc --runner-os Windows --build-mode release \
+-- 
+2.43.0
+

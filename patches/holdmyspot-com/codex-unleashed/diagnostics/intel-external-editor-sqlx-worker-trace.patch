@@ -1,0 +1,418 @@
+From 7565ae5fb025720f93e51d14f6e1e2a14e21faec Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Mon, 30 Nov 2026 13:19:34 -0500
+Subject: [PATCH] Capture SQLx worker timings in the cold external-editor trace
+
+---
+ MODULE.bazel                                  |   8 +
+ .../tui/tests/suite/external_editor_tests.rs  |  10 +-
+ patches/BUILD.bazel                           |   1 +
+ patches/sqlx-sqlite-worker-timings.patch      | 330 ++++++++++++++++++
+ 4 files changed, 348 insertions(+), 1 deletion(-)
+ create mode 100644 patches/sqlx-sqlite-worker-timings.patch
+
+diff --git a/MODULE.bazel b/MODULE.bazel
+index adb40ca..5599fe7 100644
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -449,6 +449,14 @@ crate.annotation_select(
+     ],
+ )
+ 
++# Attribute SQLite startup latency in the opt-in Intel editor fixture trace.
++crate.annotation(
++    crate = "sqlx-sqlite",
++    patch_args = ["-p1"],
++    patches = ["//patches:sqlx-sqlite-worker-timings.patch"],
++    version = "0.9.0",
++)
++
+ # Match the CodeModeHost response-compression benchmark's zstd level.
+ crate.annotation(
+     crate = "tonic",
+diff --git a/codex-rs/tui/tests/suite/external_editor_tests.rs b/codex-rs/tui/tests/suite/external_editor_tests.rs
+index 0c98299..f7d07df 100644
+--- a/codex-rs/tui/tests/suite/external_editor_tests.rs
++++ b/codex-rs/tui/tests/suite/external_editor_tests.rs
+@@ -23,6 +23,8 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+         let config_path = home.path().join("config.toml");
+         let log_dir = home.path().join("startup-trace");
+         std::fs::create_dir_all(&log_dir)?;
++        let worker_log = log_dir.join("sqlx-worker.log");
++        std::fs::File::create(&worker_log)?;
+         let log_dir_toml = toml::Value::String(log_dir.to_string_lossy().into_owned());
+         let config = std::fs::read_to_string(&config_path)?;
+         std::fs::write(&config_path, format!("log_dir = {log_dir_toml}\n{config}"))?;
+@@ -65,7 +67,9 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+             .duration_since(std::time::UNIX_EPOCH)
+             .unwrap_or_default()
+             .as_millis();
+-        let readiness = startup.and_then(|()| terminal.wait_for_screen_with_timeout("GPT-5.6-Terra", Duration::from_secs(/*secs*/ 60)));
++        let readiness = startup.and_then(|()| {
++            terminal.wait_for_screen_with_timeout("GPT-5.6-Terra", Duration::from_secs(/*secs*/ 60))
++        });
+         if readiness.is_err() {
+             let deadline_seen = std::time::SystemTime::now()
+                 .duration_since(std::time::UNIX_EPOCH)
+@@ -79,6 +83,10 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+             for line in db_stages.lines() {
+                 eprintln!("external editor database stage: {line}");
+             }
++            let worker_trace = std::fs::read_to_string(&worker_log).unwrap_or_default();
++            for line in worker_trace.lines() {
++                eprintln!("external editor SQLx worker: {line}");
++            }
+             let log = std::fs::read_to_string(log_dir.join("codex-tui.log")).unwrap_or_default();
+             for line in log
+                 .lines()
+diff --git a/patches/BUILD.bazel b/patches/BUILD.bazel
+index 6c86164..1817bb3 100644
+--- a/patches/BUILD.bazel
++++ b/patches/BUILD.bazel
+@@ -23,6 +23,7 @@ exports_files([
+     "tikv-jemalloc-sys_make_env.patch",
+     "tikv-jemalloc-sys_dependency_flags.patch",
+     "notify_windows_idle.patch",
++    "sqlx-sqlite-worker-timings.patch",
+     "tonic-zstd-level1.patch",
+     "v8_array_sort_elements_kind.patch",
+     "v8_source_portability.patch",
+diff --git a/patches/sqlx-sqlite-worker-timings.patch b/patches/sqlx-sqlite-worker-timings.patch
+new file mode 100644
+index 0000000..18aaaee
+--- /dev/null
++++ b/patches/sqlx-sqlite-worker-timings.patch
+@@ -0,0 +1,330 @@
++diff --git a/sqlx-sqlite/src/connection/executor.rs b/sqlx-sqlite/src/connection/executor.rs
++index a62d3349..6012958b 100644
++--- a/sqlx-sqlite/src/connection/executor.rs
+++++ b/sqlx-sqlite/src/connection/executor.rs
++@@ -33,7 +33,7 @@ impl<'c> Executor<'c> for &'c mut SqliteConnection {
++         Box::pin(
++             self.worker
++                 .execute(sql, arguments, self.row_channel_size, persistent, None)
++-                .map_ok(flume::Receiver::into_stream)
+++                .map_ok(super::worker::ExecuteReceiver::into_stream)
++                 .try_flatten_stream(),
++         )
++     }
++@@ -59,7 +59,7 @@ impl<'c> Executor<'c> for &'c mut SqliteConnection {
++             let mut stream = pin!(self
++                 .worker
++                 .execute(sql, arguments, self.row_channel_size, persistent, Some(1))
++-                .map_ok(flume::Receiver::into_stream)
+++                .map_ok(super::worker::ExecuteReceiver::into_stream)
++                 .try_flatten_stream());
++
++             while let Some(res) = stream.try_next().await? {
++diff --git a/sqlx-sqlite/src/connection/worker.rs b/sqlx-sqlite/src/connection/worker.rs
++index a64694b9..04078e25 100644
++--- a/sqlx-sqlite/src/connection/worker.rs
+++++ b/sqlx-sqlite/src/connection/worker.rs
++@@ -1,7 +1,8 @@
++ use std::future::Future;
++ use std::sync::atomic::{AtomicUsize, Ordering};
++-use std::sync::Arc;
+++use std::sync::{Arc, OnceLock};
++ use std::thread;
+++use std::time::{Instant, SystemTime, UNIX_EPOCH};
++
++ use futures_channel::oneshot;
++ use futures_intrusive::sync::{Mutex, MutexGuard};
++@@ -50,6 +51,76 @@ impl WorkerSharedState {
++     }
++ }
++
+++// Opt in per process. The path is derived from the fixture home so the PTY
+++// harness can collect this alongside its existing startup trace.
+++static WORKER_TIMING: OnceLock<Option<std::sync::Mutex<std::fs::File>>> = OnceLock::new();
+++
+++struct WorkerTiming {
+++    submitted_at: Instant,
+++    started_at: OnceLock<Instant>,
+++    finished_at: OnceLock<Instant>,
+++}
+++
+++impl WorkerTiming {
+++    fn start() -> Option<Arc<Self>> {
+++        WORKER_TIMING
+++            .get_or_init(|| {
+++                let home = std::env::var_os("CODEX_HOME")?;
+++                let path = std::path::PathBuf::from(home).join("startup-trace/sqlx-worker.log");
+++                // The test explicitly creates the empty file to opt in.
+++                std::fs::OpenOptions::new()
+++                    .append(true)
+++                    .open(path)
+++                    .ok()
+++                    .map(std::sync::Mutex::new)
+++            })
+++            .as_ref()?;
+++        Some(Arc::new(Self {
+++            submitted_at: Instant::now(),
+++            started_at: OnceLock::new(),
+++            finished_at: OnceLock::new(),
+++        }))
+++    }
+++
+++    fn record_received(&self, command: &str) {
+++        use std::io::Write as _;
+++
+++        let received_at = Instant::now();
+++        let (Some(started_at), Some(finished_at)) = (self.started_at.get(), self.finished_at.get())
+++        else {
+++            return;
+++        };
+++        let Some(Some(file)) = WORKER_TIMING.get() else {
+++            return;
+++        };
+++        let epoch_ms = SystemTime::now()
+++            .duration_since(UNIX_EPOCH)
+++            .unwrap_or_default()
+++            .as_millis();
+++        if let Ok(mut file) = file.lock() {
+++            let _ = writeln!(
+++                file,
+++                "{epoch_ms} {command} queue_us={} worker_us={} receiver_us={}",
+++                started_at.duration_since(self.submitted_at).as_micros(),
+++                finished_at.duration_since(*started_at).as_micros(),
+++                received_at.duration_since(*finished_at).as_micros(),
+++            );
+++        }
+++    }
+++}
+++
+++fn timing_started(timing: Option<&WorkerTiming>) {
+++    if let Some(timing) = timing {
+++        let _ = timing.started_at.set(Instant::now());
+++    }
+++}
+++
+++fn timing_finished(timing: Option<&WorkerTiming>) {
+++    if let Some(timing) = timing {
+++        let _ = timing.finished_at.set(Instant::now());
+++    }
+++}
+++
++ enum Command {
++     Prepare {
++         query: SqlStr,
++@@ -66,6 +137,7 @@ enum Command {
++         persistent: bool,
++         tx: flume::Sender<Result<Either<SqliteQueryResult, SqliteRow>, Error>>,
++         limit: Option<usize>,
+++        timing: Option<Arc<WorkerTiming>>,
++     },
++     #[cfg(feature = "deserialize")]
++     Serialize {
++@@ -82,9 +154,11 @@ enum Command {
++     Begin {
++         tx: rendezvous_oneshot::Sender<Result<(), Error>>,
++         statement: Option<SqlStr>,
+++        timing: Option<Arc<WorkerTiming>>,
++     },
++     Commit {
++         tx: rendezvous_oneshot::Sender<Result<(), Error>>,
+++        timing: Option<Arc<WorkerTiming>>,
++     },
++     Rollback {
++         tx: Option<rendezvous_oneshot::Sender<Result<(), Error>>>,
++@@ -101,6 +175,41 @@ enum Command {
++     },
++ }
++
+++pub(crate) struct ExecuteReceiver {
+++    rx: flume::Receiver<Result<Either<SqliteQueryResult, SqliteRow>, Error>>,
+++    timing: Option<Arc<WorkerTiming>>,
+++    limited: bool,
+++}
+++
+++impl ExecuteReceiver {
+++    pub(crate) fn into_stream(
+++        self,
+++    ) -> impl futures_core::Stream<Item = Result<Either<SqliteQueryResult, SqliteRow>, Error>> {
+++        use futures_core::Stream;
+++        use std::pin::Pin;
+++        use std::task::Poll;
+++
+++        let Self {
+++            rx,
+++            mut timing,
+++            limited,
+++        } = self;
+++        let mut stream = rx.into_stream();
+++        futures_util::stream::poll_fn(move |cx| {
+++            let result = Pin::new(&mut stream).poll_next(cx);
+++            let terminal_item = limited
+++                && matches!(&result, Poll::Ready(Some(Ok(Either::Right(_)))))
+++                || matches!(&result, Poll::Ready(Some(Err(_)) | None));
+++            if terminal_item {
+++                if let Some(timing) = timing.take() {
+++                    timing.record_received("execute");
+++                }
+++            }
+++            result
+++        })
+++    }
+++}
+++
++ impl ConnectionWorker {
++     pub(crate) async fn establish(params: EstablishParams) -> Result<Self, Error> {
++         let (establish_tx, establish_rx) = oneshot::channel();
++@@ -169,10 +278,13 @@ impl ConnectionWorker {
++                         persistent,
++                         tx,
++                         limit,
+++                        timing,
++                     } => {
+++                        timing_started(timing.as_deref());
++                         let iter = match execute::iter(&mut conn, query, arguments, persistent) {
++                             Ok(iter) => iter,
++                             Err(e) => {
+++                                timing_finished(timing.as_deref());
++                                 tx.send(Err(e)).ok();
++                                 continue;
++                             }
++@@ -182,6 +294,9 @@ impl ConnectionWorker {
++                             None => {
++                                 for res in iter {
++                                     let has_error = res.is_err();
+++                                    if has_error {
+++                                        timing_finished(timing.as_deref());
+++                                    }
++                                     if tx.send(res).is_err() || has_error {
++                                         break;
++                                     }
++@@ -197,12 +312,16 @@ impl ConnectionWorker {
++                                             rows_returned += 1;
++                                             if rows_returned >= limit {
++                                                 drop(iter);
+++                                                timing_finished(timing.as_deref());
++                                                 let _ = tx.send(res);
++                                                 break;
++                                             }
++                                         }
++                                     }
++                                     let has_error = res.is_err();
+++                                    if has_error {
+++                                        timing_finished(timing.as_deref());
+++                                    }
++                                     if tx.send(res).is_err() || has_error {
++                                         break;
++                                     }
++@@ -211,8 +330,14 @@ impl ConnectionWorker {
++                         }
++
++                         update_cached_statements_size(&conn, &shared.cached_statements_size);
+++                        timing_finished(timing.as_deref());
++                     }
++-                    Command::Begin { tx, statement } => {
+++                    Command::Begin {
+++                        tx,
+++                        statement,
+++                        timing,
+++                    } => {
+++                        timing_started(timing.as_deref());
++                         let depth = shared.transaction_depth.load(Ordering::Acquire);
++
++                         let is_custom_statement = statement.is_some();
++@@ -221,6 +346,7 @@ impl ConnectionWorker {
++                             // we're already in a transaction (we need to
++                             // issue a `SAVEPOINT` instead)
++                             Some(_) if depth > 0 => {
+++                                timing_finished(timing.as_deref());
++                                 if tx
++                                     .blocking_send(Err(Error::InvalidSavePointStatement))
++                                     .is_err()
++@@ -243,6 +369,7 @@ impl ConnectionWorker {
++                         });
++                         let res_ok = res.is_ok();
++
+++                        timing_finished(timing.as_deref());
++                         if tx.blocking_send(res).is_err() && res_ok {
++                             // The BEGIN was processed but not acknowledged. This means no
++                             // `Transaction` was created and so there is no way to commit /
++@@ -263,7 +390,8 @@ impl ConnectionWorker {
++                             }
++                         }
++                     }
++-                    Command::Commit { tx } => {
+++                    Command::Commit { tx, timing } => {
+++                        timing_started(timing.as_deref());
++                         let depth = shared.transaction_depth.load(Ordering::Acquire);
++
++                         let res = if depth > 0 {
++@@ -277,6 +405,7 @@ impl ConnectionWorker {
++                         };
++                         let res_ok = res.is_ok();
++
+++                        timing_finished(timing.as_deref());
++                         if tx.blocking_send(res).is_err() && res_ok {
++                             // The COMMIT was processed but not acknowledged. This means that
++                             // the `Transaction` doesn't know it was committed and will try to
++@@ -376,8 +505,9 @@ impl ConnectionWorker {
++         chan_size: usize,
++         persistent: bool,
++         limit: Option<usize>,
++-    ) -> Result<flume::Receiver<Result<Either<SqliteQueryResult, SqliteRow>, Error>>, Error> {
+++    ) -> Result<ExecuteReceiver, Error> {
++         let (tx, rx) = flume::bounded(chan_size);
+++        let timing = WorkerTiming::start();
++
++         self.command_tx
++             .send_async((
++@@ -387,23 +517,47 @@ impl ConnectionWorker {
++                     persistent,
++                     tx,
++                     limit,
+++                    timing: timing.clone(),
++                 },
++                 Span::current(),
++             ))
++             .await
++             .map_err(|_| Error::WorkerCrashed)?;
++
++-        Ok(rx)
+++        Ok(ExecuteReceiver {
+++            rx,
+++            timing,
+++            limited: limit.is_some(),
+++        })
++     }
++
++     pub(crate) async fn begin(&mut self, statement: Option<SqlStr>) -> Result<(), Error> {
++-        self.oneshot_cmd_with_ack(|tx| Command::Begin { tx, statement })
++-            .await?
+++        let timing = WorkerTiming::start();
+++        let result = self
+++            .oneshot_cmd_with_ack(|tx| Command::Begin {
+++                tx,
+++                statement,
+++                timing: timing.clone(),
+++            })
+++            .await;
+++        if let Some(timing) = timing {
+++            timing.record_received("begin");
+++        }
+++        result?
++     }
++
++     pub(crate) async fn commit(&mut self) -> Result<(), Error> {
++-        self.oneshot_cmd_with_ack(|tx| Command::Commit { tx })
++-            .await?
+++        let timing = WorkerTiming::start();
+++        let result = self
+++            .oneshot_cmd_with_ack(|tx| Command::Commit {
+++                tx,
+++                timing: timing.clone(),
+++            })
+++            .await;
+++        if let Some(timing) = timing {
+++            timing.record_received("commit");
+++        }
+++        result?
++     }
++
++     pub(crate) async fn rollback(&mut self) -> Result<(), Error> {
+-- 
+2.43.0
+

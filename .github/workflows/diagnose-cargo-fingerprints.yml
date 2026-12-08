@@ -31,6 +31,21 @@ jobs:
           ref: 1aa020539343840a47995c2fb77c98433829f0d9
           persist-credentials: false
 
+      - name: Retrieve the current workflow revision for tooling
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: tooling-metadata
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./tooling-metadata/.github/actions/oom-guard
+
+      - name: Build the tooling runtime
+        uses: ./tooling-metadata/.github/actions/setup-tooling
+        with:
+          tooling-root: ${{ github.workspace }}/tooling-metadata
+
       - name: Preserve restart inputs outside the source checkout
         id: inputs
         run: |
@@ -40,11 +55,11 @@ jobs:
           cargo_target_dir="$RUNNER_TEMP/baseline-target"
           mkdir -p "$evidence" "$cargo_home" "$cargo_target_dir"
           printf 'CARGO_HOME=%s\nCARGO_TARGET_DIR=%s\n' "$cargo_home" "$cargo_target_dir" >> "$GITHUB_ENV"
-          cp restart-metadata/.github/scripts/apt-install-with-fallback.py "$RUNNER_TEMP/apt-install-with-fallback.py"
           cp restart-metadata/.github/upstream-commit "$evidence/upstream-commit"
           cp restart-metadata/.github/upstream-ref "$evidence/upstream-ref"
           git -C restart-metadata rev-parse HEAD > "$evidence/restart-commit"
           cp restart-metadata/.github/scripts/ghcr-cargo-target-cache.sh "$RUNNER_TEMP/ghcr-cargo-target-cache.sh"
+          cp restart-metadata/.github/scripts/ghcr-cargo-home-cache.sh "$RUNNER_TEMP/ghcr-cargo-home-cache.sh"
           cp restart-metadata/.github/scripts/test-ghcr-cargo-target-cache.sh "$RUNNER_TEMP/test-ghcr-cargo-target-cache.sh"
           sha256sum restart-metadata/.github/workflows/baseline-release-builds.yml restart-metadata/.github/scripts/ghcr-cargo-target-cache.sh > "$evidence/cache-wrapper-inputs.sha256"
           printf 'commit=%s\n' "$(cat "$evidence/upstream-commit")" >> "$GITHUB_OUTPUT"
@@ -70,7 +85,7 @@ jobs:
         run: |
           set -euo pipefail
           # Retries from a mirror outside ubuntu.com when the image's Ubuntu servers fail.
-          sudo python3 -I "$RUNNER_TEMP/apt-install-with-fallback.py" binutils pkg-config libcap-dev
+          sudo bash "$CODEX_TOOLING" apt-install-with-fallback binutils pkg-config libcap-dev
 
       - name: Read upstream's pinned Rust toolchain
         id: upstream-rust
@@ -160,6 +175,11 @@ jobs:
           set -euo pipefail
           CODEX_TEST_ORAS="$(command -v oras)" TMPDIR="$RUNNER_TEMP" bash "$RUNNER_TEMP/test-ghcr-cargo-target-cache.sh" 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/cache-transport-test.log"
 
+      # The two release builds below run under run-memory-limited.sh, so a memory-starved runner fails the build step with
+      # a logged out-of-memory error instead of being lost.
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply release "$CARGO_TARGET_DIR"
+
       - name: Log in to the GHCR cache
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -220,7 +240,7 @@ jobs:
           CARGO_LOG: cargo::compiler::fingerprint=info
         run: |
           set -euo pipefail
-          cargo build --target "$TARGET" --release --timings --bin bwrap 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/bwrap-fingerprints.log"
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" cargo build --target "$TARGET" --release --timings --bin bwrap 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/bwrap-fingerprints.log"
           grep -F 'cargo::compiler::fingerprint:' "$RUNNER_TEMP/baseline-evidence/bwrap-fingerprints.log"
           helper="$CARGO_TARGET_DIR/$TARGET/release/bwrap"
           strip --strip-debug --strip-unneeded "$helper"
@@ -236,7 +256,8 @@ jobs:
           STABLE_GIT_COMMIT="$(git rev-parse HEAD)"
           export STABLE_GIT_COMMIT
           set +e
-          timeout --signal=TERM --kill-after=30s 120s cargo build --target "$TARGET" --release --timings --bin codex --bin codex-code-mode-host --bin codex-responses-api-proxy 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/primary-fingerprints.log"
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            timeout --signal=TERM --kill-after=30s 120s cargo build --target "$TARGET" --release --timings --bin codex --bin codex-code-mode-host --bin codex-responses-api-proxy 2>&1 | tee "$RUNNER_TEMP/baseline-evidence/primary-fingerprints.log"
           result=${PIPESTATUS[0]}
           set -e
           printf 'exit_status=%s\n' "$result" > "$RUNNER_TEMP/baseline-evidence/primary-observation.txt"
@@ -262,3 +283,8 @@ jobs:
           path: ${{ runner.temp }}/baseline-evidence
           retention-days: 3
           if-no-files-found: error
+
+      - name: Remove the job-owned tooling runtime
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/codex-tooling"

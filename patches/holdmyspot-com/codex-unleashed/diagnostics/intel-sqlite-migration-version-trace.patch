@@ -1,0 +1,131 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Mon, 30 Nov 2026 08:49:39 -0500
+Subject: [PATCH] Trace SQLite migration operation and version
+
+---
+ codex-rs/state/src/sqlite.rs | 104 +++++++++++++++++++++++++++++++++--
+ 1 file changed, 100 insertions(+), 4 deletions(-)
+
+diff --git a/codex-rs/state/src/sqlite.rs b/codex-rs/state/src/sqlite.rs
+index b615aa8..fecd99a 100644
+--- a/codex-rs/state/src/sqlite.rs
++++ b/codex-rs/state/src/sqlite.rs
+@@ -436,10 +436,20 @@ impl SqliteConfig {
+                 });
+                 let mut transaction = begin?;
+                 mark("migration attempt: run_direct entered");
+-                if let Err(error) = migrator
+-                    .run_direct(/*target*/ None, &mut *transaction, /*skip*/ false)
+-                    .await
+-                {
++                let migration_result = if matches!(spec.kind, DbKind::State) {
++                    migrator
++                        .run_direct(
++                            /*target*/ None,
++                            &mut TracedSqliteMigration(&mut *transaction),
++                            /*skip*/ false,
++                        )
++                        .await
++                } else {
++                    migrator
++                        .run_direct(/*target*/ None, &mut *transaction, /*skip*/ false)
++                        .await
++                };
++                if let Err(error) = migration_result {
+                     mark("migration attempt: run_direct failed; rollback entered");
+                     let rollback = transaction.rollback().await;
+                     mark(if rollback.is_ok() {
+@@ -676,3 +686,89 @@ fn mark_primary_sqlite_stage(label: &str) {
+         let _ = writeln!(file, "{epoch_ms} {label}");
+     }
+ }
++
++type MigrationFuture<'a, T> = std::pin::Pin<
++    Box<dyn std::future::Future<Output = Result<T, sqlx::migrate::MigrateError>> + Send + 'a>,
++>;
++
++struct TracedSqliteMigration<'a>(&'a mut sqlx::SqliteConnection);
++
++impl sqlx::migrate::Migrate for TracedSqliteMigration<'_> {
++    fn create_schema_if_not_exists<'a>(
++        &'a mut self,
++        schema_name: &'a str,
++    ) -> MigrationFuture<'a, ()> {
++        self.0.create_schema_if_not_exists(schema_name)
++    }
++
++    fn ensure_migrations_table<'a>(&'a mut self, table_name: &'a str) -> MigrationFuture<'a, ()> {
++        trace_migration_call(
++            "ensure migration table",
++            self.0.ensure_migrations_table(table_name),
++        )
++    }
++
++    fn dirty_version<'a>(&'a mut self, table_name: &'a str) -> MigrationFuture<'a, Option<i64>> {
++        trace_migration_call("check dirty version", self.0.dirty_version(table_name))
++    }
++
++    fn list_applied_migrations<'a>(
++        &'a mut self,
++        table_name: &'a str,
++    ) -> MigrationFuture<'a, Vec<sqlx::migrate::AppliedMigration>> {
++        trace_migration_call(
++            "list applied migrations",
++            self.0.list_applied_migrations(table_name),
++        )
++    }
++
++    fn lock(&mut self) -> MigrationFuture<'_, ()> {
++        self.0.lock()
++    }
++
++    fn unlock(&mut self) -> MigrationFuture<'_, ()> {
++        self.0.unlock()
++    }
++
++    fn apply<'a>(
++        &'a mut self,
++        table_name: &'a str,
++        migration: &'a sqlx::migrate::Migration,
++    ) -> MigrationFuture<'a, Duration> {
++        Box::pin(async move {
++            let version = migration.version;
++            mark_primary_sqlite_stage(&format!("migration version {version}: entered"));
++            let result = self.0.apply(table_name, migration).await;
++            mark_primary_sqlite_stage(&format!("migration version {version}: returned"));
++            result
++        })
++    }
++
++    fn revert<'a>(
++        &'a mut self,
++        table_name: &'a str,
++        migration: &'a sqlx::migrate::Migration,
++    ) -> MigrationFuture<'a, Duration> {
++        self.0.revert(table_name, migration)
++    }
++
++    fn skip<'a>(
++        &'a mut self,
++        table_name: &'a str,
++        migration: &'a sqlx::migrate::Migration,
++    ) -> MigrationFuture<'a, ()> {
++        self.0.skip(table_name, migration)
++    }
++}
++
++fn trace_migration_call<'a, T: 'a>(
++    stage: &'static str,
++    operation: MigrationFuture<'a, T>,
++) -> MigrationFuture<'a, T> {
++    Box::pin(async move {
++        mark_primary_sqlite_stage(&format!("migration {stage}: entered"));
++        let result = operation.await;
++        mark_primary_sqlite_stage(&format!("migration {stage}: returned"));
++        result
++    })
++}
+-- 
+2.43.0
+

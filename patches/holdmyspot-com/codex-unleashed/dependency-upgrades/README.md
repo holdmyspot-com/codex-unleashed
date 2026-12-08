@@ -1,8 +1,8 @@
 # Dependency upgrades (CP7)
 
-- Applies to: upstream `openai/codex` tag `rust-v0.167.0`, commit `086ccc833bc9cf01024ad2dd6af7dbd421b6bf9a`.
-- Prerequisites: every earlier patch in the queue, through `rust-toolchain/rust-1.99.patch` (patch 28).
-- Patches, in order: `compatible-updates.patch`, `latest-releases.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`.
+- Applies to: upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`.
+- Prerequisites: every earlier patch in the queue, through `rust-toolchain/rust-1.99.patch` (patch 25). `advisory-fixes.patch` is queued last (patch 156) and requires the whole queue before it, because it edits lockfile entries that `transitive-updates.patch` last wrote.
+- Patches, in order: `compatible-updates.patch`, `latest-releases-1.patch`, `latest-releases-2.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`, then `advisory-fixes.patch` (queue position 156).
 
 ## Intent
 
@@ -14,7 +14,9 @@ Codex builds against the latest stable release of each direct dependency. A tran
 
 Moves each direct dependency to its newest semver-compatible release with `cargo update -p <package>` per direct package, which changes 360 lockfile entries where a whole-lockfile `cargo update` changes 614. It also updates the tonic annotation version and regenerates `MODULE.bazel.lock`.
 
-### latest-releases.patch
+### latest-releases-1.patch and latest-releases-2.patch
+
+The patch is split in two to stay under the repository's 512000-byte blob limit: part 1 carries `Cargo.lock`, the manifests and the source adaptations, and part 2 carries the generated schemas and bindings. The tree after part 1 alone has stale generated outputs and need not pass the schema checks.
 
 Raises the direct requirements to their latest stable major releases under Rust 1.99.1 and adapts Codex to them:
 - rand 0.10, digest 0.11, hmac 0.13, p256 0.14, reqwest 0.13, tokio 1.54 (`AsyncFd::register`), ctor 1, vt100 0.18, tree-sitter 0.27, whoami 2, base64 0.23, zbus 6, ed25519-dalek 3 (which now needs the `alloc` feature), webrtc and rtc 0.21, landlock, sentry 0.49 and opentelemetry_sdk 0.33;
@@ -23,13 +25,13 @@ Raises the direct requirements to their latest stable major releases under Rust 
 
   These migrations change generated schema and TypeScript output, not wire data. schemars keeps draft-07 output and the published 0.8 names for generic types, single-value enums and schema shapes that generated clients depend on. schemars 1 identifies schemas by type, so the hosted image-generation and web-search items get names apart from the extension's types. ts-rs 12's map types drop the optional `?` for non-enum keys.
 
-test-case 3.4 names each generated case `test_case_<n>_<name>`, where 3.3 named it `<name>`, keeping a leading underscore when the name began with one. The test IDs therefore change; `.github/scripts/compare-test-baseline.py` matches IDs without that prefix, so baselines recorded on unpatched upstream still match.
+test-case 3.4 names each generated case `test_case_<n>_<name>`, where 3.3 named it `<name>`, keeping a leading underscore when the name began with one. The test IDs therefore change; the Java `compare-test-baseline` command matches IDs without that prefix, so baselines recorded on unpatched upstream still match.
 
 The upgrade moves 148 direct dependencies, which forces 177 transitive packages to new versions, adds 24 and removes 14. None of the 177 can return to its old version: each reverted alone fails cargo's resolver with a "required by package" constraint from an upgraded package.
 
 ### Regenerated outputs
 
-There is no separate regenerated-outputs patch. Each patch carries the files its own change regenerates, produced with upstream's generators on the queue up to that patch (`baseline-platform-lints.yml` with `generators="app-server-schema config-schema hooks-schema bazel-lock"`, runs `42934098328` to `42934201124` and `42935939271`). `latest-releases.patch` holds the app-server JSON schemas and TypeScript bindings, the Python SDK models and the `config.schema.json` changes that schemars 1 and ts-rs 12 cause, and `MODULE.bazel.lock` follows in whichever patch changes the lockfile: `compatible-updates.patch`, `latest-releases.patch`, `serde-saphyr.patch`, `release-adaptations.patch` and `transitive-updates.patch`.
+There is no separate regenerated-outputs patch. Each patch carries the files its own change regenerates, produced with upstream's generators on the queue up to that patch (`baseline-platform-lints.yml` with `generators="app-server-schema config-schema hooks-schema bazel-lock"`, runs `42934098328` to `42934201124` and `42935939271`). `latest-releases-2.patch` holds the app-server JSON schemas and TypeScript bindings, the Python SDK models and the `config.schema.json` changes that schemars 1 and ts-rs 12 cause, and `MODULE.bazel.lock` followed in whichever patch changed the lockfile. On `rust-v0.171.0` these generated files are stale: the rebase regenerated `Cargo.lock` with lockfile-only Cargo commands but none of the generated outputs, so `MODULE.bazel.lock` is stale from `rust-toolchain/rust-1.99.patch` onward, and the app-server schemas, TypeScript bindings, Python SDK models and the hooks model-request schema do not reflect `latest-releases-1.patch`; the patches in [../regenerated-outputs](../regenerated-outputs/README.md), at the end of the queue, regenerate them.
 
 The web.run tool schema changes only in form under schemars 1: `minimum` is written `0` instead of `0.0`, and `required` lists fields in declaration order instead of alphabetical order (schema dump runs `42673538018` against `42673542514`). `release-adaptations.patch` accepts the new thread-sample hashes.
 
@@ -56,7 +58,29 @@ Fixes what the new releases change at run time or in test expectations:
 
 ### transitive-updates.patch
 
-Runs `cargo update`, so every transitive dependency moves to the highest release its dependents allow (owner decision, 2026-11-09). This takes the security fixes in openssl 0.10.82, libz-sys 1.1.32, event-listener 5.4.2, quick-xml (through plist 1.10.3 and wayland-scanner 0.31.11) and aws-config 1.13.1, which moves to p256 0.14. rama-error, rama-macros and rama-utils stay at `0.3.0-alpha.4`: cargo lets `^0.3.0-alpha.4` select the 0.3.0 releases, but rama-error 0.3.0 removes `OpaqueError`, which rama-core 0.3.0-alpha.4 imports (platform lint run `42712058990`). The rama 0.4 port replaces all of them. serial2 0.2.39 no longer turns on winapi's `std` feature, without which winapi defines its own `c_void` and the ConPTY code in `codex-utils-pty` fails to compile against `std::ffi::c_void` (Windows lint run `42712979197`), so `codex-utils-pty` now requests `std` itself. The Bazel labels that name a crate version follow the update: `@crates//:cc-1.11.1` in the MXC annotation in `MODULE.bazel` and `@crates//:prost-types-0.14.4` in `bazel/toolchains/prost/BUILD.bazel` (Bazel Clippy run `42737946018` failed on the old labels). zstd-sys 2.1.2 now leaves `-fvisibility=hidden` off for MSVC targets itself, so upstream's Bazel crate patch `patches/zstd-sys_windows_msvc_include_dirs.patch` keeps only the MSVC include directories, rebased onto the 2.1.2 `build.rs` (native Bazel test run `42745094672` failed to apply the old patch). The `MODULE.bazel` annotations that give the GStreamer `-sys` build scripts their `pkg-config` environment name each crate version, so they follow gstreamer-sys, gstreamer-base-sys, gstreamer-app-sys and gstreamer-audio-sys to 0.25.4, and the glib-sys 0.22.8, gobject-sys 0.22.6 and gio-sys 0.22.8 entries, which the lockfile no longer contains, are removed beside upstream's 0.22.9 entries (native Bazel test run `42749909191` could not find GStreamer 1.28 through `pkg-config`). The Bazel crate resolver builds zruntime 0.2.2 without the `event`, `broadcast` and `lock` features that zbus 6.2.1 turns on, so a Linux-only annotation adds the features zbus's default features request (same run). `deny.toml` drops the exceptions for advisories the upgrades fixed (yaml-rust RUSTSEC-2024-0320, quick-xml RUSTSEC-2026-0194 and -0195, zstd RUSTSEC-2026-0391 and -0398), which cargo-deny reports as `advisory-not-detected`, and adds the owner-accepted libsqlite3-sys RUSTSEC-2026-0459 with its reason, so upstream's `cargo deny check` passes on the patched tree (repo-checks run `42761462170`). `MODULE.bazel.lock` is regenerated to match.
+Adapts the Bazel build to the direct upgrades and changes nothing else. A transitive dependency moves only where an upgraded direct dependency requires it, so `Cargo.lock` stays as `release-adaptations.patch` leaves it. Three hunks are forced:
+- cc is 1.11.1 (the direct upgrade in `compatible-updates.patch`), so the MXC annotation in `MODULE.bazel` names `@crates//:cc-1.11.1` (Bazel Clippy run `42737946018` failed on the old label).
+- `compatible-updates.patch` also moves libc to 0.2.191 and pkg-config to 0.3.34, so the openssl-sys build that replaces the generated one, `third_party/openssl/openssl_sys.BUILD.bazel`, names `cc-1.11.1`, `libc-0.2.191` and `pkg-config-0.3.34`. The crate hub has no packages for the old versions, so Bazel analysis of every target that depends on openssl-sys failed (Bazel Clippy run `45292055552`).
+- zbus 6.2.1 (the direct upgrade in `latest-releases-1.patch`) turns on the zruntime `event`, `broadcast` and `lock` features through its default features, but the Bazel crate resolver builds zruntime 0.2.2 without them, so a Linux-only `annotation_select` adds the features zbus's defaults request (native Bazel test run `42749909191`).
+
+Owner decision 2026-11-22: a whole-lockfile `cargo update`, which an earlier version of this patch carried, is not part of the queue. Its security fixes (openssl 0.10.82, libz-sys 1.1.32, event-listener 5.4.2, quick-xml 0.41 through plist 1.10.3 and wayland-scanner 0.31.11) are not taken; "Audits" below lists what stays open. What followed from the sweep is dropped with it: the `-sys` version labels for GStreamer and the removed glib-sys, gobject-sys and gio-sys entries in `MODULE.bazel`, the `prost-types` label in `bazel/toolchains/prost/BUILD.bazel`, the `std` feature that `codex-utils-pty` requested from winapi (the locked serial2 0.2.33 still turns it on), the `deny.toml` exception changes, and the three `MODULE.bazel.lock` patches (`transitive-updates-bazel-lock-1.patch` to `-3.patch`), which the sweep made necessary. `stale-cargo-deny-entries.patch` removes the `deny.toml` entries that the direct upgrades made stale.
+
+### advisory-fixes.patch
+
+Raises four locked crates to the releases that fix the RustSec advisories published after `transitive-updates.patch`, with `cargo update -p <crate> --precise <version>` for each, and ignores the one advisory that no release fixes:
+
+| Crate | From | To | Advisory |
+|---|---|---|---|
+| url | 2.5.8 | 2.5.9 | RUSTSEC-2026-0592 (`Url::origin()` stack overflow); also moves form_urlencoded 1.2.2 to 1.2.3 |
+| cookie | 0.18.1 | 0.18.3 | RUSTSEC-2026-0594 (repeated private-cookie nonces after fork) |
+| etherparse | 0.21.0 | 0.21.1 | RUSTSEC-2026-0596 (IPv6 extension header out-of-bounds read); `codex-linux-sandbox` pins `=0.21.0`, so its requirement moves to `=0.21.1` |
+| curve25519-dalek | 5.0.0 | 5.1.0 | RUSTSEC-2026-0620 (AVX-512 scalar multiplication), the copy `ed25519-dalek 3.0.0` uses |
+
+The bumps are semver-compatible. `MODULE.bazel.lock` is not regenerated, since Bazel no longer runs in CI. The patch keeps the placeholder workspace versions (`0.0.0`) in `Cargo.lock`.
+
+Ignored, with a removal condition in `codex-rs/deny.toml` and `codex-rs/.cargo/audit.toml` (owner decision, 2026-12-04: scoped ignores):
+- `RUSTSEC-2026-0620` for `curve25519-dalek 4.1.3`: no 4.x release contains the fix. It comes from `x25519-dalek 2.0.1` (used by `age 0.12.1` and `clatter 2.3.0`) and `crypto_box 0.9.1` (used by `codex-agent-identity`). The fix needs `x25519-dalek 3.0.0` and `crypto_box 0.10`, a pre-release, which `age` and `clatter` do not yet allow.
+- `RUSTSEC-2026-0543` (`chrono` unmaintained, all versions): upstream's `deny.toml` already ignores it, and the entry stays. `chrono 0.4.45` is a direct dependency of about 30 workspace crates and also comes from rmcp, mxc-sdk, oauth2, schemars, sqlx-core and sqlx-sqlite; moving off it means replacing it with `time` or `jiff` throughout.
 
 ## Held back
 
@@ -64,7 +88,7 @@ Runs `cargo update`, so every transitive dependency moves to the highest release
 |---|---|---|
 | unicode-width | 0.2.2 | 0.2.3 counts the halfwidth sound marks U+FF9E and U+FF9F as one cell, where 0.2.2 counted zero. ratatui-core 0.1.2, its latest release, adds one cell for each of them to make up for 0.2.2, so under 0.2.3 it counts them twice and "ｶﾞ" takes three cells instead of two (11 TUI test failures). vt100 0.18.1 requires `^0.2.2`. The pin in `Cargo.toml` names the reason; drop it when ratatui stops compensating. |
 | rama-* (`codex-network-proxy`) | 0.3.0-alpha.4 | 0.4.0 removes `ProxyTarget`, `StreamForwardService` and `PeekStream` and redesigns the SOCKS5 server, URI, DNS, TLS configuration and extension APIs. The port is a separate work item after CP7 (owner decision). |
-| libsqlite3-sys | 0.37 | sqlx-sqlite 0.9.0, the latest, requires `<0.38`. sqlx `main` lifts the limit (transact-rs/sqlx#4502) but has not released it (#4516). Overriding it would need a copy of sqlx-sqlite, which patches never contain, so RUSTSEC-2026-0459 is accepted until a release allows 0.39. |
+| libsqlite3-sys | 0.37 | sqlx-sqlite 0.9.0, the latest, requires `<0.38`. sqlx `main` lifts the limit (transact-rs/sqlx#4502) but has not released it (#4516). Overriding it would need a copy of sqlx-sqlite, which patches never contain, so RUSTSEC-2026-0459 stays open until a release allows 0.39. |
 | sse-stream (`codex-rmcp-client`) | 0.2.6 | rmcp's streamable HTTP client takes sse-stream 0.2 types; every rmcp release through 3.9.0 requires `^0.2.4`. |
 | tokio-tungstenite, tungstenite | 0.28, 0.27 | Patched to upstream's `openai-oss-forks` releases, which add proxy and deflate support. |
 | keyring | 3.6 | keyring 4 moves the library to keyring-core and per-platform store crates. Its v1 shim drops the Linux keyutils layer of `linux-native-async-persistent` and has no mock credential, which about 50 test uses rely on. |
@@ -74,10 +98,12 @@ Runs `cargo update`, so every transitive dependency moves to the highest release
 
 - `RUSTSEC-2026-0385` (`ctutils`): resolved by `ctutils 0.4.8`.
 - A later audit against advisory-db `d9cb059f32` (2026-11-09) finds further open advisories in transitive dependencies; "CP8 reconciliation" in [restart-scope.md](../../../../docs/plans/restart-scope.md) lists them with their fixes.
-- After `transitive-updates.patch`, these stay open: `hickory-proto 0.25.2` (RUSTSEC-2026-0118 and -0119, through rama 0.3; the rama 0.4 port fixes it), `libsqlite3-sys 0.37` (RUSTSEC-2026-0459, accepted; see Held back) and crypto-bigint below.
-- `RUSTSEC-2026-0387` (`crypto-bigint 0.5.5`): open. Its only path is `elliptic-curve 0.13` → `p256 0.13`, which `age 0.12.1` (scrypt recipients only, so no P-256 arithmetic runs) and `aws-config 1.13.0` with `credentials-login` (which signs AWS login proofs with P-256) reach at their latest releases. aws-config 1.13.1 moves to `p256 0.14`, so after `transitive-updates.patch` only `age` remains, and through it no P-256 arithmetic runs. It stays open, not suppressed, until `age` moves to `p256 0.14`.
+- These stay open on the queue's lockfile: `hickory-proto 0.25.2` (RUSTSEC-2026-0118 and -0119, through rama 0.3; the rama 0.4 port fixes it), `quick-xml 0.39.4` through plist and wayland-scanner (RUSTSEC-2026-0194 and -0195, which `deny.toml` excepts), `libz-sys 1.1.29` (RUSTSEC-2026-0418, which `deny.toml` excepts), `libsqlite3-sys 0.37` (RUSTSEC-2026-0459; see Held back) and crypto-bigint below. The `deny.toml` acceptances for RUSTSEC-2026-0459 and chrono's RUSTSEC-2026-0543 are not in the queue, so `cargo deny check` reports both until the owner accepts them again.
+- `RUSTSEC-2026-0387` (`crypto-bigint 0.5.5`): open. Its only path is `elliptic-curve 0.13` → `p256 0.13`, which `age 0.12.1` (scrypt recipients only, so no P-256 arithmetic runs) and `aws-config 1.13.0` with `credentials-login` (which signs AWS login proofs with P-256) reach at their latest releases. aws-config 1.13.1 uses `p256 0.14`, so only `age` remains, and through it no P-256 arithmetic runs. It stays open, not suppressed, until `age` moves to `p256 0.14`.
 
 ## Verification
+
+The run IDs below ran on the queue before `transitive-updates.patch` was trimmed and before the `MODULE.bazel.lock` patches were removed; repeat them on the trimmed queue.
 
 ```sh
 cd codex-rs
@@ -98,4 +124,13 @@ The platform, macOS and Windows lint workflows and the Linux test workflow run o
 
 ## Rebase onto rust-v0.167.0
 
-`latest-releases.patch`, `serde-saphyr.patch`, `transitive-updates.patch` and the regenerated-outputs patch (now folded into the patches above) needed conflict resolution; `compatible-updates.patch` applied after its lockfile was regenerated. Beyond the conflicts, the rebase needed these source changes: `latest-releases.patch` adds `register_with_interest` in `exec-server/src/server/missing_watch.rs` for tokio 1.54's `AsyncFd`, and `release-adaptations.patch` adapts tokio-util's `Bytes::from` and the OpenTelemetry data in the exec-server harness tests. `AsyncFd::new` is deprecated at this base, so the queue does not compile between `compatible-updates.patch` and `latest-releases.patch`.
+`latest-releases-1.patch`, `latest-releases-2.patch`, `serde-saphyr.patch`, `transitive-updates.patch` and the regenerated-outputs patch (now folded into the patches above) needed conflict resolution; `compatible-updates.patch` applied after its lockfile was regenerated. Beyond the conflicts, the rebase needed these source changes: `latest-releases-1.patch` adds `register_with_interest` in `exec-server/src/server/missing_watch.rs` for tokio 1.54's `AsyncFd`, and `release-adaptations.patch` adapts tokio-util's `Bytes::from` and the OpenTelemetry data in the exec-server harness tests. `AsyncFd::new` is deprecated at this base, so the queue does not compile between `compatible-updates.patch` and `latest-releases-1.patch`.
+
+## Rebase onto rust-v0.171.0
+
+Every patch's `Cargo.lock` was regenerated with lockfile-only commands (`cargo update -p NAME --precise VERSION`), and `cargo update --workspace --locked` passes after each one. No native build has run.
+- `compatible-updates.patch`: bumps that `rust-v0.171.0` already reaches are gone. image, moxcms and tiff stay where upstream has them, because upstream pins `image =0.25.9` in `utils/image` (openai/codex#61341).
+- `latest-releases-1.patch`: rmcp stays at upstream's `=3.6.0`. reqwest 0.13's HTTP client uses the features `gzip`, `json`, `rustls`, `stream` and `zstd`. The Windows sandbox's random password is ported to rand 0.10's `SysRng`, and schemars 1 is ported in the new upstream code in `protocol` (`items` and `display.rs`), `features` (`feature_configs.rs`) and history notes (a `x-keep-null` marker with `remove_null_variants`). The patch no longer carries the generated schemas, bindings and SDK models.
+- `serde-saphyr.patch`: upstream's lockfile already reaches newer serde-saphyr, granit-parser and annotate-snippets releases.
+- `release-adaptations.patch`: the `web_search` `literature_search_and_open` and `thread_sample` `sample_inherits_parent_context` snapshots keep upstream's tool hashes, which need regenerating.
+- `transitive-updates.patch`: upstream openai/codex#59219 builds zstd-sys from Bazel's `@zstd` and deleted `patches/zstd-sys_windows_msvc_include_dirs.patch`, so that hunk is gone. The zruntime annotation uses `annotation_select`, the `rules_rs` 0.2.3 API, as upstream openai/codex#60507 did.

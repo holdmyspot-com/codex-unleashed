@@ -21,6 +21,16 @@ jobs:
     outputs:
       digest: ${{ steps.copy.outputs.digest }}
     steps:
+      - name: Retrieve the memory protection
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: oom-guard-source
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./oom-guard-source/.github/actions/oom-guard
+
       - uses: oras-project/setup-oras@1d808f7d7f6995cc68b7bf507bfe5c5446e1dc9d
 
       - name: Copy only this run's tiny fixture between private packages
@@ -89,6 +99,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Retrieve the memory protection
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: oom-guard-source
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./oom-guard-source/.github/actions/oom-guard
+
       - uses: oras-project/setup-oras@1d808f7d7f6995cc68b7bf507bfe5c5446e1dc9d
 
       - name: Pull the copied fixture with a fresh job token
@@ -118,6 +138,16 @@ jobs:
       contents: read
       packages: write
     steps:
+      - name: Retrieve the memory protection
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: oom-guard-source
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./oom-guard-source/.github/actions/oom-guard
+
       - uses: oras-project/setup-oras@1d808f7d7f6995cc68b7bf507bfe5c5446e1dc9d
 
       - name: Remove owned fixtures while retaining the package bootstrap

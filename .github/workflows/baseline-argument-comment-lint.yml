@@ -1,8 +1,10 @@
 name: Stable upstream argument-comment lint
 
-# Mirrors upstream's separate argument-comment lint jobs (rust-ci-full.yml): the
-# lint package tests and the Bazel-based lint of codex-rs. Upstream's Bazel test
-# suites exclude the argument-comment-lint tag because these jobs cover it.
+# Mirrors upstream's argument-comment lint jobs (rust-ci-full.yml): the lint package tests and the lint of codex-rs.
+# Upstream lints codex-rs through a Bazel aspect; this fork runs no Bazel, so the lint of codex-rs goes through
+# `cargo dylint` with the source-build wrapper tools/argument-comment-lint/run.py. The wrapper lints every workspace
+# package and promotes both lints to errors. It lints libraries, binaries and tests, the target kinds the Bazel aspect
+# builds; benches and examples have no Bazel targets, so upstream has never linted them.
 
 on:
   workflow_dispatch:
@@ -33,6 +35,9 @@ jobs:
         with:
           path: restart-metadata
           persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
 
       - name: Preserve restart inputs outside the source checkout
         id: inputs
@@ -85,12 +90,17 @@ jobs:
             git -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
               commit -q -m "Test with upstream's development version 0.0.0" -- codex-rs/Cargo.toml
           fi
-          for patch in "${patch_paths[@]}"; do
+          for patch in ${patch_paths[@]+"${patch_paths[@]}"}; do
             printf '%s  %s\n' "$(sha256sum < "$RUNNER_TEMP/downstream-$patch" | cut -d' ' -f1)" "$patch" | tee -a "$evidence/applied-patches.txt"
             git -c core.longpaths=true -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
               am --committer-date-is-author-date "$RUNNER_TEMP/downstream-$patch"
           done
           printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # The dylint tools, the lint package's tests, the native voice prerequisites and the lint itself each run under
+      # run-memory-limited.sh below, so a runner without enough memory fails the step with a logged out-of-memory error.
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply check "$GITHUB_WORKSPACE"
 
       - uses: ./.github/actions/setup-ci
       - uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
@@ -135,8 +145,8 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/dylint-install-target
         run: |
-          cargo install --locked cargo-dylint --version "$CARGO_DYLINT_VERSION"
-          cargo install --locked dylint-link --version "$DYLINT_LINK_VERSION"
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" cargo install --locked cargo-dylint --version "$CARGO_DYLINT_VERSION"
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" cargo install --locked dylint-link --version "$DYLINT_LINK_VERSION"
       - name: Check Python wrapper syntax
         run: python3 -m py_compile tools/argument-comment-lint/wrapper_common.py tools/argument-comment-lint/run.py tools/argument-comment-lint/run-prebuilt-linter.py tools/argument-comment-lint/test_wrapper_common.py
       - name: Test Python wrapper helpers
@@ -162,9 +172,52 @@ jobs:
             argument-lint-test tools/argument-comment-lint/target 'cargo test in tools/argument-comment-lint'
       - name: Test argument comment lint package
         working-directory: tools/argument-comment-lint
-        run: cargo test
+        run: bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" cargo test
         env:
           RUST_MIN_STACK: "8388608" # 8 MiB
+
+      - name: Install Linux build dependencies for codex-rs
+        run: |
+          set -euo pipefail
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config libcap-dev libasound2-dev
+
+      - name: Verify and configure upstream V8 artifacts
+        uses: ./.github/actions/setup-rusty-v8
+        with:
+          target: x86_64-unknown-linux-gnu
+
+      # voice-host needs GStreamer 1.28 or newer, which Ubuntu 24.04 does not package. The Linux test workflows build the
+      # same prerequisites with upstream's recipe, and the lint needs their pkg-config metadata to check voice-host.
+      - name: Supply the native voice prerequisites using upstream's recipe
+        run: |
+          set -euo pipefail
+          native="$RUNNER_TEMP/baseline-argument-lint-native"
+          mkdir -p "$native/archives" "$native/tools"
+          curl --fail --location --retry 3 --retry-all-errors --output "$native/cmake.tar.gz" https://github.com/Kitware/CMake/releases/download/v3.31.8/cmake-3.31.8-linux-x86_64.tar.gz
+          printf '%s  %s\n' 630615d8e98ac33eba7fbe472626dff5c899c85af3c024585ae109166a6909d0 "$native/cmake.tar.gz" | sha256sum -c -
+          tar -xzf "$native/cmake.tar.gz" -C "$native/tools" --strip-components=1
+          jq -r '.sources[] | [.url, .archive, .sha256] | @tsv' third_party/voice/sources.json > "$native/sources.tsv"
+          while IFS=$'\t' read -r url archive digest; do
+            curl --fail --location --retry 3 --retry-all-errors --output "$native/archives/$archive" "$url"
+            printf '%s  %s\n' "$digest" "$native/archives/$archive" | sha256sum -c -
+          done < "$native/sources.tsv"
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            python3 third_party/voice/build_native.py \
+            --archives "$native/archives" \
+            --output "$native/build" \
+            --cc /usr/bin/gcc --cxx /usr/bin/g++ \
+            --cmake "$native/tools/bin/cmake" --make /usr/bin/make \
+            --pkg-config /usr/bin/pkg-config --shell /bin/bash \
+            --target x86_64-unknown-linux-gnu \
+            2>&1 | tee "$RUNNER_TEMP/baseline-argument-lint-evidence/native-build.log"
+          printf 'PKG_CONFIG_PATH=%s\n' "$native/build/prefix/lib/pkgconfig:$native/build/prefix/share/pkgconfig" >> "$GITHUB_ENV"
+
+      # The dylint library is built from tools/argument-comment-lint by `cargo dylint --path`, with the nightly
+      # toolchain installed above. The run needs no compiled-cache line: it lints, and the Cargo outputs it writes
+      # are not reused by another workflow.
+      - name: Run the argument comment lint on codex-rs with cargo dylint
+        run: bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" python3 tools/argument-comment-lint/run.py -- --lib --bins --tests --keep-going
 
       - name: Save compiled dependencies to GHCR
         if: always() && steps.lint_cache.conclusion == 'success'
@@ -178,128 +231,3 @@ jobs:
           if [[ "${{ steps.lint_cache_test.conclusion }}" == success ]]; then
             bash "$cache" save "$evidence" argument-lint-test tools/argument-comment-lint/target
           fi
-
-  bazel:
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      packages: read
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Retrieve restart inputs
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
-        with:
-          path: restart-metadata
-          persist-credentials: false
-
-      - name: Preserve restart inputs outside the source checkout
-        id: inputs
-        run: |
-          set -euo pipefail
-          evidence="$RUNNER_TEMP/baseline-argument-lint-evidence"
-          mkdir -p "$evidence"
-          cp restart-metadata/.github/upstream-commit "$evidence/upstream-commit"
-          cp restart-metadata/.github/upstream-ref "$evidence/upstream-ref"
-          cp restart-metadata/.github/cargo-cache-package "$evidence/cargo-cache-package"
-          cp restart-metadata/.github/scripts/ghcr-cargo-target-cache.sh restart-metadata/.github/scripts/v8-bazel-cache.sh "$RUNNER_TEMP/"
-          # The upstream checkout below cleans the workspace, removing restart-metadata.
-          cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
-          git -C restart-metadata rev-parse HEAD > "$evidence/restart-commit"
-          printf 'commit=%s\n' "$(cat "$evidence/upstream-commit")" >> "$GITHUB_OUTPUT"
-
-      - name: Retrieve the exact stable upstream source
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
-        with:
-          repository: openai/codex
-          ref: ${{ steps.inputs.outputs.commit }}
-          persist-credentials: false
-
-      - name: Verify pristine upstream source identity
-        run: |
-          set -euo pipefail
-          evidence="$RUNNER_TEMP/baseline-argument-lint-evidence"
-          test "$(git rev-parse HEAD)" = "$(cat "$evidence/upstream-commit")"
-          test -z "$(git status --porcelain)"
-          git diff --check
-          git diff --binary > "$evidence/pristine-source.diff"
-
-      - name: Apply the selected downstream patches
-        id: patched
-        env:
-          DOWNSTREAM_PATCHES: ${{ inputs.patches }}
-        run: |
-          set -euo pipefail
-          evidence="$RUNNER_TEMP/baseline-argument-lint-evidence"
-          : > "$evidence/applied-patches.txt"
-          read -r -d '' -a patch_paths <<< "$DOWNSTREAM_PATCHES" || true
-          # Snapshot files and nested patch files contain intended trailing spaces; tell git am they are not whitespace errors.
-          printf '%s\n' '*.snap -whitespace' '*.patch -whitespace' >> "$(git rev-parse --git-path info/attributes)"
-          # Upstream's CI tests main, whose workspace version is 0.0.0; a stable tag's release commit changes only that
-          # version. Test the same source, so version strings in snapshots and fixtures match what upstream tested.
-          perl -pi -e '$w = /^\[workspace\.package\]\r?$/ ? 1 : /^\[/ ? 0 : $w;' \
-            -e 's/^version = "[^"]+"(\r?)$/version = "0.0.0"$1/ if $w' codex-rs/Cargo.toml
-          if ! git diff --quiet -- codex-rs/Cargo.toml; then
-            git -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
-              commit -q -m "Test with upstream's development version 0.0.0" -- codex-rs/Cargo.toml
-          fi
-          for patch in "${patch_paths[@]}"; do
-            printf '%s  %s\n' "$(sha256sum < "$RUNNER_TEMP/downstream-$patch" | cut -d' ' -f1)" "$patch" | tee -a "$evidence/applied-patches.txt"
-            git -c core.longpaths=true -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
-              am --committer-date-is-author-date "$RUNNER_TEMP/downstream-$patch"
-          done
-          printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Reclaim unused hosted-image toolchains
-        run: |
-          for unused in /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; do
-            if [[ -d "$unused" ]]; then
-              sudo rm -rf -- "$unused"
-            fi
-          done
-
-      - name: Read upstream's pinned Rust toolchain
-        id: upstream-rust
-        run: printf 'channel=%s\n' "$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' codex-rs/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
-
-      - name: Set up upstream's Rust toolchain for workspace metadata
-        uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master
-        with:
-          toolchain: ${{ steps.upstream-rust.outputs.channel }}
-
-      - name: Synchronize release workspace versions without dependency upgrades
-        run: |
-          set -euo pipefail
-          cargo metadata --format-version 1 --manifest-path codex-rs/Cargo.toml > /dev/null
-          git diff --stat
-
-      # Upstream builds V8 from source in Bazel and relies on its BuildBuddy cache. The compiled V8 actions are kept in
-      # GHCR by baseline-v8-bazel-cache.yml and read here without being written back.
-      - name: Set up the GHCR cache transport
-        uses: oras-project/setup-oras@1d808f7d7f6995cc68b7bf507bfe5c5446e1dc9d
-        with:
-          version: 1.3.1
-
-      - name: Restore the compiled V8 actions
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GH_OWNER: ${{ github.repository_owner }}
-        run: |
-          set -euo pipefail
-          evidence="$RUNNER_TEMP/baseline-argument-lint-evidence"
-          bash "$RUNNER_TEMP/v8-bazel-cache.sh" restore "$GITHUB_WORKSPACE" "$RUNNER_TEMP/v8-bazel-cache" \
-            "ghcr.io/${GH_OWNER,,}/$(cat "$evidence/cargo-cache-package")" "$(cat "$evidence/upstream-ref")" \
-            2>&1 | tee "$evidence/v8-cache-restore.log"
-
-      - name: Run upstream's Bazel argument-comment lint on codex-rs
-        uses: ./.github/actions/run-argument-comment-lint
-        with:
-          target: Linux
-
-      - name: Verify the patched source remains unmodified
-        if: always()
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "${{ steps.patched.outputs.commit }}"
-          git diff --exit-code HEAD -- . ':(exclude)codex-rs/Cargo.lock'

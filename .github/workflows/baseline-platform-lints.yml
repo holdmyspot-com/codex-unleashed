@@ -8,7 +8,7 @@ on:
         type: string
         default: ""
       generators:
-        description: "Instead of linting, run these upstream generators in order and return their changes as a patch: app-server-schema config-schema hooks-schema bazel-lock"
+        description: "Instead of linting, run these upstream generators in order and return their changes as a patch: app-server-schema config-schema hooks-schema"
         type: string
         default: ""
   workflow_call:
@@ -65,6 +65,14 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
+      - name: Build the tooling runtime
+        uses: ./restart-metadata/.github/actions/setup-tooling
+        with:
+          tooling-root: restart-metadata
+
       - name: Preserve restart inputs outside the source checkout
         id: inputs
         env:
@@ -76,7 +84,6 @@ jobs:
           cargo_target_dir="$RUNNER_TEMP/baseline-target"
           mkdir -p "$evidence" "$cargo_home" "$cargo_target_dir"
           printf 'CARGO_HOME=%s\nCARGO_TARGET_DIR=%s\n' "$cargo_home" "$cargo_target_dir" >> "$GITHUB_ENV"
-          cp restart-metadata/.github/scripts/apt-install-with-fallback.py "$RUNNER_TEMP/apt-install-with-fallback.py"
           cp restart-metadata/.github/upstream-commit "$evidence/upstream-commit"
           if [[ -n "$UPSTREAM_COMMIT" ]]; then
             printf '%s\n' "$UPSTREAM_COMMIT" > "$evidence/upstream-commit"
@@ -84,13 +91,13 @@ jobs:
           cp restart-metadata/.github/upstream-ref "$evidence/upstream-ref"
           # The upstream checkout below cleans the workspace, removing restart-metadata.
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
-          cp restart-metadata/.github/scripts/direct-dependency-lints.py "$RUNNER_TEMP/direct-dependency-lints.py"
+          cp restart-metadata/.github/scripts/direct-dependency-lints.sh "$RUNNER_TEMP/direct-dependency-lints.sh"
           cp restart-metadata/.github/scripts/fail-on-cargo-warnings.sh "$RUNNER_TEMP/fail-on-cargo-warnings.sh"
           git -C restart-metadata rev-parse HEAD > "$evidence/restart-commit"
           printf 'commit=%s\n' "$(cat "$evidence/upstream-commit")" >> "$GITHUB_OUTPUT"
 
       - name: Preserve the compiled-cache tooling
-        run: bash restart-metadata/.github/scripts/lint-compiled-cache.sh preserve restart-metadata .github/workflows/baseline-platform-lints.yml .github/scripts/direct-dependency-lints.py .github/scripts/fail-on-cargo-warnings.sh
+        run: bash restart-metadata/.github/scripts/lint-compiled-cache.sh preserve restart-metadata .github/workflows/baseline-platform-lints.yml .github/scripts/direct-dependency-lints.sh .github/scripts/fail-on-cargo-warnings.sh
 
       - name: Retrieve the exact stable upstream source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -98,6 +105,17 @@ jobs:
           repository: openai/codex
           ref: ${{ steps.inputs.outputs.commit }}
           persist-credentials: false
+
+      # The upstream checkout cleaned the workspace, deleting restart-metadata that the local actions' post steps need at job
+      # end; check it out again beside the upstream source and keep it out of that source's untracked files.
+      - name: Restore restart inputs beside the upstream source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: restart-metadata
+          persist-credentials: false
+
+      - name: Exclude restart inputs from the upstream source status
+        run: printf '/restart-metadata/\n' >> .git/info/exclude
 
       - name: Verify pristine upstream source identity
         run: |
@@ -127,7 +145,7 @@ jobs:
             git -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
               commit -q -m "Test with upstream's development version 0.0.0" -- codex-rs/Cargo.toml
           fi
-          for patch in "${patch_paths[@]}"; do
+          for patch in ${patch_paths[@]+"${patch_paths[@]}"}; do
             printf '%s  %s\n' "$(sha256sum < "$RUNNER_TEMP/downstream-$patch" | cut -d' ' -f1)" "$patch" | tee -a "$evidence/applied-patches.txt"
             git -c core.longpaths=true -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
               am --committer-date-is-author-date "$RUNNER_TEMP/downstream-$patch"
@@ -138,7 +156,7 @@ jobs:
         run: |
           set -euo pipefail
           # Retries from a mirror outside ubuntu.com when the image's Ubuntu servers fail.
-          sudo python3 -I "$RUNNER_TEMP/apt-install-with-fallback.py" build-essential binutils pkg-config libcap-dev libasound2-dev
+          sudo bash "$CODEX_TOOLING" apt-install-with-fallback build-essential binutils pkg-config libcap-dev libasound2-dev
 
       - name: Read upstream's pinned Rust toolchain
         id: upstream-rust
@@ -156,7 +174,10 @@ jobs:
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
         with:
           version: 0.14.0
-          use-cache: false
+          use-cache: true
+          # setup-zig saves under its job id, the Zig version and this key, so the jobs of one run that share an
+          # architecture (clippy, rustdoc and dependency-lints on x86_64) must differ here to each keep their own cache.
+          cache-key: ${{ matrix.check }}
 
       # Upstream's setup scripts call curl without -q, so they read this configuration through CURL_HOME. curl retries
       # timeouts and HTTP 408, 429, 500, 502, 503 and 504 responses, such as the 504s that GitHub release downloads and
@@ -196,6 +217,9 @@ jobs:
         with:
           version: 1.3.1
 
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/lint-cache/fit-build-resources.sh" apply check "$CARGO_TARGET_DIR"
+
       # Only the clippy leg is cached. The dependency-lints leg exists to surface warnings from dependencies, which
       # Cargo does not replay for fresh units, and the rustdoc leg documents only workspace crates (--no-deps), so
       # cached dependency outputs saved it no time.
@@ -215,7 +239,8 @@ jobs:
         working-directory: codex-rs
         run: |
           set -euo pipefail
-          cargo clippy --keep-going --target "$TARGET" --tests --profile dev --timings -- -D warnings \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo clippy --keep-going --target "$TARGET" --tests --profile dev --timings -- -D warnings \
             2>&1 | tee "$RUNNER_TEMP/baseline-evidence/clippy.log"
 
       - name: Document every workspace crate with fatal rustdoc warnings
@@ -225,7 +250,8 @@ jobs:
           RUSTDOCFLAGS: -Dwarnings
         run: |
           set -euo pipefail
-          cargo doc --keep-going --target "$TARGET" --workspace --no-deps --profile dev --timings \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo doc --keep-going --target "$TARGET" --workspace --no-deps --profile dev --timings \
             2>&1 | tee "$RUNNER_TEMP/baseline-evidence/rustdoc.log"
 
       - name: Check direct dependencies with their own lint levels
@@ -239,23 +265,24 @@ jobs:
           set -euo pipefail
           evidence="$RUNNER_TEMP/baseline-evidence"
           cargo metadata --format-version 1 --locked --filter-platform "$TARGET" \
-            | python3 -I "$RUNNER_TEMP/direct-dependency-lints.py" list > "$evidence/direct-dependencies.txt"
+            | bash "$CODEX_TOOLING" direct-dependency-lints list > "$evidence/direct-dependencies.txt"
           wc -l < "$evidence/direct-dependencies.txt"
           export CODEX_DIRECT_DEPENDENCIES="$evidence/direct-dependencies.txt"
-          export RUSTC_WRAPPER="$RUNNER_TEMP/direct-dependency-lints.py"
+          export RUSTC_WRAPPER="$RUNNER_TEMP/direct-dependency-lints.sh"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/dependency-lints-target"
           chmod +x "$RUSTC_WRAPPER"
-          cargo check --keep-going --target "$TARGET" --tests --profile dev --timings \
+          bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
+            cargo check --keep-going --target "$TARGET" --tests --profile dev --timings \
             2>&1 | tee "$evidence/dependency-lints.log"
           bash "$RUNNER_TEMP/fail-on-cargo-warnings.sh" "$evidence/dependency-lints.log" \
             > "$evidence/dependency-warnings.txt" 2>&1 || (( $? == 1 ))
-          python3 -I "$RUNNER_TEMP/direct-dependency-lints.py" build-warnings "$CODEX_DIRECT_DEPENDENCIES" "$CARGO_TARGET_DIR" \
+          bash "$CODEX_TOOLING" direct-dependency-lints build-warnings "$CODEX_DIRECT_DEPENDENCIES" "$CARGO_TARGET_DIR" \
             > "$evidence/dependency-build-script-warnings.txt" || (( $? == 1 ))
           # Exit status 1 from either check only means that it found warnings.
           {
             printf '### Direct dependency warnings (reported, not fatal)\n\n'
-            grep -E '^warning: `[^`]+` \(' "$evidence/dependency-lints.log" | grep -v duplicate \
-              | sed -E 's/^warning: `([^`]+)` \(([^)]+)\) generated ([0-9]+) warnings?.*/- `\1` (\2): \3/' || true
+            grep -E "^warning: \`[^\`]+\` \(" "$evidence/dependency-lints.log" | grep -v duplicate \
+              | sed -E "s/^warning: \`([^\`]+)\` \(([^)]+)\) generated ([0-9]+) warnings?.*/- \`\1\` (\2): \3/" || true
             printf '\nBuild-script warnings:\n\n```\n'
             cat "$evidence/dependency-build-script-warnings.txt"
             printf '```\n'
@@ -285,8 +312,14 @@ jobs:
           retention-days: 3
           if-no-files-found: warn
 
+
+      - name: Remove the job-owned tooling runtime
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/codex-tooling"
+
   regenerate:
-    # Generated files that need cargo or Bazel are completed here, since native builds run only remotely.
+    # Generated files that need cargo are completed here, since native builds run only remotely.
     name: Regenerate
     if: inputs.generators != ''
     runs-on: ubuntu-24.04
@@ -304,6 +337,14 @@ jobs:
           path: restart-metadata
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
+      - name: Build the tooling runtime
+        uses: ./restart-metadata/.github/actions/setup-tooling
+        with:
+          tooling-root: restart-metadata
+
       - name: Preserve restart inputs outside the source checkout
         id: inputs
         env:
@@ -313,7 +354,7 @@ jobs:
           read -r -a generators <<< "$GENERATORS"
           for generator in "${generators[@]}"; do
             case "$generator" in
-              app-server-schema | config-schema | hooks-schema | bazel-lock) ;;
+              app-server-schema | config-schema | hooks-schema) ;;
               *)
                 printf 'Unknown generator: %s\n' "$generator" >&2
                 exit 2
@@ -322,7 +363,6 @@ jobs:
           done
           evidence="$RUNNER_TEMP/regenerate-evidence"
           mkdir -p "$evidence"
-          cp restart-metadata/.github/scripts/apt-install-with-fallback.py "$RUNNER_TEMP/apt-install-with-fallback.py"
           cp restart-metadata/.github/upstream-commit "$evidence/upstream-commit"
           # The upstream checkout below cleans the workspace, removing restart-metadata.
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
@@ -335,6 +375,17 @@ jobs:
           repository: openai/codex
           ref: ${{ steps.inputs.outputs.commit }}
           persist-credentials: false
+
+      # The upstream checkout cleaned the workspace, deleting restart-metadata that the local actions' post steps need at job
+      # end; check it out again beside the upstream source and keep it out of that source's untracked files.
+      - name: Restore restart inputs beside the upstream source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: restart-metadata
+          persist-credentials: false
+
+      - name: Exclude restart inputs from the upstream source status
+        run: printf '/restart-metadata/\n' >> .git/info/exclude
 
       - name: Apply the selected downstream patches
         id: patched
@@ -356,7 +407,7 @@ jobs:
             git -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
               commit -q -m "Test with upstream's development version 0.0.0" -- codex-rs/Cargo.toml
           fi
-          for patch in "${patch_paths[@]}"; do
+          for patch in ${patch_paths[@]+"${patch_paths[@]}"}; do
             printf '%s  %s\n' "$(sha256sum < "$RUNNER_TEMP/downstream-$patch" | cut -d' ' -f1)" "$patch" | tee -a "$evidence/applied-patches.txt"
             git -c core.longpaths=true -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
               am --committer-date-is-author-date "$RUNNER_TEMP/downstream-$patch"
@@ -367,7 +418,7 @@ jobs:
         run: |
           set -euo pipefail
           # Retries from a mirror outside ubuntu.com when the image's Ubuntu servers fail.
-          sudo python3 -I "$RUNNER_TEMP/apt-install-with-fallback.py" build-essential binutils pkg-config libcap-dev libasound2-dev
+          sudo bash "$CODEX_TOOLING" apt-install-with-fallback build-essential binutils pkg-config libcap-dev libasound2-dev
 
       - name: Read upstream's pinned Rust toolchain
         id: upstream-rust-2
@@ -383,17 +434,10 @@ jobs:
         if: contains(inputs.generators, 'app-server-schema')
         uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
 
-      - name: Install the pinned upstream Bazel version
-        if: contains(inputs.generators, 'bazel-lock')
-        run: |
-          set -euo pipefail
-          test "$(cat .bazelversion)" = 9.2.0
-          tools="$RUNNER_TEMP/regenerate-tools"
-          mkdir -p "$tools"
-          curl --fail --location --retry 3 --retry-all-errors --output "$tools/bazel" https://github.com/bazelbuild/bazel/releases/download/9.2.0/bazel-9.2.0-linux-x86_64
-          printf '%s  %s\n' 7668a95db1250f12c40407251e4e203b4ec8bf39bc495d2f485b2d8c99048694 "$tools/bazel" | sha256sum -c -
-          chmod +x "$tools/bazel"
-          printf '%s\n' "$tools" >> "$GITHUB_PATH"
+      # The generators build the workspace crates that write the schemas, so Cargo is sized to this runner and each
+      # generator runs under run-memory-limited.sh.
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply check "$GITHUB_WORKSPACE"
 
       - name: Run the selected generators
         env:
@@ -406,10 +450,9 @@ jobs:
             printf '::group::%s\n' "$generator"
             case "$generator" in
               # The experimental precomputed exports are a separate bundle that only --experimental rewrites.
-              app-server-schema) (cd codex-rs && python3 app-server-protocol/scripts/write_schema_fixtures.py && python3 app-server-protocol/scripts/write_schema_fixtures.py --experimental) ;;
-              config-schema) (cd codex-rs && cargo run -p codex-config-schema --bin codex-write-config-schema) ;;
-              hooks-schema) cargo run --manifest-path codex-rs/Cargo.toml -p codex-hooks --bin write_hooks_schema_fixtures ;;
-              bazel-lock) bazel mod deps --lockfile_mode=update ;;
+              app-server-schema) (cd codex-rs && bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" python3 app-server-protocol/scripts/write_schema_fixtures.py && bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" python3 app-server-protocol/scripts/write_schema_fixtures.py --experimental) ;;
+              config-schema) (cd codex-rs && bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" cargo run -p codex-config-schema --bin codex-write-config-schema) ;;
+              hooks-schema) bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" cargo run --manifest-path codex-rs/Cargo.toml -p codex-hooks --bin write_hooks_schema_fixtures ;;
             esac 2>&1 | tee "$evidence/$generator.log"
             printf '::endgroup::\n'
           done
@@ -433,3 +476,8 @@ jobs:
           path: ${{ runner.temp }}/regenerate-evidence
           retention-days: 3
           if-no-files-found: warn
+
+      - name: Remove the job-owned tooling runtime
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/codex-tooling"

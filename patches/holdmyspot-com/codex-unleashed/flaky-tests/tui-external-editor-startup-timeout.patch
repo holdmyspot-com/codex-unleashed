@@ -1,0 +1,49 @@
+From 9673d482b151e6aa6c0efafc6e0b5bf7a5987e6f Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Mon, 30 Nov 2026 17:00:18 -0500
+Subject: [PATCH] Allow up to sixty seconds for external editor session startup
+
+The unpatched Intel macOS TUI shard reached the startup screen but did not show the model label before the thirty-second screen deadline. Give the model readiness wait the same sixty-second budget as mode-picker startup. Preserve immediate return on the observed label and keep the editor interaction deadlines.
+---
+ codex-rs/tui/tests/suite/external_editor_tests.rs |  3 ++-
+ codex-rs/tui/tests/suite/focus_palette.rs         | 10 +++++++++-
+ 2 files changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/codex-rs/tui/tests/suite/external_editor_tests.rs b/codex-rs/tui/tests/suite/external_editor_tests.rs
+index c4ac0b6ea0..225d0fc3b0 100644
+--- a/codex-rs/tui/tests/suite/external_editor_tests.rs
++++ b/codex-rs/tui/tests/suite/external_editor_tests.rs
+@@ -55,7 +55,8 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+             .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
+         let mut terminal = PtyCodex::start_binary(&codex, &repo_root, home, &args, Some(&editor))?;
+         terminal.wait_for_startup()?;
+-        terminal.wait_for_screen("GPT-5.6-Terra")?;
++        // Each editor starts a fresh app server and can wait for database migrations.
++        terminal.wait_for_screen_with_timeout("GPT-5.6-Terra", Duration::from_secs(/*secs*/ 60))?;
+         terminal.write_input(b"initial draft")?;
+         terminal.wait_for_screen("initial draft")?;
+         terminal.write_input(b"\x07")?;
+diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
+index 3d3bd15fe5..91a8cf3986 100644
+--- a/codex-rs/tui/tests/suite/focus_palette.rs
++++ b/codex-rs/tui/tests/suite/focus_palette.rs
+@@ -533,7 +533,15 @@ impl PtyCodex {
+     }
+ 
+     pub(super) fn wait_for_screen(&mut self, text: &str) -> Result<()> {
+-        let deadline = Instant::now() + STARTUP_TIMEOUT;
++        self.wait_for_screen_with_timeout(text, STARTUP_TIMEOUT)
++    }
++
++    pub(super) fn wait_for_screen_with_timeout(
++        &mut self,
++        text: &str,
++        timeout: Duration,
++    ) -> Result<()> {
++        let deadline = Instant::now() + timeout;
+         while Instant::now() < deadline {
+             self.read_output(Duration::from_millis(/*millis*/ 50))?;
+             self.answer_startup_queries()?;
+-- 
+2.43.0
+

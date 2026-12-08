@@ -6,12 +6,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -19,6 +25,14 @@ import tools.jackson.databind.JsonNode;
  */
 public final class SourceInputChanges
 {
+	/**
+	 * The gap between source timestamps that would otherwise be equal. Cargo fingerprints a package without
+	 * {@code rerun-if-changed} by its newest file, and when several files share the newest timestamp the one it
+	 * names depends on directory order, which differs between checkouts and so dirties an unchanged package. One
+	 * microsecond exceeds the timestamp resolution of every supported filesystem.
+	 */
+	private static final Duration TIE_GAP = Duration.ofNanos(1_000);
+
 	/**
 	 * Prevents construction.
 	 */
@@ -120,7 +134,9 @@ public final class SourceInputChanges
 	}
 
 	/**
-	 * Restores unchanged source and directory timestamps from the reusable input snapshot.
+	 * Restores unchanged source and directory timestamps from the reusable input snapshot. Among files that share
+	 * a timestamp, the last in path order keeps it and each earlier one is moved {@link #TIE_GAP} earlier, so the
+	 * newest file of every package is unique.
 	 *
 	 * @param scope borrowed shared native bindings, kept open through timestamp restoration
 	 * @param root the canonical checkout
@@ -134,19 +150,40 @@ public final class SourceInputChanges
 			return;
 		if (!times.isObject())
 			throw new IOException("Expected nanosecond timestamp mapping in cache snapshot");
+		record Restored(String name, Path path, Instant time)
+		{
+		}
+		List<Restored> files = new ArrayList<>();
 		for (Map.Entry<String, JsonNode> entry : times.properties())
 		{
 			Path path = root.resolve(entry.getKey());
 			Path resolved = SourceInputPaths.resolve(path);
 			if (!resolved.startsWith(root))
 				throw new IOException("Source-input cache path escapes checkout: " + entry.getKey());
-			if (!changed.contains(entry.getKey()) && Files.exists(path))
-				setTimes(scope, path, SourceInputTimes.fileTime(entry.getValue()));
+			if (changed.contains(entry.getKey()) || !Files.exists(path))
+				continue;
+			Instant time = SourceInputTimes.fileTime(entry.getValue()).toInstant();
+			if (Files.isDirectory(path))
+				setTimes(scope, path, FileTime.from(time));
+			else
+				files.add(new Restored(entry.getKey(), path, time));
+		}
+		// Moving a time earlier never makes a source look newer than the outputs built from it.
+		files.sort(Comparator.comparing(Restored::time).thenComparing(Restored::name).reversed());
+		Instant next = Instant.MAX;
+		for (Restored file : files)
+		{
+			Instant time = file.time();
+			if (!time.isBefore(next))
+				time = next.minus(TIE_GAP);
+			setTimes(scope, file.path(), FileTime.from(time));
+			next = time;
 		}
 	}
 
 	/**
-	 * Marks changed files and all existing lexical ancestor directories within the checkout.
+	 * Marks changed files and all existing lexical ancestor directories within the checkout. Changed files take
+	 * distinct times from {@code now} onward, {@link #TIE_GAP} apart in path order.
 	 *
 	 * @param scope borrowed shared native bindings, kept open through timestamp writes
 	 * @param root the checkout root
@@ -157,14 +194,18 @@ public final class SourceInputChanges
 	private static void mark(ToolingScope scope, Path root, Set<String> changed, FileTime now) throws IOException
 	{
 		Set<Path> directories = new LinkedHashSet<>();
-		for (String name : changed)
+		Instant fileTime = now.toInstant();
+		for (String name : new TreeSet<>(changed))
 		{
 			Path path = root.resolve(name);
 			Path resolved = SourceInputPaths.resolve(path);
 			if (resolved.equals(root) || !resolved.startsWith(root))
 				throw new IOException("Source-input cache path escapes checkout: " + name);
 			if (Files.isRegularFile(path))
-				setTimes(scope, path, now);
+			{
+				setTimes(scope, path, FileTime.from(fileTime));
+				fileTime = fileTime.plus(TIE_GAP);
+			}
 			Path parent = path.getParent();
 			while (parent != null && !parent.equals(root.getParent()))
 			{

@@ -1,0 +1,187 @@
+From ca837a49741e04775b4f3106067d2fc703079b2e Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Mon, 30 Nov 2026 23:49:39 -0500
+Subject: [PATCH] Observe approved probe replies before resolving the
+ independent review
+
+---
+ codex-rs/core/tests/suite/network_approval.rs | 83 +++++++++++++++----
+ 1 file changed, 67 insertions(+), 16 deletions(-)
+
+diff --git a/codex-rs/core/tests/suite/network_approval.rs b/codex-rs/core/tests/suite/network_approval.rs
+index fda3992..c56ed70 100644
+--- a/codex-rs/core/tests/suite/network_approval.rs
++++ b/codex-rs/core/tests/suite/network_approval.rs
+@@ -1166,6 +1166,7 @@ async fn user_network_approval_once_session_and_denial_semantics(
+         "[{requirements_table}]\nenabled = true\nallow_local_binding = true\n"
+     ));
+     let matching_calls = ["network-first", "network-second", "network-third"];
++    let independent_call = "user-network-port";
+     let (test, responses, mut prompts) = start_concurrent_network_requests(
+         managed_network_unified_exec_builder(&[])?.with_cloud_config_bundle(requirements),
+         &server,
+@@ -1173,9 +1174,10 @@ async fn user_network_approval_once_session_and_denial_semantics(
+             (matching_calls[0], 80),
+             (matching_calls[1], 80),
+             (matching_calls[2], 80),
+-            ("user-network-port", 81),
++            (independent_call, 81),
+         ],
+         &mut queued,
++        /*record_matching_probe_completion*/ true,
+     )
+     .await?;
+     assert!(test.config.managed_network_requirements_enabled());
+@@ -1207,12 +1209,33 @@ async fn user_network_approval_once_session_and_denial_semantics(
+             decision: ReviewDecision::Approved,
+         })
+         .await?;
+-    // The first execution may finish before or after the next manual prompt arrives.
++    // An outstanding review can pause command output collection for the session.
++    // The probes record their accepted replies independently of terminal events.
+     let mut pending = HashSet::from(matching_calls);
+     let mut granted_for_session = false;
++    let mut independent_review = Some(other_port);
++    let mut check_probes = tokio::time::interval(Duration::from_millis(25));
+     tokio::time::timeout(Duration::from_secs(30), async {
+-        while !pending.is_empty() {
+-            match test.codex.next_event().await?.msg {
++        while !pending.is_empty() || independent_review.is_some() {
++            let event = tokio::select! {
++                event = test.codex.next_event() => event?.msg,
++                _ = check_probes.tick(), if granted_for_session && independent_review.is_some() => {
++                    if matching_calls.into_iter().all(|id| {
++                        test.workspace_path(probe_completion_marker(id)).is_file()
++                    }) {
++                        let approval = independent_review.take().expect("pending independent review");
++                        test.codex
++                            .submit(Op::ExecApproval {
++                                id: approval.effective_approval_id(),
++                                turn_id: Some(approval.turn_id),
++                                decision: ReviewDecision::denied("rejected by user"),
++                            })
++                            .await?;
++                    }
++                    continue;
++                }
++            };
++            match event {
+                 EventMsg::ExecApprovalRequest(approval) => {
+                     assert!(!granted_for_session, "duplicate prompt after session grant");
+                     assert_eq!(approval.command, ["network-access", NETWORK_TEST_TARGET]);
+@@ -1231,6 +1254,9 @@ async fn user_network_approval_once_session_and_denial_semantics(
+                         .await?;
+                     granted_for_session = true;
+                 }
++                EventMsg::ExecCommandEnd(end) if end.call_id == independent_call => {
++                    assert!(independent_review.is_none(), "independent command finished before denial");
++                }
+                 EventMsg::ExecCommandEnd(end) => {
+                     assert!(
+                         pending.remove(end.call_id.as_str()),
+@@ -1239,7 +1265,7 @@ async fn user_network_approval_once_session_and_denial_semantics(
+                     assert_eq!(end.exit_code, 0);
+                 }
+                 EventMsg::TurnComplete(_) => {
+-                    anyhow::bail!("turn completed with port 81 still pending")
++                    anyhow::bail!("turn completed before the expected command completions")
+                 }
+                 _ => {}
+             }
+@@ -1247,21 +1273,18 @@ async fn user_network_approval_once_session_and_denial_semantics(
+         anyhow::Ok(())
+     })
+     .await
+-    .context("matching executions did not finish while port 81 was pending")??;
++    .context(if independent_review.is_some() {
++        "matching probes did not receive approved replies while port 81 was pending"
++    } else {
++        "matching command completions did not arrive after port 81 was denied"
++    })??;
+     assert!(granted_for_session);
+-    test.codex
+-        .submit(Op::ExecApproval {
+-            id: other_port.effective_approval_id(),
+-            turn_id: Some(other_port.turn_id),
+-            decision: ReviewDecision::denied("rejected by user"),
+-        })
+-        .await?;
+     wait_for_completion_without_network_prompt(&test).await;
+     for id in matching_calls {
+         assert_network_probe_allowed(&responses, id);
+     }
+     let denied_output = responses
+-        .function_call_output_text("user-network-port")
++        .function_call_output_text(independent_call)
+         .context("expected user-denied network output")?;
+     assert!(denied_output.contains("rejected by user"));
+     assert!(!denied_output.contains("blocked by policy"));
+@@ -1651,6 +1674,7 @@ async fn denying_network_policy_amendment_persists_and_blocks_request() -> Resul
+         &server,
+         &[("network-deny-first", 80), ("network-deny-second", 80)],
+         &mut queued,
++        /*record_matching_probe_completion*/ false,
+     )
+     .await?;
+     let approval = prompts
+@@ -3369,6 +3393,7 @@ async fn start_concurrent_network_requests(
+     server: &wiremock::MockServer,
+     requests: &[(&str, u16)],
+     queued: &mut NamedTraceEvents,
++    record_matching_probe_completion: bool,
+ ) -> Result<(
+     TestCodex,
+     ResponseMock,
+@@ -3379,10 +3404,13 @@ async fn start_concurrent_network_requests(
+     let mut calls = Vec::new();
+     for &(id, port) in requests {
+         // One request stays connected while the test finishes the other approvals.
+-        let command = network_proxy_request_command(
++        let completion_marker =
++            (record_matching_probe_completion && port == 80).then(|| probe_completion_marker(id));
++        let command = network_proxy_request_command_with_marker(
+             &format!("{NETWORK_TEST_HOST}:{port}"),
+             "PROXY",
+             Duration::from_secs(60),
++            completion_marker.as_deref(),
+         );
+         let args = network_probe_args(&command, &environment.environment_id);
+         calls.push(ev_function_call(id, "exec_command", &args.to_string()));
+@@ -3557,10 +3585,33 @@ fn remote_network_proxy_request_command(marker: &str) -> String {
+     network_proxy_request_command(NETWORK_TEST_HOST, marker, Duration::from_secs(10))
+ }
+ 
++fn probe_completion_marker(id: &str) -> String {
++    format!(".{id}.approved-reply")
++}
++
+ fn network_proxy_request_command(host: &str, marker: &str, read_timeout: Duration) -> String {
++    network_proxy_request_command_with_marker(
++        host,
++        marker,
++        read_timeout,
++        /*completion_marker*/ None,
++    )
++}
++
++fn network_proxy_request_command_with_marker(
++    host: &str,
++    marker: &str,
++    read_timeout: Duration,
++    completion_marker: Option<&str>,
++) -> String {
++    let completion = completion_marker.map_or_else(String::new, |path| {
++        format!(
++            "; open('{path}', 'w').close() if line.startswith(('HTTP/1.1 502', 'HTTP/1.1 200')) else None"
++        )
++    });
+     let read_timeout_secs = read_timeout.as_secs();
+     format!(
+-        "python3 -c \"import os,socket,urllib.parse; proxy = urllib.parse.urlparse(os.environ['HTTP_PROXY']); sock = socket.create_connection((proxy.hostname, proxy.port), timeout=10); sock.settimeout({read_timeout_secs}); sock.sendall(b'GET http://{host} HTTP/1.1\\r\\nHost: {host}\\r\\nConnection: close\\r\\n\\r\\n'); print('{marker}:' + sock.makefile('rb').readline().decode(errors='replace'))\""
++        "python3 -c \"import os,socket,urllib.parse; proxy = urllib.parse.urlparse(os.environ['HTTP_PROXY']); sock = socket.create_connection((proxy.hostname, proxy.port), timeout=10); sock.settimeout({read_timeout_secs}); sock.sendall(b'GET http://{host} HTTP/1.1\\r\\nHost: {host}\\r\\nConnection: close\\r\\n\\r\\n'); line = sock.makefile('rb').readline().decode(errors='replace'); print('{marker}:' + line){completion}\""
+     )
+ }
+ 
+-- 
+2.43.0
+

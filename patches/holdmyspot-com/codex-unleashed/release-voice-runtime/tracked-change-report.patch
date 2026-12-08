@@ -1,0 +1,119 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Fri, 4 Dec 2026 06:10:00 -0500
+Subject: [PATCH] ci: report the tracked files Bazel changed during the voice
+ build
+
+The release workflow requires a clean checkout after the voice producer and exited with status 1 and no message when Bazel had rewritten a tracked file such as MODULE.bazel.lock. The producer now fails after its queries, names every changed path and keeps their diff in evidence/tracked-changes.diff.
+---
+ .github/scripts/codex-voice-runtime.sh      | 26 +++++++++++++++
+ .github/scripts/test-codex-voice-runtime.sh | 35 +++++++++++++++++++++
+ 2 files changed, 61 insertions(+)
+
+diff --git a/.github/scripts/codex-voice-runtime.sh b/.github/scripts/codex-voice-runtime.sh
+index dd94355..1b4533b 100755
+--- a/.github/scripts/codex-voice-runtime.sh
++++ b/.github/scripts/codex-voice-runtime.sh
+@@ -316,6 +316,31 @@ query_native_executable() {
+   QUERY_EXECUTABLE="$resolved_path"
+ }
+ 
++# Requires the tracked files to match HEAD after Bazel ran, and reports what differs when they do not.
++# Bazel rewrites MODULE.bazel.lock when it no longer matches codex-rs/Cargo.lock, for example after a patch changed
++# Cargo.lock without regenerating the lock. The release workflow requires a clean checkout after this producer and otherwise
++# exits without a message, so the producer names the changed paths and keeps their diff first.
++# Arguments:
++# - Absolute upstream checkout and the evidence directory.
++# Side effects:
++# - Writes evidence/tracked-changes.diff when a tracked file differs from HEAD.
++# Exit status:
++# - 0 when the tracked files match HEAD; otherwise exits with a diagnostic that names each changed path.
++require_clean_checkout() {
++  local upstream_root="$1"
++  local evidence_root="$2"
++  local changes
++
++  if changes="$(git -C "$upstream_root" status --porcelain --untracked-files=no)"; then :; else
++    fail "cannot read the status of upstream checkout $upstream_root"
++  fi
++  if [[ -z "$changes" ]]; then
++    return 0
++  fi
++  git -C "$upstream_root" diff --no-color > "$evidence_root/tracked-changes.diff" || :
++  fail "Bazel changed tracked files in the upstream checkout; the diff is in $evidence_root/tracked-changes.diff (git status --porcelain):"$'\n'"$changes"
++}
++
+ # Requires a regular build output before any release files are staged.
+ # Arguments:
+ # - Build output path and its caller-readable role.
+@@ -564,6 +589,7 @@ main() {
+   query_native_executable "$upstream_root" "$evidence_root" "$runtime_suffix" "$runner_os" "$tools_root" "$system_root" "$windows_architecture" \
+     //codex-rs/voice-host:voice-host-installed_package_runtime-test installed-test-output 'installed-package runtime test executable'
+   installed_test_source="$QUERY_EXECUTABLE"
++  require_clean_checkout "$upstream_root" "$evidence_root"
+   require_build_file "$helper_source" 'voice-host helper'
+   require_build_file "$runtime_source/runtime.json" 'voice runtime receipt'
+   if [[ -d "$runtime_source" ]]; then :; else
+diff --git a/.github/scripts/test-codex-voice-runtime.sh b/.github/scripts/test-codex-voice-runtime.sh
+index f56ff65..3fc3114 100755
+--- a/.github/scripts/test-codex-voice-runtime.sh
++++ b/.github/scripts/test-codex-voice-runtime.sh
+@@ -99,6 +99,16 @@ if [[ "${1:-}" == -C && "${3:-}" == rev-parse ]]; then
+   fi
+   exit 0
+ fi
++# The fixture checkout is not a repository: its tracked-file status is the content of fake-git-status, which the fake Bazel
++# build writes when it rewrites a tracked file.
++if [[ "${1:-}" == -C && "${3:-}" == status ]]; then
++  if [[ -f "$2/fake-git-status" ]]; then cat "$2/fake-git-status"; fi
++  exit 0
++fi
++if [[ "${1:-}" == -C && "${3:-}" == diff ]]; then
++  printf 'fake tracked diff\n'
++  exit 0
++fi
+ exec /usr/bin/git "$@"
+ FAKE_GIT
+   cat > "$bin/uname" <<'FAKE_UNAME'
+@@ -241,6 +251,12 @@ if [[ "$command" == build ]]; then
+     exit 98
+   fi
+   if [[ -n "${FAKE_CHANGE_COMMIT_AFTER_BUILD:-}" ]]; then : > "$FAKE_GIT_CHANGE_MARKER"; fi
++  case "${FAKE_BAZEL_REWRITES:-}" in
++    lock) printf ' M MODULE.bazel.lock\n' > fake-git-status ;;
++    other) printf ' M MODULE.bazel.lock\n M codex-rs/Cargo.lock\n' > fake-git-status ;;
++    '') ;;
++    *) printf 'unknown fake rewrite mode: %s\n' "$FAKE_BAZEL_REWRITES" >&2; exit 103 ;;
++  esac
+   runtime="bazel-bin/third_party/voice/native_runtime_$suffix"
+   case "$suffix" in
+     linux_x86_64) voice_target=x86_64-unknown-linux-gnu ;;
+@@ -626,6 +642,25 @@ check_windows_query_line_endings() {
+ 
+ check_windows_query_line_endings
+ 
++# A build that leaves a tracked file changed, such as MODULE.bazel.lock rewritten for a Cargo.lock it does not match, fails
++# with every changed path in the message and the diff kept as evidence.
++check_tracked_change_reported() {
++  local name="$1"
++  local mode="$2"
++  local expected_path="$3"
++  local result="$TEST_ROOT/$name result"
++
++  check_failed_case "$name" x86_64-unknown-linux-musl Linux x86_64 "FAKE_BAZEL_REWRITES=$mode"
++  if grep -Fq -- " M $expected_path" "$TEST_ROOT/logs/x86_64-unknown-linux-musl.stderr"; then :; else
++    fail "$name did not name $expected_path as a changed tracked file"
++  fi
++  assert_file "$result/evidence/tracked-changes.diff" "$name tracked-change diff"
++  assert_equal 'fake tracked diff' "$(cat "$result/evidence/tracked-changes.diff")" "$name tracked-change diff content"
++}
++
++check_tracked_change_reported rewritten-module-lock lock MODULE.bazel.lock
++check_tracked_change_reported rewritten-cargo-lock other codex-rs/Cargo.lock
++
+ # The producer rejects invalid targets and source identities before creating state or invoking Bazel.
+ check_preflight_failure unsupported-target x86_64-wasm32-wasi Linux x86_64 "$EXPECTED_COMMIT"
+ check_failed_case changed-source-before x86_64-unknown-linux-musl Linux x86_64 FAKE_GIT_COMMIT="$CHANGED_COMMIT"
+-- 
+2.43.0
+

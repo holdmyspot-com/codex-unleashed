@@ -672,6 +672,41 @@ require evidence that their feature resolution preserves reuse. Single
 compilations and links may still exceed five minutes; checkpoint 3
 must investigate those timings rather than infer a cache miss from duration.
 
+## Clean and incremental compiled-state entries
+
+Every saved compiled-state entry carries a label after its 64-hex-digit key: `-clean`
+when the build started from empty outputs, `-incremental` when it started from a
+restored state. The label records how the entry was built, not which job saved it,
+so a cold build that was allowed to restore saves `clean`, and a build that started
+from a seed of an earlier release saves `incremental`. Both labels are bound to the
+upstream release they were built for by the same `cargo-release-<identity>-<tag>`
+alias, so `cache-retention.yml` prunes them together: three stable releases, and two
+seed lines per release and target. Clean and incremental entries share those two
+slots. An entry without a label counts as `incremental`.
+
+An incremental build restores either label for its exact inputs and prefers
+`incremental`; it saves `incremental` and never overwrites a `clean` entry. A clean
+build (`CARGO_CACHE_BUILD_KIND=clean`) restores no compiled outputs, only the
+download and tool caches, and saves `clean`. The restored and saved labels are
+recorded in the job's evidence (`compiled-cache-label.txt`) and summary. A save
+failure, including a tag that would exceed the registry's 128 characters, is a
+warning and never fails the job.
+
+`upstream-auto-release.yml` wires the jobs that use upstream's build actions
+(`Compile - x86_64-apple-darwin` and `Package - <target>`) as incremental builds
+through `release-compiled-cache.sh`: restore before the action, save after it. The
+cache lines are named `<target>-cross` and `<target>-pkg` because those jobs compile a
+different binary set, in one Cargo invocation, than the per-binary builds of
+`baseline-release-builds.yml`, so their outputs and keys do not match the baseline's.
+Package jobs also size Cargo with `fit-build-resources.sh` and, on Linux, stream
+memory samples into the live log with `stream-memory-samples.sh`, because a runner
+lost to memory exhaustion leaves no log and upstream's actions cannot be wrapped by
+`run-memory-limited.sh`. Every job in every workflow now starts with the
+`.github/actions/oom-guard` action, which does the Linux part of that for the whole job, and
+the `oom-protection-check` workflow fails when a job lacks it, lacks sizing for a build or
+test, or runs one outside `run-memory-limited.sh` without a recorded reason. The per-job
+audit is in [oom-protection-audit.md](evidence/oom-protection-audit.md).
+
 ## Clean verification after grouped-cache acceptance
 
 The cumulative clean matrix runs the same default-feature release commands

@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Wed, 2 Dec 2026 20:47:07 -0500
+Subject: [PATCH] Wait up to 60 seconds for each event of a turn on Windows
+ x86_64 runners
+
+core_test_support's wait_for_event_with_timeout already waits at least 30
+seconds for each next event of a turn on Windows ARM64 and Intel macOS
+runners and 10 seconds elsewhere. A loaded Windows x86_64 runner needs a
+longer wait: a hook script runs through cmd.exe and python3, and the launch
+can take longer than 10 seconds beside the workspace's other tests.
+
+compact_hooks_respect_matchers_and_post_runs_after_compaction took 10.9 to
+11.4 seconds and failed both tries with "timeout waiting for event" in the
+full x86_64 workspace run 46950277721, as did the first tries of two sibling
+compact tests that spawn processes. Under a loaded stress run of the compact
+tests it failed the same way, and the compact tests took 6 to 20 seconds, so
+up to 20 seconds can pass between two events. The wait is a fallback and is
+set to three times that.
+
+The wait still returns as soon as the event arrives. The bound only stops a
+turn that never produces its next event.
+---
+ codex-rs/core/tests/common/lib.rs | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/codex-rs/core/tests/common/lib.rs b/codex-rs/core/tests/common/lib.rs
+index 585d298865..6b056bd72b 100644
+--- a/codex-rs/core/tests/common/lib.rs
++++ b/codex-rs/core/tests/common/lib.rs
+@@ -416,8 +416,12 @@ where
+     loop {
+         // Allow a bit more time to accommodate async startup work (e.g. config IO, tool discovery).
+         // Loaded Windows ARM64 and macOS x86_64 CI runners can leave more than 10 seconds between
+-        // two events of a turn while the rest of the workspace's tests run beside it.
+-        let minimum_wait = if cfg!(any(
++        // two events of a turn while the rest of the workspace's tests run beside it. On a loaded
++        // Windows x86_64 runner a hook or command process can take that long to start, and a
++        // stress run left up to 20 seconds between two events.
++        let minimum_wait = if cfg!(all(windows, target_arch = "x86_64")) {
++            Duration::from_secs(60)
++        } else if cfg!(any(
+             all(windows, target_arch = "aarch64"),
+             all(target_os = "macos", target_arch = "x86_64")
+         )) {
+-- 
+2.43.0
+
