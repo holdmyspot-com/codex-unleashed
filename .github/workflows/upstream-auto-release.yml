@@ -2634,7 +2634,9 @@ jobs:
   verify-install:
     name: Installer and npm consumer - ${{ matrix.target }}
     needs: [detect, publish, verify-release]
-    if: needs.publish.outputs.action == 'release'
+    # Explicit results instead of the implicit success(): these jobs descend from draft-status, which a live run skips,
+    # and the implicit check treats any skipped ancestor as a failure.
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.verify-release.result == 'success' && needs.publish.outputs.action == 'release' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ inputs.draft_rehearsal && 40 || 30 }}
     strategy:
@@ -2790,7 +2792,9 @@ jobs:
   verify-release:
     name: Independently verify published assets and source
     needs: [detect, publish]
-    if: needs.publish.outputs.action == 'release'
+    # Explicit results instead of the implicit success(): these jobs descend from draft-status, which a live run skips,
+    # and the implicit check treats any skipped ancestor as a failure.
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.action == 'release' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -2929,7 +2933,9 @@ jobs:
   mark-latest:
     name: Mark the release latest
     needs: [detect, publish, verify-install, verify-release]
-    if: inputs.draft_rehearsal != true && needs.publish.outputs.action == 'release'
+    # Explicit results instead of the implicit success(): these jobs descend from draft-status, which a live run skips,
+    # and the implicit check treats any skipped ancestor as a failure.
+    if: ${{ !cancelled() && inputs.draft_rehearsal != true && needs.publish.result == 'success' && needs.verify-install.result == 'success' && needs.verify-release.result == 'success' && needs.publish.outputs.action == 'release' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
