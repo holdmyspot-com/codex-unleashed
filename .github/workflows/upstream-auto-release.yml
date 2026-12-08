@@ -922,6 +922,8 @@ jobs:
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ contains(matrix.target, 'apple') && 'packed' || 'off' }}
+      # 8 codegen units finish a cold Linux release build 16-19% faster than upstream's 4 (measured twice); the owner chose it.
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "8"
       # Memory samples every 5 seconds while this job builds: job 145255754290 lost its runner between two 30-second samples.
       MEMORY_SAMPLE_SECONDS: "5"
     defaults:
@@ -1791,6 +1793,8 @@ jobs:
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: packed
+      # 8 codegen units finish a cold Linux release build 16-19% faster than upstream's 4 (measured twice); the owner chose it.
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "8"
       # Memory samples every 5 seconds while this job builds: job 145255754290 lost its runner between two 30-second samples.
       MEMORY_SAMPLE_SECONDS: "5"
     defaults:
@@ -2044,6 +2048,8 @@ jobs:
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: packed
+      # 8 codegen units finish a cold Linux release build 16-19% faster than upstream's 4 (measured twice); the owner chose it.
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "8"
     defaults:
       run:
         shell: bash
