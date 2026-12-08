@@ -19,6 +19,8 @@ jobs:
       CODEX_REPO_ROOT: ${{ github.workspace }}
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ matrix.split-debug-info }}
+      # 8 codegen units finish a cold Linux release build 16-19% faster than upstream's 4 (measured twice); the owner chose it.
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "8"
       TARGET: ${{ matrix.target }}
     defaults:
       run:
