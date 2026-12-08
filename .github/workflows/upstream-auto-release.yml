@@ -476,7 +476,9 @@ jobs:
   platform-lints:
     name: Platform lints
     needs: [detect, patch-check]
-    if: ${{ !inputs.skip_gates }}
+    # !cancelled() and the explicit patch-check result keep a live run's gates from being skipped: they descend from
+    # draft-status, which a live run skips, and an implicit success() treats any skipped ancestor as a failure.
+    if: ${{ !cancelled() && !inputs.skip_gates && needs.patch-check.result == 'success' }}
     uses: ./.github/workflows/baseline-platform-lints.yml
     permissions:
       contents: read
@@ -488,7 +490,9 @@ jobs:
   macos-lints:
     name: macOS lints
     needs: [detect, patch-check]
-    if: ${{ !inputs.skip_gates }}
+    # !cancelled() and the explicit patch-check result keep a live run's gates from being skipped: they descend from
+    # draft-status, which a live run skips, and an implicit success() treats any skipped ancestor as a failure.
+    if: ${{ !cancelled() && !inputs.skip_gates && needs.patch-check.result == 'success' }}
     uses: ./.github/workflows/baseline-macos-lints.yml
     permissions:
       contents: read
@@ -500,7 +504,9 @@ jobs:
   windows-lints:
     name: Windows lints
     needs: [detect, patch-check]
-    if: ${{ !inputs.skip_gates }}
+    # !cancelled() and the explicit patch-check result keep a live run's gates from being skipped: they descend from
+    # draft-status, which a live run skips, and an implicit success() treats any skipped ancestor as a failure.
+    if: ${{ !cancelled() && !inputs.skip_gates && needs.patch-check.result == 'success' }}
     uses: ./.github/workflows/baseline-windows-lints.yml
     permissions:
       contents: read
@@ -512,7 +518,9 @@ jobs:
   linux-tests:
     name: Linux tests
     needs: [detect, patch-check]
-    if: ${{ !inputs.skip_gates }}
+    # !cancelled() and the explicit patch-check result keep a live run's gates from being skipped: they descend from
+    # draft-status, which a live run skips, and an implicit success() treats any skipped ancestor as a failure.
+    if: ${{ !cancelled() && !inputs.skip_gates && needs.patch-check.result == 'success' }}
     # The called workflow's job requests these permissions; the caller must grant them.
     permissions:
       contents: read
@@ -525,7 +533,9 @@ jobs:
   windows-tests:
     name: Windows tests - ${{ matrix.target }}
     needs: [detect, patch-check]
-    if: ${{ !inputs.skip_gates }}
+    # !cancelled() and the explicit patch-check result keep a live run's gates from being skipped: they descend from
+    # draft-status, which a live run skips, and an implicit success() treats any skipped ancestor as a failure.
+    if: ${{ !cancelled() && !inputs.skip_gates && needs.patch-check.result == 'success' }}
     # The called workflow restores and saves compiled state in GHCR and downloads earlier archives.
     permissions:
       actions: read
@@ -545,7 +555,9 @@ jobs:
   macos-nextest:
     name: macOS nextest
     needs: [detect, patch-check]
-    if: ${{ !inputs.skip_gates }}
+    # !cancelled() and the explicit patch-check result keep a live run's gates from being skipped: they descend from
+    # draft-status, which a live run skips, and an implicit success() treats any skipped ancestor as a failure.
+    if: ${{ !cancelled() && !inputs.skip_gates && needs.patch-check.result == 'success' }}
     # The called workflow restores and saves compiled state in GHCR and downloads earlier archives.
     permissions:
       actions: read
@@ -560,7 +572,9 @@ jobs:
   release-builds:
     name: Six-target release build and smoke checks
     needs: [detect, patch-check]
-    if: ${{ !inputs.skip_gates }}
+    # !cancelled() and the explicit patch-check result keep a live run's gates from being skipped: they descend from
+    # draft-status, which a live run skips, and an implicit success() treats any skipped ancestor as a failure.
+    if: ${{ !cancelled() && !inputs.skip_gates && needs.patch-check.result == 'success' }}
     # The called workflow's jobs request these permissions; the caller must grant them.
     permissions:
       contents: read
