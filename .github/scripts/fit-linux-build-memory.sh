@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Fits a release build into a hosted Linux runner's memory: adds a 12 GB swap file, limits Cargo to three concurrent
+# Fits a release build into a hosted Linux runner's memory: adds a 12 GB swap file, limits Cargo to two (x86-64) or three (ARM) concurrent
 # jobs through GITHUB_ENV, and starts a background sampler that writes memory use every 20 seconds to
 # $RUNNER_TEMP/memory-samples.log, so an out-of-memory run leaves evidence for a later step to print.
 #
@@ -38,7 +38,14 @@ sudo chmod 600 "$swapfile"
 sudo mkswap "$swapfile"
 sudo swapon "$swapfile"
 free -h
-echo 'CARGO_BUILD_JOBS=3' >> "$GITHUB_ENV"
+# The x86-64 hosted runner (4 CPUs, 16 GB) lost communication with the server at the same point of the package build
+# in attempts 3 and 4 of draft rehearsal 47944813137 (about 47 minutes in, with three jobs and 12 GB of swap), the
+# signature of memory starvation, so it takes two jobs. The ARM runner keeps the three jobs it was measured with.
+if [[ "$(uname -m)" == x86_64 ]]; then
+  echo 'CARGO_BUILD_JOBS=2' >> "$GITHUB_ENV"
+else
+  echo 'CARGO_BUILD_JOBS=3' >> "$GITHUB_ENV"
+fi
 # A lost runner leaves no log, so keep the runner's own processes out of the kernel's OOM choice: a memory peak then
 # kills a build or test process, which fails visibly, instead of the runner (runs 45363974415 and 45364179895).
 for runner_pid in $(pgrep -f 'Runner\.(Listener|Worker)' || true); do
