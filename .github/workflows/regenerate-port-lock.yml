@@ -55,8 +55,8 @@ jobs:
         run: |
           set -euo pipefail
           # rust-toolchain/README.md: thiserror and thiserror-impl move to 2.0.21 and async-trait to 0.1.92, nothing else.
-          cargo update -p thiserror --precise 2.0.21
-          cargo update -p thiserror-impl --precise 2.0.21
+          cargo update -p thiserror@2.0.18 --precise 2.0.21
+          cargo update -p thiserror-impl@2.0.18 --precise 2.0.21
           cargo update -p async-trait --precise 0.1.92
           git -C .. diff --stat -- codex-rs/Cargo.lock
           git -C .. diff -- codex-rs/Cargo.lock | grep '^[-+][^-+]' | sort | uniq -c | sort -rn | head -40
