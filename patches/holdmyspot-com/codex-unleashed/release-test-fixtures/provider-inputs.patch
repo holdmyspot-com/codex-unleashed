@@ -3,11 +3,14 @@ From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Mon, 30 Nov 2026 21:52:03 -0500
 Subject: [PATCH] Isolate model and auth fixtures in provider tests
 
+
+Pass signed_out (false) from the job-control PTY test to PtyCodex::start_binary.
 ---
  .../tui/tests/suite/external_editor_tests.rs  |  9 ++++++-
  codex-rs/tui/tests/suite/focus_palette.rs     | 26 ++++++++++++++++++-
+ codex-rs/tui/tests/suite/job_control_tests.rs |  1 +
  codex-rs/tui/tests/suite/provider_defaults.rs | 22 +++++++++++++---
- 3 files changed, 52 insertions(+), 5 deletions(-)
+ 4 files changed, 53 insertions(+), 5 deletions(-)
 
 diff --git a/codex-rs/tui/tests/suite/external_editor_tests.rs b/codex-rs/tui/tests/suite/external_editor_tests.rs
 index 2279f6b56d..0932787cd7 100644
@@ -94,6 +97,18 @@ index d2de40eb78..9a258f96fe 100644
              .env("CODEX_HOME", codex_home.path())
              .stdin(stdin)
              .stdout(stdout)
+diff --git a/codex-rs/tui/tests/suite/job_control_tests.rs b/codex-rs/tui/tests/suite/job_control_tests.rs
+index fae0b1ba24..a467934fee 100644
+--- a/codex-rs/tui/tests/suite/job_control_tests.rs
++++ b/codex-rs/tui/tests/suite/job_control_tests.rs
+@@ -96,6 +96,7 @@ finally:
+             r#"tui.status_line=["thread-id","run-state"]"#,
+         ],
+         /*editor*/ None,
++        /*signed_out*/ false,
+     )?;
+     terminal.wait_for_startup()?;
+     // The /status palette can appear during startup. The separator only appears
 diff --git a/codex-rs/tui/tests/suite/provider_defaults.rs b/codex-rs/tui/tests/suite/provider_defaults.rs
 index eaa1d9101b..92c4eeaa2c 100644
 --- a/codex-rs/tui/tests/suite/provider_defaults.rs
@@ -162,6 +177,3 @@ index eaa1d9101b..92c4eeaa2c 100644
      while !auth.is_file() && terminal.screen_contains("Paste or type your API key") {
          ensure!(
              std::time::Instant::now() < deadline,
--- 
-2.43.0
-

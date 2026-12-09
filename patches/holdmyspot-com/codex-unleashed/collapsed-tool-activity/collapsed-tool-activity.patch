@@ -11,6 +11,8 @@ section that shows counts, elapsed time and the running command, and
 expands on click to the complete commands and retained output. Turn
 completion collapses the turn's sections. The setting defaults to false
 and the feature to enabled, so both must allow it.
+
+Handle the ToolActivity disclosure when the expanded label is chosen, so the match in transcript_view/layout.rs stays exhaustive on rust-v0.174.0.
 ---
  codex-rs/config/src/config_toml.rs            |   2 +
  codex-rs/core/config.schema.json              |  10 +
@@ -38,11 +40,11 @@ and the feature to enabled, so both must allow it.
  codex-rs/tui/src/transcript_view.rs           |  17 +-
  .../tui/src/transcript_view/disclosure.rs     |  31 ++-
  codex-rs/tui/src/transcript_view/input.rs     |  17 ++
- codex-rs/tui/src/transcript_view/layout.rs    |  16 +-
+ codex-rs/tui/src/transcript_view/layout.rs    |  20 +-
  codex-rs/tui/src/transcript_view/text.rs      |   4 +
  .../tui/src/transcript_view/tool_activity.rs  | 113 ++++++++++
  codex-rs/tui/src/transcript_view_tests.rs     | 195 ++++++++++++++++++
- 30 files changed, 1116 insertions(+), 30 deletions(-)
+ 30 files changed, 1119 insertions(+), 31 deletions(-)
  create mode 100644 codex-rs/tui/src/exec_cell/tool_activity.rs
  create mode 100644 codex-rs/tui/src/transcript_view/tool_activity.rs
 
@@ -1322,10 +1324,10 @@ index 67168d6cb3..086d120c2d 100644
              && event.kind == MouseEventKind::Down(MouseButton::Left)
              && event
 diff --git a/codex-rs/tui/src/transcript_view/layout.rs b/codex-rs/tui/src/transcript_view/layout.rs
-index 7c779d7a06..a971a3fa6d 100644
+index 7c779d7a06..49153beb30 100644
 --- a/codex-rs/tui/src/transcript_view/layout.rs
 +++ b/codex-rs/tui/src/transcript_view/layout.rs
-@@ -34,7 +34,17 @@ pub(super) fn activity_layout(
+@@ -34,13 +34,25 @@ pub(super) fn activity_layout(
      let source_offset = (!lines.auxiliary.is_empty())
          .then(|| TextLayout::new(lines.activity.clone(), width).text().len());
      lines.activity.extend(lines.auxiliary);
@@ -1344,7 +1346,16 @@ index 7c779d7a06..a971a3fa6d 100644
      if !has_details {
          return layout;
      }
-@@ -53,7 +63,9 @@ pub(super) fn activity_layout(
+     let label = match (expanded, lines.disclosure) {
+         (true, Some(ActivityDisclosure::OutputLines(_))) => "− Show less".to_owned(),
+-        (true, Some(ActivityDisclosure::Generic) | None) => "− Hide details".to_owned(),
++        (true, Some(ActivityDisclosure::Generic | ActivityDisclosure::ToolActivity) | None) => {
++            "− Hide details".to_owned()
++        }
+         (false, Some(ActivityDisclosure::OutputLines(count))) => {
+             let noun = if count == 1 { "line" } else { "lines" };
+             let mut label = format!("+ {count} {noun}");
+@@ -53,7 +65,9 @@ pub(super) fn activity_layout(
              }
              label
          }
@@ -1706,6 +1717,3 @@ index 01bb9d7dda..61965d4599 100644
 +    );
 +    assert!(raw.contains("failure details"));
 +}
--- 
-2.43.0
-
