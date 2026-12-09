@@ -314,10 +314,10 @@ index 0000000000..77f5fe01c6
 +    Ok(())
 +}
 diff --git a/codex-rs/app-server/tests/suite/v2/turn_start.rs b/codex-rs/app-server/tests/suite/v2/turn_start.rs
-index 5419761db5..4b51d59700 100644
+index e1a8c7a301..2381375f6d 100644
 --- a/codex-rs/app-server/tests/suite/v2/turn_start.rs
 +++ b/codex-rs/app-server/tests/suite/v2/turn_start.rs
-@@ -120,6 +120,9 @@ use super::analytics::mount_analytics_capture;
+@@ -123,6 +123,9 @@ use super::analytics::mount_analytics_capture;
  use super::analytics::wait_for_analytics_event;
  use super::analytics::wait_for_matching_analytics_event;
  
@@ -328,11 +328,11 @@ index 5419761db5..4b51d59700 100644
  const DEFAULT_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(25);
  #[cfg(not(windows))]
 diff --git a/codex-rs/core/src/codex_thread.rs b/codex-rs/core/src/codex_thread.rs
-index 1d443d3a4d..18c0fb88d6 100644
+index 0f5bad9b16..6fbe62c7ba 100644
 --- a/codex-rs/core/src/codex_thread.rs
 +++ b/codex-rs/core/src/codex_thread.rs
-@@ -1432,6 +1432,45 @@ impl CodexThread {
-         self.session.multi_agent_version()
+@@ -1668,6 +1668,45 @@ impl CodexThread {
+         })
      }
  
 +    /// Reports whether a direct V2 child is running or starting with automatic
@@ -408,10 +408,10 @@ index 9cdc27d87c..7ba359315b 100644
      Ok(())
  }
 diff --git a/codex-rs/ext/goal/src/runtime.rs b/codex-rs/ext/goal/src/runtime.rs
-index e966119be6..796815abed 100644
+index 193bded1c4..4f76a1c15e 100644
 --- a/codex-rs/ext/goal/src/runtime.rs
 +++ b/codex-rs/ext/goal/src/runtime.rs
-@@ -475,6 +475,14 @@ impl GoalRuntimeHandle {
+@@ -557,6 +557,14 @@ impl GoalRuntimeHandle {
              self.inner.accounting_state.clear_active_goal();
              return Ok(());
          }
@@ -423,7 +423,7 @@ index e966119be6..796815abed 100644
 +            return Ok(());
 +        }
 +
-         let start_options = thread
+         let mut start_options = thread
              .thread_extension_data()
              .get::<TurnStartOptions>()
 -- 
