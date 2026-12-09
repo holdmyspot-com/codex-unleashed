@@ -374,16 +374,37 @@ def stage_generated():
 
 
 def check_packages(packages):
-    """Compiles every target of the packages and reports all errors at once, which finds a tree that does not build."""
+    """Compiles every target of the packages and reports all errors at once, which finds a tree that does not build.
+
+    The first pass caps lints at warnings, so a lint that the queue makes fatal does not hide the compile errors of the
+    crates that depend on the failing one. The second pass is the real build under the queue's own lint levels."""
     ensure_toolchain()
     set_dev_version()
+    failures = []
     try:
-        command = ['cargo', 'check', '--all-targets', '--keep-going']
+        base = ['cargo', 'check', '--all-targets', '--keep-going']
         for package in packages:
-            command += ['-p', package]
-        guarded(command, cwd=UP / 'codex-rs')
+            base += ['-p', package]
+        for label, prefix in (('errors only', ['env', 'RUSTFLAGS=--cap-lints=warn']), ('with the queue lints', [])):
+            print(f'::group::cargo check ({label})', flush=True)
+            result = subprocess.run(['bash', GUARD / 'run-memory-limited.sh', *prefix, *base], cwd=UP / 'codex-rs')
+            print('::endgroup::', flush=True)
+            if result.returncode:
+                failures.append(label)
     finally:
         restore_dev_version()
+    if failures:
+        sys.exit(f'cargo check failed: {failures}')
+
+
+def deferred_paths():
+    """The generated files that the later regenerated-outputs patches own, which latest-releases-2 leaves stale."""
+    paths = set()
+    for _, keys in GENERATED:
+        for key in keys:
+            old = out(['git', 'show', f'origin/main:{BASE}{key}'], cwd=REPO)
+            paths |= set(re.findall(r'^diff --git a/(\S+) b/', old, re.M))
+    return paths
 
 
 def make_schema_patch(old):
@@ -395,7 +416,14 @@ def make_schema_patch(old):
     print(f'{len(paths)} generated files', flush=True)
     if not paths:
         sys.exit('the generators changed nothing')
-    amend()
+    deferred = deferred_paths()
+    skipped = [p for p in paths if p in deferred]
+    print(f'{len(skipped)} generated files are left to the regenerated-outputs patches', flush=True)
+    run(['git', 'reset', '-q'])
+    run(['git', 'add', '-A', '--', *[p for p in paths if p not in deferred]])
+    run(['git', 'commit', '-q', '--amend', '--no-edit', '--allow-empty'])
+    run(['git', 'reset', '-q', '--hard', 'HEAD'])
+    run(['git', 'clean', '-fdq'])
     record(Path(old).name)
 
 
