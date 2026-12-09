@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 935ba6b060b50183306e8ce9072b6275637ea9b4 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Wed, 2 Dec 2026 12:45:04 -0500
 Subject: [PATCH] Give the TUI PTY tests ten minutes for a session to become
@@ -35,21 +35,21 @@ instead of the time left over from the paste wait.
  5 files changed, 28 insertions(+), 7 deletions(-)
 
 diff --git a/codex-rs/tui/BUILD.bazel b/codex-rs/tui/BUILD.bazel
-index d061d83345..f47f2740f1 100644
+index 5729ce5297..abf4374464 100644
 --- a/codex-rs/tui/BUILD.bazel
 +++ b/codex-rs/tui/BUILD.bazel
-@@ -12,6 +12,9 @@ codex_rust_crate(
+@@ -14,6 +14,9 @@ codex_rust_crate(
          "//codex-rs/rmcp-client:test_stdio_server",
      ],
      integration_compile_data_extra = ["src/test_backend.rs"],
 +    # The PTY tests wait up to ten minutes for a session on a loaded runner and the passing suite
 +    # took up to eleven there, so it gets the one-hour timeout, not the default five minutes.
 +    integration_test_timeout = "eternal",
+     linux_python_tests = ["tui-all-test"],
      rustc_flags_extra = MACOS_WEBRTC_RUSTC_LINK_FLAGS,
      test_data_extra = glob([
-         "src/**/*.rs",
 diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
-index 173424cf0a..946fa6393f 100644
+index 9a258f96fe..ee61d7c744 100644
 --- a/codex-rs/tui/tests/suite/focus_palette.rs
 +++ b/codex-rs/tui/tests/suite/focus_palette.rs
 @@ -17,8 +17,12 @@ use anyhow::ensure;
@@ -68,7 +68,7 @@ index 173424cf0a..946fa6393f 100644
  const FOCUS_PROBE_INPUT: &str = "focus-palette-24527";
  
 diff --git a/codex-rs/tui/tests/suite/provider_defaults.rs b/codex-rs/tui/tests/suite/provider_defaults.rs
-index c6bdd34d0c..56a9e3e055 100644
+index 92c4eeaa2c..1ece0d5776 100644
 --- a/codex-rs/tui/tests/suite/provider_defaults.rs
 +++ b/codex-rs/tui/tests/suite/provider_defaults.rs
 @@ -1,6 +1,7 @@
@@ -79,7 +79,7 @@ index c6bdd34d0c..56a9e3e055 100644
  use super::focus_palette::write_test_config_with_bundled_models;
  use anyhow::Context;
  use anyhow::Result;
-@@ -181,16 +182,28 @@ requires_openai_auth = true
+@@ -180,16 +181,28 @@ requires_openai_auth = true
      terminal.wait_for_screen("Office gateway")?;
      terminal.write_input(b"\x1b[H\r")?;
      terminal.wait_for_screen("Paste or type your API key")?;
@@ -145,6 +145,3 @@ index 94075b7327..88945a613d 100644
          loop {
              terminal.read_output(Duration::from_millis(/*millis*/ 50))?;
              terminal.answer_startup_queries()?;
--- 
-2.43.0
-

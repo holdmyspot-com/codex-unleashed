@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From c8679f5e55f222b393eaadb6a8a40c1d59a3119b Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Thu, 12 Nov 2026 14:36:04 -0500
 Subject: [PATCH] Query DA1 last at TUI startup and stop the probe when its
@@ -22,16 +22,16 @@ no terminal does once DA1 is sent last. The probe then stopped before the color
 replies arrived, and they reached the composer as typed input. The fake terminal now
 answers DA1 after the other queries.
 ---
- codex-rs/tui/src/terminal_probe.rs        | 81 +++++++++++++++++++++--
- codex-rs/tui/src/tui.rs                   |  2 +-
- codex-rs/tui/tests/suite/focus_palette.rs | 18 ++---
+ .../terminal_capabilities/terminal_probe.rs   | 81 ++++++++++++++++++-
+ codex-rs/tui/src/tui.rs                       |  2 +-
+ codex-rs/tui/tests/suite/focus_palette.rs     | 18 +++--
  3 files changed, 88 insertions(+), 13 deletions(-)
 
-diff --git a/codex-rs/tui/src/terminal_probe.rs b/codex-rs/tui/src/terminal_probe.rs
-index dbf67fc42c..93295e8f36 100644
---- a/codex-rs/tui/src/terminal_probe.rs
-+++ b/codex-rs/tui/src/terminal_probe.rs
-@@ -23,9 +23,18 @@ mod terminal_identity;
+diff --git a/codex-rs/tui/src/terminal_capabilities/terminal_probe.rs b/codex-rs/tui/src/terminal_capabilities/terminal_probe.rs
+index a31b083e06..385ce5f42a 100644
+--- a/codex-rs/tui/src/terminal_capabilities/terminal_probe.rs
++++ b/codex-rs/tui/src/terminal_capabilities/terminal_probe.rs
+@@ -20,9 +20,18 @@ mod startup_replay;
  #[path = "terminal_probe/windows_replay.rs"]
  mod windows_replay;
  
@@ -48,10 +48,10 @@ index dbf67fc42c..93295e8f36 100644
 +#[cfg(unix)]
 +pub(crate) const STARTUP_TIMEOUT: Duration = Duration::from_secs(/*secs*/ 1);
 +
- /// Default terminal foreground and background colors reported by OSC 10 and OSC 11.
+ /// A complete foreground/background pair from the Windows probe or a test fixture.
+ #[cfg(any(windows, test))]
  #[derive(Debug, Clone, Copy, Eq, PartialEq)]
- pub(crate) struct DefaultColors {
-@@ -325,11 +334,13 @@ mod imp {
+@@ -332,11 +341,13 @@ mod imp {
              // Query a single inline RGB pixel without storing or displaying an image.
              query.extend_from_slice(b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\");
          }
@@ -67,7 +67,7 @@ index dbf67fc42c..93295e8f36 100644
          tty.write_all(&query)?;
  
          let mut buffer = Vec::new();
-@@ -406,8 +417,12 @@ mod imp {
+@@ -415,8 +426,12 @@ mod imp {
              {
                  return Ok(probe);
              }
@@ -81,7 +81,7 @@ index dbf67fc42c..93295e8f36 100644
                  finish_startup_probe(&mut probe, keyboard_probe, saw_supported_keyboard);
                  return Ok(probe);
              }
-@@ -603,6 +618,7 @@ mod imp {
+@@ -618,6 +633,7 @@ mod imp {
      #[cfg(test)]
      mod tests {
          use super::*;
@@ -89,8 +89,8 @@ index dbf67fc42c..93295e8f36 100644
          use pretty_assertions::assert_eq;
          use std::os::fd::OwnedFd;
          use std::os::unix::net::UnixStream;
-@@ -793,6 +809,63 @@ mod imp {
-             assert_eq!(probe.terminal_app_over_ssh, None);
+@@ -829,6 +845,63 @@ mod imp {
+             insta::assert_snapshot!(format!("{fill:?}"), @"(54, 54, 54)");
          }
  
 +        #[test]
@@ -104,7 +104,7 @@ index dbf67fc42c..93295e8f36 100644
 +                Duration::from_secs(/*secs*/ 30),
 +                StartupKeyboardEnhancementProbe::Skip,
 +                /*query_identity*/ false,
-+                /*probe_herdr*/ false,
++                /*probe_kitty_graphics*/ false,
 +                &mut buffer,
 +            )
 +            .expect("finish at the DA1 reply");
@@ -139,7 +139,7 @@ index dbf67fc42c..93295e8f36 100644
 +                STARTUP_TIMEOUT,
 +                StartupKeyboardEnhancementProbe::Query,
 +                /*query_identity*/ false,
-+                /*probe_herdr*/ false,
++                /*probe_kitty_graphics*/ false,
 +                &mut buffer,
 +            )
 +            .expect("read the slow terminal's replies");
@@ -154,23 +154,23 @@ index dbf67fc42c..93295e8f36 100644
          fn startup_probe_finds_responses_after_large_typeahead() {
              let mut input = vec![b'x'; 2_048];
 diff --git a/codex-rs/tui/src/tui.rs b/codex-rs/tui/src/tui.rs
-index 6bd03f234f..d6e5a8fd21 100644
+index 3ca78bb4d0..667a8fa345 100644
 --- a/codex-rs/tui/src/tui.rs
 +++ b/codex-rs/tui/src/tui.rs
-@@ -534,7 +534,7 @@ pub(crate) fn init() -> Result<InitializedTerminal> {
+@@ -532,7 +532,7 @@ pub(crate) fn init() -> Result<InitializedTerminal> {
              StartupKeyboardEnhancementProbe::Query
          };
          match crate::terminal_probe::startup(
 -            crate::terminal_probe::DEFAULT_TIMEOUT,
 +            crate::terminal_probe::STARTUP_TIMEOUT,
              keyboard_probe,
-             probe_herdr,
+             probe_kitty_graphics,
          ) {
 diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
-index 756fcd30d8..dbdf35ded4 100644
+index 4623a84991..d2de40eb78 100644
 --- a/codex-rs/tui/tests/suite/focus_palette.rs
 +++ b/codex-rs/tui/tests/suite/focus_palette.rs
-@@ -492,14 +492,6 @@ impl PtyCodex {
+@@ -588,14 +588,6 @@ impl PtyCodex {
              self.cursor_answered = true;
          }
  
@@ -185,7 +185,7 @@ index 756fcd30d8..dbdf35ded4 100644
          if !self.palette_answered
              && contains_bytes(&self.output, b"\x1b]10;?")
              && contains_bytes(&self.output, b"\x1b]11;?")
-@@ -508,6 +500,16 @@ impl PtyCodex {
+@@ -604,6 +596,16 @@ impl PtyCodex {
              self.palette_answered = true;
          }
  
@@ -202,6 +202,3 @@ index 756fcd30d8..dbdf35ded4 100644
          Ok(())
      }
  
--- 
-2.43.0
-
