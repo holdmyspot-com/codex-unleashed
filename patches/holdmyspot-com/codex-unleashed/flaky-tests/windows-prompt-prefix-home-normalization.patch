@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 32df3c28409ebc78c51a3b34a31ca1a135d1d817 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Sat, 21 Nov 2026 13:19:37 -0500
 Subject: [PATCH] test: normalize Windows fixture home in prompt prefixes
@@ -9,7 +9,7 @@ The app server canonicalizes CODEX_HOME before writing skills roots, so the same
  1 file changed, 28 insertions(+), 1 deletion(-)
 
 diff --git a/codex-rs/app-server/tests/prompt_prefix.rs b/codex-rs/app-server/tests/prompt_prefix.rs
-index ac3134c555..68cd5dd67c 100644
+index cd5b767165..0c561fb721 100644
 --- a/codex-rs/app-server/tests/prompt_prefix.rs
 +++ b/codex-rs/app-server/tests/prompt_prefix.rs
 @@ -13,10 +13,12 @@ use codex_app_server_protocol::ThreadStartParams;
@@ -25,9 +25,9 @@ index ac3134c555..68cd5dd67c 100644
  use std::time::Duration;
  use tempfile::TempDir;
  
-@@ -32,6 +34,12 @@ async fn prompt_prefix_matches_release() -> Result<()> {
-         serde_json::to_vec(&codex_models_manager::bundled_models_response()?)?,
-     )?;
+@@ -31,6 +33,12 @@ async fn prompt_prefix_matches_release() -> Result<()> {
+     let catalog = codex_models_manager::bundled_models_response()?;
+     std::fs::write(&catalog_path, serde_json::to_vec(&catalog)?)?;
      let mut prefixes = Vec::new();
 +    let fixture_home = Path::new("C:/temp/fixture-home");
 +    let sibling_prefix = json!("C:/temp/fixture-home-other/skills/.system").to_string();
@@ -38,7 +38,7 @@ index ac3134c555..68cd5dd67c 100644
  
      for program in [release.as_deref(), None] {
          let server = responses::start_mock_server().await;
-@@ -108,10 +116,13 @@ async fn prompt_prefix_matches_release() -> Result<()> {
+@@ -107,10 +115,13 @@ async fn prompt_prefix_matches_release() -> Result<()> {
          // text, whitespace, tool descriptions, schemas, and array ordering.
          let mut prefix = serde_json::to_string_pretty(&prefix)?;
          let environment = app.auto_env_params()?;
@@ -53,7 +53,7 @@ index ac3134c555..68cd5dd67c 100644
              (thread.id.as_str(), "<THREAD_ID>"),
              (thread.session_id.as_str(), "<SESSION_ID>"),
          ] {
-@@ -264,3 +275,19 @@ fn accept_default_tool_description_rollouts(released: &mut Value, current: &Valu
+@@ -284,3 +295,19 @@ fn accept_default_tool_description_rollouts(released: &mut Value, current: &Valu
          *description = Value::String(updated);
      }
  }
@@ -73,6 +73,3 @@ index ac3134c555..68cd5dd67c 100644
 +    }
 +    Ok(prefix)
 +}
--- 
-2.43.0
-
