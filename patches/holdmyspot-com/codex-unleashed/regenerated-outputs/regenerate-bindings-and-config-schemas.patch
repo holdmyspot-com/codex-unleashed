@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From d699ea1f90d87f0831e16fbe012116f31240e59b Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Mon, 23 Nov 2026 01:00:00 -0500
 Subject: [PATCH] Regenerate TypeScript bindings, config schemas and the Python
@@ -12,23 +12,23 @@ Generator output for the whole patch queue on rust-v0.172.0, produced by running
  .../schema/typescript/v2/OtelRequirements.ts  |   2 +-
  .../schema/typescript/v2/Project.ts           |   2 +-
  .../schema/typescript/v2/QueuedSubmission.ts  |   2 +-
- codex-rs/core/config.schema.json              | 568 +++++++++---------
+ codex-rs/core/config.schema.json              | 602 +++++++++---------
  .../model-request.command.input.schema.json   |  20 +-
- .../src/openai_codex/generated/v2_all.py      | 459 +++++++-------
- 9 files changed, 549 insertions(+), 510 deletions(-)
+ .../src/openai_codex/generated/v2_all.py      | 463 +++++++-------
+ 9 files changed, 568 insertions(+), 529 deletions(-)
 
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/Config.ts b/codex-rs/app-server-protocol/schema/typescript/v2/Config.ts
-index c4aade1e79..bc02108839 100644
+index 467b0c1..5714f2b 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/Config.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/Config.ts
-@@ -26,4 +26,4 @@ export type Config = {model: string | null, review_model: string | null, model_c
- approvals_reviewer: ApprovalsReviewer | null, sandbox_mode: SandboxMode | null, sandbox_workspace_write: SandboxWorkspaceWrite | null, forced_chatgpt_workspace_id: ForcedChatgptWorkspaceIds | null, forced_login_method: ForcedLoginMethod | null, web_search: WebSearchMode | null, /**
-  * Effective tools.client_search_provider hint. Model-selected providers take precedence.
+@@ -22,4 +22,4 @@ export type Config = {model: string | null, review_model: string | null, model_c
+  * \[UNSTABLE\] Optional default for where approval requests are routed for
+  * review.
   */
--client_search_provider: WebSearchProvider | null, tools: ToolsV2 | null, instructions: string | null, developer_instructions: string | null, compact_prompt: string | null, model_reasoning_effort: ReasoningEffort | null, model_reasoning_summary: ReasoningSummary | null, model_verbosity: Verbosity | null, service_tier: string | null, analytics: AnalyticsConfig | null, browser_use: BrowserUseConfig | null, computer_use: ComputerUseConfig | null, desktop: { [key in string]?: JsonValue } | null} & ({ [key in string]?: number | string | boolean | Array<JsonValue> | { [key in string]?: JsonValue } | null });
-+client_search_provider: WebSearchProvider | null, tools: ToolsV2 | null, instructions: string | null, developer_instructions: string | null, compact_prompt: string | null, model_reasoning_effort: ReasoningEffort | null, model_reasoning_summary: ReasoningSummary | null, model_verbosity: Verbosity | null, service_tier: string | null, analytics: AnalyticsConfig | null, browser_use: BrowserUseConfig | null, computer_use: ComputerUseConfig | null, desktop: { [key in string]: JsonValue } | null} & ({ [key in string]: number | string | boolean | Array<JsonValue> | { [key in string]: JsonValue } | null });
+-approvals_reviewer: ApprovalsReviewer | null, sandbox_mode: SandboxMode | null, sandbox_workspace_write: SandboxWorkspaceWrite | null, forced_chatgpt_workspace_id: ForcedChatgptWorkspaceIds | null, forced_login_method: ForcedLoginMethod | null, web_search: WebSearchMode | null, tools: ToolsV2 | null, instructions: string | null, developer_instructions: string | null, compact_prompt: string | null, model_reasoning_effort: ReasoningEffort | null, model_reasoning_summary: ReasoningSummary | null, model_verbosity: Verbosity | null, service_tier: string | null, analytics: AnalyticsConfig | null, browser_use: BrowserUseConfig | null, computer_use: ComputerUseConfig | null, desktop: { [key in string]?: JsonValue } | null} & ({ [key in string]?: number | string | boolean | Array<JsonValue> | { [key in string]?: JsonValue } | null });
++approvals_reviewer: ApprovalsReviewer | null, sandbox_mode: SandboxMode | null, sandbox_workspace_write: SandboxWorkspaceWrite | null, forced_chatgpt_workspace_id: ForcedChatgptWorkspaceIds | null, forced_login_method: ForcedLoginMethod | null, web_search: WebSearchMode | null, tools: ToolsV2 | null, instructions: string | null, developer_instructions: string | null, compact_prompt: string | null, model_reasoning_effort: ReasoningEffort | null, model_reasoning_summary: ReasoningSummary | null, model_verbosity: Verbosity | null, service_tier: string | null, analytics: AnalyticsConfig | null, browser_use: BrowserUseConfig | null, computer_use: ComputerUseConfig | null, desktop: { [key in string]: JsonValue } | null} & ({ [key in string]: number | string | boolean | Array<JsonValue> | { [key in string]: JsonValue } | null });
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/McpResourceReadParams.ts b/codex-rs/app-server-protocol/schema/typescript/v2/McpResourceReadParams.ts
-index 86873e1aeb..bd42bfaf93 100644
+index 86873e1..bd42bfa 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/McpResourceReadParams.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/McpResourceReadParams.ts
 @@ -8,7 +8,7 @@ export type McpResourceReadParams = {
@@ -41,7 +41,7 @@ index 86873e1aeb..bd42bfaf93 100644
   * Originating MCP tool call used to select the resource's app.
   */
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ModelProviderListParams.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ModelProviderListParams.ts
-index 7aa6761ae1..743e4b4bce 100644
+index 7aa6761..743e4b4 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ModelProviderListParams.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ModelProviderListParams.ts
 @@ -2,4 +2,4 @@
@@ -51,7 +51,7 @@ index 7aa6761ae1..743e4b4bce 100644
 -export type ModelProviderListParams = Record<string, never>;
 +export type ModelProviderListParams = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/OtelRequirements.ts b/codex-rs/app-server-protocol/schema/typescript/v2/OtelRequirements.ts
-index a1a468d72d..f6462e5a34 100644
+index a1a468d..f6462e5 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/OtelRequirements.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/OtelRequirements.ts
 @@ -4,4 +4,4 @@
@@ -61,7 +61,7 @@ index a1a468d72d..f6462e5a34 100644
 -export type OtelRequirements = { headers_helper: string | null, headers_helper_refresh_interval_ms: bigint | null, tool_result: OtelToolResultLogConfig | null, log_sse_deltas: boolean | null, log_user_prompt: boolean | null, log_agent_responses: boolean | null, log_guardian_assessments: boolean | null, environment: string | null, exporter: OtelExporter | null, trace_exporter: OtelExporter | null, metrics_exporter: OtelExporter | null, span_attributes: { [key in string]?: string } | null, tracestate: { [key in string]?: { [key in string]?: string } } | null, };
 +export type OtelRequirements = { headers_helper: string | null, headers_helper_refresh_interval_ms: bigint | null, tool_result: OtelToolResultLogConfig | null, log_sse_deltas: boolean | null, log_user_prompt: boolean | null, log_agent_responses: boolean | null, log_guardian_assessments: boolean | null, environment: string | null, exporter: OtelExporter | null, trace_exporter: OtelExporter | null, metrics_exporter: OtelExporter | null, span_attributes: { [key in string]: string } | null, tracestate: { [key in string]: { [key in string]: string } } | null, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/Project.ts b/codex-rs/app-server-protocol/schema/typescript/v2/Project.ts
-index 4c65459ba7..5dd8ffe834 100644
+index 4c65459..5dd8ffe 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/Project.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/Project.ts
 @@ -3,7 +3,7 @@
@@ -74,7 +74,7 @@ index 4c65459ba7..5dd8ffe834 100644
   * Newest non-archived member thread's recency, in Unix seconds; null when none exist.
   */
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/QueuedSubmission.ts b/codex-rs/app-server-protocol/schema/typescript/v2/QueuedSubmission.ts
-index 70c66280db..72510c21bf 100644
+index 70c6628..72510c2 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/QueuedSubmission.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/QueuedSubmission.ts
 @@ -7,4 +7,4 @@ export type QueuedSubmission = { id: string, input: Array<UserInput>, clientUser
@@ -84,7 +84,7 @@ index 70c66280db..72510c21bf 100644
 -responsesapiClientMetadata: { [key in string]?: string } | null, };
 +responsesapiClientMetadata: { [key in string]: string } | null, };
 diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
-index ab8d8fc651..6b024bc866 100644
+index 76cb9c4..da88b64 100644
 --- a/codex-rs/core/config.schema.json
 +++ b/codex-rs/core/config.schema.json
 @@ -3,7 +3,7 @@
@@ -368,7 +368,7 @@ index ab8d8fc651..6b024bc866 100644
        "properties": {
          "analytics": {
            "$ref": "#/definitions/AnalyticsConfigToml"
-@@ -1614,7 +1617,7 @@
+@@ -1635,7 +1638,7 @@
            "description": "Optional path to a file containing model instructions."
          },
          "model_provider": {
@@ -377,7 +377,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "string"
          },
          "model_reasoning_effort": {
-@@ -1644,7 +1647,7 @@
+@@ -1665,7 +1668,7 @@
            "$ref": "#/definitions/SandboxMode"
          },
          "service_tier": {
@@ -386,7 +386,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "string"
          },
          "tools": {
-@@ -1727,6 +1730,7 @@
+@@ -1748,6 +1751,7 @@
            "default": [],
            "description": "Arguments passed to the credential export command.",
            "items": {
@@ -394,7 +394,7 @@ index ab8d8fc651..6b024bc866 100644
              "type": "string"
            },
            "type": "array"
-@@ -1739,7 +1743,7 @@
+@@ -1760,7 +1764,7 @@
            "default": 30000,
            "description": "Maximum time to wait for the credential export command to complete.",
            "format": "uint64",
@@ -403,7 +403,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          }
        },
-@@ -1750,7 +1754,7 @@
+@@ -1771,7 +1775,7 @@
      },
      "CredentialPermissionsToml": {
        "additionalProperties": false,
@@ -412,7 +412,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "object"
      },
      "CredentialProviderConfig": {
-@@ -1790,7 +1794,7 @@
+@@ -1811,7 +1815,7 @@
          },
          "url_prefixes": {
            "default": [],
@@ -421,7 +421,7 @@ index ab8d8fc651..6b024bc866 100644
            "items": {
              "type": "string"
            },
-@@ -1813,7 +1817,7 @@
+@@ -1834,7 +1838,7 @@
          },
          "reminder_interval_seconds": {
            "format": "uint64",
@@ -430,7 +430,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "sleep_tool": {
-@@ -1861,7 +1865,7 @@
+@@ -1882,7 +1886,7 @@
      },
      "ExternalConfigMigrationPrompts": {
        "additionalProperties": false,
@@ -439,7 +439,7 @@ index ab8d8fc651..6b024bc866 100644
        "properties": {
          "home": {
            "description": "Tracks whether home-level external config migration prompts are hidden.",
-@@ -2053,7 +2057,7 @@
+@@ -2084,7 +2088,7 @@
        "type": "object"
      },
      "FileSystemAccessMode": {
@@ -448,7 +448,7 @@ index ab8d8fc651..6b024bc866 100644
        "oneOf": [
          {
            "enum": [
-@@ -2085,11 +2089,14 @@
+@@ -2116,11 +2120,14 @@
        ]
      },
      "FilesystemPermissionsToml": {
@@ -465,7 +465,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          }
        },
-@@ -2234,7 +2241,8 @@
+@@ -2265,7 +2272,8 @@
          },
          "redirect_port": {
            "format": "uint16",
@@ -475,7 +475,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "resource": {
-@@ -2253,8 +2261,8 @@
+@@ -2284,8 +2292,8 @@
        },
        "required": [
          "authorization_url",
@@ -486,7 +486,7 @@ index ab8d8fc651..6b024bc866 100644
        ],
        "type": "object"
      },
-@@ -2284,7 +2292,7 @@
+@@ -2315,7 +2323,7 @@
          "max_goal_token_budget": {
            "description": "Maximum token budget allowed for a goal and default budget for new goals.",
            "format": "uint64",
@@ -495,7 +495,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          }
        },
-@@ -2306,7 +2314,7 @@
+@@ -2337,7 +2345,7 @@
            "type": "boolean"
          },
          "sandbox_approval": {
@@ -504,7 +504,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "boolean"
          },
          "skill_approval": {
-@@ -2316,9 +2324,9 @@
+@@ -2347,9 +2355,9 @@
          }
        },
        "required": [
@@ -516,7 +516,7 @@ index ab8d8fc651..6b024bc866 100644
        ],
        "type": "object"
      },
-@@ -2327,18 +2335,18 @@
+@@ -2358,18 +2366,18 @@
        "properties": {
          "max_section_entry_tokens": {
            "format": "uint",
@@ -539,7 +539,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "nested_tool_names": {
-@@ -2350,8 +2358,8 @@
+@@ -2381,8 +2389,8 @@
          }
        },
        "required": [
@@ -550,7 +550,7 @@ index ab8d8fc651..6b024bc866 100644
        ],
        "type": "object"
      },
-@@ -2360,9 +2368,9 @@
+@@ -2391,9 +2399,9 @@
        "description": "User-configurable prompt, approval, and context settings for Guardian v2.",
        "properties": {
          "async_classifier_conversation_token_limit": {
@@ -562,7 +562,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "async_classifier_mode": {
-@@ -2396,25 +2404,25 @@
+@@ -2427,25 +2435,25 @@
          },
          "max_action_tokens": {
            "format": "uint",
@@ -595,7 +595,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "persist_scores": {
-@@ -2490,31 +2498,31 @@
+@@ -2521,31 +2529,31 @@
          },
          "max_message_entry_tokens": {
            "format": "uint",
@@ -636,7 +636,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "sources": {
-@@ -2548,7 +2556,7 @@
+@@ -2579,7 +2587,7 @@
          "max_instruction_tokens": {
            "description": "Maximum estimated tokens per custom routing or retrieval prompt. Unset means uncapped. Ignored in project config.",
            "format": "uint",
@@ -645,7 +645,56 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "message_board_in_memory": {
-@@ -2567,7 +2575,7 @@
+@@ -2592,7 +2600,7 @@
+         "shadow_board_limit_mib": {
+           "description": "Maximum evidence per root shadow board in MiB. Defaults to 32. Ignored in project config.",
+           "format": "uint32",
+-          "minimum": 1.0,
++          "minimum": 1,
+           "type": "integer"
+         },
+         "shadow_enabled": {
+@@ -2610,7 +2618,7 @@
+           "properties": {
+             "limit": {
+               "format": "uint32",
+-              "minimum": 1.0,
++              "minimum": 1,
+               "type": "integer"
+             },
+             "mode": {
+@@ -2621,8 +2629,8 @@
+             }
+           },
+           "required": [
+-            "limit",
+-            "mode"
++            "mode",
++            "limit"
+           ],
+           "type": "object"
+         },
+@@ -2632,7 +2640,7 @@
+           "properties": {
+             "limit": {
+               "format": "uint32",
+-              "minimum": 1.0,
++              "minimum": 1,
+               "type": "integer"
+             },
+             "mode": {
+@@ -2643,8 +2651,8 @@
+             }
+           },
+           "required": [
+-            "limit",
+-            "mode"
++            "mode",
++            "limit"
+           ],
+           "type": "object"
+         }
+@@ -2664,7 +2672,7 @@
          "batch_timeout_ms": {
            "description": "Time budget for routing one batch, in milliseconds. Defaults to 90,000.",
            "format": "uint32",
@@ -654,7 +703,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "routing_instructions": {
-@@ -2593,9 +2601,9 @@
+@@ -2690,9 +2698,9 @@
        "properties": {
          "max_bytes": {
            "default": null,
@@ -666,7 +715,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "persistence": {
-@@ -2633,9 +2641,9 @@
+@@ -2737,9 +2745,9 @@
          {
            "properties": {
              "additionalContextLimit": {
@@ -678,7 +727,16 @@ index ab8d8fc651..6b024bc866 100644
                "type": "integer"
              },
              "async": {
-@@ -2656,7 +2664,7 @@
+@@ -2759,7 +2767,7 @@
+                   "$ref": "#/definitions/HookFailurePolicy"
+                 }
+               ],
+-              "description": "Failure policy for synchronous hooks that support blocking. Defaults to continue; block applies the event's blocking behavior on failure."
++              "description": "Failure policy for synchronous hooks that support blocking.\nDefaults to continue; block applies the event's blocking behavior on failure."
+             },
+             "statusMessage": {
+               "default": null,
+@@ -2768,7 +2776,7 @@
              "timeout": {
                "default": null,
                "format": "uint64",
@@ -687,7 +745,7 @@ index ab8d8fc651..6b024bc866 100644
                "type": "integer"
              },
              "type": {
-@@ -2667,8 +2675,8 @@
+@@ -2779,18 +2787,18 @@
              }
            },
            "required": [
@@ -698,7 +756,29 @@ index ab8d8fc651..6b024bc866 100644
            ],
            "type": "object"
          },
-@@ -2689,7 +2697,7 @@
+         {
+           "properties": {
+             "additionalContextLimit": {
+-              "description": "Approximate token threshold for spilling plaintext `additionalContext` to disk. Defaults to 2,500. For MCP hooks, `0` and values above 10,000 trigger a warning and use 10,000. Command hooks can disable spilling with `0` or set a higher threshold. The MCP ceiling mirrors the current default tool-output budget and may change in the future. Encrypted hook output has a separate byte limit.",
++              "description": "Approximate token threshold for spilling plaintext `additionalContext` to disk.\nDefaults to 2,500. For MCP hooks, `0` and values above 10,000\ntrigger a warning and use 10,000. Command hooks can disable spilling\nwith `0` or set a higher threshold. The MCP ceiling mirrors the\ncurrent default tool-output budget and may change in the future.\nEncrypted hook output has a separate byte limit.",
+               "format": "uint",
+-              "maximum": 10000.0,
+-              "minimum": 1.0,
++              "maximum": 10000,
++              "minimum": 1,
+               "type": "integer"
+             },
+             "input": {
+@@ -2804,7 +2812,7 @@
+                   "$ref": "#/definitions/HookFailurePolicy"
+                 }
+               ],
+-              "description": "Failure policy for MCP hooks that support blocking. Defaults to continue; block applies the event's blocking behavior on failure."
++              "description": "Failure policy for MCP hooks that support blocking.\nDefaults to continue; block applies the event's blocking behavior on failure."
+             },
+             "server": {
+               "type": "string"
+@@ -2816,7 +2824,7 @@
              "timeout": {
                "default": null,
                "format": "uint64",
@@ -707,7 +787,7 @@ index ab8d8fc651..6b024bc866 100644
                "type": "integer"
              },
              "tool": {
-@@ -2703,9 +2711,9 @@
+@@ -2830,9 +2838,9 @@
              }
            },
            "required": [
@@ -719,7 +799,7 @@ index ab8d8fc651..6b024bc866 100644
            ],
            "type": "object"
          },
-@@ -2863,19 +2871,23 @@
+@@ -2990,19 +2998,23 @@
        },
        "type": "object"
      },
@@ -746,7 +826,7 @@ index ab8d8fc651..6b024bc866 100644
      },
      "LegacyAppPathString": {
        "type": "string"
-@@ -2977,24 +2989,24 @@
+@@ -3104,24 +3116,24 @@
        "type": "object"
      },
      "McpServerAuth": {
@@ -775,7 +855,7 @@ index ab8d8fc651..6b024bc866 100644
            "enum": [
              "ema_auth"
            ],
-@@ -3032,7 +3044,7 @@
+@@ -3159,7 +3171,7 @@
            "type": "string"
          },
          "client_secret": {
@@ -784,7 +864,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "string"
          },
          "issuer": {
-@@ -3045,12 +3057,12 @@
+@@ -3172,12 +3184,12 @@
                "$ref": "#/definitions/McpEmaTokenEndpointAuthMethod"
              }
            ],
@@ -800,7 +880,7 @@ index ab8d8fc651..6b024bc866 100644
        ],
        "type": "object"
      },
-@@ -3065,7 +3077,8 @@
+@@ -3192,7 +3204,8 @@
          "callback_port": {
            "description": "Fixed callback port that takes precedence over Codex's global OAuth callback port.",
            "format": "uint16",
@@ -810,7 +890,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "callback_url": {
-@@ -3086,7 +3099,7 @@
+@@ -3213,7 +3226,7 @@
                "$ref": "#/definitions/McpEmaTokenEndpointAuthMethod"
              }
            ],
@@ -819,7 +899,7 @@ index ab8d8fc651..6b024bc866 100644
          }
        },
        "type": "object"
-@@ -3106,7 +3119,7 @@
+@@ -3233,7 +3246,7 @@
          "output_token_limit": {
            "description": "Token budget for this tool's output, before the standard 20% serialization allowance.",
            "format": "uint",
@@ -828,7 +908,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          }
        },
-@@ -3123,7 +3136,7 @@
+@@ -3250,7 +3263,7 @@
            "type": "string"
          },
          {
@@ -837,7 +917,7 @@ index ab8d8fc651..6b024bc866 100644
            "enum": [
              "catalog"
            ],
-@@ -3166,8 +3179,8 @@
+@@ -3293,8 +3306,8 @@
          "max_raw_memories_for_consolidation": {
            "description": "Maximum number of recent raw memories retained for global consolidation.",
            "format": "uint",
@@ -848,7 +928,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "max_rollout_age_days": {
-@@ -3178,8 +3191,8 @@
+@@ -3305,8 +3318,8 @@
          "max_rollouts_per_startup": {
            "description": "Maximum number of rollout candidates processed per pass.",
            "format": "uint",
@@ -859,7 +939,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "max_unused_days": {
-@@ -3190,8 +3203,8 @@
+@@ -3317,8 +3330,8 @@
          "min_rate_limit_remaining_percent": {
            "description": "Minimum remaining percentage required in Codex rate-limit windows before memory startup runs.",
            "format": "int64",
@@ -870,7 +950,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "min_rollout_idle_hours": {
-@@ -3209,7 +3222,7 @@
+@@ -3336,7 +3349,7 @@
                "$ref": "#/definitions/MemoryVersion"
              }
            ],
@@ -879,7 +959,7 @@ index ab8d8fc651..6b024bc866 100644
          }
        },
        "type": "object"
-@@ -3225,13 +3238,15 @@
+@@ -3352,13 +3365,15 @@
        "anyOf": [
          {
            "format": "uint16",
@@ -897,7 +977,7 @@ index ab8d8fc651..6b024bc866 100644
              "type": "integer"
            },
            "type": "array"
-@@ -3242,7 +3257,7 @@
+@@ -3369,7 +3384,7 @@
      "ModelAvailabilityNuxConfig": {
        "additionalProperties": {
          "format": "uint32",
@@ -906,7 +986,7 @@ index ab8d8fc651..6b024bc866 100644
          "type": "integer"
        },
        "type": "object"
-@@ -3255,6 +3270,7 @@
+@@ -3382,6 +3397,7 @@
            "default": [],
            "description": "Command arguments.",
            "items": {
@@ -914,7 +994,7 @@ index ab8d8fc651..6b024bc866 100644
              "type": "string"
            },
            "type": "array"
-@@ -3273,16 +3289,16 @@
+@@ -3400,16 +3416,16 @@
          },
          "refresh_interval_ms": {
            "default": 300000,
@@ -934,7 +1014,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          }
        },
-@@ -3327,7 +3343,7 @@
+@@ -3454,7 +3470,7 @@
        "description": "Overrides for the optional API features supported by a custom provider.",
        "properties": {
          "cyber_access_programs": {
@@ -943,7 +1023,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "boolean"
          },
          "external_web_access": {
-@@ -3375,17 +3391,17 @@
+@@ -3502,17 +3518,17 @@
                "$ref": "#/definitions/ModelProviderCapabilities"
              }
            ],
@@ -964,7 +1044,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "object"
          },
          "env_key": {
-@@ -3393,11 +3409,11 @@
+@@ -3520,11 +3536,11 @@
            "type": "string"
          },
          "env_key_instructions": {
@@ -978,7 +1058,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "string"
          },
          "gateway_oauth": {
-@@ -3410,17 +3426,18 @@
+@@ -3537,17 +3553,18 @@
          },
          "http_headers": {
            "additionalProperties": {
@@ -1000,7 +1080,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "string"
          },
          "name": {
-@@ -3429,11 +3446,12 @@
+@@ -3556,11 +3573,12 @@
            "type": "string"
          },
          "project_id": {
@@ -1014,7 +1094,7 @@ index ab8d8fc651..6b024bc866 100644
              "type": "string"
            },
            "description": "Optional query parameters to append to the base URL.",
-@@ -3442,24 +3460,24 @@
+@@ -3569,24 +3587,24 @@
          "request_max_retries": {
            "description": "Maximum number of times to retry a failed HTTP request to this provider.",
            "format": "uint64",
@@ -1044,7 +1124,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "supports_standalone_web_search": {
-@@ -3473,9 +3491,9 @@
+@@ -3600,9 +3618,9 @@
            "type": "boolean"
          },
          "websocket_connect_timeout_ms": {
@@ -1056,7 +1136,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "wire_api": {
-@@ -3495,8 +3513,8 @@
+@@ -3622,8 +3640,8 @@
        "properties": {
          "default_wait_timeout_ms": {
            "format": "int64",
@@ -1067,7 +1147,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "disable_direct_message": {
-@@ -3511,7 +3529,7 @@
+@@ -3638,7 +3656,7 @@
            "type": "boolean"
          },
          "expose_spawn_agent_model_overrides": {
@@ -1075,8 +1155,8 @@ index ab8d8fc651..6b024bc866 100644
 +          "description": "Exposes `model` and `reasoning_effort` on the multi-agent v2 spawn tool and adds\ncorresponding guidance to root and subagent usage hints.",
            "type": "boolean"
          },
-         "hide_spawn_agent_metadata": {
-@@ -3523,13 +3541,13 @@
+         "expose_spawn_agent_service_tier": {
+@@ -3654,13 +3672,13 @@
          },
          "max_concurrent_threads_per_session": {
            "format": "uint",
@@ -1093,7 +1173,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "message_board_in_memory": {
-@@ -3546,8 +3564,8 @@
+@@ -3677,8 +3695,8 @@
          },
          "min_wait_timeout_ms": {
            "format": "int64",
@@ -1104,7 +1184,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "multi_agent_mode_hint_text": {
-@@ -3557,7 +3575,7 @@
+@@ -3688,7 +3706,7 @@
            "type": "boolean"
          },
          "preserve_fork_prefix": {
@@ -1113,7 +1193,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "boolean"
          },
          "root_agent_usage_hint_text": {
-@@ -3598,6 +3616,9 @@
+@@ -3729,6 +3747,9 @@
        "type": "string"
      },
      "NetworkDomainPermissionsToml": {
@@ -1123,7 +1203,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "object"
      },
      "NetworkMitmActionToml": {
-@@ -3675,7 +3696,8 @@
+@@ -3806,7 +3827,8 @@
            "default": [],
            "items": {
              "format": "uint16",
@@ -1133,7 +1213,7 @@ index ab8d8fc651..6b024bc866 100644
              "type": "integer"
            },
            "type": "array"
-@@ -3699,10 +3721,10 @@
+@@ -3830,10 +3852,10 @@
          }
        },
        "required": [
@@ -1146,7 +1226,7 @@ index ab8d8fc651..6b024bc866 100644
        ],
        "type": "object"
      },
-@@ -3750,8 +3772,8 @@
+@@ -3881,8 +3903,8 @@
          "version": {
            "description": "Set to 2 when using origin-scoped hooks or credential substitution.",
            "format": "uint8",
@@ -1157,7 +1237,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          }
        },
-@@ -3768,7 +3790,7 @@
+@@ -3899,7 +3921,7 @@
        "additionalProperties": false,
        "properties": {
          "allow_local_binding": {
@@ -1166,7 +1246,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "boolean"
          },
          "allow_upstream_proxy": {
-@@ -3851,7 +3873,7 @@
+@@ -3982,7 +4004,7 @@
        "additionalProperties": false,
        "properties": {
          "allow_local_binding": {
@@ -1175,7 +1255,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "boolean"
          },
          "allow_upstream_proxy": {
-@@ -3905,6 +3927,9 @@
+@@ -4036,6 +4058,9 @@
        "type": "string"
      },
      "NetworkUnixSocketPermissionsToml": {
@@ -1185,7 +1265,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "object"
      },
      "NonPrefixedMcpToolNamesConfigToml": {
-@@ -4041,14 +4066,14 @@
+@@ -4172,14 +4197,14 @@
        "description": "Determine where Codex should store and read MCP credentials.",
        "oneOf": [
          {
@@ -1202,7 +1282,7 @@ index ab8d8fc651..6b024bc866 100644
            "enum": [
              "file"
            ],
-@@ -4098,25 +4123,25 @@
+@@ -4229,25 +4254,25 @@
            "description": "Optional log exporter"
          },
          "headers_helper": {
@@ -1233,7 +1313,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "boolean"
          },
          "log_user_prompt": {
-@@ -4129,7 +4154,7 @@
+@@ -4260,7 +4285,7 @@
                "$ref": "#/definitions/OtelExporterKind"
              }
            ],
@@ -1242,7 +1322,7 @@ index ab8d8fc651..6b024bc866 100644
          },
          "span_attributes": {
            "additionalProperties": {
-@@ -4313,6 +4338,9 @@
+@@ -4444,6 +4469,9 @@
        "type": "object"
      },
      "PermissionsToml": {
@@ -1252,7 +1332,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "object"
      },
      "Personality": {
-@@ -4331,11 +4359,11 @@
+@@ -4462,11 +4490,11 @@
            "additionalProperties": {
              "$ref": "#/definitions/AppConfig"
            },
@@ -1266,7 +1346,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "boolean"
          },
          "enabled": {
-@@ -4350,11 +4378,11 @@
+@@ -4481,11 +4509,11 @@
            "type": "object"
          },
          "release_id": {
@@ -1280,7 +1360,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "string"
          }
        },
-@@ -4362,7 +4390,7 @@
+@@ -4493,7 +4521,7 @@
      },
      "PluginMcpServerConfig": {
        "additionalProperties": false,
@@ -1289,7 +1369,7 @@ index ab8d8fc651..6b024bc866 100644
        "properties": {
          "default_tools_approval_mode": {
            "allOf": [
-@@ -4413,7 +4441,7 @@
+@@ -4544,7 +4572,7 @@
                "$ref": "#/definitions/PluginsDefaultConfig"
              }
            ],
@@ -1298,7 +1378,7 @@ index ab8d8fc651..6b024bc866 100644
          }
        },
        "type": "object"
-@@ -4503,7 +4531,7 @@
+@@ -4634,7 +4662,7 @@
      },
      "RawMcpServerConfig": {
        "additionalProperties": false,
@@ -1307,7 +1387,21 @@ index ab8d8fc651..6b024bc866 100644
        "properties": {
          "args": {
            "default": null,
-@@ -4641,7 +4669,7 @@
+@@ -4723,11 +4751,11 @@
+           "type": "object"
+         },
+         "http_headers_helper": {
+-          "description": "Local shell command that prints a JSON object of HTTP headers. If the same entry sets http_headers_helper_env_vars (even to []), use an unquoted absolute executable path instead (ending in .exe on Windows).",
++          "description": "Local shell command that prints a JSON object of HTTP headers. If the same entry\nsets http_headers_helper_env_vars (even to []), use an unquoted absolute\nexecutable path instead (ending in .exe on Windows).",
+           "type": "string"
+         },
+         "http_headers_helper_env_vars": {
+-          "description": "Extra host environment variables to pass to the helper. A nonempty list requires the URL and absolute helper path in the same user or administrator entry. Set an empty list to clear an inherited grant. Revocation applies to new sessions and to open threads after a successful MCP configuration reload.",
++          "description": "Extra host environment variables to pass to the helper. A nonempty list requires\nthe URL and absolute helper path in the same user or administrator entry.\nSet an empty list to clear an inherited grant. Revocation applies to new sessions\nand to open threads after a successful MCP configuration reload.",
+           "items": {
+             "type": "string"
+           },
+@@ -4780,7 +4808,7 @@
          "startup_timeout_ms": {
            "default": null,
            "format": "uint64",
@@ -1316,7 +1410,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "startup_timeout_sec": {
-@@ -4655,9 +4683,9 @@
+@@ -4794,9 +4822,9 @@
          },
          "tool_input_schema_max_bytes": {
            "default": null,
@@ -1328,7 +1422,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "tool_timeout_sec": {
-@@ -4784,7 +4812,7 @@
+@@ -4880,7 +4908,7 @@
        "type": "string"
      },
      "ReasoningSummary": {
@@ -1337,7 +1431,7 @@ index ab8d8fc651..6b024bc866 100644
        "oneOf": [
          {
            "enum": [
-@@ -4853,7 +4881,7 @@
+@@ -4949,7 +4977,7 @@
            "type": "string"
          },
          {
@@ -1346,7 +1440,7 @@ index ab8d8fc651..6b024bc866 100644
            "enum": [
              "after_complete_response"
            ],
-@@ -4931,7 +4959,7 @@
+@@ -5027,7 +5055,7 @@
            "type": "boolean"
          },
          "limit_budget": {
@@ -1355,7 +1449,7 @@ index ab8d8fc651..6b024bc866 100644
            "exclusiveMinimum": 0.0,
            "format": "double",
            "type": "number"
-@@ -4939,7 +4967,7 @@
+@@ -5035,7 +5063,7 @@
          "limit_tokens": {
            "description": "Positive whole-token allowance. Set either limit_tokens or limit_budget.",
            "format": "int64",
@@ -1364,7 +1458,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "prefill_token_weight": {
-@@ -4948,7 +4976,7 @@
+@@ -5044,7 +5072,7 @@
            "type": "number"
          },
          "reminder_at_context_start": {
@@ -1373,7 +1467,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "boolean"
          },
          "reminder_at_remaining_tokens": {
-@@ -4974,13 +5002,13 @@
+@@ -5070,13 +5098,13 @@
          "max_bytes": {
            "description": "Maximum bytes for the manifest, event log, and compressed payload shards. Defaults to 256 MiB.",
            "format": "uint64",
@@ -1389,7 +1483,21 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          }
        },
-@@ -5058,7 +5086,7 @@
+@@ -5154,11 +5182,11 @@
+           "type": "boolean"
+         },
+         "root_agent": {
+-          "description": "Sets the root agent's feature flag, just like the plain boolean shorthand. The model catalog can still enable the tool for the root when this is false.",
++          "description": "Sets the root agent's feature flag, just like the plain boolean shorthand.\nThe model catalog can still enable the tool for the root when this is false.",
+           "type": "boolean"
+         },
+         "subagents": {
+-          "description": "Allow spawned subagents to use the tool independently of `root_agent` and the model catalog. Defaults to false.",
++          "description": "Allow spawned subagents to use the tool independently of `root_agent`\nand the model catalog. Defaults to false.",
+           "type": "boolean"
+         }
+       },
+@@ -5173,7 +5201,7 @@
        "type": "string"
      },
      "ShellEnvironmentPolicyFilter": {
@@ -1398,7 +1506,7 @@ index ab8d8fc651..6b024bc866 100644
        "enum": [
          "include",
          "exclude"
-@@ -5068,7 +5096,7 @@
+@@ -5183,7 +5211,7 @@
      "ShellEnvironmentPolicyInherit": {
        "oneOf": [
          {
@@ -1407,7 +1515,7 @@ index ab8d8fc651..6b024bc866 100644
            "enum": [
              "core"
            ],
-@@ -5126,7 +5154,7 @@
+@@ -5241,7 +5269,7 @@
            "additionalProperties": {
              "$ref": "#/definitions/ShellEnvironmentPolicyFilter"
            },
@@ -1416,7 +1524,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "object"
          },
          "ignore_default_excludes": {
-@@ -5192,9 +5220,9 @@
+@@ -5307,9 +5335,9 @@
            "type": "boolean"
          },
          "max_context_tokens": {
@@ -1428,7 +1536,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          }
        },
-@@ -5283,7 +5311,7 @@
+@@ -5398,7 +5426,7 @@
          "auto_compact_fallback_buffer_tokens": {
            "description": "Additional tokens available after the compaction threshold for fallback note-taking.",
            "format": "int64",
@@ -1437,7 +1545,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "auto_compact_fallback_prompt": {
-@@ -5304,7 +5332,7 @@
+@@ -5419,7 +5447,7 @@
            "type": "string"
          },
          "reminder_message_template": {
@@ -1446,7 +1554,7 @@ index ab8d8fc651..6b024bc866 100644
            "maxLength": 2000,
            "minLength": 1,
            "type": "string"
-@@ -5312,7 +5340,7 @@
+@@ -5427,7 +5455,7 @@
          "reminder_threshold_tokens": {
            "description": "Number of tokens remaining before auto-compaction when the wrap-up reminder is emitted.",
            "format": "int64",
@@ -1455,7 +1563,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          },
          "use_history_notes_extension": {
-@@ -5363,13 +5391,13 @@
+@@ -5478,13 +5506,13 @@
        "type": "object"
      },
      "ToolResultLogConfig": {
@@ -1471,7 +1579,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "integer"
          }
        },
-@@ -5406,8 +5434,8 @@
+@@ -5521,8 +5549,8 @@
          }
        },
        "required": [
@@ -1482,7 +1590,7 @@ index ab8d8fc651..6b024bc866 100644
        ],
        "type": "object"
      },
-@@ -5422,8 +5450,8 @@
+@@ -5537,8 +5565,8 @@
          }
        },
        "required": [
@@ -1493,7 +1601,7 @@ index ab8d8fc651..6b024bc866 100644
        ],
        "type": "object"
      },
-@@ -5482,7 +5510,7 @@
+@@ -5589,7 +5617,7 @@
        ]
      },
      "TrustLevel": {
@@ -1502,7 +1610,7 @@ index ab8d8fc651..6b024bc866 100644
        "enum": [
          "trusted",
          "untrusted"
-@@ -5509,16 +5537,16 @@
+@@ -5616,16 +5644,16 @@
              }
            ],
            "default": "auto",
@@ -1522,7 +1630,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "boolean"
          },
          "collapse_turn_details": {
-@@ -5533,11 +5561,11 @@
+@@ -5640,11 +5668,11 @@
              }
            ],
            "default": "auto",
@@ -1535,8 +1643,17 @@ index ab8d8fc651..6b024bc866 100644
 +          "description": "Deselect read-only transcript or footer text after Copy on select confirms delivery.\nEditable composer selections remain visible. Defaults to `false` and has no effect when\nCopy on select is off.",
            "type": "boolean"
          },
+         "default_cloud_environments": {
+@@ -5655,7 +5683,7 @@
+             "type": "object"
+           },
+           "default": {},
+-          "description": "Preferred saved Cloud environment IDs, indexed by project and local user identity. Read from the user configuration only.",
++          "description": "Preferred saved Cloud environment IDs, indexed by project and local user identity.\nRead from the user configuration only.",
+           "type": "object"
+         },
          "default_hosts": {
-@@ -5548,11 +5576,11 @@
+@@ -5666,11 +5694,11 @@
              "type": "object"
            },
            "default": {},
@@ -1550,7 +1667,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "boolean"
          },
          "effects": {
-@@ -5573,7 +5601,7 @@
+@@ -5691,7 +5719,7 @@
          },
          "fullscreen_transcript": {
            "default": true,
@@ -1559,7 +1676,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "boolean"
          },
          "keymap": {
-@@ -5790,7 +5818,7 @@
+@@ -5908,7 +5936,7 @@
                "word": null
              }
            },
@@ -1568,7 +1685,7 @@ index ab8d8fc651..6b024bc866 100644
          },
          "model_availability_nux": {
            "allOf": [
-@@ -5803,7 +5831,7 @@
+@@ -5921,7 +5949,7 @@
          },
          "mouse_scroll_speed": {
            "default": null,
@@ -1577,7 +1694,7 @@ index ab8d8fc651..6b024bc866 100644
            "exclusiveMinimum": 0.0,
            "format": "double",
            "type": "number"
-@@ -5815,7 +5843,7 @@
+@@ -5933,7 +5961,7 @@
              }
            ],
            "default": "unfocused",
@@ -1586,7 +1703,7 @@ index ab8d8fc651..6b024bc866 100644
          },
          "notification_method": {
            "allOf": [
-@@ -5824,7 +5852,7 @@
+@@ -5942,7 +5970,7 @@
              }
            ],
            "default": "auto",
@@ -1595,7 +1712,7 @@ index ab8d8fc651..6b024bc866 100644
          },
          "notifications": {
            "allOf": [
-@@ -5833,7 +5861,7 @@
+@@ -5951,7 +5979,7 @@
              }
            ],
            "default": true,
@@ -1604,7 +1721,7 @@ index ab8d8fc651..6b024bc866 100644
          },
          "pet": {
            "default": null,
-@@ -5864,7 +5892,7 @@
+@@ -5982,7 +6010,7 @@
          },
          "raw_output_mode": {
            "default": false,
@@ -1613,7 +1730,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "boolean"
          },
          "rendering": {
-@@ -5888,7 +5916,7 @@
+@@ -6006,7 +6034,7 @@
              }
            ],
            "default": null,
@@ -1622,7 +1739,7 @@ index ab8d8fc651..6b024bc866 100644
          },
          "right_click_paste": {
            "allOf": [
-@@ -5897,7 +5925,7 @@
+@@ -6015,7 +6043,7 @@
              }
            ],
            "default": "auto",
@@ -1631,7 +1748,7 @@ index ab8d8fc651..6b024bc866 100644
          },
          "screen_reader_detection_done": {
            "description": "Records the one-time screen-reader detection attempt. Either value skips detection.",
-@@ -5914,25 +5942,25 @@
+@@ -6032,25 +6060,25 @@
          },
          "show_server_version_notice": {
            "default": true,
@@ -1662,7 +1779,7 @@ index ab8d8fc651..6b024bc866 100644
            "items": {
              "type": "string"
            },
-@@ -5948,19 +5976,19 @@
+@@ -6066,19 +6094,19 @@
          },
          "status_line_use_colors": {
            "default": true,
@@ -1686,7 +1803,7 @@ index ab8d8fc651..6b024bc866 100644
            "items": {
              "type": "string"
            },
-@@ -5968,12 +5996,12 @@
+@@ -6086,12 +6114,12 @@
          },
          "theme": {
            "default": null,
@@ -1701,7 +1818,7 @@ index ab8d8fc651..6b024bc866 100644
            "type": "boolean"
          }
        },
-@@ -6788,7 +6816,7 @@
+@@ -6906,7 +6934,7 @@
      },
      "TuiKeymap": {
        "additionalProperties": false,
@@ -1710,7 +1827,7 @@ index ab8d8fc651..6b024bc866 100644
        "properties": {
          "agents": {
            "allOf": [
-@@ -7320,7 +7348,7 @@
+@@ -7438,7 +7466,7 @@
      },
      "TuiVimNormalKeymap": {
        "additionalProperties": false,
@@ -1719,7 +1836,7 @@ index ab8d8fc651..6b024bc866 100644
        "properties": {
          "append_after_cursor": {
            "allOf": [
-@@ -7615,7 +7643,7 @@
+@@ -7733,7 +7761,7 @@
      },
      "TuiVimOperatorKeymap": {
        "additionalProperties": false,
@@ -1728,7 +1845,7 @@ index ab8d8fc651..6b024bc866 100644
        "properties": {
          "cancel": {
            "allOf": [
-@@ -7929,7 +7957,7 @@
+@@ -8047,7 +8075,7 @@
        ]
      },
      "Verbosity": {
@@ -1737,7 +1854,7 @@ index ab8d8fc651..6b024bc866 100644
        "enum": [
          "low",
          "medium",
-@@ -8032,6 +8060,9 @@
+@@ -8142,6 +8170,9 @@
        ]
      },
      "WorkspaceRootsToml": {
@@ -1747,7 +1864,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "object"
      }
    },
-@@ -8046,11 +8077,11 @@
+@@ -8156,11 +8187,11 @@
        "description": "Agent-related settings (thread limits, etc.)."
      },
      "allow_login_shell": {
@@ -1761,7 +1878,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "boolean"
      },
      "analytics": {
-@@ -8059,7 +8090,7 @@
+@@ -8169,7 +8200,7 @@
            "$ref": "#/definitions/AnalyticsConfigToml"
          }
        ],
@@ -1770,7 +1887,7 @@ index ab8d8fc651..6b024bc866 100644
      },
      "approval_policy": {
        "allOf": [
-@@ -8075,7 +8106,7 @@
+@@ -8185,7 +8216,7 @@
            "$ref": "#/definitions/ApprovalsReviewer"
          }
        ],
@@ -1779,7 +1896,7 @@ index ab8d8fc651..6b024bc866 100644
      },
      "apps": {
        "allOf": [
-@@ -8109,9 +8140,9 @@
+@@ -8219,9 +8250,9 @@
        "description": "Optional policy instructions for the guardian auto-reviewer."
      },
      "background_terminal_max_timeout": {
@@ -1791,7 +1908,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "integer"
      },
      "browser_use": {
-@@ -8122,7 +8153,7 @@
+@@ -8232,7 +8263,7 @@
        "type": "string"
      },
      "check_for_update_on_startup": {
@@ -1800,7 +1917,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "boolean"
      },
      "cli_auth_credentials_store": {
-@@ -8132,7 +8163,7 @@
+@@ -8242,7 +8273,7 @@
          }
        ],
        "default": null,
@@ -1809,7 +1926,7 @@ index ab8d8fc651..6b024bc866 100644
      },
      "cloud": {
        "allOf": [
-@@ -8170,7 +8201,7 @@
+@@ -8280,7 +8311,7 @@
        "type": "boolean"
      },
      "default_permissions": {
@@ -1818,7 +1935,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "string"
      },
      "desktop": {
-@@ -8192,27 +8223,27 @@
+@@ -8302,27 +8333,27 @@
        "$ref": "#/definitions/AbsolutePathBuf"
      },
      "experimental_realtime_start_instructions": {
@@ -1852,7 +1969,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "string"
      },
      "experimental_thread_store": {
-@@ -8976,7 +9007,7 @@
+@@ -9107,7 +9138,7 @@
            "$ref": "#/definitions/FeedbackConfigToml"
          }
        ],
@@ -1861,7 +1978,7 @@ index ab8d8fc651..6b024bc866 100644
      },
      "file_opener": {
        "allOf": [
-@@ -8984,7 +9015,7 @@
+@@ -9115,7 +9146,7 @@
            "$ref": "#/definitions/UriBasedFileOpener"
          }
        ],
@@ -1870,7 +1987,7 @@ index ab8d8fc651..6b024bc866 100644
      },
      "forced_chatgpt_workspace_id": {
        "allOf": [
-@@ -9011,7 +9042,7 @@
+@@ -9142,7 +9173,7 @@
          }
        ],
        "default": null,
@@ -1879,7 +1996,7 @@ index ab8d8fc651..6b024bc866 100644
      },
      "goals": {
        "allOf": [
-@@ -9023,7 +9054,7 @@
+@@ -9154,7 +9185,7 @@
      },
      "hide_agent_reasoning": {
        "default": false,
@@ -1888,7 +2005,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "boolean"
      },
      "history": {
-@@ -9076,7 +9107,7 @@
+@@ -9207,7 +9238,7 @@
            "$ref": "#/definitions/AbsolutePathBuf"
          }
        ],
@@ -1897,7 +2014,7 @@ index ab8d8fc651..6b024bc866 100644
      },
      "marketplaces": {
        "additionalProperties": {
-@@ -9096,13 +9127,14 @@
+@@ -9227,13 +9258,14 @@
        "description": "Trusted enterprise IdP shared by EMA-enabled MCP servers and plugins."
      },
      "mcp_oauth_callback_port": {
@@ -1915,7 +2032,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "string"
      },
      "mcp_oauth_credentials_store": {
-@@ -9112,12 +9144,12 @@
+@@ -9243,12 +9275,12 @@
          }
        ],
        "default": null,
@@ -1931,7 +2048,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "integer"
      },
      "mcp_servers": {
-@@ -9151,7 +9183,7 @@
+@@ -9282,7 +9314,7 @@
            "$ref": "#/definitions/AutoCompactTokenLimitScope"
          }
        ],
@@ -1940,7 +2057,7 @@ index ab8d8fc651..6b024bc866 100644
      },
      "model_catalog_json": {
        "allOf": [
-@@ -9159,7 +9191,7 @@
+@@ -9290,7 +9322,7 @@
            "$ref": "#/definitions/AbsolutePathBuf"
          }
        ],
@@ -1949,7 +2066,7 @@ index ab8d8fc651..6b024bc866 100644
      },
      "model_context_window": {
        "description": "Size of the context window for the model, in tokens.",
-@@ -9172,13 +9204,13 @@
+@@ -9303,13 +9335,13 @@
            "$ref": "#/definitions/AbsolutePathBuf"
          }
        ],
@@ -1967,7 +2084,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "integer"
      },
      "model_provider": {
-@@ -9190,7 +9222,7 @@
+@@ -9321,7 +9353,7 @@
          "$ref": "#/definitions/ModelProviderInfo"
        },
        "default": {},
@@ -1976,7 +2093,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "object"
      },
      "model_reasoning_effort": {
-@@ -9213,7 +9245,7 @@
+@@ -9344,7 +9376,7 @@
            "$ref": "#/definitions/Notice"
          }
        ],
@@ -1985,7 +2102,7 @@ index ab8d8fc651..6b024bc866 100644
      },
      "notify": {
        "default": null,
-@@ -9300,12 +9332,12 @@
+@@ -9431,12 +9463,12 @@
        "default": 32768,
        "description": "Maximum total bytes of project instruction content across all selected environments.",
        "format": "uint",
@@ -2000,7 +2117,7 @@ index ab8d8fc651..6b024bc866 100644
        "items": {
          "type": "string"
        },
-@@ -9324,7 +9356,7 @@
+@@ -9455,7 +9487,7 @@
          }
        ],
        "default": null,
@@ -2009,7 +2126,7 @@ index ab8d8fc651..6b024bc866 100644
      },
      "responses": {
        "allOf": [
-@@ -9370,7 +9402,7 @@
+@@ -9501,7 +9533,7 @@
        "description": "Sandbox configuration to apply if `sandbox` is `WorkspaceWrite`."
      },
      "service_tier": {
@@ -2018,7 +2135,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "string"
      },
      "shell_environment_policy": {
-@@ -9390,7 +9422,7 @@
+@@ -9521,7 +9553,7 @@
        }
      },
      "show_raw_agent_reasoning": {
@@ -2027,7 +2144,7 @@ index ab8d8fc651..6b024bc866 100644
        "type": "boolean"
      },
      "skills": {
-@@ -9407,22 +9439,22 @@
+@@ -9538,22 +9570,22 @@
            "$ref": "#/definitions/AbsolutePathBuf"
          }
        ],
@@ -2055,7 +2172,7 @@ index ab8d8fc651..6b024bc866 100644
      },
      "tool_suggest": {
 diff --git a/codex-rs/hooks/schema/generated/model-request.command.input.schema.json b/codex-rs/hooks/schema/generated/model-request.command.input.schema.json
-index a78e125a11..561bc27231 100644
+index a78e125..561bc27 100644
 --- a/codex-rs/hooks/schema/generated/model-request.command.input.schema.json
 +++ b/codex-rs/hooks/schema/generated/model-request.command.input.schema.json
 @@ -2,7 +2,7 @@
@@ -2122,7 +2239,7 @@ index a78e125a11..561bc27231 100644
    "title": "model-request.command.input",
    "type": "object"
 diff --git a/sdk/python/src/openai_codex/generated/v2_all.py b/sdk/python/src/openai_codex/generated/v2_all.py
-index c5dce43a1e..4747f81efb 100644
+index 78f33c0..2c14fb1 100644
 --- a/sdk/python/src/openai_codex/generated/v2_all.py
 +++ b/sdk/python/src/openai_codex/generated/v2_all.py
 @@ -3,7 +3,7 @@
@@ -2143,7 +2260,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
  
-@@ -107,13 +107,13 @@ class ActivePermissionProfile(BaseModel):
+@@ -115,13 +115,13 @@ class ActivePermissionProfile(BaseModel):
      extends: Annotated[
          str | None,
          Field(
@@ -2159,7 +2276,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
  
-@@ -218,12 +218,6 @@ class AppBranding(BaseModel):
+@@ -226,12 +226,6 @@ class AppBranding(BaseModel):
      website: str | None = None
  
  
@@ -2172,7 +2289,7 @@ index c5dce43a1e..4747f81efb 100644
  class AppReview(BaseModel):
      model_config = ConfigDict(
          populate_by_name=True,
-@@ -275,12 +269,6 @@ class AppToolSummary(BaseModel):
+@@ -283,12 +277,6 @@ class AppToolSummary(BaseModel):
      title: str | None = None
  
  
@@ -2185,7 +2302,7 @@ index c5dce43a1e..4747f81efb 100644
  class ApprovalsReviewer(Enum):
      user = "user"
      auto_review = "auto_review"
-@@ -306,7 +294,7 @@ class AppsInstalledParams(BaseModel):
+@@ -314,7 +302,7 @@ class AppsInstalledParams(BaseModel):
          bool | None,
          Field(
              alias="forceRefresh",
@@ -2194,7 +2311,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      thread_id: Annotated[
-@@ -353,7 +341,7 @@ class AppsReadParams(BaseModel):
+@@ -361,7 +349,7 @@ class AppsReadParams(BaseModel):
          list[str],
          Field(
              alias="appIds",
@@ -2203,7 +2320,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      include_tools: Annotated[
-@@ -605,7 +593,7 @@ class HttpConnectionFailed(BaseModel):
+@@ -613,7 +601,7 @@ class HttpConnectionFailed(BaseModel):
      model_config = ConfigDict(
          populate_by_name=True,
      )
@@ -2212,7 +2329,7 @@ index c5dce43a1e..4747f81efb 100644
  
  
  class HttpConnectionFailedCodexErrorInfo(BaseModel):
-@@ -620,7 +608,7 @@ class ResponseStreamConnectionFailed(BaseModel):
+@@ -628,7 +616,7 @@ class ResponseStreamConnectionFailed(BaseModel):
      model_config = ConfigDict(
          populate_by_name=True,
      )
@@ -2221,7 +2338,7 @@ index c5dce43a1e..4747f81efb 100644
  
  
  class ResponseStreamConnectionFailedCodexErrorInfo(BaseModel):
-@@ -637,7 +625,7 @@ class ResponseStreamDisconnected(BaseModel):
+@@ -645,7 +633,7 @@ class ResponseStreamDisconnected(BaseModel):
      model_config = ConfigDict(
          populate_by_name=True,
      )
@@ -2230,7 +2347,7 @@ index c5dce43a1e..4747f81efb 100644
  
  
  class ResponseStreamDisconnectedCodexErrorInfo(BaseModel):
-@@ -654,7 +642,7 @@ class ResponseTooManyFailedAttempts(BaseModel):
+@@ -662,7 +650,7 @@ class ResponseTooManyFailedAttempts(BaseModel):
      model_config = ConfigDict(
          populate_by_name=True,
      )
@@ -2239,7 +2356,7 @@ index c5dce43a1e..4747f81efb 100644
  
  
  class ResponseTooManyFailedAttemptsCodexErrorInfo(BaseModel):
-@@ -763,8 +751,8 @@ class CommandExecTerminalSize(BaseModel):
+@@ -771,8 +759,8 @@ class CommandExecTerminalSize(BaseModel):
      model_config = ConfigDict(
          populate_by_name=True,
      )
@@ -2250,7 +2367,7 @@ index c5dce43a1e..4747f81efb 100644
  
  
  class CommandExecTerminateParams(BaseModel):
-@@ -775,7 +763,7 @@ class CommandExecTerminateParams(BaseModel):
+@@ -783,7 +771,7 @@ class CommandExecTerminateParams(BaseModel):
          str,
          Field(
              alias="processId",
@@ -2259,7 +2376,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
  
-@@ -804,7 +792,7 @@ class CommandExecWriteParams(BaseModel):
+@@ -812,7 +800,7 @@ class CommandExecWriteParams(BaseModel):
          str,
          Field(
              alias="processId",
@@ -2268,7 +2385,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
  
-@@ -916,7 +904,7 @@ class SystemConfigLayerSource(BaseModel):
+@@ -924,7 +912,7 @@ class SystemConfigLayerSource(BaseModel):
      file: Annotated[
          AbsolutePathBuf,
          Field(
@@ -2277,7 +2394,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      type: Annotated[Literal["system"], Field(title="SystemConfigLayerSourceType")]
-@@ -930,7 +918,7 @@ class EnterpriseManagedConfigLayerSource(BaseModel):
+@@ -938,7 +926,7 @@ class EnterpriseManagedConfigLayerSource(BaseModel):
      name: Annotated[
          str,
          Field(
@@ -2286,7 +2403,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      type: Annotated[
-@@ -945,13 +933,13 @@ class UserConfigLayerSource(BaseModel):
+@@ -953,13 +941,13 @@ class UserConfigLayerSource(BaseModel):
      file: Annotated[
          AbsolutePathBuf,
          Field(
@@ -2302,7 +2419,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      type: Annotated[Literal["user"], Field(title="UserConfigLayerSourceType")]
-@@ -1026,7 +1014,7 @@ class ConfigReadParams(BaseModel):
+@@ -1034,7 +1022,7 @@ class ConfigReadParams(BaseModel):
      cwd: Annotated[
          str | None,
          Field(
@@ -2311,7 +2428,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      include_layers: Annotated[bool | None, Field(alias="includeLayers")] = None
-@@ -1040,7 +1028,7 @@ class CommandConfiguredHookHandler(BaseModel):
+@@ -1053,7 +1041,7 @@ class CommandConfiguredHookHandler(BaseModel):
          int | None,
          Field(
              alias="additionalContextLimit",
@@ -2320,7 +2437,16 @@ index c5dce43a1e..4747f81efb 100644
              ge=0,
          ),
      ] = None
-@@ -1132,14 +1120,14 @@ class ConsumeAccountRateLimitResetCreditParams(BaseModel):
+@@ -1074,7 +1062,7 @@ class McpToolConfiguredHookHandler(BaseModel):
+         int | None,
+         Field(
+             alias="additionalContextLimit",
+-            description="Approximate token threshold for spilling plaintext `additionalContext` to disk. Defaults to 2,500. For MCP hooks, `0` and values above 10,000 trigger a warning and use 10,000. Command hooks can disable spilling with `0` or set a higher threshold. The MCP ceiling mirrors the current default tool-output budget and may change in the future. Encrypted hook output has a separate byte limit.",
++            description="Approximate token threshold for spilling plaintext `additionalContext` to disk.\nDefaults to 2,500. For MCP hooks, `0` and values above 10,000\ntrigger a warning and use 10,000. Command hooks can disable spilling\nwith `0` or set a higher threshold. The MCP ceiling mirrors the\ncurrent default tool-output budget and may change in the future.\nEncrypted hook output has a separate byte limit.",
+             ge=0,
+         ),
+     ] = None
+@@ -1155,14 +1143,14 @@ class ConsumeAccountRateLimitResetCreditParams(BaseModel):
          str | None,
          Field(
              alias="creditId",
@@ -2337,7 +2463,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
  
-@@ -1360,7 +1348,7 @@ class ExperimentalFeatureEnablementSetParams(BaseModel):
+@@ -1383,7 +1371,7 @@ class ExperimentalFeatureEnablementSetParams(BaseModel):
      enablement: Annotated[
          dict[str, bool],
          Field(
@@ -2346,7 +2472,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
  
-@@ -1389,7 +1377,7 @@ class ExperimentalFeatureListParams(BaseModel):
+@@ -1412,7 +1400,7 @@ class ExperimentalFeatureListParams(BaseModel):
          str | None,
          Field(
              alias="threadId",
@@ -2355,7 +2481,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -1443,7 +1431,7 @@ class ExternalAgentConfigDetectParams(BaseModel):
+@@ -1466,7 +1454,7 @@ class ExternalAgentConfigDetectParams(BaseModel):
      source: Annotated[
          str | None,
          Field(
@@ -2364,7 +2490,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -1511,7 +1499,7 @@ class FeedbackUploadResponse(BaseModel):
+@@ -1534,7 +1522,7 @@ class FeedbackUploadResponse(BaseModel):
          str | None,
          Field(
              alias="promptHash",
@@ -2373,7 +2499,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      thread_id: Annotated[str, Field(alias="threadId")]
-@@ -1980,7 +1968,7 @@ class GetAccountParams(BaseModel):
+@@ -2010,7 +1998,7 @@ class GetAccountParams(BaseModel):
          bool | None,
          Field(
              alias="refreshToken",
@@ -2382,7 +2508,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -1993,14 +1981,14 @@ class GetAccountRateLimitsParams(BaseModel):
+@@ -2023,14 +2011,14 @@ class GetAccountRateLimitsParams(BaseModel):
          bool | None,
          Field(
              alias="excludeResetCreditDetails",
@@ -2399,7 +2525,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -2271,7 +2259,7 @@ class InitializeCapabilities(BaseModel):
+@@ -2301,7 +2289,7 @@ class InitializeCapabilities(BaseModel):
          bool | None,
          Field(
              alias="explicitGatewayOauth",
@@ -2408,7 +2534,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      extensions: Annotated[
-@@ -2289,7 +2277,7 @@ class InitializeCapabilities(BaseModel):
+@@ -2319,7 +2307,7 @@ class InitializeCapabilities(BaseModel):
          list[str] | None,
          Field(
              alias="optOutNotificationMethods",
@@ -2417,7 +2543,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      request_attestation: Annotated[
-@@ -2303,7 +2291,7 @@ class InitializeCapabilities(BaseModel):
+@@ -2333,7 +2321,7 @@ class InitializeCapabilities(BaseModel):
          bool | None,
          Field(
              alias="requiredHumanApproval",
@@ -2426,7 +2552,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -2329,13 +2317,13 @@ class InstalledApp(BaseModel):
+@@ -2359,13 +2347,13 @@ class InstalledApp(BaseModel):
      callable: Annotated[
          bool,
          Field(
@@ -2442,7 +2568,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      id: str
-@@ -2343,7 +2331,7 @@ class InstalledApp(BaseModel):
+@@ -2373,7 +2361,7 @@ class InstalledApp(BaseModel):
          str | None,
          Field(
              alias="runtimeName",
@@ -2451,7 +2577,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -2406,7 +2394,7 @@ class ChatgptAuthTokensLoginAccountParams(BaseModel):
+@@ -2436,7 +2424,7 @@ class ChatgptAuthTokensLoginAccountParams(BaseModel):
          str,
          Field(
              alias="accessToken",
@@ -2460,7 +2586,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      chatgpt_account_id: Annotated[
-@@ -2420,7 +2408,7 @@ class ChatgptAuthTokensLoginAccountParams(BaseModel):
+@@ -2450,7 +2438,7 @@ class ChatgptAuthTokensLoginAccountParams(BaseModel):
          str | None,
          Field(
              alias="chatgptPlanType",
@@ -2469,7 +2595,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      type: Annotated[
-@@ -2796,7 +2784,7 @@ class McpServerOauthLoginResponse(BaseModel):
+@@ -2826,7 +2814,7 @@ class McpServerOauthLoginResponse(BaseModel):
          str | None,
          Field(
              alias="loginId",
@@ -2478,7 +2604,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -3165,7 +3153,7 @@ class MultiAgentMode(RootModel[MultiAgentModeValue | CustomMultiAgentMode]):
+@@ -3203,7 +3191,7 @@ class MultiAgentMode(RootModel[MultiAgentModeValue | CustomMultiAgentMode]):
      root: Annotated[
          MultiAgentModeValue | CustomMultiAgentMode,
          Field(
@@ -2487,7 +2613,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
  
-@@ -3228,12 +3216,12 @@ class NetworkRequirements(BaseModel):
+@@ -3266,12 +3254,12 @@ class NetworkRequirements(BaseModel):
          dict[str, Any] | None, Field(description="Canonical managed network permission map.")
      ] = None
      enabled: bool | None = None
@@ -2502,7 +2628,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      review_domains: Annotated[
-@@ -3243,7 +3231,7 @@ class NetworkRequirements(BaseModel):
+@@ -3281,7 +3269,7 @@ class NetworkRequirements(BaseModel):
              description="Host patterns routed to network approval before ordinary allow rules.",
          ),
      ] = None
@@ -2511,7 +2637,7 @@ index c5dce43a1e..4747f81efb 100644
      unix_sockets: Annotated[
          dict[str, Any] | None,
          Field(alias="unixSockets", description="Canonical managed unix socket permission map."),
-@@ -3280,6 +3268,12 @@ class NullableGetAccountTokenUsageParams(RootModel[GetAccountTokenUsageParams |
+@@ -3314,6 +3302,12 @@ class NullableGetAccountTokenUsageParams(RootModel[GetAccountTokenUsageParams |
      ]
  
  
@@ -2524,7 +2650,7 @@ index c5dce43a1e..4747f81efb 100644
  class OtelExporterValue(Enum):
      none = "none"
      statsig = "statsig"
-@@ -3494,7 +3488,7 @@ class PluginInstalledParams(BaseModel):
+@@ -3528,7 +3522,7 @@ class PluginInstalledParams(BaseModel):
          list[str] | None,
          Field(
              alias="installSuggestionPluginNames",
@@ -2533,7 +2659,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -3523,7 +3517,7 @@ class PluginInterface(BaseModel):
+@@ -3557,7 +3551,7 @@ class PluginInterface(BaseModel):
          list[str] | None,
          Field(
              alias="defaultPrompt",
@@ -2542,7 +2668,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      developer_name: Annotated[str | None, Field(alias="developerName")] = None
-@@ -3580,7 +3574,7 @@ class PluginListParams(BaseModel):
+@@ -3614,7 +3608,7 @@ class PluginListParams(BaseModel):
      cwds: Annotated[
          list[AbsolutePathBuf] | None,
          Field(
@@ -2551,7 +2677,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      force_refetch: Annotated[
-@@ -3594,7 +3588,7 @@ class PluginListParams(BaseModel):
+@@ -3628,7 +3622,7 @@ class PluginListParams(BaseModel):
          list[PluginListMarketplaceKind] | None,
          Field(
              alias="marketplaceKinds",
@@ -2560,7 +2686,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -3647,14 +3641,14 @@ class PluginReconcileResponse(BaseModel):
+@@ -3681,14 +3675,14 @@ class PluginReconcileResponse(BaseModel):
          list[PluginReconcileChangedPlugin],
          Field(
              alias="changedPlugins",
@@ -2577,7 +2703,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      failed_remote_plugin_ids: Annotated[
-@@ -3844,7 +3838,7 @@ class ProcessExitedNotification(BaseModel):
+@@ -3878,7 +3872,7 @@ class ProcessExitedNotification(BaseModel):
          bool | None,
          Field(
              alias="outputDrainTimedOut",
@@ -2586,7 +2712,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      process_handle: Annotated[
-@@ -3864,7 +3858,7 @@ class ProcessExitedNotification(BaseModel):
+@@ -3898,7 +3892,7 @@ class ProcessExitedNotification(BaseModel):
          bool,
          Field(
              alias="stderrCapReached",
@@ -2595,7 +2721,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      stdout: Annotated[
-@@ -3877,7 +3871,7 @@ class ProcessExitedNotification(BaseModel):
+@@ -3911,7 +3905,7 @@ class ProcessExitedNotification(BaseModel):
          bool,
          Field(
              alias="stdoutCapReached",
@@ -2604,7 +2730,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
  
-@@ -3891,8 +3885,8 @@ class ProcessTerminalSize(BaseModel):
+@@ -3925,8 +3919,8 @@ class ProcessTerminalSize(BaseModel):
      model_config = ConfigDict(
          populate_by_name=True,
      )
@@ -2615,7 +2741,7 @@ index c5dce43a1e..4747f81efb 100644
  
  
  class ProjectChangeType(Enum):
-@@ -4194,7 +4188,7 @@ class ReasoningSummary(RootModel[ReasoningSummaryValue | Literal["none"]]):
+@@ -4237,7 +4231,7 @@ class ReasoningSummary(RootModel[ReasoningSummaryValue | Literal["none"]]):
      root: Annotated[
          ReasoningSummaryValue | Literal["none"],
          Field(
@@ -2624,7 +2750,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
  
-@@ -4336,7 +4330,7 @@ class AdditionalToolsResponseItem(BaseModel):
+@@ -4379,7 +4373,7 @@ class AdditionalToolsResponseItem(BaseModel):
      model_config = ConfigDict(
          populate_by_name=True,
      )
@@ -2633,7 +2759,7 @@ index c5dce43a1e..4747f81efb 100644
      role: str
      tools: list[Any]
      type: Annotated[Literal["additional_tools"], Field(title="AdditionalToolsResponseItemType")]
-@@ -4348,7 +4342,7 @@ class AgentMessageResponseItem(BaseModel):
+@@ -4391,7 +4385,7 @@ class AgentMessageResponseItem(BaseModel):
      )
      author: str
      content: list[AgentMessageInputContent]
@@ -2642,7 +2768,7 @@ index c5dce43a1e..4747f81efb 100644
      internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
      recipient: str
      type: Annotated[Literal["agent_message"], Field(title="AgentMessageResponseItemType")]
-@@ -4360,7 +4354,7 @@ class ReasoningResponseItem(BaseModel):
+@@ -4403,7 +4397,7 @@ class ReasoningResponseItem(BaseModel):
      )
      content: list[ReasoningItemContent] | None = None
      encrypted_content: str | None = None
@@ -2651,7 +2777,7 @@ index c5dce43a1e..4747f81efb 100644
      internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
      summary: list[ReasoningItemReasoningSummary]
      type: Annotated[Literal["reasoning"], Field(title="ReasoningResponseItemType")]
-@@ -4374,7 +4368,7 @@ class LocalShellCallResponseItem(BaseModel):
+@@ -4417,7 +4411,7 @@ class LocalShellCallResponseItem(BaseModel):
      call_id: Annotated[str | None, Field(description="Set when using the Responses API.")] = None
      encrypted_content: str | None = None
      id: Annotated[
@@ -2660,7 +2786,7 @@ index c5dce43a1e..4747f81efb 100644
          Field(description="Legacy id field retained for compatibility with older payloads."),
      ] = None
      internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
-@@ -4390,7 +4384,7 @@ class FunctionCallResponseItem(BaseModel):
+@@ -4433,7 +4427,7 @@ class FunctionCallResponseItem(BaseModel):
      call_id: str
      encrypted_content: str | None = None
      encrypted_function_args: list[str] | None = None
@@ -2669,7 +2795,7 @@ index c5dce43a1e..4747f81efb 100644
      internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
      name: str
      namespace: str | None = None
-@@ -4406,7 +4400,7 @@ class ToolSearchCallResponseItem(BaseModel):
+@@ -4449,7 +4443,7 @@ class ToolSearchCallResponseItem(BaseModel):
      call_id: str | None = None
      encrypted_content: str | None = None
      execution: str
@@ -2678,7 +2804,7 @@ index c5dce43a1e..4747f81efb 100644
      internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
      status: str | None = None
      type: Annotated[Literal["tool_search_call"], Field(title="ToolSearchCallResponseItemType")]
-@@ -4418,7 +4412,7 @@ class CustomToolCallResponseItem(BaseModel):
+@@ -4461,7 +4455,7 @@ class CustomToolCallResponseItem(BaseModel):
      )
      call_id: str
      encrypted_content: str | None = None
@@ -2687,7 +2813,7 @@ index c5dce43a1e..4747f81efb 100644
      input: str
      internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
      name: str
-@@ -4433,7 +4427,7 @@ class ToolSearchOutputResponseItem(BaseModel):
+@@ -4476,7 +4470,7 @@ class ToolSearchOutputResponseItem(BaseModel):
      )
      call_id: str | None = None
      execution: str
@@ -2696,7 +2822,7 @@ index c5dce43a1e..4747f81efb 100644
      internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
      status: str
      tools: list[Any]
-@@ -4445,7 +4439,7 @@ class ImageGenerationCallResponseItem(BaseModel):
+@@ -4488,7 +4482,7 @@ class ImageGenerationCallResponseItem(BaseModel):
          populate_by_name=True,
      )
      encrypted_content: str | None = None
@@ -2705,7 +2831,7 @@ index c5dce43a1e..4747f81efb 100644
      internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
      result: str
      revised_prompt: str | None = None
-@@ -4460,7 +4454,7 @@ class CompactionResponseItem(BaseModel):
+@@ -4503,7 +4497,7 @@ class CompactionResponseItem(BaseModel):
          populate_by_name=True,
      )
      encrypted_content: str
@@ -2714,7 +2840,7 @@ index c5dce43a1e..4747f81efb 100644
      internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
      type: Annotated[Literal["compaction"], Field(title="CompactionResponseItemType")]
  
-@@ -4477,7 +4471,7 @@ class ContextCompactionResponseItem(BaseModel):
+@@ -4520,7 +4514,7 @@ class ContextCompactionResponseItem(BaseModel):
          populate_by_name=True,
      )
      encrypted_content: str | None = None
@@ -2723,7 +2849,7 @@ index c5dce43a1e..4747f81efb 100644
      internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
      type: Annotated[Literal["context_compaction"], Field(title="ContextCompactionResponseItemType")]
  
-@@ -6190,7 +6184,7 @@ class ThreadItemsListParams(BaseModel):
+@@ -6256,7 +6250,7 @@ class ThreadItemsListParams(BaseModel):
      cursor: Annotated[
          ThreadItemsListCursor | None,
          Field(
@@ -2732,7 +2858,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      defer_output: Annotated[
-@@ -6245,7 +6239,7 @@ class ThreadLoadedListResponse(BaseModel):
+@@ -6311,7 +6305,7 @@ class ThreadLoadedListResponse(BaseModel):
          str | None,
          Field(
              alias="nextCursor",
@@ -2741,7 +2867,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -6262,20 +6256,20 @@ class ThreadMetadataGitInfoUpdateParams(BaseModel):
+@@ -6328,20 +6322,20 @@ class ThreadMetadataGitInfoUpdateParams(BaseModel):
      branch: Annotated[
          str | None,
          Field(
@@ -2765,7 +2891,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -6288,7 +6282,7 @@ class ThreadMetadataUpdateParams(BaseModel):
+@@ -6354,7 +6348,7 @@ class ThreadMetadataUpdateParams(BaseModel):
          ThreadMetadataGitInfoUpdateParams | None,
          Field(
              alias="gitInfo",
@@ -2774,7 +2900,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      thread_id: Annotated[str, Field(alias="threadId")]
-@@ -6355,7 +6349,7 @@ class ThreadReadParams(BaseModel):
+@@ -6421,7 +6415,7 @@ class ThreadReadParams(BaseModel):
          bool | None,
          Field(
              alias="includeTurns",
@@ -2783,7 +2909,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      thread_id: Annotated[str, Field(alias="threadId")]
-@@ -6387,7 +6381,7 @@ class ThreadRealtimeAudioChunk(BaseModel):
+@@ -6453,7 +6447,7 @@ class ThreadRealtimeAudioChunk(BaseModel):
      )
      data: str
      item_id: Annotated[str | None, Field(alias="itemId")] = None
@@ -2792,7 +2918,7 @@ index c5dce43a1e..4747f81efb 100644
      sample_rate: Annotated[int, Field(alias="sampleRate", ge=0)]
      samples_per_channel: Annotated[int | None, Field(alias="samplesPerChannel", ge=0)] = None
  
-@@ -6506,9 +6500,9 @@ class BemItemPromotedThreadRealtimeItem(BaseModel):
+@@ -6572,9 +6566,9 @@ class BemItemPromotedThreadRealtimeItem(BaseModel):
          ),
      ] = None
      realtime_session_id: Annotated[str, Field(alias="realtimeSessionId")]
@@ -2804,7 +2930,7 @@ index c5dce43a1e..4747f81efb 100644
      type: Annotated[
          Literal["bemItemPromoted"], Field(title="BemItemPromotedThreadRealtimeItemType")
      ]
-@@ -6527,12 +6521,12 @@ class TurnInputAcceptedThreadRealtimeItem(BaseModel):
+@@ -6593,12 +6587,12 @@ class TurnInputAcceptedThreadRealtimeItem(BaseModel):
          ),
      ] = None
      realtime_session_id: Annotated[str, Field(alias="realtimeSessionId")]
@@ -2821,7 +2947,7 @@ index c5dce43a1e..4747f81efb 100644
      type: Annotated[
          Literal["turnInputAccepted"], Field(title="TurnInputAcceptedThreadRealtimeItemType")
      ]
-@@ -6600,7 +6594,7 @@ class WebrtcThreadRealtimeStartTransport(BaseModel):
+@@ -6666,7 +6660,7 @@ class WebrtcThreadRealtimeStartTransport(BaseModel):
      sdp: Annotated[
          str,
          Field(
@@ -2830,7 +2956,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      type: Annotated[Literal["webrtc"], Field(title="WebrtcThreadRealtimeStartTransportType")]
-@@ -6686,7 +6680,7 @@ class ThreadResumeParams(BaseModel):
+@@ -6752,7 +6746,7 @@ class ThreadResumeParams(BaseModel):
          ApprovalsReviewer | None,
          Field(
              alias="approvalsReviewer",
@@ -2839,7 +2965,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      base_instructions: Annotated[str | None, Field(alias="baseInstructions")] = None
-@@ -6697,7 +6691,7 @@ class ThreadResumeParams(BaseModel):
+@@ -6763,7 +6757,7 @@ class ThreadResumeParams(BaseModel):
          bool | None,
          Field(
              alias="excludeTurns",
@@ -2848,7 +2974,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      model: Annotated[
-@@ -6707,7 +6701,7 @@ class ThreadResumeParams(BaseModel):
+@@ -6773,7 +6767,7 @@ class ThreadResumeParams(BaseModel):
      personality: Annotated[
          Personality | None,
          Field(
@@ -2857,7 +2983,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      sandbox: SandboxMode | None = None
-@@ -6874,7 +6868,7 @@ class ThreadShellCommandParams(BaseModel):
+@@ -6940,7 +6934,7 @@ class ThreadShellCommandParams(BaseModel):
      command: Annotated[
          str,
          Field(
@@ -2866,7 +2992,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      thread_id: Annotated[str, Field(alias="threadId")]
-@@ -6882,7 +6876,7 @@ class ThreadShellCommandParams(BaseModel):
+@@ -6948,7 +6942,7 @@ class ThreadShellCommandParams(BaseModel):
          int | None,
          Field(
              alias="timeoutMs",
@@ -2875,7 +3001,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -6983,8 +6977,8 @@ class TurnStartedThreadTimelineEntry(BaseModel):
+@@ -7049,8 +7043,8 @@ class TurnStartedThreadTimelineEntry(BaseModel):
          populate_by_name=True,
      )
      position: Annotated[int, Field(ge=0)]
@@ -2886,7 +3012,7 @@ index c5dce43a1e..4747f81efb 100644
      type: Annotated[Literal["turnStarted"], Field(title="TurnStartedThreadTimelineEntryType")]
  
  
-@@ -7545,32 +7539,16 @@ class AnswerAnnotation(RootModel[AnswerAnnotation1]):
+@@ -7606,32 +7600,16 @@ class AnswerAnnotation(RootModel[AnswerAnnotation1]):
      root: AnswerAnnotation1
  
  
@@ -2922,7 +3048,7 @@ index c5dce43a1e..4747f81efb 100644
  
  
  class AppMetadata(BaseModel):
-@@ -7618,6 +7596,10 @@ class AppToolConfig(BaseModel):
+@@ -7679,6 +7657,10 @@ class AppToolConfig(BaseModel):
      enabled: bool | None = None
  
  
@@ -2933,7 +3059,7 @@ index c5dce43a1e..4747f81efb 100644
  class ApplicationNetworkRequirements(BaseModel):
      model_config = ConfigDict(
          populate_by_name=True,
-@@ -7641,13 +7623,6 @@ class ApplicationStorageRequirements(BaseModel):
+@@ -7702,13 +7684,6 @@ class ApplicationStorageRequirements(BaseModel):
      ] = None
  
  
@@ -2947,7 +3073,7 @@ index c5dce43a1e..4747f81efb 100644
  class AppsInstalledResponse(BaseModel):
      model_config = ConfigDict(
          populate_by_name=True,
-@@ -8628,7 +8603,7 @@ class CodexErrorInfo(
+@@ -8677,7 +8652,7 @@ class CodexErrorInfo(
          | ActiveTurnNotSteerableCodexErrorInfo
          | dict[str, Any],
          Field(
@@ -2956,7 +3082,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
  
-@@ -8685,7 +8660,7 @@ class CommandExecOutputDeltaNotification(BaseModel):
+@@ -8734,7 +8709,7 @@ class CommandExecOutputDeltaNotification(BaseModel):
          bool,
          Field(
              alias="capReached",
@@ -2965,7 +3091,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      delta_base64: Annotated[
-@@ -8695,7 +8670,7 @@ class CommandExecOutputDeltaNotification(BaseModel):
+@@ -8744,7 +8719,7 @@ class CommandExecOutputDeltaNotification(BaseModel):
          str,
          Field(
              alias="processId",
@@ -2974,7 +3100,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      stream: Annotated[CommandExecOutputStream, Field(description="Output stream for this chunk.")]
-@@ -8728,14 +8703,14 @@ class CommandExecParams(BaseModel):
+@@ -8777,14 +8752,14 @@ class CommandExecParams(BaseModel):
      env: Annotated[
          dict[str, Any] | None,
          Field(
@@ -2991,7 +3117,7 @@ index c5dce43a1e..4747f81efb 100644
              ge=0,
          ),
      ] = None
-@@ -8743,20 +8718,20 @@ class CommandExecParams(BaseModel):
+@@ -8792,20 +8767,20 @@ class CommandExecParams(BaseModel):
          str | None,
          Field(
              alias="processId",
@@ -3015,7 +3141,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      stream_stdin: Annotated[
-@@ -8770,14 +8745,14 @@ class CommandExecParams(BaseModel):
+@@ -8819,14 +8794,14 @@ class CommandExecParams(BaseModel):
          bool | None,
          Field(
              alias="streamStdoutStderr",
@@ -3032,7 +3158,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      tty: Annotated[
-@@ -8796,7 +8771,7 @@ class CommandExecResizeParams(BaseModel):
+@@ -8845,7 +8820,7 @@ class CommandExecResizeParams(BaseModel):
          str,
          Field(
              alias="processId",
@@ -3041,7 +3167,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      size: Annotated[CommandExecTerminalSize, Field(description="New PTY size in character cells.")]
-@@ -8937,7 +8912,7 @@ class ExperimentalFeature(BaseModel):
+@@ -8986,7 +8961,7 @@ class ExperimentalFeature(BaseModel):
      announcement: Annotated[
          str | None,
          Field(
@@ -3050,7 +3176,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      default_enabled: Annotated[
-@@ -8947,14 +8922,14 @@ class ExperimentalFeature(BaseModel):
+@@ -8996,14 +8971,14 @@ class ExperimentalFeature(BaseModel):
      description: Annotated[
          str | None,
          Field(
@@ -3067,7 +3193,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      enabled: Annotated[
-@@ -8975,7 +8950,7 @@ class ExperimentalFeatureListResponse(BaseModel):
+@@ -9024,7 +8999,7 @@ class ExperimentalFeatureListResponse(BaseModel):
          str | None,
          Field(
              alias="nextCursor",
@@ -3076,7 +3202,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -9059,7 +9034,7 @@ class FeedbackSaveParams(BaseModel):
+@@ -9108,7 +9083,7 @@ class FeedbackSaveParams(BaseModel):
          LegacyAppPathString,
          Field(
              alias="savePath",
@@ -3085,7 +3211,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      tags: dict[str, Any] | None = None
-@@ -9175,7 +9150,7 @@ class FunctionCallOutputContentItem(
+@@ -9224,7 +9199,7 @@ class FunctionCallOutputContentItem(
          | FileIdFunctionCallOutputContentItem1
          | EncryptedContentFunctionCallOutputContentItem,
          Field(
@@ -3094,7 +3220,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
  
-@@ -9299,7 +9274,7 @@ class NetworkAccessGuardianApprovalReviewAction(BaseModel):
+@@ -9371,7 +9346,7 @@ class NetworkAccessGuardianApprovalReviewAction(BaseModel):
          populate_by_name=True,
      )
      host: str
@@ -3103,43 +3229,52 @@ index c5dce43a1e..4747f81efb 100644
      protocol: NetworkApprovalProtocol
      target: str
      type: Annotated[
-@@ -9315,7 +9290,7 @@ class HookMetadata1(BaseModel):
+@@ -9387,7 +9362,7 @@ class HookMetadata1(BaseModel):
          int | None,
          Field(
              alias="additionalContextLimit",
--            description="Configured `additionalContext` spill threshold. `null` uses 2,500 tokens; `0` disables spilling.",
-+            description="Configured `additionalContext` spill threshold.\n`null` uses 2,500 tokens; `0` disables spilling.",
+-            description="Configured `additionalContext` spill threshold. `null` uses 2,500 approximate tokens. Only command hooks support `0` (no spill) or values above 10,000.",
++            description="Configured `additionalContext` spill threshold.\n`null` uses 2,500 approximate tokens. Only command hooks support `0` (no spill) or values above 10,000.",
              ge=0,
          ),
      ] = None
-@@ -9352,7 +9327,7 @@ class HookMetadata2(BaseModel):
+@@ -9424,7 +9399,7 @@ class HookMetadata2(BaseModel):
          int | None,
          Field(
              alias="additionalContextLimit",
--            description="Configured `additionalContext` spill threshold. `null` uses 2,500 tokens; `0` disables spilling.",
-+            description="Configured `additionalContext` spill threshold.\n`null` uses 2,500 tokens; `0` disables spilling.",
+-            description="Configured `additionalContext` spill threshold. `null` uses 2,500 approximate tokens. Only command hooks support `0` (no spill) or values above 10,000.",
++            description="Configured `additionalContext` spill threshold.\n`null` uses 2,500 approximate tokens. Only command hooks support `0` (no spill) or values above 10,000.",
              ge=0,
          ),
      ] = None
-@@ -9389,7 +9364,7 @@ class PromptHookMetadata(BaseModel):
+@@ -9461,7 +9436,7 @@ class PromptHookMetadata(BaseModel):
          int | None,
          Field(
              alias="additionalContextLimit",
--            description="Configured `additionalContext` spill threshold. `null` uses 2,500 tokens; `0` disables spilling.",
-+            description="Configured `additionalContext` spill threshold.\n`null` uses 2,500 tokens; `0` disables spilling.",
+-            description="Configured `additionalContext` spill threshold. `null` uses 2,500 approximate tokens. Only command hooks support `0` (no spill) or values above 10,000.",
++            description="Configured `additionalContext` spill threshold.\n`null` uses 2,500 approximate tokens. Only command hooks support `0` (no spill) or values above 10,000.",
              ge=0,
          ),
      ] = None
-@@ -9424,7 +9399,7 @@ class AgentHookMetadata(BaseModel):
+@@ -9496,7 +9471,7 @@ class AgentHookMetadata(BaseModel):
          int | None,
          Field(
              alias="additionalContextLimit",
--            description="Configured `additionalContext` spill threshold. `null` uses 2,500 tokens; `0` disables spilling.",
-+            description="Configured `additionalContext` spill threshold.\n`null` uses 2,500 tokens; `0` disables spilling.",
+-            description="Configured `additionalContext` spill threshold. `null` uses 2,500 approximate tokens. Only command hooks support `0` (no spill) or values above 10,000.",
++            description="Configured `additionalContext` spill threshold.\n`null` uses 2,500 approximate tokens. Only command hooks support `0` (no spill) or values above 10,000.",
              ge=0,
          ),
      ] = None
-@@ -9521,14 +9496,14 @@ class ListMcpServerStatusParams(BaseModel):
+@@ -9591,7 +9566,7 @@ class ListMcpServerStatusParams(BaseModel):
+         str | None,
+         Field(
+             alias="connectorId",
+-            description="Return only tools whose `_meta.connector_id` or `_meta.connectorId` equals this ID. Selected servers with no matching tools still appear on the page.",
++            description="Return only tools whose `_meta.connector_id` or `_meta.connectorId` equals this ID.\nSelected servers with no matching tools still appear on the page.",
+         ),
+     ] = None
+     cursor: Annotated[
+@@ -9600,14 +9575,14 @@ class ListMcpServerStatusParams(BaseModel):
      detail: Annotated[
          McpServerStatusDetail | None,
          Field(
@@ -3156,7 +3291,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      limit: Annotated[
-@@ -9636,14 +9611,14 @@ class McpServerStatus(BaseModel):
+@@ -9715,14 +9690,14 @@ class McpServerStatus(BaseModel):
          str | None,
          Field(
              alias="environmentId",
@@ -3173,7 +3308,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      name: str
-@@ -9677,7 +9652,7 @@ class McpServerStatus(BaseModel):
+@@ -9756,7 +9731,7 @@ class McpServerStatus(BaseModel):
          str | None,
          Field(
              alias="toolsError",
@@ -3182,7 +3317,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -9807,7 +9782,7 @@ class ModelListResponse(BaseModel):
+@@ -9886,7 +9861,7 @@ class ModelListResponse(BaseModel):
          str | None,
          Field(
              alias="nextCursor",
@@ -3191,7 +3326,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -9936,7 +9911,7 @@ class PermissionProfileListResponse(BaseModel):
+@@ -10019,7 +9994,7 @@ class PermissionProfileListResponse(BaseModel):
          str | None,
          Field(
              alias="nextCursor",
@@ -3200,7 +3335,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -9985,7 +9960,7 @@ class ProcessOutputDeltaNotification(BaseModel):
+@@ -10068,7 +10043,7 @@ class ProcessOutputDeltaNotification(BaseModel):
          bool,
          Field(
              alias="capReached",
@@ -3209,7 +3344,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      delta_base64: Annotated[
-@@ -10080,7 +10055,7 @@ class RateLimitResetCreditsSummary(BaseModel):
+@@ -10163,7 +10138,7 @@ class RateLimitResetCreditsSummary(BaseModel):
      credits: Annotated[
          list[RateLimitResetCredit] | None,
          Field(
@@ -3218,7 +3353,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -10134,7 +10109,7 @@ class MessageResponseItem(BaseModel):
+@@ -10217,7 +10192,7 @@ class MessageResponseItem(BaseModel):
      )
      content: list[ContentItem]
      encrypted_content: str | None = None
@@ -3227,7 +3362,7 @@ index c5dce43a1e..4747f81efb 100644
      internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
      phase: MessagePhase | None = None
      role: str
-@@ -10148,7 +10123,7 @@ class WebSearchCallResponseItem(BaseModel):
+@@ -10231,7 +10206,7 @@ class WebSearchCallResponseItem(BaseModel):
      )
      action: ResponsesApiWebSearchAction | None = None
      encrypted_content: str | None = None
@@ -3236,7 +3371,7 @@ index c5dce43a1e..4747f81efb 100644
      internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
      status: str | None = None
      type: Annotated[Literal["web_search_call"], Field(title="WebSearchCallResponseItemType")]
-@@ -10171,7 +10146,7 @@ class ReviewStartParams(BaseModel):
+@@ -10254,7 +10229,7 @@ class ReviewStartParams(BaseModel):
      delivery: Annotated[
          ReviewDelivery | None,
          Field(
@@ -3245,7 +3380,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      target: ReviewTarget
-@@ -10929,7 +10904,7 @@ class ThreadForkParams(BaseModel):
+@@ -11012,7 +10987,7 @@ class ThreadForkParams(BaseModel):
          ApprovalsReviewer | None,
          Field(
              alias="approvalsReviewer",
@@ -3254,7 +3389,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      base_instructions: Annotated[str | None, Field(alias="baseInstructions")] = None
-@@ -10941,14 +10916,14 @@ class ThreadForkParams(BaseModel):
+@@ -11024,14 +10999,14 @@ class ThreadForkParams(BaseModel):
          bool | None,
          Field(
              alias="excludeTurns",
@@ -3271,7 +3406,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      model: Annotated[
-@@ -11069,7 +11044,7 @@ class CommandExecutionThreadItem(BaseModel):
+@@ -11152,7 +11127,7 @@ class CommandExecutionThreadItem(BaseModel):
          list[CommandAction],
          Field(
              alias="commandActions",
@@ -3280,7 +3415,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      completed_at_ms: Annotated[
-@@ -11184,7 +11159,7 @@ class CollabAgentToolCallThreadItem(BaseModel):
+@@ -11267,7 +11242,7 @@ class CollabAgentToolCallThreadItem(BaseModel):
          list[str],
          Field(
              alias="receiverThreadIds",
@@ -3289,7 +3424,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      sender_thread_id: Annotated[
-@@ -11226,7 +11201,7 @@ class WebSearchThreadItem(BaseModel):
+@@ -11309,7 +11284,7 @@ class WebSearchThreadItem(BaseModel):
      results: Annotated[
          list[Any] | None,
          Field(
@@ -3298,7 +3433,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      started_at_ms: Annotated[
-@@ -11246,7 +11221,7 @@ class ThreadListParams(BaseModel):
+@@ -11329,7 +11304,7 @@ class ThreadListParams(BaseModel):
      archived: Annotated[
          bool | None,
          Field(
@@ -3307,7 +3442,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      current_account_only: Annotated[
-@@ -11262,21 +11237,21 @@ class ThreadListParams(BaseModel):
+@@ -11345,21 +11320,21 @@ class ThreadListParams(BaseModel):
      cwd: Annotated[
          ThreadListCwdFilter | None,
          Field(
@@ -3332,7 +3467,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      limit: Annotated[
-@@ -11287,13 +11262,13 @@ class ThreadListParams(BaseModel):
+@@ -11370,13 +11345,13 @@ class ThreadListParams(BaseModel):
          list[str] | None,
          Field(
              alias="modelProviders",
@@ -3348,7 +3483,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      search_term: Annotated[
-@@ -11307,7 +11282,7 @@ class ThreadListParams(BaseModel):
+@@ -11390,7 +11365,7 @@ class ThreadListParams(BaseModel):
          str | None,
          Field(
              alias="sectionId",
@@ -3357,7 +3492,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      sort_direction: Annotated[
-@@ -11325,14 +11300,14 @@ class ThreadListParams(BaseModel):
+@@ -11408,14 +11383,14 @@ class ThreadListParams(BaseModel):
          list[ThreadSourceKind] | None,
          Field(
              alias="sourceKinds",
@@ -3374,7 +3509,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -11430,9 +11405,9 @@ class SessionInputSavedThreadRealtimeItem(BaseModel):
+@@ -11513,9 +11488,9 @@ class SessionInputSavedThreadRealtimeItem(BaseModel):
      ] = None
      realtime_session_id: Annotated[str, Field(alias="realtimeSessionId")]
      input: str
@@ -3386,7 +3521,7 @@ index c5dce43a1e..4747f81efb 100644
      type: Annotated[
          Literal["sessionInputSaved"], Field(title="SessionInputSavedThreadRealtimeItemType")
      ]
-@@ -11594,7 +11569,7 @@ class ThreadStartParams(BaseModel):
+@@ -11677,7 +11652,7 @@ class ThreadStartParams(BaseModel):
          ApprovalsReviewer | None,
          Field(
              alias="approvalsReviewer",
@@ -3395,7 +3530,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      base_instructions: Annotated[str | None, Field(alias="baseInstructions")] = None
-@@ -11751,7 +11726,7 @@ class TurnSteerParams(BaseModel):
+@@ -11834,7 +11809,7 @@ class TurnSteerParams(BaseModel):
          str,
          Field(
              alias="expectedTurnId",
@@ -3404,8 +3539,8 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      input: list[UserInput]
-@@ -11852,6 +11827,26 @@ class AgentMessageModeration(BaseModel):
-     moderated: bool
+@@ -11938,6 +11913,26 @@ class AgentMessageModeration(BaseModel):
+     ] = None
  
  
 +class AppConfig(BaseModel):
@@ -3431,7 +3566,7 @@ index c5dce43a1e..4747f81efb 100644
  class AppInfo(BaseModel):
      model_config = ConfigDict(
          populate_by_name=True,
-@@ -11869,7 +11864,7 @@ class AppInfo(BaseModel):
+@@ -11955,7 +11950,7 @@ class AppInfo(BaseModel):
          bool | None,
          Field(
              alias="isEnabled",
@@ -3440,7 +3575,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = True
      labels: dict[str, Any] | None = None
-@@ -11894,6 +11889,18 @@ class ApplicationRequirements(BaseModel):
+@@ -11980,6 +11975,18 @@ class ApplicationRequirements(BaseModel):
      storage: ApplicationStorageRequirements | None = None
  
  
@@ -3459,7 +3594,7 @@ index c5dce43a1e..4747f81efb 100644
  class AppsListResponse(BaseModel):
      model_config = ConfigDict(
          populate_by_name=True,
-@@ -11903,7 +11910,7 @@ class AppsListResponse(BaseModel):
+@@ -11989,7 +11996,7 @@ class AppsListResponse(BaseModel):
          str | None,
          Field(
              alias="nextCursor",
@@ -3468,7 +3603,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -12094,7 +12101,7 @@ class Config(BaseModel):
+@@ -12192,7 +12199,7 @@ class Config(BaseModel):
      approvals_reviewer: Annotated[
          ApprovalsReviewer | None,
          Field(
@@ -3477,7 +3612,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      browser_use: BrowserUseConfig | None = None
-@@ -12144,7 +12151,7 @@ class ConfigBatchWriteParams(BaseModel):
+@@ -12236,7 +12243,7 @@ class ConfigBatchWriteParams(BaseModel):
          bool | None,
          Field(
              alias="reloadUserConfig",
@@ -3486,7 +3621,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -12289,7 +12296,7 @@ class GetAccountRateLimitsResponse(BaseModel):
+@@ -12381,7 +12388,7 @@ class GetAccountRateLimitsResponse(BaseModel):
          bool | None,
          Field(
              alias="ordinaryUsageAllowed",
@@ -3495,7 +3630,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      rate_limit_reset_credits: Annotated[
-@@ -12299,7 +12306,7 @@ class GetAccountRateLimitsResponse(BaseModel):
+@@ -12391,7 +12398,7 @@ class GetAccountRateLimitsResponse(BaseModel):
          Any | None,
          Field(
              alias="rateLimitUpsell",
@@ -3504,7 +3639,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      rate_limits: Annotated[
-@@ -12370,7 +12377,7 @@ class ListMcpServerStatusResponse(BaseModel):
+@@ -12462,7 +12469,7 @@ class ListMcpServerStatusResponse(BaseModel):
          str | None,
          Field(
              alias="nextCursor",
@@ -3513,7 +3648,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -12505,7 +12512,7 @@ class FunctionCallOutputResponseItem(BaseModel):
+@@ -12597,7 +12604,7 @@ class FunctionCallOutputResponseItem(BaseModel):
          populate_by_name=True,
      )
      call_id: str | None = None
@@ -3522,7 +3657,7 @@ index c5dce43a1e..4747f81efb 100644
      internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
      name: str | None = None
      namespace: str | None = None
-@@ -12520,7 +12527,7 @@ class CustomToolCallOutputResponseItem(BaseModel):
+@@ -12612,7 +12619,7 @@ class CustomToolCallOutputResponseItem(BaseModel):
          populate_by_name=True,
      )
      call_id: str
@@ -3531,7 +3666,7 @@ index c5dce43a1e..4747f81efb 100644
      internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
      name: str | None = None
      output: FunctionCallOutputBody
-@@ -12979,7 +12986,7 @@ class ThreadItemsListResponse(BaseModel):
+@@ -13071,7 +13078,7 @@ class ThreadItemsListResponse(BaseModel):
          str | None,
          Field(
              alias="backwardsCursor",
@@ -3540,7 +3675,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      data: list[ThreadItemEntry]
-@@ -12987,7 +12994,7 @@ class ThreadItemsListResponse(BaseModel):
+@@ -13079,7 +13086,7 @@ class ThreadItemsListResponse(BaseModel):
          str | None,
          Field(
              alias="nextCursor",
@@ -3549,7 +3684,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -13014,13 +13021,13 @@ class TurnCompletedThreadTimelineEntry(BaseModel):
+@@ -13106,13 +13113,13 @@ class TurnCompletedThreadTimelineEntry(BaseModel):
      model_config = ConfigDict(
          populate_by_name=True,
      )
@@ -3567,7 +3702,7 @@ index c5dce43a1e..4747f81efb 100644
      type: Annotated[Literal["turnCompleted"], Field(title="TurnCompletedThreadTimelineEntryType")]
  
  
-@@ -13078,7 +13085,7 @@ class Turn(BaseModel):
+@@ -13170,7 +13177,7 @@ class Turn(BaseModel):
          str | None,
          Field(
              alias="rootTurnId",
@@ -3576,7 +3711,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      started_at: Annotated[
-@@ -13188,7 +13195,7 @@ class ConfigRequirements(BaseModel):
+@@ -13280,7 +13287,7 @@ class ConfigRequirements(BaseModel):
          list[ForcedLoginMethod] | None,
          Field(
              alias="allowedLoginMethods",
@@ -3585,7 +3720,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      allowed_permission_profiles: Annotated[
-@@ -13258,7 +13265,7 @@ class ConfigRequirementsReadResponse(BaseModel):
+@@ -13350,7 +13357,7 @@ class ConfigRequirementsReadResponse(BaseModel):
          bool | None,
          Field(
              alias="supportsIndependentSpeedModes",
@@ -3594,7 +3729,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -13311,14 +13318,14 @@ class ExternalAgentConfigImportParams(BaseModel):
+@@ -13403,14 +13410,14 @@ class ExternalAgentConfigImportParams(BaseModel):
          str | None,
          Field(
              alias="migrationSource",
@@ -3611,7 +3746,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      source: Annotated[
-@@ -13342,7 +13349,7 @@ class ItemCompletedNotification(BaseModel):
+@@ -13434,7 +13441,7 @@ class ItemCompletedNotification(BaseModel):
          int | None,
          Field(
              alias="contentTokenCount",
@@ -3620,7 +3755,7 @@ index c5dce43a1e..4747f81efb 100644
              ge=0,
          ),
      ] = None
-@@ -13402,7 +13409,7 @@ class PluginMarketplaceEntry(BaseModel):
+@@ -13494,7 +13501,7 @@ class PluginMarketplaceEntry(BaseModel):
      path: Annotated[
          AbsolutePathBuf | None,
          Field(
@@ -3629,7 +3764,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      plugins: list[PluginSummary]
-@@ -13589,7 +13596,7 @@ class Thread(BaseModel):
+@@ -13681,7 +13688,7 @@ class Thread(BaseModel):
      model: Annotated[
          str | None,
          Field(
@@ -3638,7 +3773,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      model_provider: Annotated[
-@@ -13603,7 +13610,7 @@ class Thread(BaseModel):
+@@ -13695,7 +13702,7 @@ class Thread(BaseModel):
      originator: Annotated[
          str | None,
          Field(
@@ -3647,7 +3782,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      parent_thread_id: Annotated[
-@@ -13630,7 +13637,7 @@ class Thread(BaseModel):
+@@ -13722,7 +13729,7 @@ class Thread(BaseModel):
          ReasoningEffort | None,
          Field(
              alias="reasoningEffort",
@@ -3656,7 +3791,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      recency_at: Annotated[
-@@ -13675,7 +13682,7 @@ class Thread(BaseModel):
+@@ -13767,7 +13774,7 @@ class Thread(BaseModel):
      turns: Annotated[
          list[Turn],
          Field(
@@ -3665,7 +3800,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      updated_at: Annotated[
-@@ -13721,7 +13728,7 @@ class ThreadForkResponse(BaseModel):
+@@ -13813,7 +13820,7 @@ class ThreadForkResponse(BaseModel):
      sandbox: Annotated[
          SandboxPolicy,
          Field(
@@ -3674,7 +3809,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      service_tier: Annotated[str | None, Field(alias="serviceTier")] = None
-@@ -13736,7 +13743,7 @@ class ThreadListResponse(BaseModel):
+@@ -13828,7 +13835,7 @@ class ThreadListResponse(BaseModel):
          str | None,
          Field(
              alias="backwardsCursor",
@@ -3683,7 +3818,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      data: list[Thread]
-@@ -13744,7 +13751,7 @@ class ThreadListResponse(BaseModel):
+@@ -13836,7 +13843,7 @@ class ThreadListResponse(BaseModel):
          str | None,
          Field(
              alias="nextCursor",
@@ -3692,7 +3827,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -13802,7 +13809,7 @@ class ThreadResumeResponse(BaseModel):
+@@ -13894,7 +13901,7 @@ class ThreadResumeResponse(BaseModel):
          str | None,
          Field(
              alias="itemsBackwardsCursor",
@@ -3701,7 +3836,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      model: str
-@@ -13811,7 +13818,7 @@ class ThreadResumeResponse(BaseModel):
+@@ -13903,7 +13910,7 @@ class ThreadResumeResponse(BaseModel):
      sandbox: Annotated[
          SandboxPolicy,
          Field(
@@ -3710,7 +3845,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      service_tier: Annotated[str | None, Field(alias="serviceTier")] = None
-@@ -13820,7 +13827,7 @@ class ThreadResumeResponse(BaseModel):
+@@ -13912,7 +13919,7 @@ class ThreadResumeResponse(BaseModel):
          str | None,
          Field(
              alias="turnsBackwardsCursor",
@@ -3719,7 +3854,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -13833,20 +13840,20 @@ class ThreadRevertResponse(BaseModel):
+@@ -13925,20 +13932,20 @@ class ThreadRevertResponse(BaseModel):
          str | None,
          Field(
              alias="itemsBackwardsCursor",
@@ -3743,7 +3878,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -13893,7 +13900,7 @@ class ThreadStartResponse(BaseModel):
+@@ -13985,7 +13992,7 @@ class ThreadStartResponse(BaseModel):
      sandbox: Annotated[
          SandboxPolicy,
          Field(
@@ -3752,7 +3887,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ]
      service_tier: Annotated[str | None, Field(alias="serviceTier")] = None
-@@ -13915,7 +13922,7 @@ class ThreadTurnsListResponse(BaseModel):
+@@ -14007,7 +14014,7 @@ class ThreadTurnsListResponse(BaseModel):
          str | None,
          Field(
              alias="backwardsCursor",
@@ -3761,7 +3896,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      data: list[Turn]
-@@ -13923,7 +13930,7 @@ class ThreadTurnsListResponse(BaseModel):
+@@ -14015,7 +14022,7 @@ class ThreadTurnsListResponse(BaseModel):
          str | None,
          Field(
              alias="nextCursor",
@@ -3770,7 +3905,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -13950,7 +13957,7 @@ class TurnStartParams(BaseModel):
+@@ -14042,7 +14049,7 @@ class TurnStartParams(BaseModel):
          ApprovalsReviewer | None,
          Field(
              alias="approvalsReviewer",
@@ -3779,7 +3914,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      client_user_message_id: Annotated[str | None, Field(alias="clientUserMessageId")] = None
-@@ -13962,7 +13969,7 @@ class TurnStartParams(BaseModel):
+@@ -14054,7 +14061,7 @@ class TurnStartParams(BaseModel):
          list[str] | None,
          Field(
              alias="disabledPluginIds",
@@ -3788,7 +3923,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      effort: Annotated[
-@@ -13977,27 +13984,27 @@ class TurnStartParams(BaseModel):
+@@ -14069,27 +14076,27 @@ class TurnStartParams(BaseModel):
          Any | None,
          Field(
              alias="outputSchema",
@@ -3820,7 +3955,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      sandbox_policy: Annotated[
-@@ -14018,7 +14025,7 @@ class TurnStartParams(BaseModel):
+@@ -14110,7 +14117,7 @@ class TurnStartParams(BaseModel):
          str | None,
          Field(
              alias="serviceTierForTurn",
@@ -3829,7 +3964,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      summary: Annotated[
-@@ -14031,7 +14038,7 @@ class TurnStartParams(BaseModel):
+@@ -14123,7 +14130,7 @@ class TurnStartParams(BaseModel):
          str | None,
          Field(
              alias="turnTrigger",
@@ -3838,7 +3973,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
  
-@@ -14360,7 +14367,7 @@ class ItemGuardianApprovalReviewCompletedNotification(BaseModel):
+@@ -14452,7 +14459,7 @@ class ItemGuardianApprovalReviewCompletedNotification(BaseModel):
          str | None,
          Field(
              alias="targetItemId",
@@ -3847,7 +3982,7 @@ index c5dce43a1e..4747f81efb 100644
          ),
      ] = None
      thread_id: Annotated[str, Field(alias="threadId")]
-@@ -14387,7 +14394,7 @@ class ItemGuardianApprovalReviewStartedNotification(BaseModel):
+@@ -14479,7 +14486,7 @@ class ItemGuardianApprovalReviewStartedNotification(BaseModel):
          str | None,
          Field(
              alias="targetItemId",
@@ -3857,5 +3992,5 @@ index c5dce43a1e..4747f81efb 100644
      ] = None
      thread_id: Annotated[str, Field(alias="threadId")]
 -- 
-2.43.0
+2.56.1
 
