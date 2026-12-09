@@ -348,7 +348,19 @@ def stage_generated():
     return [p for p in git('diff', '--cached', '--no-renames', '--name-only').split('\n') if p]
 
 
+def check_workspace():
+    """Compiles every target at once and reports all errors, which finds a tree that does not build in one run."""
+    ensure_toolchain()
+    set_dev_version()
+    try:
+        guarded(['cargo', 'check', '--workspace', '--all-targets', '--keep-going'], cwd=UP / 'codex-rs')
+    finally:
+        restore_dev_version()
+
+
 def make_schema_patch(old):
+    if (REPO / '.github/port-chain-check').exists():
+        check_workspace()
     header_commit(old)
     run_schema_generators()
     paths = stage_generated()
