@@ -1,6 +1,6 @@
 # Old-main test fixes (T9)
 
-- Applies to: the queue through `flaky-tests/focus-palette.patch` (patch 34), which sits on upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`.
+- Applies to: the queue through `flaky-tests/rollout-trace.patch` (patch 33), which sits on upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`.
 - Prerequisites: every earlier patch in the queue. The patches below apply in the order listed. `legacy-powershell-environment.patch` needs `windows-capture-reader-drain.patch`; the others do not depend on each other.
 - Patches: the 14 files listed under "What changed", in that order. Three more patches, `windows-test-executable-extensions.patch`, `gov-cloud-quit-closed-pty.patch` and `windows-profile-unload-polling.patch`, apply later in the queue (entries 105 to 107, after `rmcp-stdio/close-after-oversized-line.patch`) and are listed under "Owner-approved additions (2026-11-25)".
 
