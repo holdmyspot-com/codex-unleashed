@@ -1,4 +1,4 @@
-From db356034c6a5ead77e96b255666260df006ca6c0 Mon Sep 17 00:00:00 2001
+From c34836753570ddf0b89cadf6a25aff4454d743c4 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Sun, 8 Nov 2026 20:58:49 -0500
 Subject: [PATCH] Upgrade direct dependencies to their latest releases (part 1
@@ -8,224 +8,224 @@ Raise every direct dependency requirement to its latest stable release under Rus
 
 The patch is split in two to stay under the repository's blob size limit. Part 1 carries Cargo.lock, the manifests and the source adaptations; part 2 carries the regenerated schema and binding outputs. The tree after part 1 alone has stale generated schemas, so it need not pass the schema checks; the tree after both parts matches the unsplit patch.
 ---
- codex-rs/.cargo/audit.toml                    |    1 -
- codex-rs/Cargo.lock                           | 1904 ++++++++++-------
- codex-rs/Cargo.toml                           |   86 +-
- codex-rs/agent-identity/src/lib.rs            |    6 +-
- codex-rs/analytics/Cargo.toml                 |    1 +
- codex-rs/analytics/src/accepted_lines.rs      |    2 +-
- codex-rs/analytics/src/reducer.rs             |    6 +-
- codex-rs/app-server-protocol/src/export.rs    |   66 +-
- .../src/export_user_verification.rs           |    1 +
- .../src/export_user_verification_tests.rs     |   14 +-
- codex-rs/app-server-protocol/src/lib.rs       |    7 +
- .../src/protocol/common.rs                    |    6 +-
- .../src/protocol/serde_helpers.rs             |    4 +-
- .../src/protocol/v2/item.rs                   |   12 +-
- .../src/protocol/v2/permissions.rs            |    2 +
- .../src/protocol/v2/shared.rs                 |   34 +-
- .../src/protocol/v2/thread_data.rs            |    8 +-
- .../src/schema_fixtures.rs                    |   30 +-
- codex-rs/app-server-transport/Cargo.toml      |    1 +
- .../transport/remote_control/server_api.rs    |    2 +-
- .../src/transport/remote_control/websocket.rs |    2 +-
- .../src/transport/unix_socket.rs              |    2 +-
- codex-rs/app-server/Cargo.toml                |    1 +
- .../request_processors/feedback_processor.rs  |    2 +-
- .../suite/v2/connection_handling_websocket.rs |    1 +
- .../tests/suite/v2/imagegen_extension.rs      |    4 +-
- codex-rs/apply-patch/src/invocation.rs        |    2 +-
- codex-rs/async-utils/src/backoff.rs           |    2 +-
- codex-rs/build-info/Cargo.toml                |    1 +
- codex-rs/build-info/src/lib.rs                |    4 +-
- codex-rs/cli/Cargo.toml                       |    1 +
- codex-rs/cli/src/shared_sandbox_launcher.rs   |   13 +-
- .../cli/tests/app_server_daemon_windows.rs    |    2 +-
- codex-rs/cli/tests/daemon_startup.rs          |    4 +-
- .../cli/tests/exec_server_websocket_auth.rs   |    7 +-
- codex-rs/cloud-config/Cargo.toml              |    3 +-
- codex-rs/cloud-config/src/cache.rs            |    1 +
- codex-rs/cloud-config/src/config_server.rs    |    2 +-
- codex-rs/code-mode/src/grpc_session/mod.rs    |    2 +-
- codex-rs/codex-client/src/retry.rs            |    2 +-
- .../codex-experimental-api-macros/Cargo.toml  |    2 +-
- codex-rs/codex-mcp/Cargo.toml                 |    1 +
- codex-rs/codex-mcp/src/tools.rs               |    2 +-
- codex-rs/config/Cargo.toml                    |    2 +-
- codex-rs/config/src/config_toml.rs            |    3 +-
- codex-rs/config/src/schema.rs                 |  198 +-
- codex-rs/config/src/tui_mouse_scroll.rs       |   10 +-
- codex-rs/config/src/types.rs                  |   15 +-
- codex-rs/connectors/Cargo.toml                |    1 +
- .../src/connector_runtime/persistence.rs      |    2 +-
- codex-rs/connectors/src/directory_cache.rs    |    2 +-
- codex-rs/core-plugins/Cargo.toml              |    3 +-
- .../core-plugins/src/command_migration.rs     |    4 +-
- .../core-plugins/src/marketplace_upgrade.rs   |    2 +-
- codex-rs/core-plugins/src/plugin_metrics.rs   |    2 +-
- codex-rs/core/Cargo.toml                      |    1 +
- codex-rs/core/src/context/world_state/mod.rs  |    4 +-
- codex-rs/core/src/mcp_tool_call_tests.rs      |    2 +-
- codex-rs/core/src/turn_diff_tracker.rs        |    2 +-
- codex-rs/core/src/turn_diff_tracker_tests.rs  |    2 +-
- codex-rs/core/src/unified_exec/mod.rs         |    2 +-
- .../core/src/unified_exec/process_manager.rs  |    2 +-
- codex-rs/core/tests/common/lib.rs             |    6 +-
- codex-rs/core/tests/suite/guardian_history.rs |    2 +-
- codex-rs/core/tests/suite/mod.rs              |    2 +-
- .../core/tests/suite/realtime_conversation.rs |    2 +
- codex-rs/core/tests/suite/skills_extension.rs |    2 +-
- .../skills_extension/cloud_skill_tests.rs     |    2 +-
- codex-rs/deny.toml                            |    1 -
- codex-rs/exec-server/src/local_process.rs     |    2 +-
- .../exec-server/src/server/missing_watch.rs   |    7 +-
- codex-rs/exec-server/tests/common/mod.rs      |    2 +-
- codex-rs/ext/extension-api/src/json_schema.rs |   53 +
- codex-rs/ext/extension-api/src/lib.rs         |    2 +
- codex-rs/ext/guardian-reviewer/src/retry.rs   |    2 +-
- codex-rs/ext/history-notes/src/requests.rs    |   31 +-
- codex-rs/ext/history-notes/src/tools.rs       |   31 +-
- codex-rs/ext/image-generation/Cargo.toml      |    1 +
- codex-rs/ext/image-generation/src/tests.rs    |    2 +-
- codex-rs/ext/image-generation/src/tool.rs     |    4 +-
- codex-rs/ext/items/src/image_generation.rs    |    2 +
- codex-rs/ext/items/src/sleep.rs               |    2 +
- codex-rs/ext/items/src/tests.rs               |   16 +-
- codex-rs/ext/items/src/web_search.rs          |    2 +
- codex-rs/ext/memories/src/schema.rs           |    8 +-
- codex-rs/ext/skills/src/tools/read.rs         |    2 +
- codex-rs/ext/skills/src/tools/schema.rs       |    8 +-
- codex-rs/ext/web-search/src/schema.rs         |    6 +-
- codex-rs/external-agent-migration/Cargo.toml  |    3 +-
- .../src/sessions/ledger.rs                    |    2 +-
- .../src/sessions/ledger_tests.rs              |    8 +-
- .../src/sessions/mod.rs                       |    4 +-
- .../src/sessions/records_cla.rs               |    2 +-
- .../src/sessions/records_cla_tests.rs         |    5 +-
- .../src/sessions/records_cur.rs               |    2 +-
- .../external-agent-migration/src/subagents.rs |    4 +-
- codex-rs/features/src/feature_configs.rs      |   10 +-
- codex-rs/features/src/lib.rs                  |    2 +
- codex-rs/feedback/Cargo.toml                  |    2 +-
- codex-rs/feedback/src/lib.rs                  |    2 +-
- codex-rs/feedback/src/metadata_tests.rs       |    2 +-
- codex-rs/feedback/src/report_upload.rs        |    2 +-
- codex-rs/history/src/guardian_history.rs      |    6 +-
- codex-rs/history/src/lib.rs                   |   12 +-
- codex-rs/history/src/retained_context.rs      |    2 +
- codex-rs/history/src/rollout_payload.rs       |    2 +
- codex-rs/history/src/tests.rs                 |    8 +-
- codex-rs/hooks/Cargo.toml                     |    1 +
- .../hooks/src/engine/plugin_fingerprint.rs    |    2 +-
- codex-rs/hooks/src/engine/plugin_trust.rs     |    2 +-
- codex-rs/hooks/src/events/model_request.rs    |   22 +-
- codex-rs/hooks/src/schema.rs                  |  110 +-
- codex-rs/http-client/Cargo.toml               |    3 +-
- codex-rs/http-client/src/client_builder.rs    |    6 +-
- codex-rs/http-client/src/custom_ca.rs         |    4 +-
- codex-rs/http-client/src/outbound_proxy.rs    |    2 +-
- .../src/route_aware_tls_fallback_tests.rs     |    8 +-
- codex-rs/linux-sandbox/src/seccomp.rs         |    2 +-
- codex-rs/login/Cargo.toml                     |    1 +
- codex-rs/login/src/auth/storage.rs            |    2 +-
- codex-rs/login/src/oauth/authorization.rs     |    2 +-
- codex-rs/login/src/oauth/pkce.rs              |    2 +-
- codex-rs/login/src/oauth_session.rs           |    2 +-
- codex-rs/model-provider/Cargo.toml            |    1 +
- .../model-provider/src/models_identity.rs     |    2 +-
- codex-rs/network-proxy/Cargo.toml             |    1 +
- codex-rs/network-proxy/src/aws_sigv4.rs       |    2 +-
- codex-rs/network-proxy/src/aws_sigv4_tests.rs |    6 +-
- codex-rs/network-proxy/src/certs.rs           |   13 +-
- .../src/credential_broker/configured.rs       |    2 +-
- .../src/credential_broker/providers.rs        |    2 +-
- .../src/mitm_forwarding_tests.rs              |   10 +-
- codex-rs/otel/Cargo.toml                      |    6 +-
- codex-rs/otel/src/network_policy.rs           |    4 +-
- codex-rs/otel/src/otlp.rs                     |    4 +-
- codex-rs/process-hardening/src/lib.rs         |    2 +-
- codex-rs/prompts/src/realtime.rs              |    2 +
- codex-rs/protocol/src/agent_path.rs           |   19 +-
- codex-rs/protocol/src/approvals.rs            |    2 +
- codex-rs/protocol/src/config_types.rs         |   34 +-
- codex-rs/protocol/src/dynamic_tools.rs        |    4 +
- codex-rs/protocol/src/exec_output.rs          |    6 +-
- codex-rs/protocol/src/items.rs                |    5 +
- codex-rs/protocol/src/items/display.rs        |   18 +-
- codex-rs/protocol/src/models.rs               |    2 +
- codex-rs/protocol/src/openai_models.rs        |   46 +-
- codex-rs/protocol/src/protocol.rs             |    3 +-
- codex-rs/protocol/src/session_id.rs           |    8 +-
- codex-rs/protocol/src/thread_id.rs            |    8 +-
- codex-rs/realtime-webrtc/tests/common/mod.rs  |    2 +-
- codex-rs/responses-api-proxy/Cargo.toml       |    2 +-
- codex-rs/responses-api-proxy/src/main.rs      |    2 +-
- codex-rs/rmcp-client/Cargo.toml               |    3 +-
- .../src/enterprise_oauth_logout_tests.rs      |    2 +-
- codex-rs/rmcp-client/src/oauth.rs             |    4 +-
- .../src/oauth/enterprise_generation.rs        |    2 +-
- .../rmcp-client/src/oauth/refresh_lock.rs     |    2 +-
- codex-rs/rollout-trace/Cargo.toml             |    1 +
- codex-rs/rollout-trace/src/capture_tests.rs   |    2 +-
- .../src/reducer/conversation/normalize.rs     |    8 +-
- .../runtime-agent-instance/src/runtime.rs     |    6 +-
- codex-rs/secrets/Cargo.toml                   |    1 +
- codex-rs/secrets/src/lib.rs                   |    6 +-
- codex-rs/secrets/src/local.rs                 |    6 +-
- .../command_safety/powershell_tree_sitter.rs  |    5 +-
- .../src/shell_snapshot_literals.rs            |    8 +-
- codex-rs/skills/Cargo.toml                    |    2 +-
- codex-rs/skills/src/metadata.rs               |    4 +-
- codex-rs/skills/src/parser.rs                 |    8 +-
- .../src/local/thread_history/search.rs        |   11 +-
- codex-rs/tui/Cargo.toml                       |    3 +-
- .../tui/src/bottom_pane/effort_ignition.rs    |    2 +-
- .../chatwidget/statusline_contract_tests.rs   |    7 +-
- .../src/custom_terminal/tests/cursor_tests.rs |   21 +-
- codex-rs/tui/src/inline_visualization.rs      |    2 +-
- codex-rs/tui/src/markdown.rs                  |    4 +-
- codex-rs/tui/src/markdown_render.rs           |   23 +-
- codex-rs/tui/src/markdown_render/math.rs      |    2 +-
- codex-rs/tui/src/pets/model.rs                |    4 +-
- codex-rs/tui/src/session_lock/linux.rs        |   17 +-
- codex-rs/tui/src/status/remote_connection.rs  |    5 +-
- codex-rs/tui/src/system_motion.rs             |    2 +-
- codex-rs/tui/src/test_backend.rs              |   13 +-
- codex-rs/tui/src/tooltips.rs                  |    6 +-
- codex-rs/tui/src/transcript_view/copy_mode.rs |    8 +-
- .../tui/src/tui/alternate_screen_tests.rs     |   28 +-
- .../tui/src/tui/inline_image_history_tests.rs |    4 +-
- codex-rs/tui/src/tui/owned_screen_tests.rs    |    4 +-
- codex-rs/tui/src/tui/windows_console_tests.rs |    4 +-
- codex-rs/tui/tests/suite/focus_palette.rs     |    4 +-
- codex-rs/user-verification/Cargo.toml         |    4 +-
- .../user-verification/src/credential_tests.rs |    2 +-
- .../utils/path-uri/src/api_path_string.rs     |    6 +-
- codex-rs/utils/path-uri/src/lib.rs            |    6 +-
- codex-rs/utils/pty/src/spawn_helper_tests.rs  |    7 +-
- codex-rs/utils/pty/src/unix_io.rs             |    8 +-
- codex-rs/utils/redacted-string/src/lib.rs     |    2 +
- codex-rs/utils/sleep-inhibitor/Cargo.toml     |    2 +-
- codex-rs/voice-host/Cargo.toml                |    8 +-
- codex-rs/voice-host/src/audio_track.rs        |   35 +-
- codex-rs/voice-host/src/incoming.rs           |   44 +-
- codex-rs/voice-host/src/incoming_tests.rs     |    7 +-
- codex-rs/voice-host/src/playout_tests.rs      |    6 +-
- codex-rs/voice-host/src/transport.rs          |   14 +-
- codex-rs/voice-host/src/transport_tests.rs    |    5 +-
- codex-rs/voice-host/tests/installed_client.rs |    5 +-
- codex-rs/websocket-auth/src/auth_tests.rs     |    1 +
- codex-rs/windows-sandbox-rs/Cargo.toml        |   16 +-
- codex-rs/windows-sandbox-rs/src/cap.rs        |    5 +-
- codex-rs/windows-sandbox-rs/src/desktop.rs    |   11 +-
- .../windows-sandbox-rs/src/desktop_tests.rs   |    5 +-
- .../src/elevated/runner_pipe.rs               |    7 +-
- codex-rs/windows-sandbox-rs/src/file_write.rs |    4 +-
- .../windows-sandbox-rs/src/no_reparse_dir.rs  |    4 +-
- .../src/setup_provisioning.rs                 |    2 +-
- .../src/setup_provisioning/sandbox_users.rs   |   11 +-
- .../src/uninstall_windows/principals_tests.rs |    6 +-
- 217 files changed, 2106 insertions(+), 1555 deletions(-)
+ codex-rs/.cargo/audit.toml                    |   1 -
+ codex-rs/Cargo.toml                           |  86 ++++----
+ codex-rs/agent-identity/src/lib.rs            |   6 +-
+ codex-rs/analytics/Cargo.toml                 |   1 +
+ codex-rs/analytics/src/accepted_lines.rs      |   2 +-
+ codex-rs/analytics/src/reducer.rs             |   6 +-
+ codex-rs/app-server-protocol/src/export.rs    |  66 +++---
+ .../src/export_user_verification.rs           |   1 +
+ .../src/export_user_verification_tests.rs     |  14 +-
+ codex-rs/app-server-protocol/src/lib.rs       |   7 +
+ .../src/protocol/common.rs                    |   6 +-
+ .../src/protocol/serde_helpers.rs             |   4 +-
+ .../src/protocol/v2/item.rs                   |  12 +-
+ .../src/protocol/v2/permissions.rs            |   2 +
+ .../src/protocol/v2/shared.rs                 |  34 +--
+ .../src/protocol/v2/thread_data.rs            |   8 +-
+ .../src/schema_fixtures.rs                    |  30 ++-
+ codex-rs/app-server-transport/Cargo.toml      |   1 +
+ .../transport/remote_control/server_api.rs    |   2 +-
+ .../src/transport/remote_control/websocket.rs |   2 +-
+ .../src/transport/unix_socket.rs              |   2 +-
+ codex-rs/app-server/Cargo.toml                |   1 +
+ .../request_processors/feedback_processor.rs  |   2 +-
+ .../suite/v2/connection_handling_websocket.rs |   1 +
+ .../tests/suite/v2/imagegen_extension.rs      |   4 +-
+ codex-rs/apply-patch/src/invocation.rs        |   2 +-
+ codex-rs/async-utils/src/backoff.rs           |   2 +-
+ codex-rs/build-info/Cargo.toml                |   1 +
+ codex-rs/build-info/src/lib.rs                |   4 +-
+ codex-rs/cli/Cargo.toml                       |   1 +
+ codex-rs/cli/src/shared_sandbox_launcher.rs   |  13 +-
+ .../cli/tests/app_server_daemon_windows.rs    |   2 +-
+ codex-rs/cli/tests/daemon_startup.rs          |   4 +-
+ .../cli/tests/exec_server_websocket_auth.rs   |   7 +-
+ codex-rs/cloud-config/Cargo.toml              |   3 +-
+ codex-rs/cloud-config/src/cache.rs            |   1 +
+ codex-rs/cloud-config/src/config_server.rs    |   2 +-
+ codex-rs/code-mode/src/grpc_session/mod.rs    |   2 +-
+ codex-rs/codex-client/src/retry.rs            |   2 +-
+ .../codex-experimental-api-macros/Cargo.toml  |   2 +-
+ codex-rs/codex-mcp/Cargo.toml                 |   1 +
+ codex-rs/codex-mcp/src/tools.rs               |   2 +-
+ codex-rs/config/Cargo.toml                    |   2 +-
+ codex-rs/config/src/config_toml.rs            |   3 +-
+ codex-rs/config/src/schema.rs                 | 200 +++++++++---------
+ codex-rs/config/src/tui_mouse_scroll.rs       |  10 +-
+ codex-rs/config/src/types.rs                  |  15 +-
+ codex-rs/connectors/Cargo.toml                |   1 +
+ .../src/connector_runtime/persistence.rs      |   2 +-
+ codex-rs/connectors/src/directory_cache.rs    |   2 +-
+ codex-rs/core-plugins/Cargo.toml              |   3 +-
+ .../core-plugins/src/command_migration.rs     |   4 +-
+ .../core-plugins/src/marketplace_upgrade.rs   |   2 +-
+ codex-rs/core-plugins/src/plugin_metrics.rs   |   2 +-
+ codex-rs/core/Cargo.toml                      |   1 +
+ codex-rs/core/src/context/world_state/mod.rs  |   4 +-
+ codex-rs/core/src/mcp_tool_call_tests.rs      |   2 +-
+ codex-rs/core/src/turn_diff_tracker.rs        |   2 +-
+ codex-rs/core/src/turn_diff_tracker_tests.rs  |   2 +-
+ codex-rs/core/src/unified_exec/mod.rs         |   2 +-
+ .../core/src/unified_exec/process_manager.rs  |   2 +-
+ codex-rs/core/tests/common/lib.rs             |   6 +-
+ codex-rs/core/tests/suite/guardian_history.rs |   2 +-
+ codex-rs/core/tests/suite/mod.rs              |   2 +-
+ .../core/tests/suite/realtime_conversation.rs |   2 +
+ codex-rs/core/tests/suite/skills_extension.rs |   2 +-
+ .../skills_extension/cloud_skill_tests.rs     |   2 +-
+ codex-rs/deny.toml                            |   1 -
+ codex-rs/exec-server/src/local_process.rs     |   2 +-
+ .../exec-server/src/server/missing_watch.rs   |   7 +-
+ codex-rs/exec-server/tests/common/mod.rs      |   2 +-
+ codex-rs/ext/extension-api/src/json_schema.rs |  53 +++++
+ codex-rs/ext/extension-api/src/lib.rs         |   2 +
+ codex-rs/ext/guardian-reviewer/src/retry.rs   |   2 +-
+ codex-rs/ext/history-notes/src/requests.rs    |  31 ++-
+ codex-rs/ext/history-notes/src/tools.rs       |  31 ++-
+ codex-rs/ext/image-generation/Cargo.toml      |   1 +
+ codex-rs/ext/image-generation/src/tests.rs    |   2 +-
+ codex-rs/ext/image-generation/src/tool.rs     |   4 +-
+ codex-rs/ext/items/src/image_generation.rs    |   2 +
+ codex-rs/ext/items/src/sleep.rs               |   2 +
+ codex-rs/ext/items/src/tests.rs               |  16 +-
+ codex-rs/ext/items/src/web_search.rs          |   2 +
+ codex-rs/ext/memories/src/schema.rs           |   8 +-
+ codex-rs/ext/skills/src/tools/read.rs         |   2 +
+ codex-rs/ext/skills/src/tools/schema.rs       |   8 +-
+ codex-rs/ext/web-search/src/schema.rs         |   6 +-
+ codex-rs/external-agent-migration/Cargo.toml  |   3 +-
+ .../src/sessions/ledger.rs                    |   2 +-
+ .../src/sessions/ledger_tests.rs              |   8 +-
+ .../src/sessions/mod.rs                       |   4 +-
+ .../src/sessions/records_cla.rs               |   2 +-
+ .../src/sessions/records_cla_tests.rs         |   5 +-
+ .../src/sessions/records_cur.rs               |   2 +-
+ .../external-agent-migration/src/subagents.rs |   4 +-
+ codex-rs/features/src/feature_configs.rs      |  10 +-
+ codex-rs/features/src/lib.rs                  |   2 +
+ codex-rs/feedback/Cargo.toml                  |   2 +-
+ codex-rs/feedback/src/lib.rs                  |   2 +-
+ codex-rs/feedback/src/metadata_tests.rs       |   2 +-
+ codex-rs/feedback/src/report_upload.rs        |   2 +-
+ codex-rs/history/src/guardian_history.rs      |   6 +-
+ codex-rs/history/src/lib.rs                   |  12 +-
+ codex-rs/history/src/retained_context.rs      |   2 +
+ codex-rs/history/src/rollout_payload.rs       |   2 +
+ codex-rs/history/src/tests.rs                 |   8 +-
+ codex-rs/hooks/Cargo.toml                     |   1 +
+ .../hooks/src/engine/plugin_fingerprint.rs    |   2 +-
+ codex-rs/hooks/src/engine/plugin_trust.rs     |   2 +-
+ codex-rs/hooks/src/events/model_request.rs    |  22 +-
+ codex-rs/hooks/src/schema.rs                  | 110 +++++++---
+ codex-rs/http-client/Cargo.toml               |   3 +-
+ codex-rs/http-client/src/client_builder.rs    |   6 +-
+ codex-rs/http-client/src/custom_ca.rs         |   4 +-
+ codex-rs/http-client/src/outbound_proxy.rs    |   2 +-
+ .../src/route_aware_tls_fallback_tests.rs     |   8 +-
+ codex-rs/linux-sandbox/src/seccomp.rs         |   2 +-
+ codex-rs/login/Cargo.toml                     |   1 +
+ codex-rs/login/src/auth/storage.rs            |   2 +-
+ codex-rs/login/src/oauth/authorization.rs     |   2 +-
+ codex-rs/login/src/oauth/pkce.rs              |   2 +-
+ codex-rs/login/src/oauth_session.rs           |   2 +-
+ codex-rs/model-provider/Cargo.toml            |   1 +
+ .../model-provider/src/models_identity.rs     |   2 +-
+ codex-rs/network-proxy/Cargo.toml             |   1 +
+ codex-rs/network-proxy/src/aws_sigv4.rs       |   2 +-
+ codex-rs/network-proxy/src/aws_sigv4_tests.rs |   6 +-
+ codex-rs/network-proxy/src/certs.rs           |  13 +-
+ .../src/credential_broker/configured.rs       |   2 +-
+ .../src/credential_broker/providers.rs        |   2 +-
+ .../src/mitm_forwarding_tests.rs              |  10 +-
+ codex-rs/otel/Cargo.toml                      |   6 +-
+ codex-rs/otel/src/network_policy.rs           |   4 +-
+ codex-rs/otel/src/otlp.rs                     |   4 +-
+ codex-rs/process-hardening/src/lib.rs         |   2 +-
+ codex-rs/prompts/src/realtime.rs              |   2 +
+ codex-rs/protocol/src/agent_path.rs           |  19 +-
+ codex-rs/protocol/src/approvals.rs            |   2 +
+ codex-rs/protocol/src/config_types.rs         |  34 +--
+ codex-rs/protocol/src/dynamic_tools.rs        |   4 +
+ codex-rs/protocol/src/exec_output.rs          |   6 +-
+ codex-rs/protocol/src/items.rs                |   5 +
+ codex-rs/protocol/src/items/display.rs        |  18 +-
+ codex-rs/protocol/src/models.rs               |   2 +
+ codex-rs/protocol/src/openai_models.rs        |  46 ++--
+ codex-rs/protocol/src/protocol.rs             |   3 +-
+ codex-rs/protocol/src/session_id.rs           |   8 +-
+ codex-rs/protocol/src/thread_id.rs            |   8 +-
+ codex-rs/realtime-webrtc/tests/common/mod.rs  |   2 +-
+ codex-rs/responses-api-proxy/Cargo.toml       |   2 +-
+ codex-rs/responses-api-proxy/src/main.rs      |   2 +-
+ codex-rs/rmcp-client/Cargo.toml               |   3 +-
+ .../src/enterprise_oauth_logout_tests.rs      |   2 +-
+ codex-rs/rmcp-client/src/oauth.rs             |   4 +-
+ .../src/oauth/enterprise_generation.rs        |   2 +-
+ .../rmcp-client/src/oauth/refresh_lock.rs     |   2 +-
+ codex-rs/rollout-trace/Cargo.toml             |   1 +
+ codex-rs/rollout-trace/src/capture_tests.rs   |   2 +-
+ .../src/reducer/conversation/normalize.rs     |   8 +-
+ .../runtime-agent-instance/src/runtime.rs     |   6 +-
+ codex-rs/secrets/Cargo.toml                   |   1 +
+ codex-rs/secrets/src/lib.rs                   |   6 +-
+ codex-rs/secrets/src/local.rs                 |   6 +-
+ .../command_safety/powershell_tree_sitter.rs  |   5 +-
+ .../src/shell_snapshot_literals.rs            |   8 +-
+ codex-rs/skills/Cargo.toml                    |   2 +-
+ codex-rs/skills/src/metadata.rs               |   4 +-
+ codex-rs/skills/src/parser.rs                 |   8 +-
+ .../src/local/thread_history/search.rs        |  11 +-
+ codex-rs/tui/Cargo.toml                       |   3 +-
+ .../tui/src/bottom_pane/effort_ignition.rs    |   2 +-
+ .../chatwidget/statusline_contract_tests.rs   |   7 +-
+ .../src/custom_terminal/tests/cursor_tests.rs |  21 +-
+ codex-rs/tui/src/inline_visualization.rs      |   2 +-
+ codex-rs/tui/src/markdown.rs                  |   4 +-
+ codex-rs/tui/src/markdown_render.rs           |  23 +-
+ codex-rs/tui/src/markdown_render/math.rs      |   2 +-
+ codex-rs/tui/src/pets/model.rs                |   4 +-
+ codex-rs/tui/src/session_lock/linux.rs        |  17 +-
+ codex-rs/tui/src/status/remote_connection.rs  |   5 +-
+ codex-rs/tui/src/system_motion.rs             |   2 +-
+ codex-rs/tui/src/test_backend.rs              |  13 +-
+ codex-rs/tui/src/tooltips.rs                  |   6 +-
+ codex-rs/tui/src/transcript_view/copy_mode.rs |   8 +-
+ .../tui/src/tui/alternate_screen_tests.rs     |  28 ++-
+ .../tui/src/tui/inline_image_history_tests.rs |   4 +-
+ codex-rs/tui/src/tui/owned_screen_tests.rs    |   4 +-
+ codex-rs/tui/src/tui/windows_console_tests.rs |   4 +-
+ codex-rs/tui/tests/suite/focus_palette.rs     |   4 +-
+ codex-rs/user-verification/Cargo.toml         |   4 +-
+ .../user-verification/src/credential_tests.rs |   2 +-
+ codex-rs/utils/cached-str/src/lib.rs          |  21 +-
+ .../utils/path-uri/src/api_path_string.rs     |   6 +-
+ codex-rs/utils/path-uri/src/lib.rs            |   6 +-
+ codex-rs/utils/pty/src/spawn_helper_tests.rs  |   7 +-
+ codex-rs/utils/pty/src/unix_io.rs             |   8 +-
+ codex-rs/utils/redacted-string/src/lib.rs     |   2 +
+ codex-rs/utils/sleep-inhibitor/Cargo.toml     |   2 +-
+ codex-rs/voice-host/Cargo.toml                |   8 +-
+ codex-rs/voice-host/src/audio_track.rs        |  35 +--
+ codex-rs/voice-host/src/incoming.rs           |  44 +++-
+ codex-rs/voice-host/src/incoming_tests.rs     |   7 +-
+ codex-rs/voice-host/src/playout_tests.rs      |   6 +-
+ codex-rs/voice-host/src/transport.rs          |  14 +-
+ codex-rs/voice-host/src/transport_tests.rs    |   5 +-
+ codex-rs/voice-host/tests/installed_client.rs |   5 +-
+ codex-rs/websocket-auth/src/auth_tests.rs     |   1 +
+ codex-rs/windows-sandbox-rs/Cargo.toml        |  16 +-
+ codex-rs/windows-sandbox-rs/src/cap.rs        |   5 +-
+ codex-rs/windows-sandbox-rs/src/desktop.rs    |  11 +-
+ .../windows-sandbox-rs/src/desktop_tests.rs   |   5 +-
+ .../src/elevated/runner_pipe.rs               |   7 +-
+ codex-rs/windows-sandbox-rs/src/file_write.rs |   4 +-
+ .../windows-sandbox-rs/src/no_reparse_dir.rs  |   4 +-
+ .../src/setup_provisioning.rs                 |   2 +-
+ .../src/setup_provisioning/sandbox_users.rs   |  11 +-
+ .../src/uninstall_windows/principals_tests.rs |   6 +-
+ 217 files changed, 1029 insertions(+), 751 deletions(-)
  create mode 100644 codex-rs/ext/extension-api/src/json_schema.rs
 
 diff --git a/codex-rs/.cargo/audit.toml b/codex-rs/.cargo/audit.toml
@@ -6674,7 +6674,7 @@ index fff9ee5..4f2d3fe 100644
      /// Whether multi-agent tools are enabled. Defaults to true.
      /// An enabled `features.multi_agent_v2` setting takes precedence.
 diff --git a/codex-rs/config/src/schema.rs b/codex-rs/config/src/schema.rs
-index b583dee..8352622 100644
+index b583dee..b2f1690 100644
 --- a/codex-rs/config/src/schema.rs
 +++ b/codex-rs/config/src/schema.rs
 @@ -4,16 +4,16 @@ use codex_features::FEATURES;
@@ -6822,6 +6822,15 @@ index b583dee..8352622 100644
                  feature.key.to_string(),
                  schema_gen.subschema_for::<codex_features::FeatureToml<
                      codex_features::SleepToolConfigToml,
+@@ -167,7 +162,7 @@ pub fn features_schema(schema_gen: &mut SchemaGenerator) -> Schema {
+             continue;
+         }
+         if feature.id == codex_features::Feature::SendMessageToUserAsync {
+-            validation.properties.insert(
++            properties.insert(
+                 feature.key.to_string(),
+                 schema_gen.subschema_for::<codex_features::FeatureToml<
+                     codex_features::SendMessageToUserAsyncConfigToml,
 @@ -176,7 +171,7 @@ pub fn features_schema(schema_gen: &mut SchemaGenerator) -> Schema {
              continue;
          }
@@ -10313,6 +10322,53 @@ index 4aa3326..2126046 100644
              .as_bytes(),
      )
      .expect("encode public key");
+diff --git a/codex-rs/utils/cached-str/src/lib.rs b/codex-rs/utils/cached-str/src/lib.rs
+index 3730724..a000bde 100644
+--- a/codex-rs/utils/cached-str/src/lib.rs
++++ b/codex-rs/utils/cached-str/src/lib.rs
+@@ -8,6 +8,7 @@ use std::borrow::Cow;
+ use std::fmt;
+ use std::ops::Deref;
+ use string_cache::DefaultAtom;
++use ts_rs::Config;
+ use ts_rs::TS;
+ 
+ /// Stores short strings inline and shares reference-counted storage for longer strings.
+@@ -69,24 +70,24 @@ impl TS for CodexCachedStr {
+     type WithoutGenerics = Self;
+     type OptionInnerType = Self;
+ 
+-    fn name() -> String {
+-        String::name()
++    fn name(cfg: &Config) -> String {
++        String::name(cfg)
+     }
+ 
+-    fn inline() -> String {
+-        String::inline()
++    fn inline(cfg: &Config) -> String {
++        String::inline(cfg)
+     }
+ 
+-    fn inline_flattened() -> String {
+-        String::inline_flattened()
++    fn inline_flattened(cfg: &Config) -> String {
++        String::inline_flattened(cfg)
+     }
+ 
+-    fn decl() -> String {
+-        String::decl()
++    fn decl(cfg: &Config) -> String {
++        String::decl(cfg)
+     }
+ 
+-    fn decl_concrete() -> String {
+-        String::decl_concrete()
++    fn decl_concrete(cfg: &Config) -> String {
++        String::decl_concrete(cfg)
+     }
+ }
+ 
 diff --git a/codex-rs/utils/path-uri/src/api_path_string.rs b/codex-rs/utils/path-uri/src/api_path_string.rs
 index 21d6f1b..e161673 100644
 --- a/codex-rs/utils/path-uri/src/api_path_string.rs
@@ -11017,53 +11073,6 @@ index 919ac7c..9ea1fbf 100644
      let user_info = network::USER_INFO_1 {
          usri1_name: username.as_ptr().cast_mut(),
          usri1_password: password.as_ptr().cast_mut(),
-diff --git a/codex-rs/utils/cached-str/src/lib.rs b/codex-rs/utils/cached-str/src/lib.rs
-index 3730724d6a..a000bdee57 100644
---- a/codex-rs/utils/cached-str/src/lib.rs
-+++ b/codex-rs/utils/cached-str/src/lib.rs
-@@ -8,6 +8,7 @@ use std::borrow::Cow;
- use std::fmt;
- use std::ops::Deref;
- use string_cache::DefaultAtom;
-+use ts_rs::Config;
- use ts_rs::TS;
- 
- /// Stores short strings inline and shares reference-counted storage for longer strings.
-@@ -69,24 +70,24 @@ impl TS for CodexCachedStr {
-     type WithoutGenerics = Self;
-     type OptionInnerType = Self;
- 
--    fn name() -> String {
--        String::name()
-+    fn name(cfg: &Config) -> String {
-+        String::name(cfg)
-     }
- 
--    fn inline() -> String {
--        String::inline()
-+    fn inline(cfg: &Config) -> String {
-+        String::inline(cfg)
-     }
- 
--    fn inline_flattened() -> String {
--        String::inline_flattened()
-+    fn inline_flattened(cfg: &Config) -> String {
-+        String::inline_flattened(cfg)
-     }
- 
--    fn decl() -> String {
--        String::decl()
-+    fn decl(cfg: &Config) -> String {
-+        String::decl(cfg)
-     }
- 
--    fn decl_concrete() -> String {
--        String::decl_concrete()
-+    fn decl_concrete(cfg: &Config) -> String {
-+        String::decl_concrete(cfg)
-     }
- }
- 
 -- 
-2.56.1
+2.43.0
 
