@@ -1,0 +1,59 @@
+name: Apply the port's patch queue
+
+# The patch-check job of upstream-auto-release.yml without its release-asset checks: reads the queue from the README, applies
+# every patch to the upstream tag with git am as CI does, and runs the whitespace checks.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      UPSTREAM_TAG: rust-v0.174.0
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
+      - uses: ./.github/actions/setup-tooling
+
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: openai/codex
+          ref: ${{ env.UPSTREAM_TAG }}
+          path: upstream
+          persist-credentials: false
+
+      - name: Apply each patch with git am
+        run: |
+          set -euo pipefail
+          read -r -a patch_paths <<< "$(bash "$CODEX_TOOLING" upstream-auto-release patches --readme patches/README.md)"
+          index=0
+          printf '%s\n' '*.snap -whitespace' '*.patch -whitespace' >> "$(git rev-parse --git-path info/attributes)"
+          failed=0
+          for patch in "${patch_paths[@]}"; do
+            index=$((index + 1))
+            if ! git -C upstream -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
+              am --committer-date-is-author-date "$GITHUB_WORKSPACE/$patch"; then
+              git -C upstream am --abort || true
+              printf '::error::Patch %s (%s) does not apply to %s\n' "$index" "$patch" "$UPSTREAM_TAG"
+              failed=$((failed + 1))
+            fi
+          done
+          printf 'Queue of %s patches, %s did not apply.\n' "${#patch_paths[@]}" "$failed"
+          test "$failed" = 0
+
+      - name: Check the patched tree for whitespace errors
+        run: |
+          set -euo pipefail
+          commit="$(git -C upstream rev-parse "$UPSTREAM_TAG^{commit}")"
+          git -C upstream diff --check "$commit" HEAD -- . ':(exclude)*.snap' ':(exclude)*.patch'
+          git -C upstream -c core.whitespace=-blank-at-eol diff --check "$commit" HEAD -- '*.snap' '*.patch'
