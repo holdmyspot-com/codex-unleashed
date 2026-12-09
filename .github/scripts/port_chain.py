@@ -187,7 +187,8 @@ def apply_plain(patch):
 
 def apply_lockless(patch):
     files = patch_files(patch)
-    if all(f == 'codex-rs/Cargo.lock' for f in files):
+    if all(f == 'codex-rs/Cargo.lock' for f in files) or patch.name == 'advisory-fixes.patch':
+        # advisory-fixes' non-lock hunks are superseded by 0.174.0, so only the lock change remains
         header_commit(patch)
         return
     result = run(['git', 'am', '-q', '--committer-date-is-author-date', '--exclude=codex-rs/Cargo.lock', patch],
