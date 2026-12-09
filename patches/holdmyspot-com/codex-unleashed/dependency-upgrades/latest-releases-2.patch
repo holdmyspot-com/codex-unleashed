@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 58e7349a316270f59ad25f9502c2a24fc5b7f7dc Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Sun, 8 Nov 2026 20:58:49 -0500
 Subject: [PATCH] Upgrade direct dependencies to their latest releases (part 2
@@ -12,7 +12,7 @@ Raise every direct dependency requirement to its latest stable release under Rus
  ...CommandExecutionRequestApprovalParams.json |  48 ++--
  ...mmandExecutionRequestApprovalResponse.json |   8 +-
  .../schema/json/DynamicToolCallParams.json    |   6 +-
- .../schema/json/DynamicToolCallResponse.json  |  12 +-
+ .../schema/json/DynamicToolCallResponse.json  |  16 +-
  .../json/ExecCommandApprovalParams.json       |  22 +-
  .../json/ExecCommandApprovalResponse.json     |  17 +-
  .../json/FileChangeRequestApprovalParams.json |   8 +-
@@ -46,7 +46,6 @@ Raise every direct dependency requirement to its latest stable release under Rus
  .../json/v2/ConfigBatchWriteParams.json       |   6 +-
  .../schema/json/v2/ConfigReadParams.json      |   2 +-
  .../schema/json/v2/ConfigReadResponse.json    |  73 +++---
- .../v2/ConfigRequirementsReadResponse.json    |  50 +++--
  .../json/v2/ConfigValueWriteParams.json       |   4 +-
  .../json/v2/ConfigWarningNotification.json    |  12 +-
  .../schema/json/v2/ConfigWriteResponse.json   |  52 ++---
@@ -71,7 +70,7 @@ Raise every direct dependency requirement to its latest stable release under Rus
  .../schema/json/v2/FsCopyParams.json          |   6 +-
  .../json/v2/FsCreateDirectoryParams.json      |   2 +-
  .../schema/json/v2/FsGetMetadataParams.json   |   2 +-
- .../schema/json/v2/FsGetMetadataResponse.json |   2 +-
+ .../schema/json/v2/FsGetMetadataResponse.json |   4 +-
  .../schema/json/v2/FsReadDirectoryParams.json |   2 +-
  .../schema/json/v2/FsReadFileParams.json      |   2 +-
  .../schema/json/v2/FsRemoveParams.json        |   2 +-
@@ -89,8 +88,6 @@ Raise every direct dependency requirement to its latest stable release under Rus
  .../schema/json/v2/HooksListResponse.json     |  32 +--
  ...anApprovalReviewCompletedNotification.json |  71 +++---
  ...dianApprovalReviewStartedNotification.json |  71 +++---
- .../json/v2/ListMcpServerStatusParams.json    |   4 +-
- .../json/v2/ListMcpServerStatusResponse.json  |  20 +-
  .../schema/json/v2/LoginAccountParams.json    |  22 +-
  .../schema/json/v2/LoginAccountResponse.json  |  10 +-
  .../json/v2/MarketplaceAddResponse.json       |   6 +-
@@ -99,6 +96,7 @@ Raise every direct dependency requirement to its latest stable release under Rus
  .../json/v2/McpResourceReadResponse.json      |   8 +-
  .../v2/McpServerEventStreamNotification.json  |   4 +-
  .../json/v2/McpServerOauthLoginResponse.json  |   2 +-
+ .../McpServerStatusUpdatedNotification.json   |   2 +-
  .../json/v2/McpServerToolCallParams.json      |   2 +-
  .../v2/McpToolCallProgressNotification.json   |   6 +-
  .../schema/json/v2/ModelListParams.json       |   2 +-
@@ -134,6 +132,7 @@ Raise every direct dependency requirement to its latest stable release under Rus
  .../json/v2/SkillsConfigWriteParams.json      |   2 +-
  .../json/v2/SkillsExtraRootsSetParams.json    |   2 +-
  .../schema/json/v2/SkillsListResponse.json    |  16 +-
+ ...tartupGatewayOAuthChangedNotification.json |   4 +-
  .../v2/StrictReviewRequiredNotification.json  |   4 +-
  .../v2/TerminalInteractionNotification.json   |   6 +-
  ...readApproveGuardianDeniedActionParams.json |   4 +-
@@ -160,8 +159,6 @@ Raise every direct dependency requirement to its latest stable release under Rus
  .../ThreadReadStateChangedNotification.json   |  10 +-
  .../v2/ThreadRealtimeErrorNotification.json   |   4 +-
  .../ThreadRealtimeItemAddedNotification.json  |   4 +-
- ...readRealtimeItemCompletedNotification.json |  30 +--
- ...ThreadRealtimeItemStartedNotification.json |  30 +--
  ...altimeItemTranscriptDeltaNotification.json |   4 +-
  ...dRealtimeOutputAudioDeltaNotification.json |  15 +-
  .../v2/ThreadRealtimeSdpNotification.json     |   4 +-
@@ -173,7 +170,6 @@ Raise every direct dependency requirement to its latest stable release under Rus
  .../json/v2/ThreadSectionMoveParams.json      |   4 +-
  .../json/v2/ThreadSectionUpdateParams.json    |   4 +-
  .../schema/json/v2/ThreadSetNameParams.json   |   4 +-
- .../v2/ThreadSettingsUpdatedNotification.json |  20 +-
  .../json/v2/ThreadShellCommandParams.json     |   8 +-
  .../schema/json/v2/ThreadStartParams.json     |  36 +--
  .../v2/ThreadStatusChangedNotification.json   |   8 +-
@@ -186,6 +182,7 @@ Raise every direct dependency requirement to its latest stable release under Rus
  .../v2/WindowsSandboxSetupStartParams.json    |   2 +-
  ...ndowsWorldWritableWarningNotification.json |   6 +-
  .../typescript/ApplyPatchApprovalParams.ts    |   2 +-
+ .../schema/typescript/ImageGenerationItem.ts  |   2 +-
  .../typescript/InitializeCapabilities.ts      |   2 +-
  .../schema/typescript/LocalShellExecAction.ts |   2 +-
  .../schema/typescript/serde_json/JsonValue.ts |   2 +-
@@ -263,10 +260,10 @@ Raise every direct dependency requirement to its latest stable release under Rus
  .../subagent-stop.command.input.schema.json   |  12 +-
  .../subagent-stop.command.output.schema.json  |   2 +-
  ...er-prompt-submit.command.input.schema.json |   8 +-
- 257 files changed, 1122 insertions(+), 1098 deletions(-)
+ 254 files changed, 1052 insertions(+), 1028 deletions(-)
 
 diff --git a/codex-rs/app-server-protocol/schema/json/ApplyPatchApprovalParams.json b/codex-rs/app-server-protocol/schema/json/ApplyPatchApprovalParams.json
-index d1174a05b0..d14e614d33 100644
+index d1174a0..d14e614 100644
 --- a/codex-rs/app-server-protocol/schema/json/ApplyPatchApprovalParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/ApplyPatchApprovalParams.json
 @@ -17,8 +17,8 @@
@@ -320,7 +317,7 @@ index d1174a05b0..d14e614d33 100644
    ],
    "title": "ApplyPatchApprovalParams",
 diff --git a/codex-rs/app-server-protocol/schema/json/ApplyPatchApprovalResponse.json b/codex-rs/app-server-protocol/schema/json/ApplyPatchApprovalResponse.json
-index 6ad421473b..2f67ef30ae 100644
+index 6ad4214..2f67ef3 100644
 --- a/codex-rs/app-server-protocol/schema/json/ApplyPatchApprovalResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/ApplyPatchApprovalResponse.json
 @@ -11,8 +11,8 @@
@@ -393,7 +390,7 @@ index 6ad421473b..2f67ef30ae 100644
              "abort"
            ],
 diff --git a/codex-rs/app-server-protocol/schema/json/ChatgptAuthTokensRefreshParams.json b/codex-rs/app-server-protocol/schema/json/ChatgptAuthTokensRefreshParams.json
-index 8b320fd673..8eac4c1e9a 100644
+index 8b320fd..8eac4c1 100644
 --- a/codex-rs/app-server-protocol/schema/json/ChatgptAuthTokensRefreshParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/ChatgptAuthTokensRefreshParams.json
 @@ -15,7 +15,7 @@
@@ -406,7 +403,7 @@ index 8b320fd673..8eac4c1e9a 100644
          "string",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/CommandExecutionRequestApprovalParams.json b/codex-rs/app-server-protocol/schema/json/CommandExecutionRequestApprovalParams.json
-index cb9598d966..9f3bddc467 100644
+index cb9598d..9f3bddc 100644
 --- a/codex-rs/app-server-protocol/schema/json/CommandExecutionRequestApprovalParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/CommandExecutionRequestApprovalParams.json
 @@ -14,7 +14,7 @@
@@ -559,7 +556,7 @@ index cb9598d966..9f3bddc467 100644
    "title": "CommandExecutionRequestApprovalParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/CommandExecutionRequestApprovalResponse.json b/codex-rs/app-server-protocol/schema/json/CommandExecutionRequestApprovalResponse.json
-index 0b7986fba9..d2106b885f 100644
+index 0b7986f..d2106b8 100644
 --- a/codex-rs/app-server-protocol/schema/json/CommandExecutionRequestApprovalResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/CommandExecutionRequestApprovalResponse.json
 @@ -11,7 +11,7 @@
@@ -592,10 +589,10 @@ index 0b7986fba9..d2106b885f 100644
        "type": "object"
      },
 diff --git a/codex-rs/app-server-protocol/schema/json/DynamicToolCallParams.json b/codex-rs/app-server-protocol/schema/json/DynamicToolCallParams.json
-index 991733da66..3e9d2461b8 100644
+index 5263f84..25e4672 100644
 --- a/codex-rs/app-server-protocol/schema/json/DynamicToolCallParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/DynamicToolCallParams.json
-@@ -22,11 +22,11 @@
+@@ -41,11 +41,11 @@
      }
    },
    "required": [
@@ -611,10 +608,21 @@ index 991733da66..3e9d2461b8 100644
    "title": "DynamicToolCallParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/DynamicToolCallResponse.json b/codex-rs/app-server-protocol/schema/json/DynamicToolCallResponse.json
-index 47de6cb30e..bd470860c0 100644
+index 7da54d7..7bf2ffd 100644
 --- a/codex-rs/app-server-protocol/schema/json/DynamicToolCallResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/DynamicToolCallResponse.json
-@@ -17,8 +17,8 @@
+@@ -23,7 +23,9 @@
+           "type": "string"
+         },
+         "success": {
+-          "const": false,
++          "enum": [
++            false
++          ],
+           "type": "boolean"
+         }
+       },
+@@ -69,8 +71,8 @@
              }
            },
            "required": [
@@ -625,7 +633,7 @@ index 47de6cb30e..bd470860c0 100644
            ],
            "title": "InputTextDynamicToolCallOutputContentItem",
            "type": "object"
-@@ -37,8 +37,8 @@
+@@ -89,8 +91,8 @@
              }
            },
            "required": [
@@ -636,7 +644,7 @@ index 47de6cb30e..bd470860c0 100644
            ],
            "title": "InputImageDynamicToolCallOutputContentItem",
            "type": "object"
-@@ -57,8 +57,8 @@
+@@ -109,8 +111,8 @@
              }
            },
            "required": [
@@ -648,7 +656,7 @@ index 47de6cb30e..bd470860c0 100644
            "title": "InputAudioDynamicToolCallOutputContentItem",
            "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/ExecCommandApprovalParams.json b/codex-rs/app-server-protocol/schema/json/ExecCommandApprovalParams.json
-index 43f85d21ae..1c6a57dbec 100644
+index 43f85d2..1c6a57d 100644
 --- a/codex-rs/app-server-protocol/schema/json/ExecCommandApprovalParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/ExecCommandApprovalParams.json
 @@ -12,7 +12,7 @@
@@ -727,7 +735,7 @@ index 43f85d21ae..1c6a57dbec 100644
      "parsedCmd"
    ],
 diff --git a/codex-rs/app-server-protocol/schema/json/ExecCommandApprovalResponse.json b/codex-rs/app-server-protocol/schema/json/ExecCommandApprovalResponse.json
-index 22f37f3a1a..dc57f4f0c0 100644
+index 22f37f3..dc57f4f 100644
 --- a/codex-rs/app-server-protocol/schema/json/ExecCommandApprovalResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/ExecCommandApprovalResponse.json
 @@ -11,8 +11,8 @@
@@ -800,7 +808,7 @@ index 22f37f3a1a..dc57f4f0c0 100644
              "abort"
            ],
 diff --git a/codex-rs/app-server-protocol/schema/json/FileChangeRequestApprovalParams.json b/codex-rs/app-server-protocol/schema/json/FileChangeRequestApprovalParams.json
-index 54c91cc0ab..027d5c49d8 100644
+index 54c91cc..027d5c4 100644
 --- a/codex-rs/app-server-protocol/schema/json/FileChangeRequestApprovalParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/FileChangeRequestApprovalParams.json
 @@ -2,7 +2,7 @@
@@ -827,7 +835,7 @@ index 54c91cc0ab..027d5c49d8 100644
    "title": "FileChangeRequestApprovalParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchResponse.json b/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchResponse.json
-index 6980a3b639..ca39b5a05d 100644
+index 6980a3b..ca39b5a 100644
 --- a/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchResponse.json
 @@ -17,7 +17,7 @@
@@ -860,7 +868,7 @@ index 6980a3b639..ca39b5a05d 100644
        ],
        "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchSessionUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchSessionUpdatedNotification.json
-index 1486188bfc..fa1940e1b5 100644
+index 1486188..fa1940e 100644
 --- a/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchSessionUpdatedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchSessionUpdatedNotification.json
 @@ -17,7 +17,7 @@
@@ -905,7 +913,7 @@ index 1486188bfc..fa1940e1b5 100644
    "title": "FuzzyFileSearchSessionUpdatedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/McpServerElicitationRequestParams.json b/codex-rs/app-server-protocol/schema/json/McpServerElicitationRequestParams.json
-index f1e1d4897c..44b16fe5ef 100644
+index f1e1d48..44b16fe 100644
 --- a/codex-rs/app-server-protocol/schema/json/McpServerElicitationRequestParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/McpServerElicitationRequestParams.json
 @@ -113,8 +113,8 @@
@@ -1113,7 +1121,7 @@ index f1e1d4897c..44b16fe5ef 100644
    "title": "McpServerElicitationRequestParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/PermissionsRequestApprovalParams.json b/codex-rs/app-server-protocol/schema/json/PermissionsRequestApprovalParams.json
-index 8d5298d096..1a385eb3c4 100644
+index 8d5298d..1a385eb 100644
 --- a/codex-rs/app-server-protocol/schema/json/PermissionsRequestApprovalParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/PermissionsRequestApprovalParams.json
 @@ -14,7 +14,7 @@
@@ -1176,7 +1184,7 @@ index 8d5298d096..1a385eb3c4 100644
    "title": "PermissionsRequestApprovalParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/PermissionsRequestApprovalResponse.json b/codex-rs/app-server-protocol/schema/json/PermissionsRequestApprovalResponse.json
-index a21e00a19a..ea70a46473 100644
+index a21e00a..ea70a46 100644
 --- a/codex-rs/app-server-protocol/schema/json/PermissionsRequestApprovalResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/PermissionsRequestApprovalResponse.json
 @@ -14,7 +14,7 @@
@@ -1222,7 +1230,7 @@ index a21e00a19a..ea70a46473 100644
        "type": "object"
      },
 diff --git a/codex-rs/app-server-protocol/schema/json/ServerRequest.json b/codex-rs/app-server-protocol/schema/json/ServerRequest.json
-index 89d91df0e9..a5338d92c8 100644
+index 3b6601c..dc512da 100644
 --- a/codex-rs/app-server-protocol/schema/json/ServerRequest.json
 +++ b/codex-rs/app-server-protocol/schema/json/ServerRequest.json
 @@ -14,7 +14,7 @@
@@ -1367,7 +1375,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -495,11 +495,11 @@
+@@ -506,11 +506,11 @@
          }
        },
        "required": [
@@ -1382,7 +1390,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -513,7 +513,7 @@
+@@ -530,7 +530,7 @@
            ]
          },
          "callId": {
@@ -1391,7 +1399,7 @@ index 89d91df0e9..a5338d92c8 100644
            "type": "string"
          },
          "command": {
-@@ -542,9 +542,9 @@
+@@ -559,9 +559,9 @@
          }
        },
        "required": [
@@ -1402,7 +1410,7 @@ index 89d91df0e9..a5338d92c8 100644
          "cwd",
          "parsedCmd"
        ],
-@@ -566,8 +566,8 @@
+@@ -583,8 +583,8 @@
              }
            },
            "required": [
@@ -1413,7 +1421,7 @@ index 89d91df0e9..a5338d92c8 100644
            ],
            "title": "AddFileChange",
            "type": "object"
-@@ -586,8 +586,8 @@
+@@ -603,8 +603,8 @@
              }
            },
            "required": [
@@ -1424,7 +1432,7 @@ index 89d91df0e9..a5338d92c8 100644
            ],
            "title": "DeleteFileChange",
            "type": "object"
-@@ -623,7 +623,7 @@
+@@ -640,7 +640,7 @@
      "FileChangeRequestApprovalParams": {
        "properties": {
          "grantRoot": {
@@ -1433,7 +1441,7 @@ index 89d91df0e9..a5338d92c8 100644
            "type": [
              "string",
              "null"
-@@ -652,10 +652,10 @@
+@@ -669,10 +669,10 @@
          }
        },
        "required": [
@@ -1447,7 +1455,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -683,8 +683,8 @@
+@@ -700,8 +700,8 @@
              }
            },
            "required": [
@@ -1458,7 +1466,7 @@ index 89d91df0e9..a5338d92c8 100644
            ],
            "title": "PathFileSystemPath",
            "type": "object"
-@@ -703,8 +703,8 @@
+@@ -720,8 +720,8 @@
              }
            },
            "required": [
@@ -1469,7 +1477,7 @@ index 89d91df0e9..a5338d92c8 100644
            ],
            "title": "GlobPatternFileSystemPath",
            "type": "object"
-@@ -741,8 +741,8 @@
+@@ -758,8 +758,8 @@
          }
        },
        "required": [
@@ -1480,7 +1488,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -978,8 +978,8 @@
+@@ -995,8 +995,8 @@
          }
        },
        "required": [
@@ -1491,7 +1499,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -1069,7 +1069,7 @@
+@@ -1086,7 +1086,7 @@
      },
      "McpElicitationSchema": {
        "additionalProperties": false,
@@ -1500,7 +1508,7 @@ index 89d91df0e9..a5338d92c8 100644
        "properties": {
          "$schema": {
            "type": [
-@@ -1097,8 +1097,8 @@
+@@ -1114,8 +1114,8 @@
          }
        },
        "required": [
@@ -1511,7 +1519,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -1148,7 +1148,7 @@
+@@ -1165,7 +1165,7 @@
          },
          "maxLength": {
            "format": "uint32",
@@ -1520,7 +1528,7 @@ index 89d91df0e9..a5338d92c8 100644
            "type": [
              "integer",
              "null"
-@@ -1156,7 +1156,7 @@
+@@ -1173,7 +1173,7 @@
          },
          "minLength": {
            "format": "uint32",
@@ -1529,7 +1537,7 @@ index 89d91df0e9..a5338d92c8 100644
            "type": [
              "integer",
              "null"
-@@ -1221,7 +1221,7 @@
+@@ -1238,7 +1238,7 @@
          },
          "maxItems": {
            "format": "uint64",
@@ -1538,7 +1546,7 @@ index 89d91df0e9..a5338d92c8 100644
            "type": [
              "integer",
              "null"
-@@ -1229,7 +1229,7 @@
+@@ -1246,7 +1246,7 @@
          },
          "minItems": {
            "format": "uint64",
@@ -1547,7 +1555,7 @@ index 89d91df0e9..a5338d92c8 100644
            "type": [
              "integer",
              "null"
-@@ -1246,8 +1246,8 @@
+@@ -1263,8 +1263,8 @@
          }
        },
        "required": [
@@ -1558,7 +1566,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -1283,8 +1283,8 @@
+@@ -1300,8 +1300,8 @@
          }
        },
        "required": [
@@ -1569,7 +1577,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -1302,8 +1302,8 @@
+@@ -1319,8 +1319,8 @@
          }
        },
        "required": [
@@ -1580,7 +1588,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -1330,7 +1330,7 @@
+@@ -1347,7 +1347,7 @@
          },
          "maxItems": {
            "format": "uint64",
@@ -1589,7 +1597,7 @@ index 89d91df0e9..a5338d92c8 100644
            "type": [
              "integer",
              "null"
-@@ -1338,7 +1338,7 @@
+@@ -1355,7 +1355,7 @@
          },
          "minItems": {
            "format": "uint64",
@@ -1598,7 +1606,7 @@ index 89d91df0e9..a5338d92c8 100644
            "type": [
              "integer",
              "null"
-@@ -1355,8 +1355,8 @@
+@@ -1372,8 +1372,8 @@
          }
        },
        "required": [
@@ -1609,7 +1617,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -1392,8 +1392,8 @@
+@@ -1409,8 +1409,8 @@
          }
        },
        "required": [
@@ -1620,7 +1628,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -1416,8 +1416,8 @@
+@@ -1433,8 +1433,8 @@
              }
            },
            "required": [
@@ -1630,7 +1638,7 @@ index 89d91df0e9..a5338d92c8 100644
              "requestedSchema"
            ],
            "type": "object"
-@@ -1437,8 +1437,8 @@
+@@ -1454,8 +1454,8 @@
              "requestedSchema": true
            },
            "required": [
@@ -1640,7 +1648,7 @@ index 89d91df0e9..a5338d92c8 100644
              "requestedSchema"
            ],
            "type": "object"
-@@ -1458,8 +1458,8 @@
+@@ -1475,8 +1475,8 @@
              "requestedSchema": true
            },
            "required": [
@@ -1650,7 +1658,7 @@ index 89d91df0e9..a5338d92c8 100644
              "requestedSchema"
            ],
            "type": "object"
-@@ -1484,10 +1484,10 @@
+@@ -1501,10 +1501,10 @@
              }
            },
            "required": [
@@ -1664,7 +1672,7 @@ index 89d91df0e9..a5338d92c8 100644
            ],
            "type": "object"
          }
-@@ -1507,7 +1507,7 @@
+@@ -1524,7 +1524,7 @@
            "type": "string"
          },
          "turnId": {
@@ -1673,7 +1681,7 @@ index 89d91df0e9..a5338d92c8 100644
            "type": [
              "string",
              "null"
-@@ -1515,8 +1515,8 @@
+@@ -1532,8 +1532,8 @@
          }
        },
        "required": [
@@ -1684,7 +1692,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -1554,8 +1554,8 @@
+@@ -1571,8 +1571,8 @@
          }
        },
        "required": [
@@ -1695,7 +1703,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -1577,7 +1577,7 @@
+@@ -1594,7 +1594,7 @@
                "type": "string"
              },
              "path": {
@@ -1704,7 +1712,7 @@ index 89d91df0e9..a5338d92c8 100644
                "type": "string"
              },
              "type": {
-@@ -1589,10 +1589,10 @@
+@@ -1606,10 +1606,10 @@
              }
            },
            "required": [
@@ -1717,7 +1725,7 @@ index 89d91df0e9..a5338d92c8 100644
            ],
            "title": "ReadParsedCommand",
            "type": "object"
-@@ -1617,8 +1617,8 @@
+@@ -1634,8 +1634,8 @@
              }
            },
            "required": [
@@ -1728,7 +1736,7 @@ index 89d91df0e9..a5338d92c8 100644
            ],
            "title": "ListFilesParsedCommand",
            "type": "object"
-@@ -1649,8 +1649,8 @@
+@@ -1666,8 +1666,8 @@
              }
            },
            "required": [
@@ -1739,7 +1747,7 @@ index 89d91df0e9..a5338d92c8 100644
            ],
            "title": "SearchParsedCommand",
            "type": "object"
-@@ -1669,8 +1669,8 @@
+@@ -1686,8 +1686,8 @@
              }
            },
            "required": [
@@ -1750,7 +1758,7 @@ index 89d91df0e9..a5338d92c8 100644
            ],
            "title": "UnknownParsedCommand",
            "type": "object"
-@@ -1714,12 +1714,12 @@
+@@ -1731,12 +1731,12 @@
          }
        },
        "required": [
@@ -1767,7 +1775,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -1774,8 +1774,8 @@
+@@ -1791,8 +1791,8 @@
          }
        },
        "required": [
@@ -1778,7 +1786,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -1786,7 +1786,7 @@
+@@ -1803,7 +1803,7 @@
            "default": null,
            "description": "@deprecated Use `isBlocking` to decide whether the request should block.",
            "format": "uint64",
@@ -1787,7 +1795,7 @@ index 89d91df0e9..a5338d92c8 100644
            "type": [
              "integer",
              "null"
-@@ -1812,11 +1812,11 @@
+@@ -1829,11 +1829,11 @@
          }
        },
        "required": [
@@ -1802,7 +1810,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "type": "object"
      },
-@@ -1851,8 +1851,8 @@
+@@ -1868,8 +1868,8 @@
          }
        },
        "required": [
@@ -1812,7 +1820,7 @@ index 89d91df0e9..a5338d92c8 100644
          "question"
        ],
        "type": "object"
-@@ -1861,7 +1861,7 @@
+@@ -1878,7 +1878,7 @@
    "description": "Request initiated from the server and sent to the client.",
    "oneOf": [
      {
@@ -1821,7 +1829,7 @@ index 89d91df0e9..a5338d92c8 100644
        "properties": {
          "id": {
            "$ref": "#/definitions/RequestId"
-@@ -1878,15 +1878,15 @@
+@@ -1895,15 +1895,15 @@
          }
        },
        "required": [
@@ -1839,7 +1847,7 @@ index 89d91df0e9..a5338d92c8 100644
        "properties": {
          "id": {
            "$ref": "#/definitions/RequestId"
-@@ -1903,8 +1903,8 @@
+@@ -1920,8 +1920,8 @@
          }
        },
        "required": [
@@ -1849,7 +1857,7 @@ index 89d91df0e9..a5338d92c8 100644
          "params"
        ],
        "title": "Item/fileChange/requestApprovalRequest",
-@@ -1928,8 +1928,8 @@
+@@ -1945,8 +1945,8 @@
          }
        },
        "required": [
@@ -1859,7 +1867,7 @@ index 89d91df0e9..a5338d92c8 100644
          "params"
        ],
        "title": "Item/tool/requestUserInputRequest",
-@@ -1953,8 +1953,8 @@
+@@ -1970,8 +1970,8 @@
          }
        },
        "required": [
@@ -1869,7 +1877,7 @@ index 89d91df0e9..a5338d92c8 100644
          "params"
        ],
        "title": "McpServer/elicitation/requestRequest",
-@@ -1978,8 +1978,8 @@
+@@ -1995,8 +1995,8 @@
          }
        },
        "required": [
@@ -1879,7 +1887,7 @@ index 89d91df0e9..a5338d92c8 100644
          "params"
        ],
        "title": "Item/permissions/requestApprovalRequest",
-@@ -2003,8 +2003,8 @@
+@@ -2020,8 +2020,8 @@
          }
        },
        "required": [
@@ -1889,7 +1897,7 @@ index 89d91df0e9..a5338d92c8 100644
          "params"
        ],
        "title": "Item/tool/callRequest",
-@@ -2027,8 +2027,8 @@
+@@ -2044,8 +2044,8 @@
          }
        },
        "required": [
@@ -1899,7 +1907,7 @@ index 89d91df0e9..a5338d92c8 100644
          "params"
        ],
        "title": "Account/chatgptAuthTokens/refreshRequest",
-@@ -2052,15 +2052,15 @@
+@@ -2069,15 +2069,15 @@
          }
        },
        "required": [
@@ -1917,7 +1925,7 @@ index 89d91df0e9..a5338d92c8 100644
        "properties": {
          "id": {
            "$ref": "#/definitions/RequestId"
-@@ -2077,15 +2077,15 @@
+@@ -2094,15 +2094,15 @@
          }
        },
        "required": [
@@ -1935,7 +1943,7 @@ index 89d91df0e9..a5338d92c8 100644
        "properties": {
          "id": {
            "$ref": "#/definitions/RequestId"
-@@ -2102,8 +2102,8 @@
+@@ -2119,8 +2119,8 @@
          }
        },
        "required": [
@@ -1946,7 +1954,7 @@ index 89d91df0e9..a5338d92c8 100644
        ],
        "title": "ExecCommandApprovalRequest",
 diff --git a/codex-rs/app-server-protocol/schema/json/ToolRequestUserInputParams.json b/codex-rs/app-server-protocol/schema/json/ToolRequestUserInputParams.json
-index 04ee2de635..8d6ec328ac 100644
+index 04ee2de..8d6ec32 100644
 --- a/codex-rs/app-server-protocol/schema/json/ToolRequestUserInputParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/ToolRequestUserInputParams.json
 @@ -12,8 +12,8 @@
@@ -1995,7 +2003,7 @@ index 04ee2de635..8d6ec328ac 100644
    "title": "ToolRequestUserInputParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v1/InitializeParams.json b/codex-rs/app-server-protocol/schema/json/v1/InitializeParams.json
-index 2b54970c56..cbba75f1e2 100644
+index 2b54970..cbba75f 100644
 --- a/codex-rs/app-server-protocol/schema/json/v1/InitializeParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v1/InitializeParams.json
 @@ -31,7 +31,7 @@
@@ -2026,7 +2034,7 @@ index 2b54970c56..cbba75f1e2 100644
          }
        },
 diff --git a/codex-rs/app-server-protocol/schema/json/v1/InitializeResponse.json b/codex-rs/app-server-protocol/schema/json/v1/InitializeResponse.json
-index 1de65f82f4..2c10aacbfd 100644
+index 1de65f8..2c10aac 100644
 --- a/codex-rs/app-server-protocol/schema/json/v1/InitializeResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v1/InitializeResponse.json
 @@ -2,7 +2,7 @@
@@ -2066,7 +2074,7 @@ index 1de65f82f4..2c10aacbfd 100644
    "title": "InitializeResponse",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/AccountRateLimitsUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/AccountRateLimitsUpdatedNotification.json
-index 52de121908..ba627a647a 100644
+index 52de121..ba627a6 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/AccountRateLimitsUpdatedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/AccountRateLimitsUpdatedNotification.json
 @@ -193,14 +193,14 @@
@@ -2088,7 +2096,7 @@ index 52de121908..ba627a647a 100644
      "rateLimits": {
        "$ref": "#/definitions/RateLimitSnapshot"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/AccountUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/AccountUpdatedNotification.json
-index 6e944e77a6..644985e590 100644
+index 6e944e7..644985e 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/AccountUpdatedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/AccountUpdatedNotification.json
 @@ -26,7 +26,7 @@
@@ -2101,7 +2109,7 @@ index 6e944e77a6..644985e590 100644
              "chatgptAuthTokens"
            ],
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/AgentMessageDeltaNotification.json b/codex-rs/app-server-protocol/schema/json/v2/AgentMessageDeltaNotification.json
-index 09510d95cf..70b8a4ddc4 100644
+index 09510d9..70b8a4d 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/AgentMessageDeltaNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/AgentMessageDeltaNotification.json
 @@ -15,10 +15,10 @@
@@ -2119,7 +2127,7 @@ index 09510d95cf..70b8a4ddc4 100644
    "title": "AgentMessageDeltaNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/AppListUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/AppListUpdatedNotification.json
-index 46ca0f64d3..7eb7f7184b 100644
+index 46ca0f6..7eb7f71 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/AppListUpdatedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/AppListUpdatedNotification.json
 @@ -111,7 +111,7 @@
@@ -2132,7 +2140,7 @@ index 46ca0f64d3..7eb7f7184b 100644
          },
          "labels": {
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/AppsInstalledParams.json b/codex-rs/app-server-protocol/schema/json/v2/AppsInstalledParams.json
-index b5c53055bd..bed964cc36 100644
+index b5c5305..bed964c 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/AppsInstalledParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/AppsInstalledParams.json
 @@ -3,7 +3,7 @@
@@ -2145,7 +2153,7 @@ index b5c53055bd..bed964cc36 100644
      },
      "threadId": {
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/AppsInstalledResponse.json b/codex-rs/app-server-protocol/schema/json/v2/AppsInstalledResponse.json
-index b8c0855c74..3faf1a9abb 100644
+index b8c0855..3faf1a9 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/AppsInstalledResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/AppsInstalledResponse.json
 @@ -5,18 +5,18 @@
@@ -2183,7 +2191,7 @@ index b8c0855c74..3faf1a9abb 100644
        "type": "object"
      }
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/AppsListParams.json b/codex-rs/app-server-protocol/schema/json/v2/AppsListParams.json
-index 385e5ba298..5d53acebb3 100644
+index 385e5ba..5d53ace 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/AppsListParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/AppsListParams.json
 @@ -16,7 +16,7 @@
@@ -2196,7 +2204,7 @@ index 385e5ba298..5d53acebb3 100644
          "integer",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/AppsListResponse.json b/codex-rs/app-server-protocol/schema/json/v2/AppsListResponse.json
-index a6f220830c..62c4eede05 100644
+index a6f2208..62c4eed 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/AppsListResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/AppsListResponse.json
 @@ -111,7 +111,7 @@
@@ -2218,7 +2226,7 @@ index a6f220830c..62c4eede05 100644
          "string",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/AppsReadParams.json b/codex-rs/app-server-protocol/schema/json/v2/AppsReadParams.json
-index 95467a745b..9bed16d11d 100644
+index 95467a7..9bed16d 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/AppsReadParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/AppsReadParams.json
 @@ -3,7 +3,7 @@
@@ -2231,7 +2239,7 @@ index 95467a745b..9bed16d11d 100644
          "type": "string"
        },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/AppsReadResponse.json b/codex-rs/app-server-protocol/schema/json/v2/AppsReadResponse.json
-index ef59c38899..17f46b4ce4 100644
+index ef59c38..17f46b4 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/AppsReadResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/AppsReadResponse.json
 @@ -32,8 +32,8 @@
@@ -2246,7 +2254,7 @@ index ef59c38899..17f46b4ce4 100644
        "type": "object"
      },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/AuthRecoveryNotification.json b/codex-rs/app-server-protocol/schema/json/v2/AuthRecoveryNotification.json
-index c27e4a8a09..4c998a6b29 100644
+index c27e4a8..4c998a6 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/AuthRecoveryNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/AuthRecoveryNotification.json
 @@ -15,10 +15,10 @@
@@ -2264,7 +2272,7 @@ index c27e4a8a09..4c998a6b29 100644
    "title": "AuthRecoveryNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/CommandExecOutputDeltaNotification.json b/codex-rs/app-server-protocol/schema/json/v2/CommandExecOutputDeltaNotification.json
-index fff7e57d50..6861b4f7a0 100644
+index fff7e57..6861b4f 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/CommandExecOutputDeltaNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/CommandExecOutputDeltaNotification.json
 @@ -21,10 +21,10 @@
@@ -2304,7 +2312,7 @@ index fff7e57d50..6861b4f7a0 100644
    "title": "CommandExecOutputDeltaNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/CommandExecParams.json b/codex-rs/app-server-protocol/schema/json/v2/CommandExecParams.json
-index d00a0b60e5..11ff6def68 100644
+index d00a0b6..11ff6de 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/CommandExecParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/CommandExecParams.json
 @@ -2,7 +2,7 @@
@@ -2411,7 +2419,7 @@ index d00a0b60e5..11ff6def68 100644
        "type": [
          "integer",
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/CommandExecResizeParams.json b/codex-rs/app-server-protocol/schema/json/v2/CommandExecResizeParams.json
-index 57d3b6a30c..04d5e9b3bf 100644
+index 57d3b6a..04d5e9b 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/CommandExecResizeParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/CommandExecResizeParams.json
 @@ -7,19 +7,21 @@
@@ -2450,7 +2458,7 @@ index 57d3b6a30c..04d5e9b3bf 100644
      },
      "size": {
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/CommandExecResponse.json b/codex-rs/app-server-protocol/schema/json/v2/CommandExecResponse.json
-index 1bbc519238..e8abfaa02a 100644
+index 1bbc519..e8abfaa 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/CommandExecResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/CommandExecResponse.json
 @@ -18,8 +18,8 @@
@@ -2465,7 +2473,7 @@ index 1bbc519238..e8abfaa02a 100644
    "title": "CommandExecResponse",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/CommandExecTerminateParams.json b/codex-rs/app-server-protocol/schema/json/v2/CommandExecTerminateParams.json
-index 1f84877051..0b53e11512 100644
+index 1f84877..0b53e11 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/CommandExecTerminateParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/CommandExecTerminateParams.json
 @@ -3,7 +3,7 @@
@@ -2478,7 +2486,7 @@ index 1f84877051..0b53e11512 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/CommandExecWriteParams.json b/codex-rs/app-server-protocol/schema/json/v2/CommandExecWriteParams.json
-index 440f2410bf..53c55a0a16 100644
+index 440f241..53c55a0 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/CommandExecWriteParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/CommandExecWriteParams.json
 @@ -1,6 +1,6 @@
@@ -2499,7 +2507,7 @@ index 440f2410bf..53c55a0a16 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/CommandExecutionOutputDeltaNotification.json b/codex-rs/app-server-protocol/schema/json/v2/CommandExecutionOutputDeltaNotification.json
-index e4cb64a9dd..cc67197db0 100644
+index e4cb64a..cc67197 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/CommandExecutionOutputDeltaNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/CommandExecutionOutputDeltaNotification.json
 @@ -15,10 +15,10 @@
@@ -2517,7 +2525,7 @@ index e4cb64a9dd..cc67197db0 100644
    "title": "CommandExecutionOutputDeltaNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ConfigBatchWriteParams.json b/codex-rs/app-server-protocol/schema/json/v2/ConfigBatchWriteParams.json
-index 6d45995ec9..a4703a09cd 100644
+index 6d45995..a4703a0 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ConfigBatchWriteParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ConfigBatchWriteParams.json
 @@ -13,8 +13,8 @@
@@ -2541,7 +2549,7 @@ index 6d45995ec9..a4703a09cd 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ConfigReadParams.json b/codex-rs/app-server-protocol/schema/json/v2/ConfigReadParams.json
-index db38089a5d..f9702afc81 100644
+index db38089..f9702af 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ConfigReadParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ConfigReadParams.json
 @@ -2,7 +2,7 @@
@@ -2554,7 +2562,7 @@ index db38089a5d..f9702afc81 100644
          "string",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ConfigReadResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ConfigReadResponse.json
-index df0d4e3857..5893876470 100644
+index 3b74607..e4ec06f 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ConfigReadResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ConfigReadResponse.json
 @@ -2,7 +2,7 @@
@@ -2638,7 +2646,7 @@ index df0d4e3857..5893876470 100644
          },
          "browser_use": {
            "anyOf": [
-@@ -725,9 +734,9 @@
+@@ -714,9 +723,9 @@
          }
        },
        "required": [
@@ -2650,7 +2658,7 @@ index df0d4e3857..5893876470 100644
        ],
        "type": "object"
      },
-@@ -768,8 +777,8 @@
+@@ -757,8 +766,8 @@
              }
            },
            "required": [
@@ -2661,7 +2669,7 @@ index df0d4e3857..5893876470 100644
            ],
            "title": "PackagedDefaultsConfigLayerSource",
            "type": "object"
-@@ -792,9 +801,9 @@
+@@ -781,9 +790,9 @@
              }
            },
            "required": [
@@ -2673,7 +2681,7 @@ index df0d4e3857..5893876470 100644
            ],
            "title": "MdmConfigLayerSource",
            "type": "object"
-@@ -808,7 +817,7 @@
+@@ -797,7 +806,7 @@
                    "$ref": "#/definitions/AbsolutePathBuf"
                  }
                ],
@@ -2682,7 +2690,7 @@ index df0d4e3857..5893876470 100644
              },
              "type": {
                "enum": [
-@@ -819,8 +828,8 @@
+@@ -808,8 +817,8 @@
              }
            },
            "required": [
@@ -2693,7 +2701,7 @@ index df0d4e3857..5893876470 100644
            ],
            "title": "SystemConfigLayerSource",
            "type": "object"
-@@ -833,7 +842,7 @@
+@@ -822,7 +831,7 @@
                "type": "string"
              },
              "name": {
@@ -2702,7 +2710,7 @@ index df0d4e3857..5893876470 100644
                "type": "string"
              },
              "type": {
-@@ -845,15 +854,15 @@
+@@ -834,15 +843,15 @@
              }
            },
            "required": [
@@ -2721,7 +2729,7 @@ index df0d4e3857..5893876470 100644
            "properties": {
              "file": {
                "allOf": [
-@@ -861,10 +870,10 @@
+@@ -850,10 +859,10 @@
                    "$ref": "#/definitions/AbsolutePathBuf"
                  }
                ],
@@ -2734,7 +2742,7 @@ index df0d4e3857..5893876470 100644
                "type": [
                  "string",
                  "null"
-@@ -879,14 +888,14 @@
+@@ -868,14 +877,14 @@
              }
            },
            "required": [
@@ -2752,7 +2760,7 @@ index df0d4e3857..5893876470 100644
            "properties": {
              "dotCodexFolder": {
                "$ref": "#/definitions/AbsolutePathBuf"
-@@ -900,8 +909,8 @@
+@@ -889,8 +898,8 @@
              }
            },
            "required": [
@@ -2763,7 +2771,7 @@ index df0d4e3857..5893876470 100644
            ],
            "title": "ProjectConfigLayerSource",
            "type": "object"
-@@ -924,7 +933,7 @@
+@@ -913,7 +922,7 @@
            "type": "object"
          },
          {
@@ -2772,7 +2780,7 @@ index df0d4e3857..5893876470 100644
            "properties": {
              "file": {
                "$ref": "#/definitions/AbsolutePathBuf"
-@@ -938,8 +947,8 @@
+@@ -927,8 +936,8 @@
              }
            },
            "required": [
@@ -2783,7 +2791,7 @@ index df0d4e3857..5893876470 100644
            ],
            "title": "LegacyManagedConfigTomlFromFileConfigLayerSource",
            "type": "object"
-@@ -989,7 +998,7 @@
+@@ -978,7 +987,7 @@
        "type": "string"
      },
      "ReasoningSummary": {
@@ -2792,7 +2800,7 @@ index df0d4e3857..5893876470 100644
        "oneOf": [
          {
            "enum": [
-@@ -1082,7 +1091,7 @@
+@@ -1071,7 +1080,7 @@
        "type": "object"
      },
      "Verbosity": {
@@ -2801,178 +2809,8 @@ index df0d4e3857..5893876470 100644
        "enum": [
          "low",
          "medium",
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ConfigRequirementsReadResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ConfigRequirementsReadResponse.json
-index 5a6cc34788..9c85602e82 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ConfigRequirementsReadResponse.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ConfigRequirementsReadResponse.json
-@@ -22,8 +22,8 @@
-         }
-       },
-       "required": [
--        "domains",
--        "enabled"
-+        "enabled",
-+        "domains"
-       ],
-       "type": "object"
-     },
-@@ -121,9 +121,9 @@
-                 }
-               },
-               "required": [
--                "mcp_elicitations",
-+                "sandbox_approval",
-                 "rules",
--                "sandbox_approval"
-+                "mcp_elicitations"
-               ],
-               "type": "object"
-             }
-@@ -398,9 +398,9 @@
-         }
-       },
-       "required": [
--        "access",
-+        "publisherName",
-         "productName",
--        "publisherName"
-+        "access"
-       ],
-       "type": "object"
-     },
-@@ -475,7 +475,7 @@
-           ]
-         },
-         "allowedLoginMethods": {
--          "description": "Effective login methods after managed, forced-login, and workspace restrictions. An empty list permits no login method. Older servers may omit this field.",
-+          "description": "Effective login methods after managed, forced-login, and workspace restrictions.\nAn empty list permits no login method. Older servers may omit this field.",
-           "items": {
-             "$ref": "#/definitions/ForcedLoginMethod"
-           },
-@@ -678,9 +678,9 @@
-         {
-           "properties": {
-             "additionalContextLimit": {
--              "description": "Approximate token threshold for spilling this hook's `additionalContext` to disk. `null` uses 2,500 tokens; `0` disables spilling for this hook. The threshold is evaluated against the original context; a spilled preview also includes recovery metadata.",
-+              "description": "Approximate token threshold for spilling this hook's `additionalContext` to disk.\n`null` uses 2,500 tokens; `0` disables spilling for this hook. The threshold is\nevaluated against the original context; a spilled preview also includes recovery\nmetadata.",
-               "format": "uint",
--              "minimum": 0.0,
-+              "minimum": 0,
-               "type": [
-                 "integer",
-                 "null"
-@@ -706,7 +706,7 @@
-             },
-             "timeoutSec": {
-               "format": "uint64",
--              "minimum": 0.0,
-+              "minimum": 0,
-               "type": [
-                 "integer",
-                 "null"
-@@ -721,9 +721,9 @@
-             }
-           },
-           "required": [
--            "async",
-+            "type",
-             "command",
--            "type"
-+            "async"
-           ],
-           "title": "CommandConfiguredHookHandler",
-           "type": "object"
-@@ -745,7 +745,7 @@
-             },
-             "timeoutSec": {
-               "format": "uint64",
--              "minimum": 0.0,
-+              "minimum": 0,
-               "type": [
-                 "integer",
-                 "null"
-@@ -763,10 +763,10 @@
-             }
-           },
-           "required": [
--            "input",
-+            "type",
-             "server",
-             "tool",
--            "type"
-+            "input"
-           ],
-           "title": "McpToolConfiguredHookHandler",
-           "type": "object"
-@@ -961,16 +961,16 @@
-         }
-       },
-       "required": [
-+        "PreToolUse",
-         "PermissionRequest",
--        "PostCompact",
-         "PostToolUse",
-         "PreCompact",
--        "PreToolUse",
-+        "PostCompact",
-         "SessionStart",
--        "Stop",
-+        "UserPromptSubmit",
-         "SubagentStart",
-         "SubagentStop",
--        "UserPromptSubmit"
-+        "Stop"
-       ],
-       "type": "object"
-     },
-@@ -1070,14 +1070,15 @@
-         },
-         "httpPort": {
-           "format": "uint16",
--          "minimum": 0.0,
-+          "maximum": 65535,
-+          "minimum": 0,
-           "type": [
-             "integer",
-             "null"
-           ]
-         },
-         "managedAllowedDomainsOnly": {
--          "description": "When true, only managed allowlist entries are respected while managed network enforcement is active.",
-+          "description": "When true, only managed allowlist entries are respected while managed\nnetwork enforcement is active.",
-           "type": [
-             "boolean",
-             "null"
-@@ -1095,7 +1096,8 @@
-         },
-         "socksPort": {
-           "format": "uint16",
--          "minimum": 0.0,
-+          "maximum": 65535,
-+          "minimum": 0,
-           "type": [
-             "integer",
-             "null"
-@@ -1385,7 +1387,7 @@
-       "properties": {
-         "max_bytes": {
-           "format": "uint",
--          "minimum": 0.0,
-+          "minimum": 0,
-           "type": "integer"
-         }
-       },
-@@ -1460,7 +1462,7 @@
-     },
-     "supportsIndependentSpeedModes": {
-       "default": null,
--      "description": "Whether Fast and Ultra Fast requirements are enforced independently. Older servers omit this field and use Fast mode as a shared speed gate.",
-+      "description": "Whether Fast and Ultra Fast requirements are enforced independently.\nOlder servers omit this field and use Fast mode as a shared speed gate.",
-       "type": [
-         "boolean",
-         "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ConfigValueWriteParams.json b/codex-rs/app-server-protocol/schema/json/v2/ConfigValueWriteParams.json
-index 000c55a830..674c0d6889 100644
+index 000c55a..674c0d6 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ConfigValueWriteParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ConfigValueWriteParams.json
 @@ -33,8 +33,8 @@
@@ -2987,7 +2825,7 @@ index 000c55a830..674c0d6889 100644
    "title": "ConfigValueWriteParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ConfigWarningNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ConfigWarningNotification.json
-index c89e42a2b4..a9cf79b539 100644
+index c89e42a..a9cf79b 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ConfigWarningNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ConfigWarningNotification.json
 @@ -6,19 +6,19 @@
@@ -3026,7 +2864,7 @@ index c89e42a2b4..a9cf79b539 100644
        "type": "object"
      }
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ConfigWriteResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ConfigWriteResponse.json
-index 3ea3a5f818..3951bedccc 100644
+index 3ea3a5f..3951bed 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ConfigWriteResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ConfigWriteResponse.json
 @@ -2,7 +2,7 @@
@@ -3196,7 +3034,7 @@ index 3ea3a5f818..3951bedccc 100644
    "title": "ConfigWriteResponse",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ConsumeAccountRateLimitResetCreditParams.json b/codex-rs/app-server-protocol/schema/json/v2/ConsumeAccountRateLimitResetCreditParams.json
-index 3d9d2c1e98..10c964a3f4 100644
+index 3d9d2c1..10c964a 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ConsumeAccountRateLimitResetCreditParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ConsumeAccountRateLimitResetCreditParams.json
 @@ -2,14 +2,14 @@
@@ -3217,7 +3055,7 @@ index 3d9d2c1e98..10c964a3f4 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/EnvironmentConnectionNotification.json b/codex-rs/app-server-protocol/schema/json/v2/EnvironmentConnectionNotification.json
-index 3da031b621..8a005c55ed 100644
+index 3da031b..8a005c5 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/EnvironmentConnectionNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/EnvironmentConnectionNotification.json
 @@ -9,8 +9,8 @@
@@ -3232,7 +3070,7 @@ index 3da031b621..8a005c55ed 100644
    "title": "EnvironmentConnectionNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ErrorNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ErrorNotification.json
-index 22025a910b..818204d11e 100644
+index 22025a9..818204d 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ErrorNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ErrorNotification.json
 @@ -43,7 +43,8 @@
@@ -3306,7 +3144,7 @@ index 22025a910b..818204d11e 100644
    "title": "ErrorNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ExperimentalFeatureEnablementSetParams.json b/codex-rs/app-server-protocol/schema/json/v2/ExperimentalFeatureEnablementSetParams.json
-index 9d6bcec932..9b36f49854 100644
+index 9d6bcec..9b36f49 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ExperimentalFeatureEnablementSetParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ExperimentalFeatureEnablementSetParams.json
 @@ -5,7 +5,7 @@
@@ -3319,7 +3157,7 @@ index 9d6bcec932..9b36f49854 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ExperimentalFeatureListParams.json b/codex-rs/app-server-protocol/schema/json/v2/ExperimentalFeatureListParams.json
-index 13fa2efb98..089097e328 100644
+index 13fa2ef..089097e 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ExperimentalFeatureListParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ExperimentalFeatureListParams.json
 @@ -11,14 +11,14 @@
@@ -3340,7 +3178,7 @@ index 13fa2efb98..089097e328 100644
          "string",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ExperimentalFeatureListResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ExperimentalFeatureListResponse.json
-index 25398fc0ea..9f2f5f991b 100644
+index 25398fc..9f2f5f9 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ExperimentalFeatureListResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ExperimentalFeatureListResponse.json
 @@ -4,7 +4,7 @@
@@ -3393,7 +3231,7 @@ index 25398fc0ea..9f2f5f991b 100644
          "string",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigDetectParams.json b/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigDetectParams.json
-index f226823ead..513e7995e5 100644
+index f226823..513e799 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigDetectParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigDetectParams.json
 @@ -18,7 +18,7 @@
@@ -3424,7 +3262,7 @@ index f226823ead..513e7995e5 100644
          "string",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigDetectResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigDetectResponse.json
-index b328531e97..8f4161fe96 100644
+index b328531..8f4161f 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigDetectResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigDetectResponse.json
 @@ -39,8 +39,8 @@
@@ -3459,7 +3297,7 @@ index b328531e97..8f4161fe96 100644
        "type": "object"
      },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportCompletedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportCompletedNotification.json
-index ee6902e391..ae7c0f373f 100644
+index ee6902e..ae7c0f3 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportCompletedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportCompletedNotification.json
 @@ -38,8 +38,8 @@
@@ -3485,7 +3323,7 @@ index ee6902e391..ae7c0f373f 100644
        "type": "object"
      },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportHistoriesReadResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportHistoriesReadResponse.json
-index 16353fd716..81f0655def 100644
+index 16353fd..81f0655 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportHistoriesReadResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportHistoriesReadResponse.json
 @@ -30,10 +30,10 @@
@@ -3533,7 +3371,7 @@ index 16353fd716..81f0655def 100644
    "title": "ExternalAgentConfigImportHistoriesReadResponse",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportHistoryRecordParams.json b/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportHistoryRecordParams.json
-index 7b8166464a..272bf4c431 100644
+index 7b81664..272bf4c 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportHistoryRecordParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportHistoryRecordParams.json
 @@ -57,9 +57,9 @@
@@ -3570,7 +3408,7 @@ index 7b8166464a..272bf4c431 100644
    "title": "ExternalAgentConfigImportHistoryRecordParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportParams.json b/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportParams.json
-index 41c0d42148..dbbec5c732 100644
+index 41c0d42..dbbec5c 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportParams.json
 @@ -39,8 +39,8 @@
@@ -3613,7 +3451,7 @@ index 41c0d42148..dbbec5c732 100644
          "string",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportProgressNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportProgressNotification.json
-index 35e7bd43d9..ecee0d4347 100644
+index 35e7bd4..ecee0d4 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportProgressNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ExternalAgentConfigImportProgressNotification.json
 @@ -38,8 +38,8 @@
@@ -3639,7 +3477,7 @@ index 35e7bd43d9..ecee0d4347 100644
        "type": "object"
      },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/FeedbackSaveParams.json b/codex-rs/app-server-protocol/schema/json/v2/FeedbackSaveParams.json
-index 62132f7bd7..168743940e 100644
+index 62132f7..1687439 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/FeedbackSaveParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/FeedbackSaveParams.json
 @@ -33,7 +33,7 @@
@@ -3652,7 +3490,7 @@ index 62132f7bd7..168743940e 100644
      "tags": {
        "additionalProperties": {
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/FeedbackUploadResponse.json b/codex-rs/app-server-protocol/schema/json/v2/FeedbackUploadResponse.json
-index 06af26787b..2ba6b12f14 100644
+index 06af267..2ba6b12 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/FeedbackUploadResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/FeedbackUploadResponse.json
 @@ -3,7 +3,7 @@
@@ -3665,7 +3503,7 @@ index 06af26787b..2ba6b12f14 100644
          "string",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/FileChangeOutputDeltaNotification.json b/codex-rs/app-server-protocol/schema/json/v2/FileChangeOutputDeltaNotification.json
-index 97d617ea4c..7e6295d6b9 100644
+index 97d617e..7e6295d 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/FileChangeOutputDeltaNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/FileChangeOutputDeltaNotification.json
 @@ -16,10 +16,10 @@
@@ -3683,7 +3521,7 @@ index 97d617ea4c..7e6295d6b9 100644
    "title": "FileChangeOutputDeltaNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/FileChangePatchUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/FileChangePatchUpdatedNotification.json
-index 0ae44aa961..c0fd8c2497 100644
+index 0ae44aa..c0fd8c2 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/FileChangePatchUpdatedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/FileChangePatchUpdatedNotification.json
 @@ -14,9 +14,9 @@
@@ -3713,7 +3551,7 @@ index 0ae44aa961..c0fd8c2497 100644
    "title": "FileChangePatchUpdatedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/FsChangedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/FsChangedNotification.json
-index cfb9f4e5ba..5f957743f9 100644
+index cfb9f4e..5f95774 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/FsChangedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/FsChangedNotification.json
 @@ -2,7 +2,7 @@
@@ -3737,7 +3575,7 @@ index cfb9f4e5ba..5f957743f9 100644
    "title": "FsChangedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/FsCopyParams.json b/codex-rs/app-server-protocol/schema/json/v2/FsCopyParams.json
-index 2994fcac81..84b9a2856c 100644
+index 2994fca..84b9a28 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/FsCopyParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/FsCopyParams.json
 @@ -2,7 +2,7 @@
@@ -3761,7 +3599,7 @@ index 2994fcac81..84b9a2856c 100644
    "title": "FsCopyParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/FsCreateDirectoryParams.json b/codex-rs/app-server-protocol/schema/json/v2/FsCreateDirectoryParams.json
-index a1ac4a8dc5..7da8cf8573 100644
+index a1ac4a8..7da8cf8 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/FsCreateDirectoryParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/FsCreateDirectoryParams.json
 @@ -2,7 +2,7 @@
@@ -3774,7 +3612,7 @@ index a1ac4a8dc5..7da8cf8573 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/FsGetMetadataParams.json b/codex-rs/app-server-protocol/schema/json/v2/FsGetMetadataParams.json
-index c70287493c..ebb4e9e444 100644
+index c702874..ebb4e9e 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/FsGetMetadataParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/FsGetMetadataParams.json
 @@ -2,7 +2,7 @@
@@ -3787,10 +3625,19 @@ index c70287493c..ebb4e9e444 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/FsGetMetadataResponse.json b/codex-rs/app-server-protocol/schema/json/v2/FsGetMetadataResponse.json
-index 82481f579e..3ca802e471 100644
+index cb93304..d49bef2 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/FsGetMetadataResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/FsGetMetadataResponse.json
-@@ -26,10 +26,10 @@
+@@ -27,7 +27,7 @@
+     "sizeBytes": {
+       "description": "Size in bytes if the path resolves to a regular file, otherwise null. Older servers omit this field.",
+       "format": "uint64",
+-      "minimum": 0.0,
++      "minimum": 0,
+       "type": [
+         "integer",
+         "null"
+@@ -35,10 +35,10 @@
      }
    },
    "required": [
@@ -3803,7 +3650,7 @@ index 82481f579e..3ca802e471 100644
    ],
    "title": "FsGetMetadataResponse",
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/FsReadDirectoryParams.json b/codex-rs/app-server-protocol/schema/json/v2/FsReadDirectoryParams.json
-index e531fe9f03..c78197a51e 100644
+index e531fe9..c78197a 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/FsReadDirectoryParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/FsReadDirectoryParams.json
 @@ -2,7 +2,7 @@
@@ -3816,7 +3663,7 @@ index e531fe9f03..c78197a51e 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/FsReadFileParams.json b/codex-rs/app-server-protocol/schema/json/v2/FsReadFileParams.json
-index e1df6018c1..aa028bba1b 100644
+index e1df601..aa028bb 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/FsReadFileParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/FsReadFileParams.json
 @@ -2,7 +2,7 @@
@@ -3829,7 +3676,7 @@ index e1df6018c1..aa028bba1b 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/FsRemoveParams.json b/codex-rs/app-server-protocol/schema/json/v2/FsRemoveParams.json
-index d6289d46d0..64d2182611 100644
+index d6289d4..64d2182 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/FsRemoveParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/FsRemoveParams.json
 @@ -2,7 +2,7 @@
@@ -3842,7 +3689,7 @@ index d6289d46d0..64d2182611 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/FsWatchParams.json b/codex-rs/app-server-protocol/schema/json/v2/FsWatchParams.json
-index 29a1ceea14..303be59640 100644
+index 29a1cee..303be59 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/FsWatchParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/FsWatchParams.json
 @@ -2,7 +2,7 @@
@@ -3866,7 +3713,7 @@ index 29a1ceea14..303be59640 100644
    "title": "FsWatchParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/FsWatchResponse.json b/codex-rs/app-server-protocol/schema/json/v2/FsWatchResponse.json
-index abc7d466bb..15fffc85b7 100644
+index abc7d46..15fffc8 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/FsWatchResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/FsWatchResponse.json
 @@ -2,7 +2,7 @@
@@ -3879,7 +3726,7 @@ index abc7d466bb..15fffc85b7 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/FsWriteFileParams.json b/codex-rs/app-server-protocol/schema/json/v2/FsWriteFileParams.json
-index e1b5eabd98..ee82855bb9 100644
+index e1b5eab..ee82855 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/FsWriteFileParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/FsWriteFileParams.json
 @@ -2,7 +2,7 @@
@@ -3903,7 +3750,7 @@ index e1b5eabd98..ee82855bb9 100644
    "title": "FsWriteFileParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/GetAccountParams.json b/codex-rs/app-server-protocol/schema/json/v2/GetAccountParams.json
-index 445e90c101..b1bd1cc5e5 100644
+index 445e90c..b1bd1cc 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/GetAccountParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/GetAccountParams.json
 @@ -2,7 +2,7 @@
@@ -3916,7 +3763,7 @@ index 445e90c101..b1bd1cc5e5 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/GetAccountRateLimitsResponse.json b/codex-rs/app-server-protocol/schema/json/v2/GetAccountRateLimitsResponse.json
-index a37e7bea52..e9c6c85d41 100644
+index a37e7be..e9c6c85 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/GetAccountRateLimitsResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/GetAccountRateLimitsResponse.json
 @@ -98,10 +98,10 @@
@@ -3972,7 +3819,7 @@ index a37e7bea52..e9c6c85d41 100644
      "rateLimits": {
        "allOf": [
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/GetAccountResponse.json b/codex-rs/app-server-protocol/schema/json/v2/GetAccountResponse.json
-index fe91f91b70..c447979248 100644
+index fe91f91..c447979 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/GetAccountResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/GetAccountResponse.json
 @@ -46,9 +46,9 @@
@@ -4000,7 +3847,7 @@ index fe91f91b70..c447979248 100644
        "type": "object"
      }
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/GetAccountTokenUsageResponse.json b/codex-rs/app-server-protocol/schema/json/v2/GetAccountTokenUsageResponse.json
-index dbfafb5dac..887df2be0e 100644
+index dbfafb5..887df2b 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/GetAccountTokenUsageResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/GetAccountTokenUsageResponse.json
 @@ -89,9 +89,9 @@
@@ -4016,7 +3863,7 @@ index dbfafb5dac..887df2be0e 100644
        "type": "object"
      },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/GetWorkspaceMessagesResponse.json b/codex-rs/app-server-protocol/schema/json/v2/GetWorkspaceMessagesResponse.json
-index 4d1246a1b2..66cce6df17 100644
+index 4d1246a..66cce6d 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/GetWorkspaceMessagesResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/GetWorkspaceMessagesResponse.json
 @@ -30,9 +30,9 @@
@@ -4032,7 +3879,7 @@ index 4d1246a1b2..66cce6df17 100644
        "type": "object"
      },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/GuardianWarningNotification.json b/codex-rs/app-server-protocol/schema/json/v2/GuardianWarningNotification.json
-index 5a4ef82f0a..7058d0a573 100644
+index 5a4ef82..7058d0a 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/GuardianWarningNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/GuardianWarningNotification.json
 @@ -11,8 +11,8 @@
@@ -4047,7 +3894,7 @@ index 5a4ef82f0a..7058d0a573 100644
    "title": "GuardianWarningNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/HookCompletedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/HookCompletedNotification.json
-index 5cdca32967..0026f47789 100644
+index 5cdca32..0026f47 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/HookCompletedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/HookCompletedNotification.json
 @@ -138,16 +138,16 @@
@@ -4084,7 +3931,7 @@ index 5cdca32967..0026f47789 100644
    "title": "HookCompletedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/HookStartedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/HookStartedNotification.json
-index e44628c5ed..077ced8615 100644
+index e44628c..077ced8 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/HookStartedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/HookStartedNotification.json
 @@ -138,16 +138,16 @@
@@ -4121,7 +3968,7 @@ index e44628c5ed..077ced8615 100644
    "title": "HookStartedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/HooksListResponse.json b/codex-rs/app-server-protocol/schema/json/v2/HooksListResponse.json
-index 286201cec5..f18d9791da 100644
+index cfc9ac2..08f5353 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/HooksListResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/HooksListResponse.json
 @@ -2,7 +2,7 @@
@@ -4159,8 +4006,8 @@ index 286201cec5..f18d9791da 100644
        ],
        "properties": {
          "additionalContextLimit": {
--          "description": "Configured `additionalContext` spill threshold. `null` uses 2,500 tokens; `0` disables spilling.",
-+          "description": "Configured `additionalContext` spill threshold.\n`null` uses 2,500 tokens; `0` disables spilling.",
+-          "description": "Configured `additionalContext` spill threshold. `null` uses 2,500 approximate tokens. Only command hooks support `0` (no spill) or values above 10,000.",
++          "description": "Configured `additionalContext` spill threshold.\n`null` uses 2,500 approximate tokens. Only command hooks support `0` (no spill) or values above 10,000.",
            "format": "uint",
 -          "minimum": 0.0,
 +          "minimum": 0,
@@ -4211,7 +4058,7 @@ index 286201cec5..f18d9791da 100644
        "type": "object"
      }
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewCompletedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewCompletedNotification.json
-index 03e9c80dcb..753350f83c 100644
+index 03e9c80..753350f 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewCompletedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewCompletedNotification.json
 @@ -2,7 +2,7 @@
@@ -4417,7 +4264,7 @@ index 03e9c80dcb..753350f83c 100644
    "title": "ItemGuardianApprovalReviewCompletedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewStartedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewStartedNotification.json
-index d92a9eb203..4d6e7bb21d 100644
+index d92a9eb..4d6e7bb 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewStartedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewStartedNotification.json
 @@ -2,7 +2,7 @@
@@ -4620,98 +4467,8 @@ index d92a9eb203..4d6e7bb21d 100644
    ],
    "title": "ItemGuardianApprovalReviewStartedNotification",
    "type": "object"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ListMcpServerStatusParams.json b/codex-rs/app-server-protocol/schema/json/v2/ListMcpServerStatusParams.json
-index 59d4ef8768..dbfc68812e 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ListMcpServerStatusParams.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ListMcpServerStatusParams.json
-@@ -26,7 +26,7 @@
-           "type": "null"
-         }
-       ],
--      "description": "Controls how much MCP inventory data to fetch for each server. Defaults to `Full` when omitted."
-+      "description": "Controls how much MCP inventory data to fetch for each server.\nDefaults to `Full` when omitted."
-     },
-     "environmentId": {
-       "description": "Select this environment's registration. Requires `serverName` and `threadId`. When omitted, a named request uses the same server as older clients.",
-@@ -38,7 +38,7 @@
-     "limit": {
-       "description": "Optional page size; defaults to a server-defined value.",
-       "format": "uint32",
--      "minimum": 0.0,
-+      "minimum": 0,
-       "type": [
-         "integer",
-         "null"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ListMcpServerStatusResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ListMcpServerStatusResponse.json
-index 497c6361a2..2bb8518049 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ListMcpServerStatusResponse.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ListMcpServerStatusResponse.json
-@@ -77,7 +77,7 @@
-           ]
-         },
-         "httpOrigin": {
--          "description": "HTTP origin of the effective configured endpoint, including plugin servers. Excludes credentials, path, query, and fragment; null for non-HTTP transports.",
-+          "description": "HTTP origin of the effective configured endpoint, including plugin servers.\nExcludes credentials, path, query, and fragment; null for non-HTTP transports.",
-           "type": [
-             "string",
-             "null"
-@@ -138,7 +138,7 @@
-           "type": "object"
-         },
-         "toolsError": {
--          "description": "Tool discovery failed and no catalog was returned. Null when a catalog is returned, including cached or empty catalogs.",
-+          "description": "Tool discovery failed and no catalog was returned.\nNull when a catalog is returned, including cached or empty catalogs.",
-           "type": [
-             "string",
-             "null"
-@@ -146,11 +146,11 @@
-         }
-       },
-       "required": [
--        "authStatus",
-         "name",
--        "resourceTemplates",
-+        "tools",
-         "resources",
--        "tools"
-+        "resourceTemplates",
-+        "authStatus"
-       ],
-       "type": "object"
-     },
-@@ -234,8 +234,8 @@
-         }
-       },
-       "required": [
--        "name",
--        "uriTemplate"
-+        "uriTemplate",
-+        "name"
-       ],
-       "type": "object"
-     },
-@@ -270,8 +270,8 @@
-         }
-       },
-       "required": [
--        "inputSchema",
--        "name"
-+        "name",
-+        "inputSchema"
-       ],
-       "type": "object"
-     }
-@@ -284,7 +284,7 @@
-       "type": "array"
-     },
-     "nextCursor": {
--      "description": "Opaque cursor to pass to the next call to continue after the last item. If None, there are no more items to return.",
-+      "description": "Opaque cursor to pass to the next call to continue after the last item.\nIf None, there are no more items to return.",
-       "type": [
-         "string",
-         "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/LoginAccountParams.json b/codex-rs/app-server-protocol/schema/json/v2/LoginAccountParams.json
-index 1a7a4c6d19..2f5de18ffd 100644
+index 1a7a4c6..2f5de18 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/LoginAccountParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/LoginAccountParams.json
 @@ -31,8 +31,8 @@
@@ -4785,7 +4542,7 @@ index 1a7a4c6d19..2f5de18ffd 100644
        "title": "AmazonBedrockAccessKeysv2::LoginAccountParams",
        "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/LoginAccountResponse.json b/codex-rs/app-server-protocol/schema/json/v2/LoginAccountResponse.json
-index 802440d637..8d684b60e9 100644
+index 802440d..8d684b6 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/LoginAccountResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/LoginAccountResponse.json
 @@ -35,9 +35,9 @@
@@ -4815,7 +4572,7 @@ index 802440d637..8d684b60e9 100644
        "title": "ChatgptDeviceCodev2::LoginAccountResponse",
        "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/MarketplaceAddResponse.json b/codex-rs/app-server-protocol/schema/json/v2/MarketplaceAddResponse.json
-index d00db0d6be..6e829cf7c7 100644
+index d00db0d..6e829cf 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/MarketplaceAddResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/MarketplaceAddResponse.json
 @@ -2,7 +2,7 @@
@@ -4840,7 +4597,7 @@ index d00db0d6be..6e829cf7c7 100644
    "title": "MarketplaceAddResponse",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/MarketplaceRemoveResponse.json b/codex-rs/app-server-protocol/schema/json/v2/MarketplaceRemoveResponse.json
-index ae4945078a..cafc88f271 100644
+index ae49450..cafc88f 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/MarketplaceRemoveResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/MarketplaceRemoveResponse.json
 @@ -2,7 +2,7 @@
@@ -4853,7 +4610,7 @@ index ae4945078a..cafc88f271 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/MarketplaceUpgradeResponse.json b/codex-rs/app-server-protocol/schema/json/v2/MarketplaceUpgradeResponse.json
-index 6788241632..0765758a74 100644
+index 6788241..0765758 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/MarketplaceUpgradeResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/MarketplaceUpgradeResponse.json
 @@ -2,7 +2,7 @@
@@ -4878,7 +4635,7 @@ index 6788241632..0765758a74 100644
    "title": "MarketplaceUpgradeResponse",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/McpResourceReadResponse.json b/codex-rs/app-server-protocol/schema/json/v2/McpResourceReadResponse.json
-index 99060ef873..1ad45f9cf7 100644
+index 99060ef..1ad45f9 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/McpResourceReadResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/McpResourceReadResponse.json
 @@ -21,8 +21,8 @@
@@ -4904,7 +4661,7 @@ index 99060ef873..1ad45f9cf7 100644
            "type": "object"
          }
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/McpServerEventStreamNotification.json b/codex-rs/app-server-protocol/schema/json/v2/McpServerEventStreamNotification.json
-index 2b65bda01c..837b9ecedb 100644
+index 2b65bda..837b9ec 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/McpServerEventStreamNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/McpServerEventStreamNotification.json
 @@ -24,8 +24,8 @@
@@ -4919,7 +4676,7 @@ index 2b65bda01c..837b9ecedb 100644
    "title": "McpServerEventStreamNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/McpServerOauthLoginResponse.json b/codex-rs/app-server-protocol/schema/json/v2/McpServerOauthLoginResponse.json
-index 7672a53739..3fb0cc6bd0 100644
+index 7672a53..3fb0cc6 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/McpServerOauthLoginResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/McpServerOauthLoginResponse.json
 @@ -6,7 +6,7 @@
@@ -4931,8 +4688,21 @@ index 7672a53739..3fb0cc6bd0 100644
        "type": [
          "string",
          "null"
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/McpServerStatusUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/McpServerStatusUpdatedNotification.json
+index 5c09f81..7c942b1 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/McpServerStatusUpdatedNotification.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/McpServerStatusUpdatedNotification.json
+@@ -21,7 +21,7 @@
+     "durationMs": {
+       "description": "Elapsed startup time for a measured attempt. Older servers omit this field.",
+       "format": "uint64",
+-      "minimum": 0.0,
++      "minimum": 0,
+       "type": [
+         "integer",
+         "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/McpServerToolCallParams.json b/codex-rs/app-server-protocol/schema/json/v2/McpServerToolCallParams.json
-index 7508548031..2483a848af 100644
+index 7508548..2483a84 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/McpServerToolCallParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/McpServerToolCallParams.json
 @@ -21,8 +21,8 @@
@@ -4946,7 +4716,7 @@ index 7508548031..2483a848af 100644
    ],
    "title": "McpServerToolCallParams",
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/McpToolCallProgressNotification.json b/codex-rs/app-server-protocol/schema/json/v2/McpToolCallProgressNotification.json
-index 419cab74a3..bc5a89da91 100644
+index 419cab7..bc5a89d 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/McpToolCallProgressNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/McpToolCallProgressNotification.json
 @@ -15,10 +15,10 @@
@@ -4964,7 +4734,7 @@ index 419cab74a3..bc5a89da91 100644
    "title": "McpToolCallProgressNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ModelListParams.json b/codex-rs/app-server-protocol/schema/json/v2/ModelListParams.json
-index 3ededed842..9628e6b468 100644
+index 3ededed..9628e6b 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ModelListParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ModelListParams.json
 @@ -18,7 +18,7 @@
@@ -4977,7 +4747,7 @@ index 3ededed842..9628e6b468 100644
          "integer",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ModelListResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ModelListResponse.json
-index b49d3dbf9d..d94b104830 100644
+index b49d3db..d94b104 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ModelListResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ModelListResponse.json
 @@ -2,7 +2,7 @@
@@ -5043,7 +4813,7 @@ index b49d3dbf9d..d94b104830 100644
          "string",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ModelProviderError.json b/codex-rs/app-server-protocol/schema/json/v2/ModelProviderError.json
-index e479bd5509..1a77856845 100644
+index e479bd5..1a77856 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ModelProviderError.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ModelProviderError.json
 @@ -19,9 +19,9 @@
@@ -5082,7 +4852,7 @@ index e479bd5509..1a77856845 100644
        "title": "ModelProviderPolicyConflictv2::ModelProviderError",
        "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ModelReroutedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ModelReroutedNotification.json
-index b9bcc491b0..b52a3704f7 100644
+index b9bcc49..b52a370 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ModelReroutedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ModelReroutedNotification.json
 @@ -26,11 +26,11 @@
@@ -5101,7 +4871,7 @@ index b9bcc491b0..b52a3704f7 100644
    "title": "ModelReroutedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ModelSafetyBufferingUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ModelSafetyBufferingUpdatedNotification.json
-index ab542b6399..81583a64b7 100644
+index ab542b6..81583a6 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ModelSafetyBufferingUpdatedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ModelSafetyBufferingUpdatedNotification.json
 @@ -33,12 +33,12 @@
@@ -5122,7 +4892,7 @@ index ab542b6399..81583a64b7 100644
    "title": "ModelSafetyBufferingUpdatedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/NullableGetAccountRateLimitsParams.json b/codex-rs/app-server-protocol/schema/json/v2/NullableGetAccountRateLimitsParams.json
-index a163934d64..b90bd45202 100644
+index a163934..b90bd45 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/NullableGetAccountRateLimitsParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/NullableGetAccountRateLimitsParams.json
 @@ -13,11 +13,11 @@
@@ -5140,7 +4910,7 @@ index a163934d64..b90bd45202 100644
          }
        },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/PermissionProfileListParams.json b/codex-rs/app-server-protocol/schema/json/v2/PermissionProfileListParams.json
-index 402dab6221..9400b0f70c 100644
+index 402dab6..9400b0f 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/PermissionProfileListParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/PermissionProfileListParams.json
 @@ -18,7 +18,7 @@
@@ -5153,7 +4923,7 @@ index 402dab6221..9400b0f70c 100644
          "integer",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/PermissionProfileListResponse.json b/codex-rs/app-server-protocol/schema/json/v2/PermissionProfileListResponse.json
-index 1027b9c5a0..a561baa745 100644
+index 1027b9c..a561baa 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/PermissionProfileListResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/PermissionProfileListResponse.json
 @@ -20,8 +20,8 @@
@@ -5177,7 +4947,7 @@ index 1027b9c5a0..a561baa745 100644
          "string",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/PlanDeltaNotification.json b/codex-rs/app-server-protocol/schema/json/v2/PlanDeltaNotification.json
-index 6446392626..a8f94e8603 100644
+index 6446392..a8f94e8 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/PlanDeltaNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/PlanDeltaNotification.json
 @@ -1,6 +1,6 @@
@@ -5203,7 +4973,7 @@ index 6446392626..a8f94e8603 100644
    "title": "PlanDeltaNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/PluginInstallParams.json b/codex-rs/app-server-protocol/schema/json/v2/PluginInstallParams.json
-index 9dae6eb1db..85ada2aa56 100644
+index 9dae6eb..85ada2a 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/PluginInstallParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/PluginInstallParams.json
 @@ -2,7 +2,7 @@
@@ -5216,7 +4986,7 @@ index 9dae6eb1db..85ada2aa56 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/PluginInstallResponse.json b/codex-rs/app-server-protocol/schema/json/v2/PluginInstallResponse.json
-index c9b4f6caf0..562eba001b 100644
+index c9b4f6c..562eba0 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/PluginInstallResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/PluginInstallResponse.json
 @@ -55,8 +55,8 @@
@@ -5231,7 +5001,7 @@ index c9b4f6caf0..562eba001b 100644
    "title": "PluginInstallResponse",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/PluginInstalledParams.json b/codex-rs/app-server-protocol/schema/json/v2/PluginInstalledParams.json
-index f3ec95a5da..f138f5ad80 100644
+index f3ec95a..f138f5a 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/PluginInstalledParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/PluginInstalledParams.json
 @@ -2,7 +2,7 @@
@@ -5253,7 +5023,7 @@ index f3ec95a5da..f138f5ad80 100644
          "type": "string"
        },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/PluginListParams.json b/codex-rs/app-server-protocol/schema/json/v2/PluginListParams.json
-index 0c47b9ac65..d9747de505 100644
+index 0c47b9a..d9747de 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/PluginListParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/PluginListParams.json
 @@ -2,7 +2,7 @@
@@ -5284,7 +5054,7 @@ index 0c47b9ac65..d9747de505 100644
          "$ref": "#/definitions/PluginListMarketplaceKind"
        },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/PluginReadParams.json b/codex-rs/app-server-protocol/schema/json/v2/PluginReadParams.json
-index 5cc3e5cab5..ceb1d664a0 100644
+index 5cc3e5c..ceb1d66 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/PluginReadParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/PluginReadParams.json
 @@ -2,7 +2,7 @@
@@ -5297,7 +5067,7 @@ index 5cc3e5cab5..ceb1d664a0 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/PluginReconcileResponse.json b/codex-rs/app-server-protocol/schema/json/v2/PluginReconcileResponse.json
-index f0d0696707..b907cbf312 100644
+index f0d0696..b907cbf 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/PluginReconcileResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/PluginReconcileResponse.json
 @@ -2,7 +2,7 @@
@@ -5354,7 +5124,7 @@ index f0d0696707..b907cbf312 100644
    "title": "PluginReconcileResponse",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/PluginShareCheckoutResponse.json b/codex-rs/app-server-protocol/schema/json/v2/PluginShareCheckoutResponse.json
-index ace02c59ea..a4a5a174bb 100644
+index ace02c5..a4a5a17 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/PluginShareCheckoutResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/PluginShareCheckoutResponse.json
 @@ -2,7 +2,7 @@
@@ -5383,7 +5153,7 @@ index ace02c59ea..a4a5a174bb 100644
    "title": "PluginShareCheckoutResponse",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/PluginShareSaveParams.json b/codex-rs/app-server-protocol/schema/json/v2/PluginShareSaveParams.json
-index 7ff4ac18ef..b931581459 100644
+index 7ff4ac1..b931581 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/PluginShareSaveParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/PluginShareSaveParams.json
 @@ -2,7 +2,7 @@
@@ -5406,7 +5176,7 @@ index 7ff4ac18ef..b931581459 100644
        ],
        "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/PluginShareUpdateTargetsParams.json b/codex-rs/app-server-protocol/schema/json/v2/PluginShareUpdateTargetsParams.json
-index 1a5da52281..6bd097ddb4 100644
+index 1a5da52..6bd097d 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/PluginShareUpdateTargetsParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/PluginShareUpdateTargetsParams.json
 @@ -22,8 +22,8 @@
@@ -5430,7 +5200,7 @@ index 1a5da52281..6bd097ddb4 100644
    ],
    "title": "PluginShareUpdateTargetsParams",
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/PluginShareUpdateTargetsResponse.json b/codex-rs/app-server-protocol/schema/json/v2/PluginShareUpdateTargetsResponse.json
-index 4923be498a..fd529af0b2 100644
+index 4923be4..fd529af 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/PluginShareUpdateTargetsResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/PluginShareUpdateTargetsResponse.json
 @@ -25,10 +25,10 @@
@@ -5459,7 +5229,7 @@ index 4923be498a..fd529af0b2 100644
    "title": "PluginShareUpdateTargetsResponse",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ProcessExitedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ProcessExitedNotification.json
-index ba6696617b..9e02de87d8 100644
+index ba66966..9e02de8 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ProcessExitedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ProcessExitedNotification.json
 @@ -8,7 +8,7 @@
@@ -5504,7 +5274,7 @@ index ba6696617b..9e02de87d8 100644
    "title": "ProcessExitedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ProcessOutputDeltaNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ProcessOutputDeltaNotification.json
-index 1800833f2e..490457770c 100644
+index 1800833..4904577 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ProcessOutputDeltaNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ProcessOutputDeltaNotification.json
 @@ -24,7 +24,7 @@
@@ -5531,7 +5301,7 @@ index 1800833f2e..490457770c 100644
    "title": "ProcessOutputDeltaNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ProjectChangedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ProjectChangedNotification.json
-index 27dbc800d0..bdefeb8dbb 100644
+index 27dbc80..bdefeb8 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ProjectChangedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ProjectChangedNotification.json
 @@ -19,8 +19,8 @@
@@ -5546,7 +5316,7 @@ index 27dbc800d0..bdefeb8dbb 100644
    "title": "ProjectChangedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/RawResponseCompletedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/RawResponseCompletedNotification.json
-index 5b65b9dfc2..ebcb38b7c0 100644
+index 5b65b9d..ebcb38b 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/RawResponseCompletedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/RawResponseCompletedNotification.json
 @@ -43,16 +43,16 @@
@@ -5583,7 +5353,7 @@ index 5b65b9dfc2..ebcb38b7c0 100644
    "title": "RawResponseCompletedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ReasoningSummaryPartAddedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ReasoningSummaryPartAddedNotification.json
-index 33debf2a2e..f80b8dbb5c 100644
+index 33debf2..f80b8db 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ReasoningSummaryPartAddedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ReasoningSummaryPartAddedNotification.json
 @@ -16,10 +16,10 @@
@@ -5601,7 +5371,7 @@ index 33debf2a2e..f80b8dbb5c 100644
    "title": "ReasoningSummaryPartAddedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ReasoningSummaryTextDeltaNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ReasoningSummaryTextDeltaNotification.json
-index 6f50a8403a..b5537d225c 100644
+index 6f50a84..b5537d2 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ReasoningSummaryTextDeltaNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ReasoningSummaryTextDeltaNotification.json
 @@ -19,11 +19,11 @@
@@ -5621,7 +5391,7 @@ index 6f50a8403a..b5537d225c 100644
    "title": "ReasoningSummaryTextDeltaNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ReasoningTextDeltaNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ReasoningTextDeltaNotification.json
-index ebfd5dc854..eb2ef65634 100644
+index ebfd5dc..eb2ef65 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ReasoningTextDeltaNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ReasoningTextDeltaNotification.json
 @@ -19,11 +19,11 @@
@@ -5641,7 +5411,7 @@ index ebfd5dc854..eb2ef65634 100644
    "title": "ReasoningTextDeltaNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/RemoteControlStatusChangedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/RemoteControlStatusChangedNotification.json
-index 2f305c7d78..2b87001978 100644
+index 2f305c7..2b87001 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/RemoteControlStatusChangedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/RemoteControlStatusChangedNotification.json
 @@ -30,9 +30,9 @@
@@ -5657,7 +5427,7 @@ index 2f305c7d78..2b87001978 100644
    "title": "RemoteControlStatusChangedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ReviewStartParams.json b/codex-rs/app-server-protocol/schema/json/v2/ReviewStartParams.json
-index 7344339b36..665b26c335 100644
+index 7344339..665b26c 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ReviewStartParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ReviewStartParams.json
 @@ -41,8 +41,8 @@
@@ -5714,7 +5484,7 @@ index 7344339b36..665b26c335 100644
    "title": "ReviewStartParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ServerRequestResolvedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ServerRequestResolvedNotification.json
-index 18a5e76079..911ba1cb1d 100644
+index 18a5e76..911ba1c 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ServerRequestResolvedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ServerRequestResolvedNotification.json
 @@ -22,8 +22,8 @@
@@ -5729,7 +5499,7 @@ index 18a5e76079..911ba1cb1d 100644
    "title": "ServerRequestResolvedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/SkillsChangedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/SkillsChangedNotification.json
-index cb67d81602..d4ce112181 100644
+index cb67d81..d4ce112 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/SkillsChangedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/SkillsChangedNotification.json
 @@ -1,6 +1,6 @@
@@ -5742,7 +5512,7 @@ index cb67d81602..d4ce112181 100644
  }
 \ No newline at end of file
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/SkillsConfigWriteParams.json b/codex-rs/app-server-protocol/schema/json/v2/SkillsConfigWriteParams.json
-index 696226a50c..a4aae6fb92 100644
+index 696226a..a4aae6f 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/SkillsConfigWriteParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/SkillsConfigWriteParams.json
 @@ -2,7 +2,7 @@
@@ -5755,7 +5525,7 @@ index 696226a50c..a4aae6fb92 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/SkillsExtraRootsSetParams.json b/codex-rs/app-server-protocol/schema/json/v2/SkillsExtraRootsSetParams.json
-index 9992cdf8b4..60429647cf 100644
+index 9992cdf..6042964 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/SkillsExtraRootsSetParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/SkillsExtraRootsSetParams.json
 @@ -2,7 +2,7 @@
@@ -5768,7 +5538,7 @@ index 9992cdf8b4..60429647cf 100644
      }
    },
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/SkillsListResponse.json b/codex-rs/app-server-protocol/schema/json/v2/SkillsListResponse.json
-index e025eb7e34..a5289dfef9 100644
+index e025eb7..a5289df 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/SkillsListResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/SkillsListResponse.json
 @@ -2,7 +2,7 @@
@@ -5817,8 +5587,24 @@ index e025eb7e34..a5289dfef9 100644
        ],
        "type": "object"
      }
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/StartupGatewayOAuthChangedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/StartupGatewayOAuthChangedNotification.json
+index 66769a3..2b14527 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/StartupGatewayOAuthChangedNotification.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/StartupGatewayOAuthChangedNotification.json
+@@ -44,9 +44,9 @@
+     }
+   },
+   "required": [
+-    "authUrl",
++    "target",
+     "status",
+-    "target"
++    "authUrl"
+   ],
+   "title": "StartupGatewayOAuthChangedNotification",
+   "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/StrictReviewRequiredNotification.json b/codex-rs/app-server-protocol/schema/json/v2/StrictReviewRequiredNotification.json
-index 4099f8ac06..7f44fcb7b4 100644
+index 4099f8a..7f44fcb 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/StrictReviewRequiredNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/StrictReviewRequiredNotification.json
 @@ -14,9 +14,9 @@
@@ -5834,7 +5620,7 @@ index 4099f8ac06..7f44fcb7b4 100644
    "title": "StrictReviewRequiredNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/TerminalInteractionNotification.json b/codex-rs/app-server-protocol/schema/json/v2/TerminalInteractionNotification.json
-index ca2648a313..9cf60b8321 100644
+index ca2648a..9cf60b8 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/TerminalInteractionNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/TerminalInteractionNotification.json
 @@ -18,11 +18,11 @@
@@ -5853,7 +5639,7 @@ index ca2648a313..9cf60b8321 100644
    "title": "TerminalInteractionNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadApproveGuardianDeniedActionParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadApproveGuardianDeniedActionParams.json
-index 3938815ecd..c0a1b27e8e 100644
+index 3938815..c0a1b27 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadApproveGuardianDeniedActionParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadApproveGuardianDeniedActionParams.json
 @@ -9,8 +9,8 @@
@@ -5868,7 +5654,7 @@ index 3938815ecd..c0a1b27e8e 100644
    "title": "ThreadApproveGuardianDeniedActionParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentAddParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentAddParams.json
-index 9bb4373cd1..93ca4ea9c9 100644
+index 9bb4373..93ca4ea 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentAddParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentAddParams.json
 @@ -14,10 +14,10 @@
@@ -5885,7 +5671,7 @@ index 9bb4373cd1..93ca4ea9c9 100644
    "title": "ThreadAttachmentAddParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentAddResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentAddResponse.json
-index a233fa7b67..ff6f40745b 100644
+index a233fa7..ff6f407 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentAddResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentAddResponse.json
 @@ -20,11 +20,11 @@
@@ -5915,7 +5701,7 @@ index a233fa7b67..ff6f40745b 100644
    "title": "ThreadAttachmentAddResponse",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentListParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentListParams.json
-index 81ac3ee804..a84101a8d9 100644
+index 81ac3ee..a84101a 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentListParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentListParams.json
 @@ -10,7 +10,7 @@
@@ -5928,7 +5714,7 @@ index 81ac3ee804..a84101a8d9 100644
          "integer",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentListResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentListResponse.json
-index e7bc96760c..512ec8b9c3 100644
+index e7bc967..512ec8b 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentListResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentListResponse.json
 @@ -20,11 +20,11 @@
@@ -5947,7 +5733,7 @@ index e7bc96760c..512ec8b9c3 100644
        "type": "object"
      }
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentOwnerListParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentOwnerListParams.json
-index bf3d150926..601d587a76 100644
+index bf3d150..601d587 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentOwnerListParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentOwnerListParams.json
 @@ -23,7 +23,7 @@
@@ -5960,7 +5746,7 @@ index bf3d150926..601d587a76 100644
          "integer",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentOwnerListResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentOwnerListResponse.json
-index 1c74d26bcd..eb424a7456 100644
+index 1c74d26..eb424a7 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentOwnerListResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentOwnerListResponse.json
 @@ -13,8 +13,8 @@
@@ -5975,7 +5761,7 @@ index 1c74d26bcd..eb424a7456 100644
        "type": "object"
      }
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentRemoveParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentRemoveParams.json
-index d505382b0b..5cabd1841a 100644
+index d505382..5cabd18 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentRemoveParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentRemoveParams.json
 @@ -13,9 +13,9 @@
@@ -5991,7 +5777,7 @@ index d505382b0b..5cabd1841a 100644
    "title": "ThreadAttachmentRemoveParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentUpdatedNotification.json
-index 177163dbeb..0b9a39c92b 100644
+index 177163d..0b9a39c 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentUpdatedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadAttachmentUpdatedNotification.json
 @@ -29,11 +29,11 @@
@@ -6010,7 +5796,7 @@ index 177163dbeb..0b9a39c92b 100644
    "title": "ThreadAttachmentUpdatedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadForkParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadForkParams.json
-index 6908b54cb8..aba6adce8c 100644
+index 6908b54..aba6adc 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadForkParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadForkParams.json
 @@ -2,7 +2,7 @@
@@ -6067,7 +5853,7 @@ index 6908b54cb8..aba6adce8c 100644
          "string",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadGoalGetResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadGoalGetResponse.json
-index 7627276e11..fbfca473d8 100644
+index 7627276..fbfca47 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadGoalGetResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadGoalGetResponse.json
 @@ -37,12 +37,12 @@
@@ -6087,7 +5873,7 @@ index 7627276e11..fbfca473d8 100644
        ],
        "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadGoalSetResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadGoalSetResponse.json
-index a0d17a84a2..824aac4b96 100644
+index a0d17a8..824aac4 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadGoalSetResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadGoalSetResponse.json
 @@ -37,12 +37,12 @@
@@ -6107,7 +5893,7 @@ index a0d17a84a2..824aac4b96 100644
        ],
        "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadGoalUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadGoalUpdatedNotification.json
-index cbb04eaab2..e5dc8d057c 100644
+index cbb04ea..e5dc8d0 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadGoalUpdatedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadGoalUpdatedNotification.json
 @@ -37,12 +37,12 @@
@@ -6138,7 +5924,7 @@ index cbb04eaab2..e5dc8d057c 100644
    "title": "ThreadGoalUpdatedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadInjectItemsParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadInjectItemsParams.json
-index d117f3ae0e..9f5731034e 100644
+index d117f3a..9f57310 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadInjectItemsParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadInjectItemsParams.json
 @@ -11,8 +11,8 @@
@@ -6153,7 +5939,7 @@ index d117f3ae0e..9f5731034e 100644
    "title": "ThreadInjectItemsParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadItemsListParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadItemsListParams.json
-index 72cde348cc..316af68a6a 100644
+index 72cde34..316af68 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadItemsListParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadItemsListParams.json
 @@ -29,8 +29,8 @@
@@ -6186,7 +5972,7 @@ index 72cde348cc..316af68a6a 100644
          "integer",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadLoadedListParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadLoadedListParams.json
-index d10ee7ed96..2b2868f65d 100644
+index d10ee7e..2b2868f 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadLoadedListParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadLoadedListParams.json
 @@ -11,7 +11,7 @@
@@ -6199,7 +5985,7 @@ index d10ee7ed96..2b2868f65d 100644
          "integer",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadLoadedListResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadLoadedListResponse.json
-index cfd90fb813..006f6099e5 100644
+index cfd90fb..006f609 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadLoadedListResponse.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadLoadedListResponse.json
 @@ -9,7 +9,7 @@
@@ -6212,7 +5998,7 @@ index cfd90fb813..006f6099e5 100644
          "string",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadMetadataUpdateParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadMetadataUpdateParams.json
-index c6679568ea..bb6d76755b 100644
+index c667956..bb6d767 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadMetadataUpdateParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadMetadataUpdateParams.json
 @@ -4,21 +4,21 @@
@@ -6250,7 +6036,7 @@ index c6679568ea..bb6d76755b 100644
      "threadId": {
        "type": "string"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadPredictionUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadPredictionUpdatedNotification.json
-index 9c644fd5ad..43d7437284 100644
+index 9c644fd..43d7437 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadPredictionUpdatedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadPredictionUpdatedNotification.json
 @@ -56,9 +56,9 @@
@@ -6266,7 +6052,7 @@ index 9c644fd5ad..43d7437284 100644
    "title": "ThreadPredictionUpdatedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadProjectUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadProjectUpdatedNotification.json
-index b88e6fd047..a377e50c7e 100644
+index b88e6fd..a377e50 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadProjectUpdatedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadProjectUpdatedNotification.json
 @@ -12,8 +12,8 @@
@@ -6281,7 +6067,7 @@ index b88e6fd047..a377e50c7e 100644
    "title": "ThreadProjectUpdatedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadReadParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadReadParams.json
-index 920e6c346d..d969e0ceda 100644
+index 920e6c3..d969e0c 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadReadParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadReadParams.json
 @@ -2,7 +2,7 @@
@@ -6294,7 +6080,7 @@ index 920e6c346d..d969e0ceda 100644
      },
      "threadId": {
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadReadStateChangedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadReadStateChangedNotification.json
-index 86ceedef1f..33d41f9fc0 100644
+index 86ceede..33d41f9 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadReadStateChangedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadReadStateChangedNotification.json
 @@ -2,7 +2,7 @@
@@ -6329,7 +6115,7 @@ index 86ceedef1f..33d41f9fc0 100644
    "title": "ThreadReadStateChangedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeErrorNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeErrorNotification.json
-index e7ec760302..171dadc6a6 100644
+index e7ec760..171dadc 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeErrorNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeErrorNotification.json
 @@ -10,8 +10,8 @@
@@ -6344,7 +6130,7 @@ index e7ec760302..171dadc6a6 100644
    "title": "ThreadRealtimeErrorNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemAddedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemAddedNotification.json
-index 06de7e00e7..4a8ef665c5 100644
+index 06de7e0..4a8ef66 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemAddedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemAddedNotification.json
 @@ -8,8 +8,8 @@
@@ -6358,184 +6144,8 @@ index 06de7e00e7..4a8ef665c5 100644
    ],
    "title": "ThreadRealtimeItemAddedNotification",
    "type": "object"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemCompletedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemCompletedNotification.json
-index b9e2964407..7de1019e3b 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemCompletedNotification.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemCompletedNotification.json
-@@ -40,7 +40,7 @@
-           "properties": {
-             "index": {
-               "format": "uint32",
--              "minimum": 0.0,
-+              "minimum": 0,
-               "type": "integer"
-             },
-             "type": {
-@@ -52,8 +52,8 @@
-             }
-           },
-           "required": [
--            "index",
--            "type"
-+            "type",
-+            "index"
-           ],
-           "title": "InlineVisualizationThreadRealtimeBemItemPresentation",
-           "type": "object"
-@@ -135,22 +135,22 @@
-             }
-           },
-           "required": [
-+            "type",
-             "role",
--            "text",
--            "type"
-+            "text"
-           ],
-           "title": "TranscriptSegmentThreadRealtimeItem",
-           "type": "object"
-         },
-         {
-           "properties": {
--            "item_id": {
-+            "itemId": {
-               "type": "string"
-             },
-             "presentation": {
-               "$ref": "#/definitions/ThreadRealtimeBemItemPresentation"
-             },
--            "turn_id": {
-+            "turnId": {
-               "type": "string"
-             },
-             "type": {
-@@ -162,10 +162,10 @@
-             }
-           },
-           "required": [
--            "item_id",
--            "presentation",
--            "turn_id",
--            "type"
-+            "type",
-+            "turnId",
-+            "itemId",
-+            "presentation"
-           ],
-           "title": "BemItemPromotedThreadRealtimeItem",
-           "type": "object"
-@@ -184,8 +184,8 @@
-             }
-           },
-           "required": [
--            "outcome",
--            "type"
-+            "type",
-+            "outcome"
-           ],
-           "title": "RealtimeSessionClosedThreadRealtimeItem",
-           "type": "object"
-@@ -338,8 +338,8 @@
-     }
-   },
-   "required": [
--    "item",
--    "threadId"
-+    "threadId",
-+    "item"
-   ],
-   "title": "ThreadRealtimeItemCompletedNotification",
-   "type": "object"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemStartedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemStartedNotification.json
-index fa2865b1d3..987b4d0137 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemStartedNotification.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemStartedNotification.json
-@@ -40,7 +40,7 @@
-           "properties": {
-             "index": {
-               "format": "uint32",
--              "minimum": 0.0,
-+              "minimum": 0,
-               "type": "integer"
-             },
-             "type": {
-@@ -52,8 +52,8 @@
-             }
-           },
-           "required": [
--            "index",
--            "type"
-+            "type",
-+            "index"
-           ],
-           "title": "InlineVisualizationThreadRealtimeBemItemPresentation",
-           "type": "object"
-@@ -135,22 +135,22 @@
-             }
-           },
-           "required": [
-+            "type",
-             "role",
--            "text",
--            "type"
-+            "text"
-           ],
-           "title": "TranscriptSegmentThreadRealtimeItem",
-           "type": "object"
-         },
-         {
-           "properties": {
--            "item_id": {
-+            "itemId": {
-               "type": "string"
-             },
-             "presentation": {
-               "$ref": "#/definitions/ThreadRealtimeBemItemPresentation"
-             },
--            "turn_id": {
-+            "turnId": {
-               "type": "string"
-             },
-             "type": {
-@@ -162,10 +162,10 @@
-             }
-           },
-           "required": [
--            "item_id",
--            "presentation",
--            "turn_id",
--            "type"
-+            "type",
-+            "turnId",
-+            "itemId",
-+            "presentation"
-           ],
-           "title": "BemItemPromotedThreadRealtimeItem",
-           "type": "object"
-@@ -184,8 +184,8 @@
-             }
-           },
-           "required": [
--            "outcome",
--            "type"
-+            "type",
-+            "outcome"
-           ],
-           "title": "RealtimeSessionClosedThreadRealtimeItem",
-           "type": "object"
-@@ -338,8 +338,8 @@
-     }
-   },
-   "required": [
--    "item",
--    "threadId"
-+    "threadId",
-+    "item"
-   ],
-   "title": "ThreadRealtimeItemStartedNotification",
-   "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemTranscriptDeltaNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemTranscriptDeltaNotification.json
-index 0354fcd408..94e33ae02d 100644
+index 0354fcd..94e33ae 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemTranscriptDeltaNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeItemTranscriptDeltaNotification.json
 @@ -13,9 +13,9 @@
@@ -6551,7 +6161,7 @@ index 0354fcd408..94e33ae02d 100644
    "title": "ThreadRealtimeItemTranscriptDeltaNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeOutputAudioDeltaNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeOutputAudioDeltaNotification.json
-index 6c75f67553..f7f0f0f54d 100644
+index 6c75f67..f7f0f0f 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeOutputAudioDeltaNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeOutputAudioDeltaNotification.json
 @@ -15,17 +15,18 @@
@@ -6599,7 +6209,7 @@ index 6c75f67553..f7f0f0f54d 100644
    "title": "ThreadRealtimeOutputAudioDeltaNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeSdpNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeSdpNotification.json
-index 907dc8568f..7ccb7c8043 100644
+index 907dc85..7ccb7c8 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeSdpNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeSdpNotification.json
 @@ -10,8 +10,8 @@
@@ -6614,7 +6224,7 @@ index 907dc8568f..7ccb7c8043 100644
    "title": "ThreadRealtimeSdpNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeTranscriptDeltaNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeTranscriptDeltaNotification.json
-index 22ad778eb2..5714110094 100644
+index 22ad778..5714110 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeTranscriptDeltaNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeTranscriptDeltaNotification.json
 @@ -1,6 +1,6 @@
@@ -6638,7 +6248,7 @@ index 22ad778eb2..5714110094 100644
    "title": "ThreadRealtimeTranscriptDeltaNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeTranscriptDoneNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeTranscriptDoneNotification.json
-index 2f4199fdb9..9cda27bacc 100644
+index 2f4199f..9cda27b 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeTranscriptDoneNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadRealtimeTranscriptDoneNotification.json
 @@ -1,6 +1,6 @@
@@ -6662,7 +6272,7 @@ index 2f4199fdb9..9cda27bacc 100644
    "title": "ThreadRealtimeTranscriptDoneNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadRevertParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadRevertParams.json
-index 7109d046a1..d8b5c8356e 100644
+index 7109d04..d8b5c83 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadRevertParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadRevertParams.json
 @@ -11,8 +11,8 @@
@@ -6677,7 +6287,7 @@ index 7109d046a1..d8b5c8356e 100644
    "title": "ThreadRevertParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionChangedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionChangedNotification.json
-index c959b4b2e2..de4e6af4fe 100644
+index c959b4b..de4e6af 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionChangedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionChangedNotification.json
 @@ -14,8 +14,8 @@
@@ -6692,7 +6302,7 @@ index c959b4b2e2..de4e6af4fe 100644
    "title": "ThreadSectionChangedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionListParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionListParams.json
-index 790aeacd45..9aab6281d2 100644
+index 790aeac..9aab628 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionListParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionListParams.json
 @@ -12,7 +12,7 @@
@@ -6705,7 +6315,7 @@ index 790aeacd45..9aab6281d2 100644
          "integer",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionMoveParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionMoveParams.json
-index 3d8a3ca0ad..7e04561a6a 100644
+index 3d8a3ca..7e04561 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionMoveParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionMoveParams.json
 @@ -22,8 +22,8 @@
@@ -6720,7 +6330,7 @@ index 3d8a3ca0ad..7e04561a6a 100644
    "title": "ThreadSectionMoveParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionUpdateParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionUpdateParams.json
-index ced77f317a..b4c5b06f53 100644
+index ced77f3..b4c5b06 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionUpdateParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadSectionUpdateParams.json
 @@ -43,8 +43,8 @@
@@ -6735,7 +6345,7 @@ index ced77f317a..b4c5b06f53 100644
    "title": "ThreadSectionUpdateParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadSetNameParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadSetNameParams.json
-index 9381c7cb12..7f0340574c 100644
+index 9381c7c..7f03405 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadSetNameParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadSetNameParams.json
 @@ -9,8 +9,8 @@
@@ -6749,84 +6359,8 @@ index 9381c7cb12..7f0340574c 100644
    ],
    "title": "ThreadSetNameParams",
    "type": "object"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadSettingsUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadSettingsUpdatedNotification.json
-index 5c400514c1..39ac710b2f 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ThreadSettingsUpdatedNotification.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadSettingsUpdatedNotification.json
-@@ -2,21 +2,21 @@
-   "$schema": "http://json-schema.org/draft-07/schema#",
-   "definitions": {
-     "AbsolutePathBuf": {
--      "description": "A path that is guaranteed to be absolute and normalized (though it is not guaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set using [AbsolutePathBufGuard::new]. If no base path is set, the deserialization will fail unless the path being deserialized is already absolute.",
-+      "description": "A path that is guaranteed to be absolute and normalized (though it is not\nguaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set\nusing [AbsolutePathBufGuard::new]. If no base path is set, the\ndeserialization will fail unless the path being deserialized is already\nabsolute.",
-       "type": "string"
-     },
-     "ActivePermissionProfile": {
-       "properties": {
-         "extends": {
-           "default": null,
--          "description": "Parent profile identifier from the selected permissions profile's `extends` setting, when present.",
-+          "description": "Parent profile identifier from the selected permissions profile's\n`extends` setting, when present.",
-           "type": [
-             "string",
-             "null"
-           ]
-         },
-         "id": {
--          "description": "Identifier from `default_permissions` or the implicit built-in default, such as `:workspace` or a user-defined `[permissions.<id>]` profile.",
-+          "description": "Identifier from `default_permissions` or the implicit built-in default,\nsuch as `:workspace` or a user-defined `[permissions.<id>]` profile.",
-           "type": "string"
-         }
-       },
-@@ -68,9 +68,9 @@
-                 }
-               },
-               "required": [
--                "mcp_elicitations",
-+                "sandbox_approval",
-                 "rules",
--                "sandbox_approval"
-+                "mcp_elicitations"
-               ],
-               "type": "object"
-             }
-@@ -111,7 +111,7 @@
-       "type": "string"
-     },
-     "MultiAgentMode": {
--      "description": "Controls the effective multi-agent delegation instructions for a turn. `custom` means the configured mode hint defines the policy instead of a built-in policy.",
-+      "description": "Controls the effective multi-agent delegation instructions for a turn. `custom` means the\nconfigured mode hint defines the policy instead of a built-in policy.",
-       "oneOf": [
-         {
-           "enum": [
-@@ -157,7 +157,7 @@
-       "type": "string"
-     },
-     "ReasoningSummary": {
--      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See <https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries>",
-+      "description": "A summary of the reasoning performed by the model. This can be useful for\ndebugging and understanding the model's reasoning process.\nSee <https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries>",
-       "oneOf": [
-         {
-           "enum": [
-@@ -406,13 +406,13 @@
-         }
-       },
-       "required": [
-+        "cwd",
-         "approvalPolicy",
-         "approvalsReviewer",
--        "collaborationMode",
--        "cwd",
-+        "sandboxPolicy",
-         "model",
-         "modelProvider",
--        "sandboxPolicy"
-+        "collaborationMode"
-       ],
-       "type": "object"
-     }
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadShellCommandParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadShellCommandParams.json
-index e733a1b709..6d4808c732 100644
+index e733a1b..6d4808c 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadShellCommandParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadShellCommandParams.json
 @@ -2,14 +2,14 @@
@@ -6858,7 +6392,7 @@ index e733a1b709..6d4808c732 100644
    "title": "ThreadShellCommandParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadStartParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadStartParams.json
-index 5164caf6a2..a4423511f8 100644
+index 5164caf..a442351 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadStartParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadStartParams.json
 @@ -2,7 +2,7 @@
@@ -6966,7 +6500,7 @@ index 5164caf6a2..a4423511f8 100644
      "baseInstructions": {
        "type": [
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadStatusChangedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadStatusChangedNotification.json
-index bd6585042f..acec51adc4 100644
+index bd65850..acec51a 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadStatusChangedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadStatusChangedNotification.json
 @@ -75,8 +75,8 @@
@@ -6992,7 +6526,7 @@ index bd6585042f..acec51adc4 100644
    "title": "ThreadStatusChangedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadTokenUsageUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadTokenUsageUpdatedNotification.json
-index ff2cac5899..b058fd356d 100644
+index ff2cac5..b058fd3 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadTokenUsageUpdatedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadTokenUsageUpdatedNotification.json
 @@ -18,8 +18,8 @@
@@ -7033,7 +6567,7 @@ index ff2cac5899..b058fd356d 100644
    "title": "ThreadTokenUsageUpdatedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadTurnsListParams.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadTurnsListParams.json
-index 924b8a9a81..3c8fd3a410 100644
+index 924b8a9..3c8fd3a 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/ThreadTurnsListParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadTurnsListParams.json
 @@ -56,7 +56,7 @@
@@ -7046,7 +6580,7 @@ index 924b8a9a81..3c8fd3a410 100644
          "integer",
          "null"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/TurnDiffUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/TurnDiffUpdatedNotification.json
-index b694ce254c..dafe106c1b 100644
+index b694ce2..dafe106 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/TurnDiffUpdatedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/TurnDiffUpdatedNotification.json
 @@ -1,6 +1,6 @@
@@ -7070,7 +6604,7 @@ index b694ce254c..dafe106c1b 100644
    "title": "TurnDiffUpdatedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/TurnModerationMetadataNotification.json b/codex-rs/app-server-protocol/schema/json/v2/TurnModerationMetadataNotification.json
-index 273bd41061..748c1bc885 100644
+index 273bd41..748c1bc 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/TurnModerationMetadataNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/TurnModerationMetadataNotification.json
 @@ -10,9 +10,9 @@
@@ -7086,7 +6620,7 @@ index 273bd41061..748c1bc885 100644
    "title": "TurnModerationMetadataNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json
-index 5a28ffbf17..1eee701390 100644
+index 5a28ffb..1eee701 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json
 @@ -11,8 +11,8 @@
@@ -7113,7 +6647,7 @@ index 5a28ffbf17..1eee701390 100644
    "title": "TurnPlanUpdatedNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/TurnSteerParams.json b/codex-rs/app-server-protocol/schema/json/v2/TurnSteerParams.json
-index 6d18a861d3..a27923ff1a 100644
+index 6d18a86..a27923f 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/TurnSteerParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/TurnSteerParams.json
 @@ -18,8 +18,8 @@
@@ -7229,7 +6763,7 @@ index 6d18a861d3..a27923ff1a 100644
    "title": "TurnSteerParams",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/WindowsSandboxSetupStartParams.json b/codex-rs/app-server-protocol/schema/json/v2/WindowsSandboxSetupStartParams.json
-index ed93913cb3..2c3a9e1c04 100644
+index ed93913..2c3a9e1 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/WindowsSandboxSetupStartParams.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/WindowsSandboxSetupStartParams.json
 @@ -2,7 +2,7 @@
@@ -7242,7 +6776,7 @@ index ed93913cb3..2c3a9e1c04 100644
      },
      "WindowsSandboxSetupMode": {
 diff --git a/codex-rs/app-server-protocol/schema/json/v2/WindowsWorldWritableWarningNotification.json b/codex-rs/app-server-protocol/schema/json/v2/WindowsWorldWritableWarningNotification.json
-index 893dbbaf10..fc8a412c6d 100644
+index 893dbba..fc8a412 100644
 --- a/codex-rs/app-server-protocol/schema/json/v2/WindowsWorldWritableWarningNotification.json
 +++ b/codex-rs/app-server-protocol/schema/json/v2/WindowsWorldWritableWarningNotification.json
 @@ -3,7 +3,7 @@
@@ -7267,7 +6801,7 @@ index 893dbbaf10..fc8a412c6d 100644
    "title": "WindowsWorldWritableWarningNotification",
    "type": "object"
 diff --git a/codex-rs/app-server-protocol/schema/typescript/ApplyPatchApprovalParams.ts b/codex-rs/app-server-protocol/schema/typescript/ApplyPatchApprovalParams.ts
-index 3406077256..4dad769e73 100644
+index 3406077..4dad769 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/ApplyPatchApprovalParams.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/ApplyPatchApprovalParams.ts
 @@ -9,7 +9,7 @@ export type ApplyPatchApprovalParams = { conversationId: ThreadId,
@@ -7279,8 +6813,18 @@ index 3406077256..4dad769e73 100644
  /**
   * Optional explanatory reason (e.g. request for extra write access).
   */
+diff --git a/codex-rs/app-server-protocol/schema/typescript/ImageGenerationItem.ts b/codex-rs/app-server-protocol/schema/typescript/ImageGenerationItem.ts
+index 4f20f45..2889ca7 100644
+--- a/codex-rs/app-server-protocol/schema/typescript/ImageGenerationItem.ts
++++ b/codex-rs/app-server-protocol/schema/typescript/ImageGenerationItem.ts
+@@ -18,4 +18,4 @@ generationId: string | null,
+ /**
+  * Per-image metadata selected by the backend for the receiving surface.
+  */
+-imageMetadata?: { [key in string]?: JsonValue }, } & ({ fileId: string, } | { result: string, });
++imageMetadata?: { [key in string]: JsonValue }, } & ({ fileId: string, } | { result: string, });
 diff --git a/codex-rs/app-server-protocol/schema/typescript/InitializeCapabilities.ts b/codex-rs/app-server-protocol/schema/typescript/InitializeCapabilities.ts
-index c9f74b309a..4a8b87e50f 100644
+index c9f74b3..4a8b87e 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/InitializeCapabilities.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/InitializeCapabilities.ts
 @@ -39,4 +39,4 @@ optOutNotificationMethods?: Array<string> | null,
@@ -7290,7 +6834,7 @@ index c9f74b309a..4a8b87e50f 100644
 -extensions?: { [key in string]?: JsonValue } | null, };
 +extensions?: { [key in string]: JsonValue } | null, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/LocalShellExecAction.ts b/codex-rs/app-server-protocol/schema/typescript/LocalShellExecAction.ts
-index 10d4133639..5b6e6a8d2f 100644
+index 10d4133..5b6e6a8 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/LocalShellExecAction.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/LocalShellExecAction.ts
 @@ -2,4 +2,4 @@
@@ -7300,7 +6844,7 @@ index 10d4133639..5b6e6a8d2f 100644
 -export type LocalShellExecAction = { command: Array<string>, timeout_ms: bigint | null, working_directory: string | null, env: { [key in string]?: string } | null, user: string | null, };
 +export type LocalShellExecAction = { command: Array<string>, timeout_ms: bigint | null, working_directory: string | null, env: { [key in string]: string } | null, user: string | null, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/serde_json/JsonValue.ts b/codex-rs/app-server-protocol/schema/typescript/serde_json/JsonValue.ts
-index 75cf7389ad..3b6f8cdbbc 100644
+index 75cf738..3b6f8cd 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/serde_json/JsonValue.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/serde_json/JsonValue.ts
 @@ -2,4 +2,4 @@
@@ -7310,7 +6854,7 @@ index 75cf7389ad..3b6f8cdbbc 100644
 -export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in string]?: JsonValue } | null;
 +export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in string]: JsonValue } | null;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/AnalyticsConfig.ts b/codex-rs/app-server-protocol/schema/typescript/v2/AnalyticsConfig.ts
-index d095439aee..906ab9d0c0 100644
+index d095439..906ab9d 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/AnalyticsConfig.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/AnalyticsConfig.ts
 @@ -3,4 +3,4 @@
@@ -7320,7 +6864,7 @@ index d095439aee..906ab9d0c0 100644
 -export type AnalyticsConfig = { enabled: boolean | null, } & ({ [key in string]?: number | string | boolean | Array<JsonValue> | { [key in string]?: JsonValue } | null });
 +export type AnalyticsConfig = { enabled: boolean | null, } & ({ [key in string]: number | string | boolean | Array<JsonValue> | { [key in string]: JsonValue } | null });
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/AppInfo.ts b/codex-rs/app-server-protocol/schema/typescript/v2/AppInfo.ts
-index 7145ce9a90..aea82af009 100644
+index 7145ce9..aea82af 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/AppInfo.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/AppInfo.ts
 @@ -7,7 +7,7 @@ import type { AppMetadata } from "./AppMetadata";
@@ -7333,7 +6877,7 @@ index 7145ce9a90..aea82af009 100644
   * Whether this app is enabled in config.toml.
   * Example:
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/AppLinksConfig.ts b/codex-rs/app-server-protocol/schema/typescript/v2/AppLinksConfig.ts
-index c016c924bd..1e05cd1e3d 100644
+index c016c92..1e05cd1 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/AppLinksConfig.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/AppLinksConfig.ts
 @@ -7,4 +7,4 @@ import type { ApprovalsReviewer } from "./ApprovalsReviewer";
@@ -7343,7 +6887,7 @@ index c016c924bd..1e05cd1e3d 100644
 -export type AppLinksConfig = { [key in string]?: { approvals_reviewer: ApprovalsReviewer | null, default_tools_approval_mode: AppToolApproval | null, } };
 +export type AppLinksConfig = { [key in string]: { approvals_reviewer: ApprovalsReviewer | null, default_tools_approval_mode: AppToolApproval | null, } };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/AppToolsConfig.ts b/codex-rs/app-server-protocol/schema/typescript/v2/AppToolsConfig.ts
-index 932152e9f4..8783945f63 100644
+index 932152e..8783945 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/AppToolsConfig.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/AppToolsConfig.ts
 @@ -4,4 +4,4 @@
@@ -7353,7 +6897,7 @@ index 932152e9f4..8783945f63 100644
 -export type AppToolsConfig = { [key in string]?: { enabled: boolean | null, approval_mode: AppToolApproval | null, approvals_reviewer: ApprovalsReviewer | null, } };
 +export type AppToolsConfig = { [key in string]: { enabled: boolean | null, approval_mode: AppToolApproval | null, approvals_reviewer: ApprovalsReviewer | null, } };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ApplicationNetworkRequirements.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ApplicationNetworkRequirements.ts
-index 5a10cdae76..0ddcff5186 100644
+index 5a10cda..0ddcff5 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ApplicationNetworkRequirements.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ApplicationNetworkRequirements.ts
 @@ -7,4 +7,4 @@ export type ApplicationNetworkRequirements = {
@@ -7363,7 +6907,7 @@ index 5a10cdae76..0ddcff5186 100644
 -enabled: boolean, domains: { [key in string]?: NetworkDomainPermission }, };
 +enabled: boolean, domains: { [key in string]: NetworkDomainPermission }, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/AppsConfig.ts b/codex-rs/app-server-protocol/schema/typescript/v2/AppsConfig.ts
-index c4fd57630f..586a19a247 100644
+index c4fd576..586a19a 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/AppsConfig.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/AppsConfig.ts
 @@ -8,7 +8,7 @@ import type { AppToolsConfig } from "./AppToolsConfig";
@@ -7376,7 +6920,7 @@ index c4fd57630f..586a19a247 100644
   * Additional model-facing surfaces omitted for this connector's tools.
   */
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/AttestationGenerateParams.ts b/codex-rs/app-server-protocol/schema/typescript/v2/AttestationGenerateParams.ts
-index 0e87e7d3e4..7200a74528 100644
+index 0e87e7d..7200a74 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/AttestationGenerateParams.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/AttestationGenerateParams.ts
 @@ -2,4 +2,4 @@
@@ -7386,7 +6930,7 @@ index 0e87e7d3e4..7200a74528 100644
 -export type AttestationGenerateParams = Record<string, never>;
 +export type AttestationGenerateParams = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/BrowserUseConfig.ts b/codex-rs/app-server-protocol/schema/typescript/v2/BrowserUseConfig.ts
-index 5cea3967e7..4b1af8a182 100644
+index 5cea396..4b1af8a 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/BrowserUseConfig.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/BrowserUseConfig.ts
 @@ -3,4 +3,4 @@
@@ -7396,7 +6940,7 @@ index 5cea3967e7..4b1af8a182 100644
 -export type BrowserUseConfig = { allow_history_access: boolean | null, default_origin_policy: BrowserUseOriginPolicyConfig | null, origins: { [key in string]?: BrowserUseOriginPolicyConfig } | null, };
 +export type BrowserUseConfig = { allow_history_access: boolean | null, default_origin_policy: BrowserUseOriginPolicyConfig | null, origins: { [key in string]: BrowserUseOriginPolicyConfig } | null, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/BrowserUseRequirements.ts b/codex-rs/app-server-protocol/schema/typescript/v2/BrowserUseRequirements.ts
-index 990274af49..0bbb4ce20c 100644
+index 990274a..0bbb4ce 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/BrowserUseRequirements.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/BrowserUseRequirements.ts
 @@ -4,4 +4,4 @@
@@ -7406,7 +6950,7 @@ index 990274af49..0bbb4ce20c 100644
 -export type BrowserUseRequirements = { extension: BrowserUseExtensionRequirements | null, allowWebmcp: boolean | null, allowHistoryAccess: boolean | null, disableAutoReview: boolean | null, allowGlobalPersistentApproval: boolean | null, defaultOriginPolicy: BrowserUseOriginPolicy | null, origins: { [key in string]?: BrowserUseOriginPolicy } | null, };
 +export type BrowserUseRequirements = { extension: BrowserUseExtensionRequirements | null, allowWebmcp: boolean | null, allowHistoryAccess: boolean | null, disableAutoReview: boolean | null, allowGlobalPersistentApproval: boolean | null, defaultOriginPolicy: BrowserUseOriginPolicy | null, origins: { [key in string]: BrowserUseOriginPolicy } | null, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecParams.ts b/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecParams.ts
-index 221a2399c1..bc1078aeae 100644
+index 221a239..bc1078a 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecParams.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecParams.ts
 @@ -71,7 +71,7 @@ cwd?: string | null, /**
@@ -7419,7 +6963,7 @@ index 221a2399c1..bc1078aeae 100644
   * true.
   */
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecResizeResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecResizeResponse.ts
-index 7b7f2be700..be99466b50 100644
+index 7b7f2be..be99466 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecResizeResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecResizeResponse.ts
 @@ -5,4 +5,4 @@
@@ -7429,7 +6973,7 @@ index 7b7f2be700..be99466b50 100644
 -export type CommandExecResizeResponse = Record<string, never>;
 +export type CommandExecResizeResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecTerminateResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecTerminateResponse.ts
-index dc6371fbdd..434c64c6c3 100644
+index dc6371f..434c64c 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecTerminateResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecTerminateResponse.ts
 @@ -5,4 +5,4 @@
@@ -7439,7 +6983,7 @@ index dc6371fbdd..434c64c6c3 100644
 -export type CommandExecTerminateResponse = Record<string, never>;
 +export type CommandExecTerminateResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecWriteResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecWriteResponse.ts
-index 6dbbddf4dd..de0ff92cf9 100644
+index 6dbbddf..de0ff92 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecWriteResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/CommandExecWriteResponse.ts
 @@ -5,4 +5,4 @@
@@ -7449,7 +6993,7 @@ index 6dbbddf4dd..de0ff92cf9 100644
 -export type CommandExecWriteResponse = Record<string, never>;
 +export type CommandExecWriteResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseMacosConfig.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseMacosConfig.ts
-index 91b03c30c9..eb9f362b07 100644
+index 91b03c3..eb9f362 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseMacosConfig.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseMacosConfig.ts
 @@ -3,4 +3,4 @@
@@ -7459,7 +7003,7 @@ index 91b03c30c9..eb9f362b07 100644
 -export type ComputerUseMacosConfig = { bundle_ids: { [key in string]?: AllowDenyRequirement } | null, };
 +export type ComputerUseMacosConfig = { bundle_ids: { [key in string]: AllowDenyRequirement } | null, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseMacosRequirements.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseMacosRequirements.ts
-index e5577ae07b..ff25de69fc 100644
+index e5577ae..ff25de6 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseMacosRequirements.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseMacosRequirements.ts
 @@ -3,4 +3,4 @@
@@ -7469,7 +7013,7 @@ index e5577ae07b..ff25de69fc 100644
 -export type ComputerUseMacosRequirements = { bundleIds: { [key in string]?: AllowDenyRequirement } | null, };
 +export type ComputerUseMacosRequirements = { bundleIds: { [key in string]: AllowDenyRequirement } | null, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseWindowsConfig.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseWindowsConfig.ts
-index 9fe64efe95..6dbea9634b 100644
+index 9fe64ef..6dbea96 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseWindowsConfig.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseWindowsConfig.ts
 @@ -4,4 +4,4 @@
@@ -7479,7 +7023,7 @@ index 9fe64efe95..6dbea9634b 100644
 -export type ComputerUseWindowsConfig = { aumids: { [key in string]?: AllowDenyRequirement } | null, exes: Array<ComputerUseWindowsExeConfig> | null, };
 +export type ComputerUseWindowsConfig = { aumids: { [key in string]: AllowDenyRequirement } | null, exes: Array<ComputerUseWindowsExeConfig> | null, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseWindowsRequirements.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseWindowsRequirements.ts
-index 1f9f42e34f..f9a480e74a 100644
+index 1f9f42e..f9a480e 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseWindowsRequirements.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ComputerUseWindowsRequirements.ts
 @@ -4,4 +4,4 @@
@@ -7489,7 +7033,7 @@ index 1f9f42e34f..f9a480e74a 100644
 -export type ComputerUseWindowsRequirements = { aumids: { [key in string]?: AllowDenyRequirement } | null, exes: Array<ComputerUseWindowsExeRequirement> | null, };
 +export type ComputerUseWindowsRequirements = { aumids: { [key in string]: AllowDenyRequirement } | null, exes: Array<ComputerUseWindowsExeRequirement> | null, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ConfigReadResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ConfigReadResponse.ts
-index 6b9c6a5c9a..386bf446fa 100644
+index 6b9c6a5..386bf44 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ConfigReadResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ConfigReadResponse.ts
 @@ -5,4 +5,4 @@ import type { Config } from "./Config";
@@ -7499,7 +7043,7 @@ index 6b9c6a5c9a..386bf446fa 100644
 -export type ConfigReadResponse = { config: Config, origins: { [key in string]?: ConfigLayerMetadata }, layers: Array<ConfigLayer> | null, };
 +export type ConfigReadResponse = { config: Config, origins: { [key in string]: ConfigLayerMetadata }, layers: Array<ConfigLayer> | null, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ConfigRequirements.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ConfigRequirements.ts
-index c9cf1cfe53..136a4cf486 100644
+index c9cf1cf..136a4cf 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ConfigRequirements.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ConfigRequirements.ts
 @@ -24,8 +24,8 @@ export type ConfigRequirements = {/**
@@ -7514,17 +7058,20 @@ index c9cf1cfe53..136a4cf486 100644
 -allowedLoginMethods: Array<ForcedLoginMethod> | null, cliAuthCredentialsStore: CliAuthCredentialsStoreMode | null, chatgptBaseUrl: string | null, additionalDeveloperInstructions: string | null, allowedApprovalPolicies: Array<AskForApproval> | null, allowedSandboxModes: Array<SandboxMode> | null, allowedWindowsSandboxImplementations: Array<WindowsSandboxImplementation> | null, allowedPermissionProfiles: { [key in string]?: boolean } | null, defaultPermissions: string | null, allowedWebSearchModes: Array<WebSearchMode> | null, allowManagedHooksOnly: boolean | null, allowBrowserAndComputerUse: boolean | null, allowAppshots: boolean | null, allowRemoteControl: boolean | null, computerUse: ComputerUseRequirements | null, browserUse: BrowserUseRequirements | null, inAppBrowser: InAppBrowserRequirements | null, featureRequirements: { [key in string]?: boolean } | null, enforceResidency: ResidencyRequirement | null, autoReview: AutoReviewRequirements | null, models: ModelsRequirements | null, sqliteHome: PathUri | null, logDir: PathUri | null, modelCatalogJson: PathUri | null, checkForUpdateOnStartup: boolean | null, allowLoginShell: boolean | null, feedback: FeedbackRequirements | null, otel: OtelRequirements | null};
 +allowedLoginMethods: Array<ForcedLoginMethod> | null, cliAuthCredentialsStore: CliAuthCredentialsStoreMode | null, chatgptBaseUrl: string | null, additionalDeveloperInstructions: string | null, allowedApprovalPolicies: Array<AskForApproval> | null, allowedSandboxModes: Array<SandboxMode> | null, allowedWindowsSandboxImplementations: Array<WindowsSandboxImplementation> | null, allowedPermissionProfiles: { [key in string]: boolean } | null, defaultPermissions: string | null, allowedWebSearchModes: Array<WebSearchMode> | null, allowManagedHooksOnly: boolean | null, allowBrowserAndComputerUse: boolean | null, allowAppshots: boolean | null, allowRemoteControl: boolean | null, computerUse: ComputerUseRequirements | null, browserUse: BrowserUseRequirements | null, inAppBrowser: InAppBrowserRequirements | null, featureRequirements: { [key in string]: boolean } | null, enforceResidency: ResidencyRequirement | null, autoReview: AutoReviewRequirements | null, models: ModelsRequirements | null, sqliteHome: PathUri | null, logDir: PathUri | null, modelCatalogJson: PathUri | null, checkForUpdateOnStartup: boolean | null, allowLoginShell: boolean | null, feedback: FeedbackRequirements | null, otel: OtelRequirements | null};
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ConfiguredHookHandler.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ConfiguredHookHandler.ts
-index 6ee1b16ba3..346f992660 100644
+index 8c42d23..c5af76a 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ConfiguredHookHandler.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ConfiguredHookHandler.ts
-@@ -10,4 +10,4 @@ export type ConfiguredHookHandler = { "type": "command", command: string, comman
+@@ -11,7 +11,7 @@ export type ConfiguredHookHandler = { "type": "command", command: string, comman
   * evaluated against the original context; a spilled preview also includes recovery
   * metadata.
   */
--additionalContextLimit: number | null, } | { "type": "mcp_tool", server: string, tool: string, input: { [key in string]?: JsonValue }, timeoutSec: bigint | null, statusMessage: string | null, } | { "type": "prompt", } | { "type": "agent", };
-+additionalContextLimit: number | null, } | { "type": "mcp_tool", server: string, tool: string, input: { [key in string]: JsonValue }, timeoutSec: bigint | null, statusMessage: string | null, } | { "type": "prompt", } | { "type": "agent", };
+-additionalContextLimit: number | null, } | { "type": "mcp_tool", server: string, tool: string, input: { [key in string]?: JsonValue }, timeoutSec: bigint | null, statusMessage: string | null, onFailure: ConfiguredHookFailurePolicy | null,
++additionalContextLimit: number | null, } | { "type": "mcp_tool", server: string, tool: string, input: { [key in string]: JsonValue }, timeoutSec: bigint | null, statusMessage: string | null, onFailure: ConfiguredHookFailurePolicy | null,
+ /**
+  * Approximate token threshold for spilling plaintext `additionalContext` to disk.
+  * Defaults to 2,500. For MCP hooks, `0` and values above 10,000
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ExperimentalFeatureEnablementSetParams.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ExperimentalFeatureEnablementSetParams.ts
-index d96955bf3d..92c98a8a9d 100644
+index d96955b..92c98a8 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ExperimentalFeatureEnablementSetParams.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ExperimentalFeatureEnablementSetParams.ts
 @@ -9,4 +9,4 @@ export type ExperimentalFeatureEnablementSetParams = {
@@ -7534,7 +7081,7 @@ index d96955bf3d..92c98a8a9d 100644
 -enablement: { [key in string]?: boolean }, };
 +enablement: { [key in string]: boolean }, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ExperimentalFeatureEnablementSetResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ExperimentalFeatureEnablementSetResponse.ts
-index d0a8975b81..fbe23d0877 100644
+index d0a8975..fbe23d0 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ExperimentalFeatureEnablementSetResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ExperimentalFeatureEnablementSetResponse.ts
 @@ -6,4 +6,4 @@ export type ExperimentalFeatureEnablementSetResponse = {
@@ -7544,7 +7091,7 @@ index d0a8975b81..fbe23d0877 100644
 -enablement: { [key in string]?: boolean }, };
 +enablement: { [key in string]: boolean }, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/FeedbackSaveParams.ts b/codex-rs/app-server-protocol/schema/typescript/v2/FeedbackSaveParams.ts
-index d78033f6d7..d06aec1414 100644
+index d78033f..d06aec1 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/FeedbackSaveParams.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/FeedbackSaveParams.ts
 @@ -8,4 +8,4 @@ export type FeedbackSaveParams = {
@@ -7554,7 +7101,7 @@ index d78033f6d7..d06aec1414 100644
 -savePath: LegacyAppPathString, classification: string, reason?: string | null, threadId?: string | null, includeLogs?: boolean, extraLogFiles?: Array<string> | null, tags?: { [key in string]?: string } | null, };
 +savePath: LegacyAppPathString, classification: string, reason?: string | null, threadId?: string | null, includeLogs?: boolean, extraLogFiles?: Array<string> | null, tags?: { [key in string]: string } | null, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/FeedbackUploadParams.ts b/codex-rs/app-server-protocol/schema/typescript/v2/FeedbackUploadParams.ts
-index 2afabd6e4a..d0faac5b25 100644
+index 2afabd6..d0faac5 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/FeedbackUploadParams.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/FeedbackUploadParams.ts
 @@ -2,4 +2,4 @@
@@ -7564,7 +7111,7 @@ index 2afabd6e4a..d0faac5b25 100644
 -export type FeedbackUploadParams = { classification: string, reason?: string | null, threadId?: string | null, includeLogs?: boolean, extraLogFiles?: Array<string> | null, tags?: { [key in string]?: string } | null, };
 +export type FeedbackUploadParams = { classification: string, reason?: string | null, threadId?: string | null, includeLogs?: boolean, extraLogFiles?: Array<string> | null, tags?: { [key in string]: string } | null, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/FsCopyResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/FsCopyResponse.ts
-index 3e3061a8ab..ef777f5e8e 100644
+index 3e3061a..ef777f5 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/FsCopyResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/FsCopyResponse.ts
 @@ -5,4 +5,4 @@
@@ -7574,7 +7121,7 @@ index 3e3061a8ab..ef777f5e8e 100644
 -export type FsCopyResponse = Record<string, never>;
 +export type FsCopyResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/FsCreateDirectoryResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/FsCreateDirectoryResponse.ts
-index 5d251b7156..b76eea556f 100644
+index 5d251b7..b76eea5 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/FsCreateDirectoryResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/FsCreateDirectoryResponse.ts
 @@ -5,4 +5,4 @@
@@ -7584,7 +7131,7 @@ index 5d251b7156..b76eea556f 100644
 -export type FsCreateDirectoryResponse = Record<string, never>;
 +export type FsCreateDirectoryResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/FsRemoveResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/FsRemoveResponse.ts
-index 981c28fa1e..8a29824737 100644
+index 981c28f..8a29824 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/FsRemoveResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/FsRemoveResponse.ts
 @@ -5,4 +5,4 @@
@@ -7594,7 +7141,7 @@ index 981c28fa1e..8a29824737 100644
 -export type FsRemoveResponse = Record<string, never>;
 +export type FsRemoveResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/FsUnwatchResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/FsUnwatchResponse.ts
-index 02507d2c00..bf27a4116b 100644
+index 02507d2..bf27a41 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/FsUnwatchResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/FsUnwatchResponse.ts
 @@ -5,4 +5,4 @@
@@ -7604,7 +7151,7 @@ index 02507d2c00..bf27a4116b 100644
 -export type FsUnwatchResponse = Record<string, never>;
 +export type FsUnwatchResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/FsWriteFileResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/FsWriteFileResponse.ts
-index ad0ce28380..34310ff5fd 100644
+index ad0ce28..34310ff 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/FsWriteFileResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/FsWriteFileResponse.ts
 @@ -5,4 +5,4 @@
@@ -7614,7 +7161,7 @@ index ad0ce28380..34310ff5fd 100644
 -export type FsWriteFileResponse = Record<string, never>;
 +export type FsWriteFileResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/GatewayOAuthCancelResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/GatewayOAuthCancelResponse.ts
-index 957542bf56..d61a494cca 100644
+index 957542b..d61a494 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/GatewayOAuthCancelResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/GatewayOAuthCancelResponse.ts
 @@ -2,4 +2,4 @@
@@ -7624,7 +7171,7 @@ index 957542bf56..d61a494cca 100644
 -export type GatewayOAuthCancelResponse = Record<string, never>;
 +export type GatewayOAuthCancelResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/GetAccountRateLimitsResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/GetAccountRateLimitsResponse.ts
-index 73762064eb..b4887e477c 100644
+index 7376206..b4887e4 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/GetAccountRateLimitsResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/GetAccountRateLimitsResponse.ts
 @@ -18,7 +18,7 @@ rateLimits: RateLimitSnapshot,
@@ -7637,7 +7184,7 @@ index 73762064eb..b4887e477c 100644
   * Account associated with this usage snapshot, when supplied by the backend.
   */
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/LogoutAccountResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/LogoutAccountResponse.ts
-index ec85cf0ff7..294b615407 100644
+index ec85cf0..294b615 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/LogoutAccountResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/LogoutAccountResponse.ts
 @@ -2,4 +2,4 @@
@@ -7647,7 +7194,7 @@ index ec85cf0ff7..294b615407 100644
 -export type LogoutAccountResponse = Record<string, never>;
 +export type LogoutAccountResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/McpElicitationSchema.ts b/codex-rs/app-server-protocol/schema/typescript/v2/McpElicitationSchema.ts
-index 1afa533342..1689c25526 100644
+index 1afa533..1689c25 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/McpElicitationSchema.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/McpElicitationSchema.ts
 @@ -10,4 +10,4 @@ import type { McpElicitationPrimitiveSchema } from "./McpElicitationPrimitiveSch
@@ -7657,7 +7204,7 @@ index 1afa533342..1689c25526 100644
 -export type McpElicitationSchema = { $schema?: string, type: McpElicitationObjectType, properties: { [key in string]?: McpElicitationPrimitiveSchema }, required?: Array<string>, };
 +export type McpElicitationSchema = { $schema?: string, type: McpElicitationObjectType, properties: { [key in string]: McpElicitationPrimitiveSchema }, required?: Array<string>, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/McpServerRefreshResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/McpServerRefreshResponse.ts
-index 48a25d2fec..74e78ae395 100644
+index 48a25d2..74e78ae 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/McpServerRefreshResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/McpServerRefreshResponse.ts
 @@ -2,4 +2,4 @@
@@ -7667,7 +7214,7 @@ index 48a25d2fec..74e78ae395 100644
 -export type McpServerRefreshResponse = Record<string, never>;
 +export type McpServerRefreshResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/McpServerStatus.ts b/codex-rs/app-server-protocol/schema/typescript/v2/McpServerStatus.ts
-index 49cf69ee6a..53b8ae1bb4 100644
+index 49cf69e..53b8ae1 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/McpServerStatus.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/McpServerStatus.ts
 @@ -31,7 +31,7 @@ serverCapabilities: JsonValue | null,
@@ -7680,7 +7227,7 @@ index 49cf69ee6a..53b8ae1bb4 100644
   * Tool discovery failed and no catalog was returned.
   * Null when a catalog is returned, including cached or empty catalogs.
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ModelProviderCapabilitiesReadParams.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ModelProviderCapabilitiesReadParams.ts
-index 00cbe470b3..58f30ca28f 100644
+index 00cbe47..58f30ca 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ModelProviderCapabilitiesReadParams.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ModelProviderCapabilitiesReadParams.ts
 @@ -2,4 +2,4 @@
@@ -7690,7 +7237,7 @@ index 00cbe470b3..58f30ca28f 100644
 -export type ModelProviderCapabilitiesReadParams = Record<string, never>;
 +export type ModelProviderCapabilitiesReadParams = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/NetworkRequirements.ts b/codex-rs/app-server-protocol/schema/typescript/v2/NetworkRequirements.ts
-index 953f69da7c..8c6ce4a0ec 100644
+index 953f69d..8c6ce4a 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/NetworkRequirements.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/NetworkRequirements.ts
 @@ -8,7 +8,7 @@ export type NetworkRequirements = { enabled: boolean | null, httpPort: number |
@@ -7712,7 +7259,7 @@ index 953f69da7c..8c6ce4a0ec 100644
   * Legacy compatibility view derived from `unix_sockets`.
   */
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/OtelExporter.ts b/codex-rs/app-server-protocol/schema/typescript/v2/OtelExporter.ts
-index f18fa658c4..6fa8096716 100644
+index f18fa65..6fa8096 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/OtelExporter.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/OtelExporter.ts
 @@ -8,8 +8,8 @@ export type OtelExporter = "none" | "statsig" | { "otlp-http": { endpoint: strin
@@ -7727,7 +7274,7 @@ index f18fa658c4..6fa8096716 100644
 -headers: { [key in string]?: string }, tls: OtelTlsConfig | null, } };
 +headers: { [key in string]: string }, tls: OtelTlsConfig | null, } };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/PluginShareDeleteResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/PluginShareDeleteResponse.ts
-index 2310268364..f9842944bf 100644
+index 2310268..f984294 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/PluginShareDeleteResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/PluginShareDeleteResponse.ts
 @@ -2,4 +2,4 @@
@@ -7737,7 +7284,7 @@ index 2310268364..f9842944bf 100644
 -export type PluginShareDeleteResponse = Record<string, never>;
 +export type PluginShareDeleteResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/PluginShareListParams.ts b/codex-rs/app-server-protocol/schema/typescript/v2/PluginShareListParams.ts
-index 167ace7ac2..3e7db74834 100644
+index 167ace7..3e7db74 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/PluginShareListParams.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/PluginShareListParams.ts
 @@ -2,4 +2,4 @@
@@ -7747,7 +7294,7 @@ index 167ace7ac2..3e7db74834 100644
 -export type PluginShareListParams = Record<string, never>;
 +export type PluginShareListParams = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/PluginUninstallResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/PluginUninstallResponse.ts
-index 5d02c2f716..1ce2804318 100644
+index 5d02c2f..1ce2804 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/PluginUninstallResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/PluginUninstallResponse.ts
 @@ -2,4 +2,4 @@
@@ -7757,7 +7304,7 @@ index 5d02c2f716..1ce2804318 100644
 -export type PluginUninstallResponse = Record<string, never>;
 +export type PluginUninstallResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/SkillsChangedNotification.ts b/codex-rs/app-server-protocol/schema/typescript/v2/SkillsChangedNotification.ts
-index 23ed93a5ec..0af5062172 100644
+index 23ed93a..0af5062 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/SkillsChangedNotification.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/SkillsChangedNotification.ts
 @@ -8,4 +8,4 @@
@@ -7767,7 +7314,7 @@ index 23ed93a5ec..0af5062172 100644
 -export type SkillsChangedNotification = Record<string, never>;
 +export type SkillsChangedNotification = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/SkillsExtraRootsSetResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/SkillsExtraRootsSetResponse.ts
-index 63be08186d..aec65fde71 100644
+index 63be081..aec65fd 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/SkillsExtraRootsSetResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/SkillsExtraRootsSetResponse.ts
 @@ -2,4 +2,4 @@
@@ -7777,7 +7324,7 @@ index 63be08186d..aec65fde71 100644
 -export type SkillsExtraRootsSetResponse = Record<string, never>;
 +export type SkillsExtraRootsSetResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadApproveGuardianDeniedActionResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadApproveGuardianDeniedActionResponse.ts
-index 856bb28cfb..13c42c9eb5 100644
+index 856bb28..13c42c9 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadApproveGuardianDeniedActionResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadApproveGuardianDeniedActionResponse.ts
 @@ -2,4 +2,4 @@
@@ -7787,7 +7334,7 @@ index 856bb28cfb..13c42c9eb5 100644
 -export type ThreadApproveGuardianDeniedActionResponse = Record<string, never>;
 +export type ThreadApproveGuardianDeniedActionResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadArchiveResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadArchiveResponse.ts
-index b5954268e3..91aafb11ba 100644
+index b595426..91aafb1 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadArchiveResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadArchiveResponse.ts
 @@ -2,4 +2,4 @@
@@ -7797,7 +7344,7 @@ index b5954268e3..91aafb11ba 100644
 -export type ThreadArchiveResponse = Record<string, never>;
 +export type ThreadArchiveResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadAttachmentRemoveResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadAttachmentRemoveResponse.ts
-index d506e02c38..cc619342c3 100644
+index d506e02..cc61934 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadAttachmentRemoveResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadAttachmentRemoveResponse.ts
 @@ -5,4 +5,4 @@
@@ -7807,7 +7354,7 @@ index d506e02c38..cc619342c3 100644
 -export type ThreadAttachmentRemoveResponse = Record<string, never>;
 +export type ThreadAttachmentRemoveResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadCompactStartResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadCompactStartResponse.ts
-index 3794feb270..6d84cae6ea 100644
+index 3794feb..6d84cae 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadCompactStartResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadCompactStartResponse.ts
 @@ -2,4 +2,4 @@
@@ -7817,7 +7364,7 @@ index 3794feb270..6d84cae6ea 100644
 -export type ThreadCompactStartResponse = Record<string, never>;
 +export type ThreadCompactStartResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadDeleteResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadDeleteResponse.ts
-index 1af1c3077f..ebf749852e 100644
+index 1af1c30..ebf7498 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadDeleteResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadDeleteResponse.ts
 @@ -2,4 +2,4 @@
@@ -7827,7 +7374,7 @@ index 1af1c3077f..ebf749852e 100644
 -export type ThreadDeleteResponse = Record<string, never>;
 +export type ThreadDeleteResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadExtra.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadExtra.ts
-index aa35e45f07..397c1f165d 100644
+index aa35e45..397c1f1 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadExtra.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadExtra.ts
 @@ -5,4 +5,4 @@
@@ -7837,7 +7384,7 @@ index aa35e45f07..397c1f165d 100644
 -export type ThreadExtra = Record<string, never>;
 +export type ThreadExtra = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadForkParams.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadForkParams.ts
-index 88ff693611..23cba6753e 100644
+index 88ff693..23cba67 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadForkParams.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadForkParams.ts
 @@ -30,7 +30,7 @@ model?: string | null, modelProvider?: string | null, serviceTier?: string | nul
@@ -7850,7 +7397,7 @@ index 88ff693611..23cba6753e 100644
   */
  threadSource?: ThreadSource | null, /**
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadInjectItemsResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadInjectItemsResponse.ts
-index 60dcf0d0b3..6732601a18 100644
+index 60dcf0d..6732601 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadInjectItemsResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadInjectItemsResponse.ts
 @@ -2,4 +2,4 @@
@@ -7860,7 +7407,7 @@ index 60dcf0d0b3..6732601a18 100644
 -export type ThreadInjectItemsResponse = Record<string, never>;
 +export type ThreadInjectItemsResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadItem.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadItem.ts
-index 85a7eace9d..cddcc7bd50 100644
+index 85a7eac..cddcc7b 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadItem.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadItem.ts
 @@ -138,7 +138,7 @@ reasoningEffort: ReasoningEffort | null,
@@ -7873,7 +7420,7 @@ index 85a7eace9d..cddcc7bd50 100644
   * Resolved model at sub-agent creation; absent from older records and other activities.
   */
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadResumeParams.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadResumeParams.ts
-index 4da03970e9..58a283d509 100644
+index 4da0397..58a283d 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadResumeParams.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadResumeParams.ts
 @@ -30,7 +30,7 @@ model?: string | null, modelProvider?: string | null, serviceTier?: string | nul
@@ -7886,7 +7433,7 @@ index 4da03970e9..58a283d509 100644
   * Changing this does not rewrite the thread's existing instructions.
   */
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadSectionDeleteResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadSectionDeleteResponse.ts
-index 0ad58d0145..1a94f81d4d 100644
+index 0ad58d0..1a94f81 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadSectionDeleteResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadSectionDeleteResponse.ts
 @@ -5,4 +5,4 @@
@@ -7896,7 +7443,7 @@ index 0ad58d0145..1a94f81d4d 100644
 -export type ThreadSectionDeleteResponse = Record<string, never>;
 +export type ThreadSectionDeleteResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadSectionMoveResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadSectionMoveResponse.ts
-index e9e0f43900..0bc7590162 100644
+index e9e0f43..0bc7590 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadSectionMoveResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadSectionMoveResponse.ts
 @@ -2,4 +2,4 @@
@@ -7906,7 +7453,7 @@ index e9e0f43900..0bc7590162 100644
 -export type ThreadSectionMoveResponse = Record<string, never>;
 +export type ThreadSectionMoveResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadSetNameResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadSetNameResponse.ts
-index 09143d251c..284be46093 100644
+index 09143d2..284be46 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadSetNameResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadSetNameResponse.ts
 @@ -2,4 +2,4 @@
@@ -7916,7 +7463,7 @@ index 09143d251c..284be46093 100644
 -export type ThreadSetNameResponse = Record<string, never>;
 +export type ThreadSetNameResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadShellCommandResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadShellCommandResponse.ts
-index 9c54b45839..6ec4bf9bca 100644
+index 9c54b45..6ec4bf9 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadShellCommandResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadShellCommandResponse.ts
 @@ -2,4 +2,4 @@
@@ -7926,7 +7473,7 @@ index 9c54b45839..6ec4bf9bca 100644
 -export type ThreadShellCommandResponse = Record<string, never>;
 +export type ThreadShellCommandResponse = Record<symbol, never>;
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadStartParams.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadStartParams.ts
-index 69280c0b38..a550678ce0 100644
+index 69280c0..a550678 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ThreadStartParams.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ThreadStartParams.ts
 @@ -13,7 +13,7 @@ export type ThreadStartParams = {model?: string | null, modelProvider?: string |
@@ -7939,7 +7486,7 @@ index 69280c0b38..a550678ce0 100644
   */
  personality?: Personality | null, ephemeral?: boolean | null, sessionStartSource?: ThreadStartSource | null, /**
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ToolRequestUserInputResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ToolRequestUserInputResponse.ts
-index e4dd8bbca9..39880f3c1b 100644
+index e4dd8bb..39880f3 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/ToolRequestUserInputResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/ToolRequestUserInputResponse.ts
 @@ -6,4 +6,4 @@ import type { ToolRequestUserInputAnswer } from "./ToolRequestUserInputAnswer";
@@ -7949,7 +7496,7 @@ index e4dd8bbca9..39880f3c1b 100644
 -export type ToolRequestUserInputResponse = { answers: { [key in string]?: ToolRequestUserInputAnswer }, };
 +export type ToolRequestUserInputResponse = { answers: { [key in string]: ToolRequestUserInputAnswer }, };
 diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/TurnInterruptResponse.ts b/codex-rs/app-server-protocol/schema/typescript/v2/TurnInterruptResponse.ts
-index 7ce6e35bd6..f51c643f8a 100644
+index 7ce6e35..f51c643 100644
 --- a/codex-rs/app-server-protocol/schema/typescript/v2/TurnInterruptResponse.ts
 +++ b/codex-rs/app-server-protocol/schema/typescript/v2/TurnInterruptResponse.ts
 @@ -2,4 +2,4 @@
@@ -7959,7 +7506,7 @@ index 7ce6e35bd6..f51c643f8a 100644
 -export type TurnInterruptResponse = Record<string, never>;
 +export type TurnInterruptResponse = Record<symbol, never>;
 diff --git a/codex-rs/hooks/schema/generated/interrupt.command.input.schema.json b/codex-rs/hooks/schema/generated/interrupt.command.input.schema.json
-index e0ac2a96bb..129a0f6d2f 100644
+index e0ac2a9..129a0f6 100644
 --- a/codex-rs/hooks/schema/generated/interrupt.command.input.schema.json
 +++ b/codex-rs/hooks/schema/generated/interrupt.command.input.schema.json
 @@ -42,13 +42,13 @@
@@ -7981,7 +7528,7 @@ index e0ac2a96bb..129a0f6d2f 100644
    "title": "interrupt.command.input",
    "type": "object"
 diff --git a/codex-rs/hooks/schema/generated/permission-request.command.input.schema.json b/codex-rs/hooks/schema/generated/permission-request.command.input.schema.json
-index 9ee8996db1..964ba07ecb 100644
+index 9ee8996..964ba07 100644
 --- a/codex-rs/hooks/schema/generated/permission-request.command.input.schema.json
 +++ b/codex-rs/hooks/schema/generated/permission-request.command.input.schema.json
 @@ -52,15 +52,15 @@
@@ -8005,7 +7552,7 @@ index 9ee8996db1..964ba07ecb 100644
    "title": "permission-request.command.input",
    "type": "object"
 diff --git a/codex-rs/hooks/schema/generated/post-compact.command.input.schema.json b/codex-rs/hooks/schema/generated/post-compact.command.input.schema.json
-index 3131f3a776..86fbaafeec 100644
+index 3131f3a..86fbaaf 100644
 --- a/codex-rs/hooks/schema/generated/post-compact.command.input.schema.json
 +++ b/codex-rs/hooks/schema/generated/post-compact.command.input.schema.json
 @@ -45,13 +45,13 @@
@@ -8027,7 +7574,7 @@ index 3131f3a776..86fbaafeec 100644
    "title": "post-compact.command.input",
    "type": "object"
 diff --git a/codex-rs/hooks/schema/generated/post-tool-use.command.input.schema.json b/codex-rs/hooks/schema/generated/post-tool-use.command.input.schema.json
-index f92af1dd32..e7c64205ee 100644
+index f92af1d..e7c6420 100644
 --- a/codex-rs/hooks/schema/generated/post-tool-use.command.input.schema.json
 +++ b/codex-rs/hooks/schema/generated/post-tool-use.command.input.schema.json
 @@ -56,17 +56,17 @@
@@ -8054,7 +7601,7 @@ index f92af1dd32..e7c64205ee 100644
    "title": "post-tool-use.command.input",
    "type": "object"
 diff --git a/codex-rs/hooks/schema/generated/pre-compact.command.input.schema.json b/codex-rs/hooks/schema/generated/pre-compact.command.input.schema.json
-index 54e9a8b7f4..35cd4c75f4 100644
+index 54e9a8b..35cd4c7 100644
 --- a/codex-rs/hooks/schema/generated/pre-compact.command.input.schema.json
 +++ b/codex-rs/hooks/schema/generated/pre-compact.command.input.schema.json
 @@ -45,13 +45,13 @@
@@ -8076,7 +7623,7 @@ index 54e9a8b7f4..35cd4c75f4 100644
    "title": "pre-compact.command.input",
    "type": "object"
 diff --git a/codex-rs/hooks/schema/generated/pre-tool-use.command.input.schema.json b/codex-rs/hooks/schema/generated/pre-tool-use.command.input.schema.json
-index 48dd4c5710..da76bb23e6 100644
+index 48dd4c5..da76bb2 100644
 --- a/codex-rs/hooks/schema/generated/pre-tool-use.command.input.schema.json
 +++ b/codex-rs/hooks/schema/generated/pre-tool-use.command.input.schema.json
 @@ -55,16 +55,16 @@
@@ -8102,7 +7649,7 @@ index 48dd4c5710..da76bb23e6 100644
    "title": "pre-tool-use.command.input",
    "type": "object"
 diff --git a/codex-rs/hooks/schema/generated/session-end.command.input.schema.json b/codex-rs/hooks/schema/generated/session-end.command.input.schema.json
-index de87f36872..00aaaf3750 100644
+index de87f36..00aaaf3 100644
 --- a/codex-rs/hooks/schema/generated/session-end.command.input.schema.json
 +++ b/codex-rs/hooks/schema/generated/session-end.command.input.schema.json
 @@ -29,11 +29,11 @@
@@ -8121,7 +7668,7 @@ index de87f36872..00aaaf3750 100644
    "title": "session-end.command.input",
    "type": "object"
 diff --git a/codex-rs/hooks/schema/generated/session-start.command.input.schema.json b/codex-rs/hooks/schema/generated/session-start.command.input.schema.json
-index 70eb76ec92..3a89e32156 100644
+index 70eb76e..3a89e32 100644
 --- a/codex-rs/hooks/schema/generated/session-start.command.input.schema.json
 +++ b/codex-rs/hooks/schema/generated/session-start.command.input.schema.json
 @@ -48,13 +48,13 @@
@@ -8142,7 +7689,7 @@ index 70eb76ec92..3a89e32156 100644
    "title": "session-start.command.input",
    "type": "object"
 diff --git a/codex-rs/hooks/schema/generated/stop.command.input.schema.json b/codex-rs/hooks/schema/generated/stop.command.input.schema.json
-index dbd4a3f648..f81da1311d 100644
+index dbd4a3f..f81da13 100644
 --- a/codex-rs/hooks/schema/generated/stop.command.input.schema.json
 +++ b/codex-rs/hooks/schema/generated/stop.command.input.schema.json
 @@ -48,15 +48,15 @@
@@ -8166,7 +7713,7 @@ index dbd4a3f648..f81da1311d 100644
    "title": "stop.command.input",
    "type": "object"
 diff --git a/codex-rs/hooks/schema/generated/stop.command.output.schema.json b/codex-rs/hooks/schema/generated/stop.command.output.schema.json
-index a2bac59cd1..a7190d64d6 100644
+index a2bac59..a7190d6 100644
 --- a/codex-rs/hooks/schema/generated/stop.command.output.schema.json
 +++ b/codex-rs/hooks/schema/generated/stop.command.output.schema.json
 @@ -24,7 +24,7 @@
@@ -8179,7 +7726,7 @@ index a2bac59cd1..a7190d64d6 100644
      },
      "stopReason": {
 diff --git a/codex-rs/hooks/schema/generated/subagent-start.command.input.schema.json b/codex-rs/hooks/schema/generated/subagent-start.command.input.schema.json
-index 2f6edd6038..76f5201880 100644
+index 2f6edd6..76f5201 100644
 --- a/codex-rs/hooks/schema/generated/subagent-start.command.input.schema.json
 +++ b/codex-rs/hooks/schema/generated/subagent-start.command.input.schema.json
 @@ -48,15 +48,15 @@
@@ -8204,7 +7751,7 @@ index 2f6edd6038..76f5201880 100644
    "title": "subagent-start.command.input",
    "type": "object"
 diff --git a/codex-rs/hooks/schema/generated/subagent-stop.command.input.schema.json b/codex-rs/hooks/schema/generated/subagent-stop.command.input.schema.json
-index 19646db1d2..a6977a9aee 100644
+index 19646db..a6977a9 100644
 --- a/codex-rs/hooks/schema/generated/subagent-stop.command.input.schema.json
 +++ b/codex-rs/hooks/schema/generated/subagent-stop.command.input.schema.json
 @@ -57,18 +57,18 @@
@@ -8233,7 +7780,7 @@ index 19646db1d2..a6977a9aee 100644
    "title": "subagent-stop.command.input",
    "type": "object"
 diff --git a/codex-rs/hooks/schema/generated/subagent-stop.command.output.schema.json b/codex-rs/hooks/schema/generated/subagent-stop.command.output.schema.json
-index 0cb1dd2a57..07b23ac3c2 100644
+index 0cb1dd2..07b23ac 100644
 --- a/codex-rs/hooks/schema/generated/subagent-stop.command.output.schema.json
 +++ b/codex-rs/hooks/schema/generated/subagent-stop.command.output.schema.json
 @@ -24,7 +24,7 @@
@@ -8246,7 +7793,7 @@ index 0cb1dd2a57..07b23ac3c2 100644
      },
      "stopReason": {
 diff --git a/codex-rs/hooks/schema/generated/user-prompt-submit.command.input.schema.json b/codex-rs/hooks/schema/generated/user-prompt-submit.command.input.schema.json
-index 6a10a9f75c..97fc6cfa68 100644
+index 6a10a9f..97fc6cf 100644
 --- a/codex-rs/hooks/schema/generated/user-prompt-submit.command.input.schema.json
 +++ b/codex-rs/hooks/schema/generated/user-prompt-submit.command.input.schema.json
 @@ -51,14 +51,14 @@
@@ -8269,5 +7816,5 @@ index 6a10a9f75c..97fc6cfa68 100644
    "title": "user-prompt-submit.command.input",
    "type": "object"
 -- 
-2.43.0
+2.56.1
 
