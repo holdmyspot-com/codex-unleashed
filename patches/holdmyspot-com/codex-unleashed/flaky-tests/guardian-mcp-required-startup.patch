@@ -1,4 +1,4 @@
-From 1eae2236205bb4eaf742263b00bb999167a9ca7f Mon Sep 17 00:00:00 2001
+From 5cfaf00b64ecdb15039111d762567a3d784a8c7d Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Mon, 30 Nov 2026 20:32:16 -0500
 Subject: [PATCH] Require a live MCP connection in the elicitation fixture
@@ -8,18 +8,15 @@ Subject: [PATCH] Require a live MCP connection in the elicitation fixture
  1 file changed, 2 insertions(+)
 
 diff --git a/codex-rs/core/tests/suite/guardian_mcp_elicitation.rs b/codex-rs/core/tests/suite/guardian_mcp_elicitation.rs
-index f82d6932fc..5d7eb7a0bf 100644
+index 6842e0736d..41568c5978 100644
 --- a/codex-rs/core/tests/suite/guardian_mcp_elicitation.rs
 +++ b/codex-rs/core/tests/suite/guardian_mcp_elicitation.rs
-@@ -1051,6 +1051,8 @@ async fn yielded_code_mode_elicitation_keeps_live_invocation_metadata() -> Resul
-         "node_repl": {
+@@ -1263,6 +1263,8 @@ async fn yielded_code_mode_elicitation_keeps_live_invocation_metadata() -> Resul
              "command": if cfg!(windows) { "python" } else { "python3" },
+             "cwd": std::env::current_dir()?,
              "args": ["-u", "-c", ELICITATION_SERVER, meta.to_string(), "forward"],
 +            "required": true,
 +            "startup_readiness": "connection",
              "default_tools_approval_mode": "approve",
          }
      }))?;
--- 
-2.43.0
-
