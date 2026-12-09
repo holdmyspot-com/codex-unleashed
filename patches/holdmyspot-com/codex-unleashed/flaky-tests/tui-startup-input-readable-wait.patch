@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 3020a1858e8f692470652d64d33282be77716f69 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Wed, 2 Dec 2026 11:06:17 -0500
 Subject: [PATCH] Wait for startup-test pty input to reach the child before
@@ -17,24 +17,24 @@ bound that only stops input that never arrives, before it polls or checks
 the unread action after the paste boundary. The file waits and the child
 wait share that bound instead of five seconds.
 ---
- codex-rs/tui/src/tui_startup_tests.rs | 28 ++++++++++++++++++++++++---
- 1 file changed, 25 insertions(+), 3 deletions(-)
+ codex-rs/tui/src/tui_startup_tests.rs | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
 
 diff --git a/codex-rs/tui/src/tui_startup_tests.rs b/codex-rs/tui/src/tui_startup_tests.rs
-index 859a097323..3515d4b186 100644
+index 741b830cb2..5b1872bf3d 100644
 --- a/codex-rs/tui/src/tui_startup_tests.rs
 +++ b/codex-rs/tui/src/tui_startup_tests.rs
-@@ -13,6 +13,9 @@ use crossterm::event::Event;
- use crossterm::event::KeyCode;
+@@ -16,6 +16,9 @@ use tokio_stream::StreamExt;
+ use super::TuiEvent;
  
  const STARTUP_INPUT_CHILD_TEST: &str = "tui::startup_tests::startup_typeahead_pty_child";
 +// Each wait on the other process or the terminal returns as soon as its event happens, so the
 +// bound only stops an event that never comes. The whole test takes about two seconds when idle.
 +const STARTUP_INPUT_TIMEOUT: Duration = Duration::from_secs(/*secs*/ 60);
+ const PASTE_BOUNDARY: &[u8] = b"\x1b[201~\x1b[12;3R";
+ const UNREAD_ACTION: &[u8] = b"1\r";
  
- #[test]
- fn startup_preserves_typeahead_and_discards_buffered_action_key_after_first_draw() {
-@@ -166,7 +169,7 @@ fn startup_preserves_typeahead_and_discards_buffered_action_key_after_first_draw
+@@ -165,7 +168,7 @@ fn startup_preserves_typeahead_and_discards_buffered_action_key_after_first_draw
              .map_err(|err| format!("failed to poll startup input pty child: {err}"))?
              .is_none()
          {
@@ -43,45 +43,16 @@ index 859a097323..3515d4b186 100644
                  return Err("timed out waiting for startup input pty child".to_string());
              }
              std::thread::sleep(Duration::from_millis(/*millis*/ 10));
-@@ -350,6 +353,7 @@ async fn startup_typeahead_pty_child() {
-     );
-     std::fs::write(signals.join("boundary-ready"), []).expect("signal paste-boundary readiness");
-     wait_for_file(&signals.join("boundary-queued")).expect("wait for the paste boundary");
-+    wait_for_terminal_input().expect("wait for the paste boundary to reach the terminal");
-     assert!(
-         !crossterm::event::poll(Duration::ZERO).expect("poll a completed paste with unread input")
-     );
-@@ -359,7 +363,7 @@ async fn startup_typeahead_pty_child() {
-     );
-     std::fs::write(signals.join("boundary-consumed"), []).expect("signal completed paste boundary");
-     wait_for_file(&signals.join("boundary-action-queued")).expect("wait for the unread action");
--    assert!(super::terminal_input_is_readable().expect("check unread input after an elapsed poll"));
-+    wait_for_terminal_input().expect("wait for the unread action to reach the terminal");
-     tui.discard_pending_input_before_interactive_screen()
-         .expect("discard actionable unread input after the paste boundary");
-     assert!(
-@@ -396,10 +400,28 @@ async fn startup_typeahead_pty_child() {
-         .expect("restore terminal after startup draft handoff");
- }
- 
-+/// Waits until input that the parent wrote to the pty master can be read from the slave.
-+///
-+/// A write to the master returns before the kernel's terminal line discipline has moved the bytes
-+/// to the slave, so on a loaded machine a zero-timeout poll right after the parent's signal can
-+/// see nothing yet. The bound only stops input that never arrives.
-+fn wait_for_terminal_input() -> Result<(), String> {
-+    let started_at = Instant::now();
-+    while !super::terminal_input_is_readable()
-+        .map_err(|err| format!("failed to check terminal input: {err}"))?
-+    {
-+        if started_at.elapsed() >= STARTUP_INPUT_TIMEOUT {
-+            return Err("timed out waiting for queued terminal input".to_string());
-+        }
-+        std::thread::sleep(Duration::from_millis(/*millis*/ 10));
-+    }
-+    Ok(())
-+}
-+
+@@ -470,7 +473,7 @@ fn wait_for_unread_input(input: &[u8]) {
+             return;
+         }
+         assert!(
+-            started_at.elapsed() < Duration::from_secs(/*secs*/ 5),
++            started_at.elapsed() < STARTUP_INPUT_TIMEOUT,
+             "only {pending} bytes of {input:?} reached the PTY"
+         );
+         std::thread::sleep(Duration::from_millis(/*millis*/ 10));
+@@ -480,7 +483,7 @@ fn wait_for_unread_input(input: &[u8]) {
  fn wait_for_file(path: &Path) -> Result<(), String> {
      let started_at = Instant::now();
      while !path.exists() {
@@ -90,6 +61,3 @@ index 859a097323..3515d4b186 100644
              return Err(format!("timed out waiting for {}", path.display()));
          }
          std::thread::sleep(Duration::from_millis(/*millis*/ 10));
--- 
-2.43.0
-
