@@ -1,58 +1,63 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
-Date: Thu, 12 Nov 2026 12:17:59 -0500
-Subject: [PATCH] test: give the SubagentStop hook log 30 seconds in
- subagent_stop_replaces_stop_and_skips_internal_subagents
+Date: Wed, 9 Dec 2026 07:08:03 -0500
+Subject: [PATCH] test: wait for the child's turn before reading the
+ SubagentStop log in subagent_stop_replaces_stop_and_skips_internal_subagents
 
-Its request waits return once any Responses request arrives, so the 2 second hook-log wait had to cover two child turns and two python3 hook launches, which loaded Windows ARM64 runners exceed.
+ResponseMock records every request it evaluates, including ones a later matcher rejects, so wait_for_requests on the second child mock returned on the parent's follow-up request before the child had run its second turn step. The test then read the hook log after only 2 seconds. Both SubagentStop hooks run inside the child's turn before its TurnComplete event, so wait for that event and read the log once.
 ---
- .../tests/suite/subagent_notifications.rs     | 23 +++++++++++++++++--
- 1 file changed, 21 insertions(+), 2 deletions(-)
+ .../tests/suite/subagent_notifications.rs     | 22 ++++++++++---------
+ 1 file changed, 12 insertions(+), 10 deletions(-)
 
 diff --git a/codex-rs/core/tests/suite/subagent_notifications.rs b/codex-rs/core/tests/suite/subagent_notifications.rs
-index 3e79578979..90bf15e9ed 100644
+index eac016e..798525d 100644
 --- a/codex-rs/core/tests/suite/subagent_notifications.rs
 +++ b/codex-rs/core/tests/suite/subagent_notifications.rs
-@@ -367,7 +367,22 @@ async fn wait_for_hook_log(
-     filename: &str,
-     expected_len: usize,
- ) -> Result<Vec<serde_json::Value>> {
--    let deadline = Instant::now() + Duration::from_secs(2);
-+    wait_for_hook_log_within(home, filename, expected_len, Duration::from_secs(2)).await
-+}
-+
-+/// Waits until `filename` under `home` holds at least `expected_len` hook inputs.
-+///
-+/// # Errors
-+///
-+/// Returns an error if the log cannot be read or parsed, or if it holds fewer than `expected_len` entries once
-+/// `budget` has elapsed.
-+async fn wait_for_hook_log_within(
-+    home: &Path,
-+    filename: &str,
-+    expected_len: usize,
-+    budget: Duration,
-+) -> Result<Vec<serde_json::Value>> {
-+    let deadline = Instant::now() + budget;
-     loop {
-         let inputs = read_hook_log(home, filename)?;
-         if inputs.len() >= expected_len {
-@@ -879,10 +894,14 @@ async fn subagent_stop_replaces_stop_and_skips_internal_subagents() -> Result<()
-     let _ = wait_for_requests(&first_child_request).await?;
-     let _ = wait_for_requests(&second_child_request).await?;
+@@ -901,7 +901,7 @@ async fn subagent_stop_replaces_stop_and_skips_internal_subagents() -> Result<()
+     )
+     .await;
+ 
+-    let first_child_request = mount_sse_once_match(
++    let _first_child_request = mount_sse_once_match(
+         &server,
+         |req: &wiremock::Request| {
+             body_contains(req, CHILD_PROMPT) && !body_contains(req, SPAWN_CALL_ID)
+@@ -913,7 +913,7 @@ async fn subagent_stop_replaces_stop_and_skips_internal_subagents() -> Result<()
+         ]),
+     )
+     .await;
+-    let second_child_request = mount_sse_once_match(
++    let _second_child_request = mount_sse_once_match(
+         &server,
+         |req: &wiremock::Request| {
+             body_contains(req, SUBAGENT_STOP_CONTINUATION) && !body_contains(req, SPAWN_CALL_ID)
+@@ -966,16 +966,18 @@ async fn subagent_stop_replaces_stop_and_skips_internal_subagents() -> Result<()
+         .build(&server)
+         .await?;
+ 
++    let mut created_threads = test.thread_manager.subscribe_thread_created();
+     test.submit_turn(TURN_1_PROMPT).await?;
+-    let _ = wait_for_requests(&first_child_request).await?;
+-    let _ = wait_for_requests(&second_child_request).await?;
++    let child_id = created_threads.try_recv().expect("spawn created a child");
++    let child = test.thread_manager.get_thread(child_id).await?;
++    // Both SubagentStop hooks run inside the child's turn, before its TurnComplete.
++    wait_for_event(child.as_ref(), |event| {
++        matches!(event, EventMsg::TurnComplete(_))
++    })
++    .await;
  
 -    let subagent_stop_inputs = wait_for_hook_log(
-+    // `wait_for_requests` returns once any Responses request arrives, because every mock records the requests it
-+    // evaluates. Both SubagentStop hooks start `python3`, which can take seconds each on a loaded runner, so this
-+    // wait covers both child turns and both hook runs.
-+    let subagent_stop_inputs = wait_for_hook_log_within(
-         test.codex_home_path(),
-         "subagent_stop_hook_log.jsonl",
-         /*expected_len*/ 2,
-+        Duration::from_secs(30),
-     )
-     .await?;
+-        test.codex_home_path(),
+-        "subagent_stop_hook_log.jsonl",
+-        /*expected_len*/ 2,
+-    )
+-    .await?;
++    let subagent_stop_inputs =
++        read_hook_log(test.codex_home_path(), "subagent_stop_hook_log.jsonl")?;
      assert_eq!(subagent_stop_inputs.len(), 2);
+     assert_eq!(
+         subagent_stop_inputs
 -- 
 2.43.0
 
