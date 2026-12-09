@@ -1,0 +1,73 @@
+name: Regenerate the port's Cargo.lock patch
+
+# Rebuilds rust-toolchain/rust-1.99.patch for a new upstream version without hand-editing Cargo.lock. It applies the queue
+# up to the patch before rust-1.99.patch, applies rust-1.99.patch without its lock hunks, runs the cargo update that the
+# patch's README describes, and uploads the regenerated patch. Nothing is built.
+
+on:
+  push:
+    branches: [port-0174-lock]
+
+permissions:
+  contents: read
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      UPSTREAM_TAG: rust-v0.174.0
+      TOOLCHAIN_PATCH: patches/holdmyspot-com/codex-unleashed/rust-toolchain/rust-1.99.patch
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-tooling
+
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: openai/codex
+          ref: ${{ env.UPSTREAM_TAG }}
+          path: upstream
+          persist-credentials: false
+
+      - name: Apply the queue up to the rust-1.99 patch
+        run: |
+          set -euo pipefail
+          read -r -a patch_paths <<< "$(bash "$CODEX_TOOLING" upstream-auto-release patches --readme patches/README.md)"
+          printf '%s\n' '*.snap -whitespace' '*.patch -whitespace' >> "$(git -C upstream rev-parse --git-path info/attributes)"
+          git_am=(git -C upstream -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' am --committer-date-is-author-date)
+          for patch in "${patch_paths[@]}"; do
+            if [[ "$patch" == "$TOOLCHAIN_PATCH" ]]; then
+              # Keep the patch's changes except the lock file, which the next step regenerates.
+              "${git_am[@]}" --exclude=codex-rs/Cargo.lock "$GITHUB_WORKSPACE/$patch"
+              break
+            fi
+            "${git_am[@]}" "$GITHUB_WORKSPACE/$patch"
+          done
+
+      - name: Regenerate the lock file
+        working-directory: upstream/codex-rs
+        run: |
+          set -euo pipefail
+          # rust-toolchain/README.md: thiserror and thiserror-impl move to 2.0.21 and async-trait to 0.1.92, nothing else.
+          cargo update -p thiserror --precise 2.0.21
+          cargo update -p thiserror-impl --precise 2.0.21
+          cargo update -p async-trait --precise 0.1.92
+          git -C .. diff --stat -- codex-rs/Cargo.lock
+          git -C .. diff -- codex-rs/Cargo.lock | grep '^[-+][^-+]' | sort | uniq -c | sort -rn | head -40
+
+      - name: Rebuild the patch
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          git -C upstream -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' commit -a --amend --no-edit
+          git -C upstream format-patch -1 --stdout > out/rust-1.99.patch
+          git -C upstream diff HEAD~1 HEAD -- codex-rs/Cargo.lock > out/Cargo.lock.diff
+
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: regenerated-rust-1.99-patch
+          path: out
+          retention-days: 3
