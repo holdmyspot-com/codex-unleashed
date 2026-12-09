@@ -22,6 +22,8 @@ existing ones.
   added tests with no fix, raised a timeout without a measurement, or changed only a message.
 - `flaky-tests/child-idle-eviction-completion-timeout.patch`: it only raised a 10 second wait to 30 seconds, with no recorded
   failure or measurement.
+- `flaky-tests/windows-prompt-prefix-home-normalization.patch`: the test passes on Windows x64 and ARM64 without it, and the
+  short-name temp path condition it targeted was never reproduced.
 
 ## Upstream rust-v0.167.0
 
