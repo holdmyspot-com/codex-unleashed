@@ -56,6 +56,9 @@ jobs:
         run: |
           set -euo pipefail
           git show "origin/main:$TOOLCHAIN_PATCH" > "$RUNNER_TEMP/old.patch"
+          # Packages that cargo's resolver legitimately moves as a consequence of the patch's own updates.
+          PORT_LOCK_ALLOW_EXTRA="$(cat "$GITHUB_WORKSPACE/.github/port-lock-allow-extra" 2>/dev/null || true)"
+          export PORT_LOCK_ALLOW_EXTRA
           cd upstream/codex-rs
           python3 "$GITHUB_WORKSPACE/.github/scripts/port_lock.py" "$RUNNER_TEMP/old.patch" Cargo.lock
           git -C .. diff --stat -- codex-rs/Cargo.lock

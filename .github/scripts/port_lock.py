@@ -4,6 +4,7 @@ The old patch's lock hunks name the packages whose versions it changed. This scr
 on the new upstream tree, restores the workspace packages' placeholder versions, and fails when the lock changes a package
 the old patch did not touch.
 """
+import os
 import re
 import subprocess
 import sys
@@ -86,24 +87,36 @@ def regenerate(old_patch_path, lock_path):
     if result.returncode:
         print(result.stderr)
         sys.exit('cargo metadata failed')
+    pending = list(moves)
     failures = []
-    for name, old, new in moves:
-        locked = [v for n, v, _ in parse_lock(open(lock_path).read()) if n == name]
-        if new in locked:
-            continue
-        candidates = [v for v in locked if compat_key(v) == compat_key(new) and version_tuple(v) < version_tuple(new)]
-        if not candidates:
-            print(f'skip {name} {old} -> {new}: locked {locked}', flush=True)
-            continue
-        current = candidates[0]
-        result = run(['cargo', 'update', '-p', f'{name}@{current}', '--precise', new])
-        if result.returncode:
-            print(result.stderr)
-            failures.append(f'{name}@{current} --precise {new}')
+    # A move can depend on another (flate2 needs a newer zlib-rs), so retry the failed ones until no pass makes progress.
+    while pending:
+        failures = []
+        progressed = False
+        for name, old, new in pending:
+            locked = [v for n, v, _ in parse_lock(open(lock_path).read()) if n == name]
+            if new in locked:
+                continue
+            candidates = [v for v in locked if compat_key(v) == compat_key(new) and version_tuple(v) < version_tuple(new)]
+            if not candidates:
+                print(f'skip {name} {old} -> {new}: locked {locked}', flush=True)
+                continue
+            current = candidates[0]
+            result = run(['cargo', 'update', '-p', f'{name}@{current}', '--precise', new])
+            if result.returncode:
+                print(result.stderr)
+                failures.append((name, old, new))
+            else:
+                progressed = True
+        if not failures or not progressed:
+            break
+        pending = failures
+    failures = [f'{n} {o} -> {v}' for n, o, v in failures]
     restore_workspace_versions(lock_path)
     after = set((n, v) for n, v, _ in parse_lock(open(lock_path).read()))
     changed = {n for n, _ in before ^ after}
-    extra = sorted(changed - touched)
+    allowed = set(filter(None, os.environ.get('PORT_LOCK_ALLOW_EXTRA', '').split(',')))
+    extra = sorted(changed - touched - allowed)
     print('packages changed that the old patch did not touch:', extra)
     missing = [f'{n} {o} -> {v}' for n, o, v in moves if (n, v) not in after]
     print('old patch moves not reproduced:', missing)
