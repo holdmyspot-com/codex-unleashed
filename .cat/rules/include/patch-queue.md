@@ -6,6 +6,8 @@
 	duplicate of upstream's fix or of the test upstream added with it.
 - Give every patch a test that reproduces the problem it fixes, so each patch's continued need is decided by running
 	that test, not by judgment.
+- Fix a defect the way upstream would: at its cause, with the smallest change that makes the failing condition
+	impossible, so that upstream adopting its own fix later replaces our patch instead of conflicting with it.
 
 ## Guidance
 
@@ -30,3 +32,23 @@ change in a patch is covered by upstream, remove the patch from the queue, delet
 shares it, its directory's README, and record the removal in `CHANGELOG.md` under the `## Upstream rust-vX.Y.Z` heading
 of the upstream release the queue is based on (sections run newest release first, so a new section goes at the top),
 naming the upstream release that provides the change. A test stays only while the patch still carries the code it tests.
+
+When a patch fixes a flaky or timing-dependent test, or any other defect upstream could also hit, fix it the way
+upstream would, not with a workaround:
+
+- Find the exact condition that fails and make the code wait for or establish that condition, in full. A wait must
+	cover the whole state the next step needs (all the expected bytes, the final event, the completed operation), not
+	the first sign of it. A test that proceeds after the first byte arrives, or after a signal that only implies the
+	state, still races.
+- Wait on the state itself, observed directly from the system under test, not on a side channel such as a signal
+	file, a sleep, or a message from another process that only suggests the state has been reached. Remove a side
+	channel the direct wait makes unnecessary.
+- Do not raise a timeout, add a retry, add a sleep or skip the test to hide a race. Raise a bound only when a
+	measurement shows that work that is already waiting on its event needs longer, and record the measurement.
+- Before writing the patch, read how upstream fixed similar races in the same files, at the newest upstream tag and
+	in its history, and reuse its helper, naming and style. If upstream's newer tag already contains a fix for the same
+	race, drop the patch (see the removal check above) instead of writing a second fix.
+- Keep the change to the lines that fix the cause: no helper, constant or rewording that the fix does not need.
+
+In the patch's README entry, state the exact failing condition, why the chosen wait covers all of it, and the stress
+measurement (repetitions with and without the patch) that shows the failure and its absence.
