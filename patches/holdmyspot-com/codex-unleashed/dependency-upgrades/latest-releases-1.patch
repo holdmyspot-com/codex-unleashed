@@ -81,7 +81,7 @@ Adapt markdown_copy/block.rs and markdown_render.rs to pulldown-cmark 0.13: Tag:
  codex-rs/deny.toml                            |    1 -
  codex-rs/exec-server/src/local_process.rs     |    2 +-
  .../exec-server/src/server/missing_watch.rs   |    7 +-
- codex-rs/exec-server/tests/common/mod.rs      |    2 +-
+ codex-rs/exec-server/tests/common/mod.rs      |    4 +-
  codex-rs/ext/extension-api/src/json_schema.rs |   53 +
  codex-rs/ext/extension-api/src/lib.rs         |    2 +
  codex-rs/ext/guardian-reviewer/src/retry.rs   |    2 +-
@@ -229,7 +229,7 @@ Adapt markdown_copy/block.rs and markdown_render.rs to pulldown-cmark 0.13: Tag:
  .../src/setup_provisioning.rs                 |    2 +-
  .../src/setup_provisioning/sandbox_users.rs   |   11 +-
  .../src/uninstall_windows/principals_tests.rs |    6 +-
- 219 files changed, 2120 insertions(+), 1568 deletions(-)
+ 219 files changed, 2121 insertions(+), 1569 deletions(-)
  create mode 100644 codex-rs/ext/extension-api/src/json_schema.rs
 
 diff --git a/codex-rs/.cargo/audit.toml b/codex-rs/.cargo/audit.toml
@@ -7463,18 +7463,20 @@ index 77be7992b0..a8e4f51d90 100644
              |error| tracing::debug!(%error, "mount changes unavailable for missing-path watch"),
          )
 diff --git a/codex-rs/exec-server/tests/common/mod.rs b/codex-rs/exec-server/tests/common/mod.rs
-index 1c3c5336cf..e49445cb7d 100644
+index 1c3c5336cf..2b13693aa1 100644
 --- a/codex-rs/exec-server/tests/common/mod.rs
 +++ b/codex-rs/exec-server/tests/common/mod.rs
-@@ -44,7 +44,7 @@ macro_rules! skip_if_mxc_unavailable {
+@@ -44,8 +44,8 @@ macro_rules! skip_if_mxc_unavailable {
  }
  
  #[cfg(test)]
 -#[ctor::ctor]
+-pub static TEST_BINARY_DISPATCH_GUARD: Option<TestBinaryDispatchGuard> = { dispatch() };
 +#[ctor::ctor(unsafe)]
- pub static TEST_BINARY_DISPATCH_GUARD: Option<TestBinaryDispatchGuard> = { dispatch() };
++pub static TEST_BINARY_DISPATCH_GUARD: Option<TestBinaryDispatchGuard> = dispatch();
  
  // On musl, Rust's argv is unavailable in a constructor. Bazel builds the
+ // same dispatch code as a child executable so it runs after Rust initializes.
 diff --git a/codex-rs/ext/extension-api/src/json_schema.rs b/codex-rs/ext/extension-api/src/json_schema.rs
 new file mode 100644
 index 0000000000..93fbfffaaf
@@ -11098,4 +11100,7 @@ index 919ac7c73b..9ea1fbf79c 100644
 +    let password = to_wide(format!("Cdx!a0{:016x}", rand::rngs::SysRng.try_next_u64()?));
      let user_info = network::USER_INFO_1 {
          usri1_name: username.as_ptr().cast_mut(),
+         usri1_password: password.as_ptr().cast_mut(),
+-- 
+2.43.0
          usri1_password: password.as_ptr().cast_mut(),

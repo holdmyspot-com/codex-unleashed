@@ -9,12 +9,12 @@ that holds that path and so replace it. The launcher now grants such an ancestor
 other children writable, so the protected path stays where it is while its siblings remain writable. Unreadable
 ancestors are still left ungranted, and a protected path that does not exist yet does not guard its ancestors.
 ---
- codex-rs/mxc-sandbox/src/policy.rs       | 118 +++++++++-
+ codex-rs/mxc-sandbox/src/policy.rs       | 122 ++++++++++-
  codex-rs/mxc-sandbox/src/policy_tests.rs | 262 ++++++++++++++++++++++-
- 2 files changed, 370 insertions(+), 10 deletions(-)
+ 2 files changed, 374 insertions(+), 10 deletions(-)
 
 diff --git a/codex-rs/mxc-sandbox/src/policy.rs b/codex-rs/mxc-sandbox/src/policy.rs
-index ef16ed3aee..4160eb8a79 100644
+index ef16ed3aee..d9583df13e 100644
 --- a/codex-rs/mxc-sandbox/src/policy.rs
 +++ b/codex-rs/mxc-sandbox/src/policy.rs
 @@ -76,6 +76,12 @@ pub enum PolicyError {
@@ -55,7 +55,7 @@ index ef16ed3aee..4160eb8a79 100644
      // Resolve equal-path write overrides before reaching MXC so the native
      // API receives one effective access mode for each path identity.
      read.retain(|key, _| !write.contains_key(key) && !deny.contains_key(key));
-@@ -619,6 +639,100 @@ fn can_generate_link_grant(link: &Path, restricted: &[&Path], writable: &[&Path]
+@@ -619,6 +639,104 @@ fn can_generate_link_grant(link: &Path, restricted: &[&Path], writable: &[&Path]
      true
  }
  
@@ -91,10 +91,14 @@ index ef16ed3aee..4160eb8a79 100644
 +            );
 +        }
 +    }
++    let restricted_dirs: Vec<_> = directory_candidates(protected).collect();
 +    let mut guarded_write = NativePaths::new();
 +    let mut guards = NativePaths::new();
 +    for (key, path) in write {
-+        if ancestors.contains_key(&key) {
++        // BaseContainer applies the strictest grant to equivalent directories. A synthesized
++        // child is more specific, so it would override the restriction on an aliased grant.
++        let restricted_alias = !matches!(matching_directory(&path, &restricted_dirs), Ok(None));
++        if ancestors.contains_key(&key) && !restricted_alias {
 +            partition_guarded_directory(
 +                &path,
 +                key,
@@ -482,4 +486,7 @@ index 707cdba3e4..df62334594 100644
 +        gone.display()
 +    )));
 +    Ok(())
++}
+-- 
+2.43.0
 +}

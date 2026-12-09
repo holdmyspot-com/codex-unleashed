@@ -5,6 +5,7 @@ Subject: [PATCH] Resume available parents when V2 subagents finish
 
 A child's completion or failure now starts a turn on an idle parent, unless the parent was interrupted, and the spawn guidance tells the model it may finish its turn while delegated work keeps running. The stable unleashed_background_subagents feature, enabled by default, controls both; disabling it keeps queue-only completion mail.
 ---
+ .../tests/suite/v2/agent_message_board.rs     |   2 +
  .../tests/suite/v2/guardian_goal_tests.rs     |  12 +-
  .../app-server/tests/suite/v2/guardian_v2.rs  |  44 +-
  .../tests/suite/v2/thread_unsubscribe.rs      |  45 +-
@@ -24,14 +25,28 @@ A child's completion or failure now starts a turn on an idle parent, unless the 
  .../suite/scenarios_agent_eviction_tests.rs   |   5 +
  .../suite/scenarios_agent_message_board.rs    |   5 +
  .../tests/suite/scenarios_compaction_tests.rs |   4 +
+ .../tests/suite/scenarios_encrypted_hooks.rs  |   5 +
  .../scenarios_turn_input_agent_message.rs     |   4 +
  codex-rs/core/tests/suite/step_settings.rs    |   4 +
  .../tests/suite/subagent_notifications.rs     |   7 +
  .../core/tests/suite/subagent_service_tier.rs |   4 +
  codex-rs/features/src/lib.rs                  |   8 +
- 24 files changed, 914 insertions(+), 37 deletions(-)
+ 26 files changed, 921 insertions(+), 37 deletions(-)
  create mode 100644 codex-rs/core/tests/suite/background_subagent_tests.rs
 
+diff --git a/codex-rs/app-server/tests/suite/v2/agent_message_board.rs b/codex-rs/app-server/tests/suite/v2/agent_message_board.rs
+index 7447624603..a45c5751e1 100644
+--- a/codex-rs/app-server/tests/suite/v2/agent_message_board.rs
++++ b/codex-rs/app-server/tests/suite/v2/agent_message_board.rs
+@@ -60,6 +60,8 @@ async fn board_tools_share_multi_agent_namespace(
+         .unwrap_or_default();
+     MockResponsesConfig::new(&server.uri())
+         .enable_feature(Feature::AgentMessageBoard)
++        // The fixture supplies one answer per expected request, so a child result must stay queued.
++        .disable_feature(Feature::UnleashedBackgroundSubagents)
+         .disable_feature(Feature::CodeMode)
+         .disable_feature(Feature::CodeModeOnly)
+         .with_extra_config(&format!(
 diff --git a/codex-rs/app-server/tests/suite/v2/guardian_goal_tests.rs b/codex-rs/app-server/tests/suite/v2/guardian_goal_tests.rs
 index fb6e707a70..51b397b654 100644
 --- a/codex-rs/app-server/tests/suite/v2/guardian_goal_tests.rs
@@ -1309,6 +1324,22 @@ index 5e13972b03..5fdd85d3ec 100644
              config
                  .features
                  .disable(Feature::EnableRequestCompression)
+diff --git a/codex-rs/core/tests/suite/scenarios_encrypted_hooks.rs b/codex-rs/core/tests/suite/scenarios_encrypted_hooks.rs
+index 5d4fbee029..99ed3c6187 100644
+--- a/codex-rs/core/tests/suite/scenarios_encrypted_hooks.rs
++++ b/codex-rs/core/tests/suite/scenarios_encrypted_hooks.rs
+@@ -35,6 +35,11 @@ async fn encrypted_session_start_context_survives_resume() -> Result<()> {
+     let configure = move |config: &mut Config| {
+         configure_scenario_catalog(config);
+         trust_discovered_hooks(config);
++        // The snapshot records the upstream spawn guidance, which this feature extends.
++        config
++            .features
++            .disable(Feature::UnleashedBackgroundSubagents)
++            .expect("keep the default spawn guidance in the request snapshot");
+         let mut servers = config.mcp_servers.get().clone();
+         servers.insert(
+             "memory".to_string(),
 diff --git a/codex-rs/core/tests/suite/scenarios_turn_input_agent_message.rs b/codex-rs/core/tests/suite/scenarios_turn_input_agent_message.rs
 index f52ed44a43..d56c903106 100644
 --- a/codex-rs/core/tests/suite/scenarios_turn_input_agent_message.rs

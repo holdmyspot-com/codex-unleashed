@@ -38,7 +38,10 @@ Tests that rely on the old defaults now enable feedback or analytics explicitly.
  codex-rs/core/tests/common/lib.rs             |  3 ++
  .../suite/guardian_subagent_authorization.rs  |  2 +
  codex-rs/tui/src/app/tests.rs                 |  2 +
+ .../app/tests/local_command_scroll_tests.rs   | 34 -------------
  .../tests/terminal_size_telemetry_tests.rs    |  3 +-
+ .../chat_composer/reconnect_tests.rs          |  4 +-
+ ...ect__tests__disconnected_command_menu.snap |  2 +-
  ...t__tests__feedback_command_suggestion.snap |  9 ----
  .../tui/src/chatwidget/tests/app_server.rs    |  2 +
  .../chatwidget/tests/popups_and_settings.rs   | 17 ++-----
@@ -54,7 +57,7 @@ Tests that rely on the old defaults now enable feedback or analytics explicitly.
  codex-rs/tui/src/update_prompt.rs             |  2 +-
  codex-rs/tui/src/update_versions.rs           | 30 ++++++++++--
  codex-rs/tui/src/updates.rs                   |  3 +-
- 34 files changed, 223 insertions(+), 98 deletions(-)
+ 37 files changed, 226 insertions(+), 135 deletions(-)
  delete mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__feedback_command_suggestion.snap
 
 diff --git a/codex-rs/app-server/tests/common/config.rs b/codex-rs/app-server/tests/common/config.rs
@@ -160,10 +163,10 @@ index 2648edda2d..3a25e8f284 100644
      )
  }
 diff --git a/codex-rs/app-server/tests/suite/v2/feedback.rs b/codex-rs/app-server/tests/suite/v2/feedback.rs
-index 2bd9237705..d96d3f079b 100644
+index 8d41596142..ce09d2c79c 100644
 --- a/codex-rs/app-server/tests/suite/v2/feedback.rs
 +++ b/codex-rs/app-server/tests/suite/v2/feedback.rs
-@@ -16,6 +16,7 @@ async fn feedback_upload_limits_concurrency_and_releases_failed_uploads() -> Res
+@@ -114,6 +114,7 @@ async fn feedback_upload_limits_concurrency_and_releases_failed_uploads() -> Res
      let proxy = TcpListener::bind("127.0.0.1:0").await?;
      let proxy_uri = format!("http://{}", proxy.local_addr()?);
      let mut app_server = TestAppServer::builder()
@@ -171,7 +174,7 @@ index 2bd9237705..d96d3f079b 100644
          .with_env_overrides(&[
              ("HTTPS_PROXY", Some(proxy_uri.as_str())),
              ("https_proxy", Some(proxy_uri.as_str())),
-@@ -251,6 +252,7 @@ async fn feedback_upload_recovers_persisted_evidence_and_reports_sqlite_failures
+@@ -349,6 +350,7 @@ async fn feedback_upload_recovers_persisted_evidence_and_reports_sqlite_failures
      legacy_pool.close().await;
      // This new process can recover review context only from SQLite.
      let mut app_server = TestAppServer::builder()
@@ -180,10 +183,10 @@ index 2bd9237705..d96d3f079b 100644
          .with_env_overrides(&[
              ("HTTPS_PROXY", Some(proxy_uri.as_str())),
 diff --git a/codex-rs/app-server/tests/suite/v2/plugin_install.rs b/codex-rs/app-server/tests/suite/v2/plugin_install.rs
-index b2df7b1bb7..04cfc9f8d1 100644
+index 749f01f8e5..be712f5821 100644
 --- a/codex-rs/app-server/tests/suite/v2/plugin_install.rs
 +++ b/codex-rs/app-server/tests/suite/v2/plugin_install.rs
-@@ -2869,7 +2869,7 @@ connectors = true
+@@ -2870,7 +2870,7 @@ connectors = true
  fn write_analytics_config(codex_home: &std::path::Path, base_url: &str) -> std::io::Result<()> {
      std::fs::write(
          codex_home.join("config.toml"),
@@ -192,7 +195,7 @@ index b2df7b1bb7..04cfc9f8d1 100644
      )
  }
  
-@@ -2973,6 +2973,13 @@ plugins = true
+@@ -2974,6 +2974,13 @@ plugins = true
  
  fn configure_remote_plugin_test(codex_home: &std::path::Path, server: &MockServer) -> Result<()> {
      write_remote_plugin_catalog_config(codex_home, &format!("{}/backend-api/", server.uri()))?;
@@ -259,10 +262,10 @@ index e3faed676c..bd8b3fbc6e 100644
          codex_home.path(),
          "2025-01-01T00-00-00",
 diff --git a/codex-rs/cli/src/main.rs b/codex-rs/cli/src/main.rs
-index 21380779d9..497ae87dd7 100644
+index a2bc79c052..078ed8f23b 100644
 --- a/codex-rs/cli/src/main.rs
 +++ b/codex-rs/cli/src/main.rs
-@@ -633,6 +633,9 @@ struct AppServerCommand {
+@@ -634,6 +634,9 @@ struct AppServerCommand {
  
      /// Controls whether analytics are enabled by default.
      ///
@@ -292,7 +295,7 @@ index a91de8b90d..86a1a1b35d 100644
              ("PATH", Some(path.as_ref())),
              ("HOME", Some(home.as_ref())),
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
-index 283d52ae00..21d8695531 100644
+index 4f2d3fe1fc..5f06d1dbbc 100644
 --- a/codex-rs/config/src/config_toml.rs
 +++ b/codex-rs/config/src/config_toml.rs
 @@ -569,11 +569,11 @@ pub struct ConfigToml {
@@ -310,10 +313,10 @@ index 283d52ae00..21d8695531 100644
  
      /// Settings for app-specific controls.
 diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
-index c5f3645ff5..940c3386a7 100644
+index 58c4e8c268..76cb9c4684 100644
 --- a/codex-rs/core/config.schema.json
 +++ b/codex-rs/core/config.schema.json
-@@ -7975,7 +7975,7 @@
+@@ -8169,7 +8169,7 @@
            "$ref": "#/definitions/AnalyticsConfigToml"
          }
        ],
@@ -322,7 +325,7 @@ index c5f3645ff5..940c3386a7 100644
      },
      "approval_policy": {
        "allOf": [
-@@ -8886,7 +8886,7 @@
+@@ -9107,7 +9107,7 @@
            "$ref": "#/definitions/FeedbackConfigToml"
          }
        ],
@@ -332,7 +335,7 @@ index c5f3645ff5..940c3386a7 100644
      "file_opener": {
        "allOf": [
 diff --git a/codex-rs/core/src/config/config_tests.rs b/codex-rs/core/src/config/config_tests.rs
-index bf227ce113..9d304bb0da 100644
+index fdec42199b..23d635bdc4 100644
 --- a/codex-rs/core/src/config/config_tests.rs
 +++ b/codex-rs/core/src/config/config_tests.rs
 @@ -41,6 +41,7 @@ use codex_config::permissions_toml::NetworkToml;
@@ -343,7 +346,7 @@ index bf227ce113..9d304bb0da 100644
  use codex_config::types::AppToolApproval;
  use codex_config::types::ApprovalsReviewer;
  use codex_config::types::BundledSkillsConfig;
-@@ -7045,21 +7046,43 @@ fn local_dev_builds_force_file_mcp_oauth_store_modes() {
+@@ -7115,21 +7116,43 @@ fn local_dev_builds_force_file_mcp_oauth_store_modes() {
  }
  
  #[tokio::test]
@@ -401,10 +404,10 @@ index bf227ce113..9d304bb0da 100644
      Ok(())
  }
 diff --git a/codex-rs/core/src/config/mod.rs b/codex-rs/core/src/config/mod.rs
-index e32b84e66c..742b01e863 100644
+index 8f117e831c..d4aa276431 100644
 --- a/codex-rs/core/src/config/mod.rs
 +++ b/codex-rs/core/src/config/mod.rs
-@@ -1243,11 +1243,11 @@ pub struct Config {
+@@ -1268,11 +1268,11 @@ pub struct Config {
  
      /// When `false`, disables OpenAI analytics across Codex product surfaces on this machine.
      /// Custom OTLP metrics exporters are controlled by `otel.metrics_exporter`.
@@ -418,7 +421,7 @@ index e32b84e66c..742b01e863 100644
      pub feedback_enabled: bool,
  
      /// Configured discoverable tools for tool suggestions.
-@@ -4899,12 +4899,17 @@ impl Config {
+@@ -5060,12 +5060,17 @@ impl Config {
                  .and_then(|tui| tui.disable_paste_burst)
                  .or(cfg.disable_paste_burst)
                  .unwrap_or(false),
@@ -439,10 +442,10 @@ index e32b84e66c..742b01e863 100644
              tui_notifications: cfg
                  .tui
 diff --git a/codex-rs/core/src/guardian/tests.rs b/codex-rs/core/src/guardian/tests.rs
-index f02ffb2a3d..bdb8ad99d2 100644
+index 22b75c9daf..2d2a531aba 100644
 --- a/codex-rs/core/src/guardian/tests.rs
 +++ b/codex-rs/core/src/guardian/tests.rs
-@@ -288,6 +288,8 @@ async fn guardian_test_session_and_turn_with_base_url(
+@@ -289,6 +289,8 @@ async fn guardian_test_session_and_turn_with_base_url(
      session.thread_id = fixed_guardian_parent_session_id();
      let mut config = (*turn.config).clone();
      config.model_provider.base_url = Some(format!("{base_url}/v1"));
@@ -452,10 +455,10 @@ index f02ffb2a3d..bdb8ad99d2 100644
      let models_manager = test_support::models_manager_with_provider(
          config.codex_home.to_path_buf(),
 diff --git a/codex-rs/core/tests/common/lib.rs b/codex-rs/core/tests/common/lib.rs
-index f84d97f4c7..1e085e932a 100644
+index cbb2f62c64..2657d30730 100644
 --- a/codex-rs/core/tests/common/lib.rs
 +++ b/codex-rs/core/tests/common/lib.rs
-@@ -229,6 +229,9 @@ pub async fn load_default_config_for_test_with_cloud_config_bundle(
+@@ -231,6 +231,9 @@ pub async fn load_default_config_for_test_with_cloud_config_bundle(
              .disable(feature)
              .expect("test config should allow disabling plugin recommendations");
      }
@@ -466,10 +469,10 @@ index f84d97f4c7..1e085e932a 100644
  }
  
 diff --git a/codex-rs/core/tests/suite/guardian_subagent_authorization.rs b/codex-rs/core/tests/suite/guardian_subagent_authorization.rs
-index 2783145782..9f126d372b 100644
+index 723c83039c..44d92f2068 100644
 --- a/codex-rs/core/tests/suite/guardian_subagent_authorization.rs
 +++ b/codex-rs/core/tests/suite/guardian_subagent_authorization.rs
-@@ -736,6 +736,8 @@ async fn run_guardian_subagent_review(
+@@ -738,6 +738,8 @@ async fn run_guardian_subagent_review(
                  .expect("write messaging rewrite hook");
          })
          .with_config(move |config| {
@@ -479,10 +482,10 @@ index 2783145782..9f126d372b 100644
                  .features
                  .disable(Feature::UnleashedBackgroundSubagents)
 diff --git a/codex-rs/tui/src/app/tests.rs b/codex-rs/tui/src/app/tests.rs
-index 76634683cc..e0c2aac6ea 100644
+index 7cee104505..0dfdf1a824 100644
 --- a/codex-rs/tui/src/app/tests.rs
 +++ b/codex-rs/tui/src/app/tests.rs
-@@ -10535,6 +10535,8 @@ async fn feedback_submission_stages_logs_cleans_up_and_emits_error_history_cell(
+@@ -10468,6 +10468,8 @@ async fn feedback_submission_stages_logs_cleans_up_and_emits_error_history_cell(
      use tracing_subscriber::fmt::writer::MakeWriter;
  
      let (mut app, mut app_event_rx, _op_rx) = make_test_app_with_channels().await;
@@ -491,8 +494,53 @@ index 76634683cc..e0c2aac6ea 100644
      let (server, requests, proxy) =
          session_lifecycle_requests::start_recording_remote_app_server(&app.config).await?;
      let diagnostic = "SQLITE LOG WRITE FAILURE: disk full\n";
+diff --git a/codex-rs/tui/src/app/tests/local_command_scroll_tests.rs b/codex-rs/tui/src/app/tests/local_command_scroll_tests.rs
+index 53444892f5..20ef5be261 100644
+--- a/codex-rs/tui/src/app/tests/local_command_scroll_tests.rs
++++ b/codex-rs/tui/src/app/tests/local_command_scroll_tests.rs
+@@ -47,40 +47,6 @@ fn submit_local_command(app: &mut App, command: &str) {
+     assert_eq!(app.chat_widget.composer_text_with_pending(), "");
+ }
+ 
+-#[tokio::test]
+-async fn disconnected_feedback_reveals_the_thread_id_from_older_history() -> Result<()> {
+-    let (mut app, mut events, _ops) = make_test_app_with_channels().await;
+-    let mut tui = crate::tui::test_support::make_test_tui()?;
+-    let mut server = start_config_write_test_app_server(&app).await?;
+-    tui.set_owned_screen(/*owned*/ true)?;
+-    let id = ThreadId::new();
+-    app.active_thread_id = Some(id);
+-    app.reconnect.offline = true;
+-    hold_older_history(&mut app, &mut tui);
+-    for ch in "/feedback".chars() {
+-        app.handle_tui_event(
+-            &mut tui,
+-            &mut server,
+-            TuiEvent::Key(KeyCode::Char(ch).into()),
+-        )
+-        .await?;
+-    }
+-    app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(KeyCode::Enter.into()))
+-        .await?;
+-    while let Ok(event) = events.try_recv() {
+-        app.handle_event(&mut tui, &mut server, event).await?;
+-    }
+-    let visible = crate::app::owned_transcript::tests::buffer_text(&transcript_buffer(&mut app));
+-    insta::assert_snapshot!(visible.replace(&id.to_string(), "<id>"), @"
+-    older 5
+-
+-    • Thread ID <id> Reconnect and retry /feedback.
+-    ");
+-    tui.set_owned_screen(/*owned*/ false)?;
+-    server.shutdown().await?;
+-    Ok(())
+-}
+-
+ #[tokio::test]
+ async fn composer_modals_preserve_the_reading_anchor_through_open_and_close() -> Result<()> {
+     let (mut app, mut events, _op_rx) = make_test_app_with_channels().await;
 diff --git a/codex-rs/tui/src/app/tests/terminal_size_telemetry_tests.rs b/codex-rs/tui/src/app/tests/terminal_size_telemetry_tests.rs
-index dbc5ada1b2..2a9b6ee734 100644
+index cc83664add..f35450743e 100644
 --- a/codex-rs/tui/src/app/tests/terminal_size_telemetry_tests.rs
 +++ b/codex-rs/tui/src/app/tests/terminal_size_telemetry_tests.rs
 @@ -10,6 +10,7 @@ async fn terminal_size_telemetry_respects_reloaded_exporter_and_consent() -> Res
@@ -503,7 +551,7 @@ index dbc5ada1b2..2a9b6ee734 100644
          "[otel]\nmetrics_exporter = \"none\"\n",
          "[otel]\nmetrics_exporter = \"statsig\"\n[analytics]\nenabled = false\n",
          "analytics.enabled = false\n[otel.metrics_exporter.otlp-http]\nendpoint = \"http://127.0.0.1:4318/v1/metrics\"\nprotocol = \"json\"\n",
-@@ -26,6 +27,6 @@ async fn terminal_size_telemetry_respects_reloaded_exporter_and_consent() -> Res
+@@ -25,6 +26,6 @@ async fn terminal_size_telemetry_respects_reloaded_exporter_and_consent() -> Res
          app.local_settings = local_settings;
          enabled.push(crate::terminal_size_telemetry::enabled(&app.config));
      }
@@ -511,6 +559,43 @@ index dbc5ada1b2..2a9b6ee734 100644
 +    assert_eq!(enabled, vec![false, true, false, false, true]);
      Ok(())
  }
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/reconnect_tests.rs b/codex-rs/tui/src/bottom_pane/chat_composer/reconnect_tests.rs
+index 132ff5b673..2c1267da95 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/reconnect_tests.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/reconnect_tests.rs
+@@ -325,7 +325,7 @@ fn disconnected_vim_submit_after_escape_dispatches_the_complete_command() {
+     let (mut composer, _) = new_test_composer();
+     composer.enable_vim_in_insert_mode();
+     let mode = RestrictedInputMode::Disconnected;
+-    for ch in "/feedback".chars() {
++    for ch in "/warnings".chars() {
+         composer.handle_restricted_key(KeyCode::Char(ch).into(), mode);
+     }
+     composer.handle_restricted_key(KeyCode::Esc.into(), mode);
+@@ -333,7 +333,7 @@ fn disconnected_vim_submit_after_escape_dispatches_the_complete_command() {
+     assert!(composer.draft.textarea.is_vim_normal_mode());
+     assert_eq!(
+         composer.handle_restricted_key(KeyCode::Enter.into(), mode),
+-        InputResult::Command(SlashCommand::Feedback)
++        InputResult::Command(SlashCommand::Warnings)
+     );
+ }
+ 
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/snapshots/codex_tui__bottom_pane__chat_composer__reconnect__tests__disconnected_command_menu.snap b/codex-rs/tui/src/bottom_pane/chat_composer/snapshots/codex_tui__bottom_pane__chat_composer__reconnect__tests__disconnected_command_menu.snap
+index b8bd303bf9..83938596a3 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/snapshots/codex_tui__bottom_pane__chat_composer__reconnect__tests__disconnected_command_menu.snap
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/snapshots/codex_tui__bottom_pane__chat_composer__reconnect__tests__disconnected_command_menu.snap
+@@ -6,9 +6,9 @@ expression: terminal.backend()
+ "› /rc        manage remote control for the local background server              "
+ "  /warnings  view retained warnings and diagnostic details                      "
+ "  /exit      exit Codex                                                         "
+-"  /feedback  show the current thread ID                                         "
+ "                                                                                "
+ "› /                                                                             "
+ "                                                                                "
+ "                                                                                "
++"                                                                                "
+ "                                                             100% context left  "
 diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__feedback_command_suggestion.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__feedback_command_suggestion.snap
 deleted file mode 100644
 index 0f5e1805ba..0000000000
@@ -527,10 +612,10 @@ index 0f5e1805ba..0000000000
 -
 -  GPT-5.6-Sol default · /tmp/project
 diff --git a/codex-rs/tui/src/chatwidget/tests/app_server.rs b/codex-rs/tui/src/chatwidget/tests/app_server.rs
-index c2e6164232..ce0f0dcb8b 100644
+index 04a2409724..377adfdd0b 100644
 --- a/codex-rs/tui/src/chatwidget/tests/app_server.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/app_server.rs
-@@ -1124,6 +1124,8 @@ async fn live_app_server_turn_started_sets_feedback_turn_id() {
+@@ -1251,6 +1251,8 @@ async fn live_app_server_turn_started_sets_feedback_turn_id() {
          /*replay_kind*/ None,
      );
  
@@ -540,10 +625,10 @@ index c2e6164232..ce0f0dcb8b 100644
          crate::app_event::FeedbackCategory::Bug,
          /*include_logs*/ false,
 diff --git a/codex-rs/tui/src/chatwidget/tests/popups_and_settings.rs b/codex-rs/tui/src/chatwidget/tests/popups_and_settings.rs
-index 9bf9748768..90fdbb7f85 100644
+index 90b3097709..f0695fe45c 100644
 --- a/codex-rs/tui/src/chatwidget/tests/popups_and_settings.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/popups_and_settings.rs
-@@ -4301,19 +4301,10 @@ async fn auto_model_advertising_advanced_effort_opens_reasoning_picker() {
+@@ -4615,19 +4615,10 @@ async fn auto_model_advertising_advanced_effort_opens_reasoning_picker() {
  
  #[tokio::test]
  async fn feedback_selection_popup_snapshot() {
@@ -568,7 +653,7 @@ index 9bf9748768..90fdbb7f85 100644
  
      let popup = render_bottom_popup(&chat, /*width*/ 80);
 diff --git a/codex-rs/tui/src/chatwidget/tests/status_and_layout.rs b/codex-rs/tui/src/chatwidget/tests/status_and_layout.rs
-index 917f1ad904..39ea5d3b9b 100644
+index 96579bb0a9..68e631cc33 100644
 --- a/codex-rs/tui/src/chatwidget/tests/status_and_layout.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/status_and_layout.rs
 @@ -149,6 +149,8 @@ async fn daybreak_refusal_offers_enable_for_the_next_turn() {
@@ -677,10 +762,10 @@ index 52a497e5c0..8841552598 100644
 +│ https://github.com/holdmyspot-com/codex-unleashed/releases/latest                                          │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 diff --git a/codex-rs/tui/src/slash_command.rs b/codex-rs/tui/src/slash_command.rs
-index 443f26d8eb..e8cb38d2e9 100644
+index 239a121e35..260618d516 100644
 --- a/codex-rs/tui/src/slash_command.rs
 +++ b/codex-rs/tui/src/slash_command.rs
-@@ -326,6 +326,8 @@ impl SlashCommand {
+@@ -335,6 +335,8 @@ impl SlashCommand {
              SlashCommand::Copy => !cfg!(target_os = "android"),
              SlashCommand::App => cfg!(any(target_os = "macos", target_os = "windows")),
              SlashCommand::Voice => true,
@@ -689,7 +774,7 @@ index 443f26d8eb..e8cb38d2e9 100644
              SlashCommand::Rollout | SlashCommand::TestApproval => cfg!(debug_assertions),
              _ => true,
          }
-@@ -375,6 +377,15 @@ mod tests {
+@@ -384,6 +386,15 @@ mod tests {
          assert!(SlashCommand::App.available_during_task());
      }
  
@@ -843,10 +928,10 @@ index 7b3433e992..c7f27cf2e5 100644
          let output = std::process::Command::new(command)
              .args([args[0], &offline_command])
 diff --git a/codex-rs/tui/src/update_prompt.rs b/codex-rs/tui/src/update_prompt.rs
-index 30e948da89..102f711536 100644
+index c675bba22d..c948543c33 100644
 --- a/codex-rs/tui/src/update_prompt.rs
 +++ b/codex-rs/tui/src/update_prompt.rs
-@@ -39,7 +39,7 @@ use ratatui::widgets::Wrap;
+@@ -41,7 +41,7 @@ use ratatui::widgets::Wrap;
  #[cfg(not(debug_assertions))]
  use tokio_stream::StreamExt;
  

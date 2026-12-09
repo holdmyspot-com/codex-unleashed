@@ -8,19 +8,19 @@ Interrupting or replacing an automatic parent turn before its task registers no 
  codex-rs/core/src/agent_communication.rs      |   5 +
  codex-rs/core/src/session/handlers.rs         |   4 +-
  codex-rs/core/src/session/inject.rs           |   1 +
- codex-rs/core/src/session/input_queue.rs      | 143 ++++++++--
+ codex-rs/core/src/session/input_queue.rs      | 148 +++++++++--
  .../src/session/mailbox_retention_tests.rs    |  65 +++++
  .../core/src/session/sampling_interrupt.rs    |   6 +-
  codex-rs/core/src/session/turn_input.rs       |   3 +
  codex-rs/core/src/state/turn.rs               |   3 +
- codex-rs/core/src/tasks/mailbox_wake_tests.rs | 244 ++++++++++++++++++
- codex-rs/core/src/tasks/mod.rs                | 115 +++++++--
+ codex-rs/core/src/tasks/mailbox_wake_tests.rs | 248 ++++++++++++++++++
+ codex-rs/core/src/tasks/mod.rs                | 115 ++++++--
  codex-rs/core/src/tasks/mod_tests.rs          |   3 +
  codex-rs/protocol/src/lib.rs                  |   2 +
  codex-rs/protocol/src/mailbox_wake.rs         |  19 ++
  codex-rs/protocol/src/mailbox_wake_tests.rs   |  45 ++++
  codex-rs/protocol/src/protocol.rs             |   9 +
- 15 files changed, 620 insertions(+), 47 deletions(-)
+ 15 files changed, 629 insertions(+), 47 deletions(-)
  create mode 100644 codex-rs/core/src/session/mailbox_retention_tests.rs
  create mode 100644 codex-rs/core/src/tasks/mailbox_wake_tests.rs
  create mode 100644 codex-rs/protocol/src/mailbox_wake.rs
@@ -70,7 +70,7 @@ index 3ca95f3a1f..3cf5ae8e91 100644
          })
          .collect()
 diff --git a/codex-rs/core/src/session/input_queue.rs b/codex-rs/core/src/session/input_queue.rs
-index bf7d16ff9d..318be93a83 100644
+index bf7d16ff9d..8033bcf5f6 100644
 --- a/codex-rs/core/src/session/input_queue.rs
 +++ b/codex-rs/core/src/session/input_queue.rs
 @@ -185,6 +185,11 @@ impl PendingMailboxCommunication {
@@ -85,20 +85,25 @@ index bf7d16ff9d..318be93a83 100644
  impl InputQueue {
      pub(crate) fn new() -> Self {
          let (activity_tx, _) = watch::channel(InputQueueActivity::Mailbox);
-@@ -349,6 +354,27 @@ impl InputQueue {
+@@ -349,6 +354,32 @@ impl InputQueue {
          pending.drain(..).collect()
      }
  
++    /// Cancels the wakes that an interrupt must not honor and returns whether the
++    /// pending work may still start a turn. Work that holds no interruptible wake,
++    /// such as recorded mail outside this queue, is never cancelled.
 +    pub(crate) async fn suppress_interrupted_wakeups(&self) -> bool {
 +        let mut mails = self.mailbox_pending_mails.lock().await;
++        let mut suppressed = false;
 +        for mail in mails.iter_mut() {
 +            if mail.communication.wake_policy
 +                == codex_protocol::MailboxWakePolicy::UnlessInterrupted
 +            {
 +                mail.communication.clear_trigger_turn();
++                suppressed = true;
 +            }
 +        }
-+        mails.iter().any(|mail| mail.communication.trigger_turn)
++        !suppressed || mails.iter().any(|mail| mail.communication.trigger_turn)
 +    }
 +
 +    /// Returns whether queued mail holds a wake that an interrupt must cancel.
@@ -113,7 +118,7 @@ index bf7d16ff9d..318be93a83 100644
      pub(crate) async fn pending_wake_options(&self) -> Option<TurnStartOptions> {
          let mut mails = self.mailbox_pending_mails.lock().await;
          self.read_mailbox(&mut mails);
-@@ -441,35 +467,88 @@ impl InputQueue {
+@@ -441,35 +472,88 @@ impl InputQueue {
          })))
      }
  
@@ -226,7 +231,7 @@ index bf7d16ff9d..318be93a83 100644
      }
  
      pub(crate) async fn defer_mailbox_delivery_to_next_turn(
-@@ -629,6 +708,18 @@ impl TurnInputQueue {
+@@ -629,6 +713,18 @@ impl TurnInputQueue {
          self.items.is_empty()
      }
  
@@ -245,7 +250,7 @@ index bf7d16ff9d..318be93a83 100644
      fn pending_activity(&self) -> Option<InputQueueActivity> {
          if self.notified_activity == Some(InputQueueActivity::Steer) {
              return self.notified_activity;
-@@ -642,6 +733,10 @@ impl TurnInputQueue {
+@@ -642,6 +738,10 @@ impl TurnInputQueue {
      }
  }
  
@@ -258,7 +263,7 @@ index bf7d16ff9d..318be93a83 100644
      use super::*;
 diff --git a/codex-rs/core/src/session/mailbox_retention_tests.rs b/codex-rs/core/src/session/mailbox_retention_tests.rs
 new file mode 100644
-index 0000000000..096906366e
+index 0000000000..c14960ffe1
 --- /dev/null
 +++ b/codex-rs/core/src/session/mailbox_retention_tests.rs
 @@ -0,0 +1,65 @@
@@ -388,7 +393,7 @@ index 7bc06b2a21..66823d82d4 100644
      pub(crate) has_memory_citation: bool,
 diff --git a/codex-rs/core/src/tasks/mailbox_wake_tests.rs b/codex-rs/core/src/tasks/mailbox_wake_tests.rs
 new file mode 100644
-index 0000000000..9ec4165a2a
+index 0000000000..05cb070577
 --- /dev/null
 +++ b/codex-rs/core/src/tasks/mailbox_wake_tests.rs
 @@ -0,0 +1,248 @@
