@@ -5,8 +5,7 @@ name: Regenerate the port's Cargo.lock patch
 # patch's README describes, and uploads the regenerated patch. Nothing is built.
 
 on:
-  push:
-    branches: [port-0174-lock]
+  workflow_dispatch:
 
 permissions:
   contents: read

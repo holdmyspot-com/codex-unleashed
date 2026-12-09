@@ -1,0 +1,63 @@
+name: Regenerate the port's generated patches
+
+# Applies the patch queue to a fresh upstream tag and rebuilds, at their places in the queue, every patch whose content a
+# tool produces: Cargo.lock parts (cargo update), schemas and bindings (upstream's generators), insta snapshots (the owning
+# tests) and MODULE.bazel.lock (bazel mod deps). .github/scripts/port_chain.py holds the steps. The regenerated patches are
+# uploaded as one artifact. .github/port-chain-stop, when it names a patch, stops the run after that patch.
+
+on:
+  push:
+    branches: [port-0174-lock]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    env:
+      UPSTREAM_TAG: rust-v0.174.0
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
+      - uses: ./.github/actions/setup-tooling
+
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: openai/codex
+          ref: ${{ env.UPSTREAM_TAG }}
+          path: upstream
+          persist-credentials: false
+
+      - name: Install build prerequisites
+        run: sudo bash "$CODEX_TOOLING" apt-install-with-fallback build-essential binutils pkg-config libcap-dev libasound2-dev bubblewrap bison flex strace zsh ripgrep
+
+      - name: Set up uv for the Python SDK generator
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+
+      - name: Size Cargo to this runner's memory and disk
+        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply test "$GITHUB_WORKSPACE/upstream"
+
+      - name: Apply the queue and regenerate the generated patches
+        run: |
+          set -euo pipefail
+          printf '%s\n' '*.snap -whitespace' '*.patch -whitespace' >> "$(git -C upstream rev-parse --git-path info/attributes)"
+          python3 .github/scripts/port_chain.py
+
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        if: always()
+        with:
+          name: regenerated-patches
+          path: out
+          retention-days: 3
+          if-no-files-found: warn
