@@ -4,6 +4,8 @@ name: Apply the port's patch queue
 # every patch to the upstream tag with git am as CI does, and runs the whitespace checks.
 
 on:
+  push:
+    branches: [port-0174-lock]
   workflow_dispatch:
 
 permissions:
