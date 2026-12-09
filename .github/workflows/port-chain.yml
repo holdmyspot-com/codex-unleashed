@@ -6,8 +6,6 @@ name: Regenerate the port's generated patches
 # uploaded as one artifact. .github/port-chain-stop, when it names a patch, stops the run after that patch.
 
 on:
-  push:
-    branches: [port-0174-lock]
   workflow_dispatch:
 
 permissions:
