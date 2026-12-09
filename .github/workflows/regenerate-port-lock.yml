@@ -23,6 +23,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
       - uses: ./.github/actions/setup-tooling
 
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
