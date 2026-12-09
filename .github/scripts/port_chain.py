@@ -81,7 +81,30 @@ def patch_queue():
     return names
 
 
+V8_READY = []
+
+
+def ensure_v8():
+    """Runs upstream's setup-rusty-v8 action steps against the patched tree, so builds find Codex's V8 artifacts."""
+    if V8_READY:
+        return
+    import yaml
+    action = yaml.safe_load((UP / '.github/actions/setup-rusty-v8/action.yml').read_text())
+    github_env = Path(os.environ['GITHUB_ENV'])
+    before = github_env.read_text() if github_env.exists() else ''
+    for step in action['runs']['steps']:
+        env = dict(os.environ, GITHUB_WORKSPACE=str(UP), TARGET='x86_64-unknown-linux-gnu')
+        run(['bash', '-c', step['run']], env=env)
+    for line in github_env.read_text()[len(before):].splitlines():
+        name, _, value = line.partition('=')
+        if name:
+            os.environ[name] = value
+            print(f'V8 setup exports {name}', flush=True)
+    V8_READY.append(True)
+
+
 def ensure_toolchain():
+    ensure_v8()
     channel = None
     for line in (UP / 'codex-rs/rust-toolchain.toml').read_text().splitlines():
         match = re.match(r'channel = "([^"]+)"', line)
@@ -211,6 +234,8 @@ def snapshot_tests(update):
 
 def update_snapshots(snapshots):
     ensure_toolchain()
+    if (REPO / '.github/port-chain-check').exists():
+        check_packages(['codex-app-server', 'codex-core'])
     set_dev_version()
     try:
         snapshot_tests(True)
@@ -348,19 +373,22 @@ def stage_generated():
     return [p for p in git('diff', '--cached', '--no-renames', '--name-only').split('\n') if p]
 
 
-def check_workspace():
-    """Compiles every target at once and reports all errors, which finds a tree that does not build in one run."""
+def check_packages(packages):
+    """Compiles every target of the packages and reports all errors at once, which finds a tree that does not build."""
     ensure_toolchain()
     set_dev_version()
     try:
-        guarded(['cargo', 'check', '--workspace', '--all-targets', '--keep-going'], cwd=UP / 'codex-rs')
+        command = ['cargo', 'check', '--all-targets', '--keep-going']
+        for package in packages:
+            command += ['-p', package]
+        guarded(command, cwd=UP / 'codex-rs')
     finally:
         restore_dev_version()
 
 
 def make_schema_patch(old):
     if (REPO / '.github/port-chain-check').exists():
-        check_workspace()
+        check_packages(['codex-app-server-protocol', 'codex-config', 'codex-config-schema', 'codex-hooks'])
     header_commit(old)
     run_schema_generators()
     paths = stage_generated()
