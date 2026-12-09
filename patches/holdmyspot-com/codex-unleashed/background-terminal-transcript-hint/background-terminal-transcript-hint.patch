@@ -5,10 +5,10 @@ Subject: [PATCH] Show background terminal transcript hints
 
 While background terminals run, /ps explains that the transcript is available after completion; completed and replayed terminal entries show the Ctrl+T shortcut. Snapshots that render those entries include the hint.
 ---
- ...nknown_end_with_active_exploring_cell.snap |  4 ++-
- .../tui/src/chatwidget/tests/exec_flow.rs     |  5 +--
- ...ps_across_reasoning_live_and_replayed.snap |  2 ++
- codex-rs/tui/src/exec_cell/render.rs          | 33 ++++++++++++++++++-
+ ...nknown_end_with_active_exploring_cell.snap |  4 +-
+ .../tui/src/chatwidget/tests/exec_flow.rs     |  3 +-
+ ...ps_across_reasoning_live_and_replayed.snap |  2 +
+ codex-rs/tui/src/exec_cell/render.rs          | 39 ++++++++++++++++++-
  codex-rs/tui/src/history_cell/exec.rs         |  9 ++++-
  ...put_chunk_leading_whitespace_snapshot.snap |  3 +-
  ...output_halfwidth_sound_marks_snapshot.snap |  1 +
@@ -16,8 +16,8 @@ While background terminals run, /ps explains that the transcript is available af
  ...sts__ps_output_many_sessions_snapshot.snap |  3 +-
  ...utput_multiline_long_command_snapshot.snap |  1 +
  ...__tests__ps_output_multiline_snapshot.snap |  1 +
- codex-rs/tui/src/history_cell/tests.rs        | 12 +++++++
- 12 files changed, 69 insertions(+), 8 deletions(-)
+ codex-rs/tui/src/history_cell/tests.rs        | 12 ++++++
+ 12 files changed, 73 insertions(+), 8 deletions(-)
 
 diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_unknown_end_with_active_exploring_cell.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_unknown_end_with_active_exploring_cell.snap
 index 85259b0b13..3b64049f82 100644
@@ -38,26 +38,18 @@ index 85259b0b13..3b64049f82 100644
  Active:
  • Exploring
 diff --git a/codex-rs/tui/src/chatwidget/tests/exec_flow.rs b/codex-rs/tui/src/chatwidget/tests/exec_flow.rs
-index aeac261154..5d3ee593e2 100644
+index d5ed970dfe..36317df26a 100644
 --- a/codex-rs/tui/src/chatwidget/tests/exec_flow.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/exec_flow.rs
-@@ -87,13 +87,14 @@ async fn replayed_background_terminals_belong_to_the_displayed_thread() {
+@@ -95,6 +95,7 @@ async fn replayed_background_terminals_belong_to_the_displayed_thread() {
      /ps
  
      Background terminals
 +      (transcript will be available after terminal completes)
  
        • sleep 200
-     ");
- }
- 
- #[tokio::test]
--async fn replayed_command_completion_preserves_tracking_without_duplicate_starts() {
-+async fn replayed_command_completion_preserves_tracking_and_transcript_hint() {
-     let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
-     chat.on_task_started();
-     let mut item =
-@@ -121,7 +122,7 @@ async fn replayed_command_completion_preserves_tracking_without_duplicate_starts
+         ↳ Warning
+@@ -132,7 +133,7 @@ async fn replayed_command_completion_preserves_tracking_without_duplicate_starts
          .collect::<Vec<_>>();
      assert_eq!(
          history,
@@ -86,15 +78,33 @@ index d4e4fe5997..5fdea505d5 100644
  • Explored
    └ Read later.txt
 diff --git a/codex-rs/tui/src/exec_cell/render.rs b/codex-rs/tui/src/exec_cell/render.rs
-index 8ed420d951..d90425b56c 100644
+index 3697e8d289..d4cd311606 100644
 --- a/codex-rs/tui/src/exec_cell/render.rs
 +++ b/codex-rs/tui/src/exec_cell/render.rs
-@@ -511,7 +511,14 @@ impl ExecCell {
+@@ -294,7 +294,7 @@ impl HistoryCell for ExecCell {
+         if self.is_exploring_cell() {
+             self.exploring_display_lines(width)
+         } else {
+-            self.command_display(width, "Running").lines
++            self.command_display_lines(width, "Running")
+         }
      }
  
-     fn command_display_lines(&self, width: u16) -> Vec<HyperlinkLine> {
--        self.command_display_lines_with_hidden_details(width).lines
-+        let mut lines = self.command_display_lines_with_hidden_details(width).lines;
+@@ -303,7 +303,7 @@ impl HistoryCell for ExecCell {
+             && !self.is_exploring_cell()
+             && self.group.calls[0].source == ExecCommandSource::UnifiedExecStartup
+         {
+-            return self.command_display(width, "Started").lines;
++            return self.command_display_lines(width, "Started");
+         }
+         self.display_hyperlink_lines_for_mode(width, mode)
+     }
+@@ -520,6 +520,17 @@ impl ExecCell {
+         out
+     }
+ 
++    fn command_display_lines(&self, width: u16, running_title: &'static str) -> Vec<HyperlinkLine> {
++        let mut lines = self.command_display(width, running_title).lines;
 +        if let [call] = self.group.calls.as_slice()
 +            && call.source == ExecCommandSource::UnifiedExecStartup
 +            && call.duration.is_some()
@@ -102,10 +112,12 @@ index 8ed420d951..d90425b56c 100644
 +            lines.push(Line::from(format!("({})", transcript_hint()).dim()).into());
 +        }
 +        lines
-     }
- 
-     fn command_display_lines_with_hidden_details(&self, width: u16) -> CommandDisplay {
-@@ -914,6 +921,30 @@ mod tests {
++    }
++
+     fn command_display(&self, width: u16, running_title: &'static str) -> CommandDisplay {
+         let [call] = &self.group.calls.as_slice() else {
+             panic!("Expected exactly one call in a command display cell");
+@@ -920,6 +931,30 @@ mod tests {
              .collect::<String>()
      }
  
@@ -249,10 +261,10 @@ index 609bafd3be..69b027b214 100644
    • echo hello↵and then some extra text
      ↳ hello
 diff --git a/codex-rs/tui/src/history_cell/tests.rs b/codex-rs/tui/src/history_cell/tests.rs
-index 6822d4f578..dcf68e0904 100644
+index 335307a2fd..6f47f10ca9 100644
 --- a/codex-rs/tui/src/history_cell/tests.rs
 +++ b/codex-rs/tui/src/history_cell/tests.rs
-@@ -768,9 +768,21 @@ fn final_message_separator_includes_worked_label_after_one_minute() {
+@@ -698,9 +698,21 @@ fn final_message_separator_includes_worked_label_after_one_minute() {
  fn ps_output_empty_snapshot() {
      let cell = new_unified_exec_processes_output(Vec::new());
      let rendered = render_lines(&cell.display_lines(/*width*/ 60)).join("\n");
@@ -272,7 +284,7 @@ index 6822d4f578..dcf68e0904 100644
 +}
 +
  #[tokio::test]
- async fn session_info_uses_availability_nux_tooltip_override() {
+ async fn session_info_availability_nux_tooltip_snapshot() {
      let config = test_config().await;
 -- 
 2.43.0
