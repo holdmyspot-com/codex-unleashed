@@ -26,7 +26,7 @@ Handle the ToolActivity disclosure when the expanded label is chosen, so the mat
  .../tui/src/app/owned_transcript_tests.rs     | 107 ++++++++++
  codex-rs/tui/src/chatwidget.rs                |   6 +-
  .../tui/src/chatwidget/command_lifecycle.rs   |  26 ++-
- .../tui/src/chatwidget/tests/exec_flow.rs     | 189 +++++++++++++++++
+ .../tui/src/chatwidget/tests/exec_flow.rs     | 191 +++++++++++++++++
  codex-rs/tui/src/chatwidget/tests/helpers.rs  |   8 +
  codex-rs/tui/src/exec_cell/mod.rs             |   1 +
  codex-rs/tui/src/exec_cell/model.rs           |  37 +++-
@@ -44,7 +44,7 @@ Handle the ToolActivity disclosure when the expanded label is chosen, so the mat
  codex-rs/tui/src/transcript_view/text.rs      |   4 +
  .../tui/src/transcript_view/tool_activity.rs  | 113 ++++++++++
  codex-rs/tui/src/transcript_view_tests.rs     | 195 ++++++++++++++++++
- 30 files changed, 1119 insertions(+), 31 deletions(-)
+ 30 files changed, 1121 insertions(+), 31 deletions(-)
  create mode 100644 codex-rs/tui/src/exec_cell/tool_activity.rs
  create mode 100644 codex-rs/tui/src/transcript_view/tool_activity.rs
 
@@ -477,10 +477,10 @@ index 09c4245a68..71c0719214 100644
                      // Replayed commands have completion events without matching starts.
                      active.group.calls.extend(cell.group.calls);
 diff --git a/codex-rs/tui/src/chatwidget/tests/exec_flow.rs b/codex-rs/tui/src/chatwidget/tests/exec_flow.rs
-index a1c33e7412..d5ed970dfe 100644
+index a1c33e7412..b2db9f5ada 100644
 --- a/codex-rs/tui/src/chatwidget/tests/exec_flow.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/exec_flow.rs
-@@ -2099,3 +2099,192 @@ async fn apply_patch_request_omits_diff_summary_from_modal() -> anyhow::Result<(
+@@ -2099,3 +2099,194 @@ async fn apply_patch_request_omits_diff_summary_from_modal() -> anyhow::Result<(
  
      Ok(())
  }
@@ -586,7 +586,9 @@ index a1c33e7412..d5ed970dfe 100644
 +            );
 +            assert!(summary.contains("1 line)"), "{summary}");
 +        } else {
-+            assert!(chat.transcript.active_cell.is_none());
++            // The upstream exec cell is live while the process runs; only
++            // the collapsed summary is absent when the feature is off.
++            assert!(chat.transcript.active_cell.is_some());
 +        }
 +        end_exec(&mut chat, item, "clock output\n", "", /*exit_code*/ 0);
 +        chat.on_task_complete(
@@ -1716,4 +1718,7 @@ index 01bb9d7dda..61965d4599 100644
 +        "{raw}"
 +    );
 +    assert!(raw.contains("failure details"));
++}
+-- 
+2.43.0
 +}
