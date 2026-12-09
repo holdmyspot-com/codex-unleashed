@@ -20,6 +20,8 @@ existing ones.
 - `flaky-tests/synthetic-websocket-and-rmcp-integration.patch`, `flaky-tests/tui-mode-picker-readiness-timeout.patch`,
   `flaky-tests/tui-external-editor-shared-daemon.patch` and `flaky-tests/daemon-startup-timeout-diagnostics.patch`: each
   added tests with no fix, raised a timeout without a measurement, or changed only a message.
+- `flaky-tests/child-idle-eviction-completion-timeout.patch`: it only raised a 10 second wait to 30 seconds, with no recorded
+  failure or measurement.
 
 ## Upstream rust-v0.167.0
 
