@@ -1,28 +1,369 @@
-From 678609aba3699f1ef606e43d12d6cb740ddec36d Mon Sep 17 00:00:00 2001
+From 18fcb61ff3de703894a43d8610b3aaa3bc91224f Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Mon, 9 Nov 2026 10:55:13 -0500
 Subject: [PATCH] Read YAML with serde-saphyr
 
 serde_norway, the first serde_yaml replacement, carries the same nine dangerous_implicit_autorefs errors as serde_yaml. serde-saphyr is pure Rust and forbids unsafe code. Skills, core-plugins and external-agent-migration read YAML through one helper that keeps serde_yaml's YAML 1.2 rules: only true and false are booleans, and numbers such as 0755 or 1_000 stay strings.
 ---
- codex-rs/Cargo.toml                           |  2 +-
- codex-rs/core-plugins/Cargo.toml              |  1 -
- .../core-plugins/src/command_migration.rs     | 13 +++--
- codex-rs/core-plugins/src/plugin_metrics.rs   |  2 +-
- codex-rs/external-agent-migration/Cargo.toml  |  2 +-
- .../external-agent-migration/src/subagents.rs | 16 +++----
- codex-rs/skills/Cargo.toml                    |  2 +-
- codex-rs/skills/src/lib.rs                    |  4 ++
- codex-rs/skills/src/metadata.rs               |  6 ++-
- codex-rs/skills/src/parser.rs                 | 12 +++--
- codex-rs/skills/src/yaml.rs                   | 31 ++++++++++++
- codex-rs/skills/src/yaml_tests.rs             | 47 +++++++++++++++++++
- 12 files changed, 112 insertions(+), 26 deletions(-)
+ codex-rs/Cargo.lock                           | 118 +++++++++++-------
+ codex-rs/Cargo.toml                           |   2 +-
+ codex-rs/core-plugins/Cargo.toml              |   1 -
+ .../core-plugins/src/command_migration.rs     |  13 +-
+ codex-rs/core-plugins/src/plugin_metrics.rs   |   2 +-
+ codex-rs/external-agent-migration/Cargo.toml  |   2 +-
+ .../external-agent-migration/src/subagents.rs |  16 +--
+ codex-rs/skills/Cargo.toml                    |   2 +-
+ codex-rs/skills/src/lib.rs                    |   4 +
+ codex-rs/skills/src/metadata.rs               |   6 +-
+ codex-rs/skills/src/parser.rs                 |  12 +-
+ codex-rs/skills/src/yaml.rs                   |  31 +++++
+ codex-rs/skills/src/yaml_tests.rs             |  47 +++++++
+ 13 files changed, 186 insertions(+), 70 deletions(-)
  create mode 100644 codex-rs/skills/src/yaml.rs
  create mode 100644 codex-rs/skills/src/yaml_tests.rs
 
+diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
+index 865135e..d225b66 100644
+--- a/codex-rs/Cargo.lock
++++ b/codex-rs/Cargo.lock
+@@ -224,6 +224,17 @@ dependencies = [
+  "unicode-width 0.1.14",
+ ]
+ 
++[[package]]
++name = "annotate-snippets"
++version = "0.12.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0258346f92c78dbc5b336b9a5b27c64447aa10643bc64e651db2edb145361564"
++dependencies = [
++ "anstyle",
++ "memchr",
++ "unicode-width 0.2.3",
++]
++
+ [[package]]
+ name = "ansi-to-tui"
+ version = "8.0.1"
+@@ -371,7 +382,7 @@ dependencies = [
+  "objc2-foundation",
+  "parking_lot 0.12.5",
+  "percent-encoding",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+  "wl-clipboard-rs",
+  "x11rb",
+ ]
+@@ -385,6 +396,12 @@ dependencies = [
+  "rustversion",
+ ]
+ 
++[[package]]
++name = "arraydeque"
++version = "0.5.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
++
+ [[package]]
+ name = "arrayref"
+ version = "0.3.9"
+@@ -3403,7 +3420,6 @@ dependencies = [
+  "regex",
+  "serde",
+  "serde_json",
+- "serde_norway",
+  "serde_with",
+  "sha2 0.11.1",
+  "tar",
+@@ -3736,6 +3752,7 @@ dependencies = [
+  "codex-plugin",
+  "codex-protocol",
+  "codex-rollout",
++ "codex-skills",
+  "codex-thread-store",
+  "codex-utils-output-truncation",
+  "hex",
+@@ -3743,7 +3760,6 @@ dependencies = [
+  "pretty_assertions",
+  "serde",
+  "serde_json",
+- "serde_norway",
+  "sha2 0.11.1",
+  "tempfile",
+  "tokio",
+@@ -5285,7 +5301,7 @@ dependencies = [
+  "include_dir",
+  "pretty_assertions",
+  "serde",
+- "serde_norway",
++ "serde-saphyr",
+  "shlex 2.0.1",
+  "thiserror 2.0.21",
+  "tracing",
+@@ -6867,7 +6883,7 @@ dependencies = [
+  "openssl-sys",
+  "schannel",
+  "socket2 0.6.5",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -6882,7 +6898,7 @@ dependencies = [
+  "openssl-sys",
+  "pkg-config",
+  "vcpkg",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -7407,7 +7423,7 @@ dependencies = [
+  "libc",
+  "option-ext",
+  "redox_users 0.5.2",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -7485,7 +7501,7 @@ checksum = "263c0ccfc6b3b6a93e959edad4f985779e76c0b36dbb2e13e3d27c690974adf1"
+ dependencies = [
+  "cfg-if",
+  "libc",
+- "socket2 0.5.10",
++ "socket2 0.6.5",
+  "windows-sys 0.61.2",
+ ]
+ 
+@@ -7663,6 +7679,15 @@ dependencies = [
+  "simdutf8",
+ ]
+ 
++[[package]]
++name = "encoding_rs_io"
++version = "0.1.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fba3fe847045ecff794b9c138293a80db914678c453ad63fbf0c6a9eb6e00b22"
++dependencies = [
++ "encoding_rs",
++]
++
+ [[package]]
+ name = "endi"
+ version = "1.1.1"
+@@ -7769,7 +7794,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
+ dependencies = [
+  "libc",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -8448,7 +8473,7 @@ dependencies = [
+  "gobject-sys",
+  "libc",
+  "system-deps",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -9162,6 +9187,16 @@ dependencies = [
+  "system-deps",
+ ]
+ 
++[[package]]
++name = "granit-parser"
++version = "2.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9bd04d0d9c7079b416b458d2317aea4aa964c81938cb7c20f559758c4f422dc8"
++dependencies = [
++ "arraydeque",
++ "smallvec",
++]
++
+ [[package]]
+ name = "group"
+ version = "0.13.0"
+@@ -9893,7 +9928,7 @@ dependencies = [
+  "js-sys",
+  "log",
+  "wasm-bindgen",
+- "windows-core 0.58.0",
++ "windows-core 0.62.2",
+ ]
+ 
+ [[package]]
+@@ -10383,7 +10418,7 @@ checksum = "3640c1c38b8e4e43584d8df18be5fc6b0aa314ce6ebf51b53313d4306cca8e46"
+ dependencies = [
+  "hermit-abi",
+  "libc",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -11420,7 +11455,7 @@ version = "0.50.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
+ dependencies = [
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -12191,7 +12226,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
+ dependencies = [
+  "libc",
+- "windows-sys 0.48.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -13153,7 +13188,7 @@ dependencies = [
+  "quinn-udp 0.5.16",
+  "rustc-hash",
+  "rustls",
+- "socket2 0.5.10",
++ "socket2 0.6.5",
+  "thiserror 2.0.21",
+  "tokio",
+  "tracing",
+@@ -13192,9 +13227,9 @@ dependencies = [
+  "cfg_aliases 0.2.1",
+  "libc",
+  "once_cell",
+- "socket2 0.5.10",
++ "socket2 0.6.5",
+  "tracing",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -13206,8 +13241,8 @@ dependencies = [
+  "cfg_aliases 0.2.1",
+  "libc",
+  "log",
+- "socket2 0.5.10",
+- "windows-sys 0.59.0",
++ "socket2 0.6.5",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -14507,7 +14542,7 @@ dependencies = [
+  "errno",
+  "libc",
+  "linux-raw-sys 0.12.1",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -14576,7 +14611,7 @@ dependencies = [
+  "security-framework 3.7.0",
+  "security-framework-sys",
+  "webpki-root-certs",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -14938,6 +14973,20 @@ dependencies = [
+  "serde_derive",
+ ]
+ 
++[[package]]
++name = "serde-saphyr"
++version = "2.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "969cde0349344dbbf58b5f9badbfb8f806db13969364eb8007c057ef687007d9"
++dependencies = [
++ "annotate-snippets 0.12.18",
++ "encoding_rs_io",
++ "granit-parser",
++ "num-traits",
++ "serde_core",
++ "smallvec",
++]
++
+ [[package]]
+ name = "serde_core"
+ version = "1.0.230"
+@@ -15007,19 +15056,6 @@ dependencies = [
+  "zmij",
+ ]
+ 
+-[[package]]
+-name = "serde_norway"
+-version = "0.9.42"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e408f29489b5fd500fab51ff1484fc859bb655f32c671f307dcd733b72e8168c"
+-dependencies = [
+- "indexmap 2.14.2",
+- "itoa",
+- "ryu",
+- "serde",
+- "unsafe-libyaml-norway",
+-]
+-
+ [[package]]
+ name = "serde_path_to_error"
+ version = "0.1.20"
+@@ -15836,7 +15872,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "7492c571c531e68099c911cfd909d32659f1cc0910cf3adee9fce66e39d21f14"
+ dependencies = [
+  "allocative",
+- "annotate-snippets",
++ "annotate-snippets 0.9.2",
+  "anyhow",
+  "derivative",
+  "derive_more 1.0.0",
+@@ -16307,7 +16343,7 @@ dependencies = [
+  "getrandom 0.4.2",
+  "once_cell",
+  "rustix 1.1.6",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -17526,12 +17562,6 @@ dependencies = [
+  "subtle",
+ ]
+ 
+-[[package]]
+-name = "unsafe-libyaml-norway"
+-version = "0.2.15"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b39abd59bf32521c7f2301b52d05a6a2c975b6003521cbd0c6dc1582f0a22104"
+-
+ [[package]]
+ name = "untrusted"
+ version = "0.7.1"
+@@ -18199,7 +18229,7 @@ version = "0.1.11"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
+ dependencies = [
+- "windows-sys 0.48.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -18693,7 +18723,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
+ dependencies = [
+  "cfg-if",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
 diff --git a/codex-rs/Cargo.toml b/codex-rs/Cargo.toml
-index b1e29598d4..1df038f8d0 100644
+index b1e2959..1df038f 100644
 --- a/codex-rs/Cargo.toml
 +++ b/codex-rs/Cargo.toml
 @@ -512,7 +512,7 @@ serde_ignored = "0.1.14"
@@ -35,7 +376,7 @@ index b1e29598d4..1df038f8d0 100644
  sha1 = "0.11.0"
  scopeguard = "1.2.0"
 diff --git a/codex-rs/core-plugins/Cargo.toml b/codex-rs/core-plugins/Cargo.toml
-index eefb43eb98..87bcdb1c26 100644
+index eefb43e..87bcdb1 100644
 --- a/codex-rs/core-plugins/Cargo.toml
 +++ b/codex-rs/core-plugins/Cargo.toml
 @@ -51,7 +51,6 @@ regex = { workspace = true }
@@ -47,7 +388,7 @@ index eefb43eb98..87bcdb1c26 100644
  tar = { workspace = true }
  tempfile = { workspace = true }
 diff --git a/codex-rs/core-plugins/src/command_migration.rs b/codex-rs/core-plugins/src/command_migration.rs
-index d7417b9106..67b05a2471 100644
+index d7417b9..67b05a2 100644
 --- a/codex-rs/core-plugins/src/command_migration.rs
 +++ b/codex-rs/core-plugins/src/command_migration.rs
 @@ -1,10 +1,11 @@
@@ -89,7 +430,7 @@ index d7417b9106..67b05a2471 100644
  }
  
 diff --git a/codex-rs/core-plugins/src/plugin_metrics.rs b/codex-rs/core-plugins/src/plugin_metrics.rs
-index 2f55771fd1..d2993f2fb2 100644
+index 2f55771..d2993f2 100644
 --- a/codex-rs/core-plugins/src/plugin_metrics.rs
 +++ b/codex-rs/core-plugins/src/plugin_metrics.rs
 @@ -74,7 +74,7 @@ pub(crate) fn load_plugin_metrics_operations(
@@ -102,7 +443,7 @@ index 2f55771fd1..d2993f2fb2 100644
  }
  
 diff --git a/codex-rs/external-agent-migration/Cargo.toml b/codex-rs/external-agent-migration/Cargo.toml
-index 0462ff3120..aa55c70b76 100644
+index 0462ff3..aa55c70 100644
 --- a/codex-rs/external-agent-migration/Cargo.toml
 +++ b/codex-rs/external-agent-migration/Cargo.toml
 @@ -25,13 +25,13 @@ codex-otel = { workspace = true }
@@ -121,7 +462,7 @@ index 0462ff3120..aa55c70b76 100644
  toml = { workspace = true }
  tokio = { workspace = true, features = ["rt", "sync"] }
 diff --git a/codex-rs/external-agent-migration/src/subagents.rs b/codex-rs/external-agent-migration/src/subagents.rs
-index 6c122a452d..47045eef42 100644
+index 6c122a4..47045ee 100644
 --- a/codex-rs/external-agent-migration/src/subagents.rs
 +++ b/codex-rs/external-agent-migration/src/subagents.rs
 @@ -1,7 +1,8 @@
@@ -173,7 +514,7 @@ index 6c122a452d..47045eef42 100644
  }
  
 diff --git a/codex-rs/skills/Cargo.toml b/codex-rs/skills/Cargo.toml
-index 6c3f5c5112..8fb34b13d5 100644
+index 6c3f5c5..8fb34b1 100644
 --- a/codex-rs/skills/Cargo.toml
 +++ b/codex-rs/skills/Cargo.toml
 @@ -20,7 +20,7 @@ codex-utils-absolute-path = { workspace = true }
@@ -186,7 +527,7 @@ index 6c3f5c5112..8fb34b13d5 100644
  thiserror = { workspace = true }
  tracing = { workspace = true }
 diff --git a/codex-rs/skills/src/lib.rs b/codex-rs/skills/src/lib.rs
-index 7ac553c8d1..45f47c210d 100644
+index 7ac553c..45f47c2 100644
 --- a/codex-rs/skills/src/lib.rs
 +++ b/codex-rs/skills/src/lib.rs
 @@ -7,6 +7,7 @@ mod model;
@@ -208,7 +549,7 @@ index 7ac553c8d1..45f47c210d 100644
  use codex_utils_absolute_path::AbsolutePathBuf;
  use include_dir::Dir;
 diff --git a/codex-rs/skills/src/metadata.rs b/codex-rs/skills/src/metadata.rs
-index d5e8a2d2bd..2eddcde394 100644
+index d5e8a2d..2eddcde 100644
 --- a/codex-rs/skills/src/metadata.rs
 +++ b/codex-rs/skills/src/metadata.rs
 @@ -7,6 +7,8 @@ use crate::SkillDependencies;
@@ -232,7 +573,7 @@ index d5e8a2d2bd..2eddcde394 100644
          interface: parsed.interface,
          dependencies: resolve_dependencies(parsed.dependencies),
 diff --git a/codex-rs/skills/src/parser.rs b/codex-rs/skills/src/parser.rs
-index 82953db09a..5d06c8a6bb 100644
+index 82953db..5d06c8a 100644
 --- a/codex-rs/skills/src/parser.rs
 +++ b/codex-rs/skills/src/parser.rs
 @@ -1,6 +1,10 @@
@@ -283,7 +624,7 @@ index 82953db09a..5d06c8a6bb 100644
              continue;
 diff --git a/codex-rs/skills/src/yaml.rs b/codex-rs/skills/src/yaml.rs
 new file mode 100644
-index 0000000000..2a6128ba22
+index 0000000..2a6128b
 --- /dev/null
 +++ b/codex-rs/skills/src/yaml.rs
 @@ -0,0 +1,31 @@
@@ -320,7 +661,7 @@ index 0000000000..2a6128ba22
 +mod tests;
 diff --git a/codex-rs/skills/src/yaml_tests.rs b/codex-rs/skills/src/yaml_tests.rs
 new file mode 100644
-index 0000000000..c7f79cc743
+index 0000000..c7f79cc
 --- /dev/null
 +++ b/codex-rs/skills/src/yaml_tests.rs
 @@ -0,0 +1,47 @@
@@ -371,3 +712,6 @@ index 0000000000..c7f79cc743
 +    );
 +    assert!(from_yaml_slice::<Flag>(b"enabled: yes\n").is_err());
 +}
+-- 
+2.56.1
+
