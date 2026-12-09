@@ -130,7 +130,7 @@ three runs in one job, another target, another host, an unset tools directory an
 
 ## Package build memory limiter
 
-`package-build-limiter.patch` is queue entry 159 and requires entries 1–158.
+`package-build-limiter.patch` is queue entry 153 and requires entries 1–152.
 The package action builds with `cargo build` inside `codex-package-operations.sh`, so a workflow step cannot wrap
 the build in `.github/scripts/run-memory-limited.sh`, and a job that ran out of memory lost its runner without a log
 (job 145255754290). When `CODEX_PACKAGE_BUILD_LIMITER` names a Bash script, `run_recorded` runs each `cargo` command
