@@ -77,10 +77,10 @@ index fb6e707a70..51b397b654 100644
              }],
              ..Default::default()
 diff --git a/codex-rs/app-server/tests/suite/v2/guardian_v2.rs b/codex-rs/app-server/tests/suite/v2/guardian_v2.rs
-index 69a91f4564..c391935f9a 100644
+index e978df5aae..bfbb42480c 100644
 --- a/codex-rs/app-server/tests/suite/v2/guardian_v2.rs
 +++ b/codex-rs/app-server/tests/suite/v2/guardian_v2.rs
-@@ -203,6 +203,9 @@ struct MockResponsesState {
+@@ -209,6 +209,9 @@ struct MockResponsesState {
      mcp_tool_sequence: Option<&'static [&'static str]>,
      mcp_messages: Mutex<Vec<&'static str>>,
      root_worker: bool,
@@ -90,7 +90,7 @@ index 69a91f4564..c391935f9a 100644
      root_user_restriction: bool,
      root_user_input_restriction: bool,
      compact_root_after_answer: bool,
-@@ -393,6 +396,21 @@ async fn wait_for_guardian_reviews(state: &MockResponsesState, expected: usize)
+@@ -399,6 +402,21 @@ async fn wait_for_guardian_reviews(state: &MockResponsesState, expected: usize)
      Ok(())
  }
  
@@ -112,7 +112,7 @@ index 69a91f4564..c391935f9a 100644
  async fn parent_response(
      State(state): State<Arc<MockResponsesState>>,
      Json(request): Json<Value>,
-@@ -477,18 +495,21 @@ async fn parent_response(
+@@ -483,18 +501,21 @@ async fn parent_response(
                      .any(|item| item["call_id"] == "guardian-user-input")
              );
          }
@@ -144,7 +144,7 @@ index 69a91f4564..c391935f9a 100644
                  let (call_id, tool_name, arguments) = if root_request == 0 {
                      (
                          "guardian-spawn-worker",
-@@ -944,7 +965,8 @@ async fn guardian_v2_routes_scoped_tool_approvals(
+@@ -950,7 +971,8 @@ async fn guardian_v2_routes_scoped_tool_approvals(
      if lifecycle.uses_root_worker() {
          mock_config = mock_config
              .enable_feature(Feature::Collab)
@@ -155,10 +155,10 @@ index 69a91f4564..c391935f9a 100644
      if matches!(lifecycle, ThreadLifecycle::RootUserInputCompaction) {
          mock_config = mock_config
 diff --git a/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs b/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs
-index f12de00674..485c6d5ec7 100644
+index 23a80277f8..739f439248 100644
 --- a/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs
 +++ b/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs
-@@ -631,6 +631,7 @@ async fn v2_child_idle_eviction_preserves_mail_and_followup_context() -> Result<
+@@ -634,6 +634,7 @@ async fn v2_child_idle_eviction_preserves_mail_and_followup_context() -> Result<
          .enable_feature(Feature::MultiAgentV2)
          .enable_feature(Feature::CodeMode)
          .enable_feature(Feature::CodeModeHost)
@@ -166,7 +166,7 @@ index f12de00674..485c6d5ec7 100644
          .with_root_config("thread_unload_delay_secs = 0")
          .with_extra_config(&format!(
              r#"[mcp_servers.fails_once]
-@@ -651,6 +652,16 @@ enabled_tools = []
+@@ -654,6 +655,16 @@ enabled_tools = []
          .await?;
      let parent = mcp.start_thread(ThreadStartParams::default()).await?.thread;
      let mut child_id = None;
@@ -183,7 +183,7 @@ index f12de00674..485c6d5ec7 100644
  
      for (tool, args) in [
          (
-@@ -669,9 +680,27 @@ enabled_tools = []
+@@ -672,9 +683,27 @@ enabled_tools = []
          ),
      ] {
          let call_id = format!("idle-eviction-{tool}");
@@ -212,7 +212,7 @@ index f12de00674..485c6d5ec7 100644
              responses::sse(vec![
                  responses::ev_function_call_with_namespace(
                      &call_id,
-@@ -683,14 +712,6 @@ enabled_tools = []
+@@ -686,14 +715,6 @@ enabled_tools = []
              ]),
          )
          .await;
@@ -227,7 +227,7 @@ index f12de00674..485c6d5ec7 100644
          if tool != "send_message" {
              let exec_call_id = format!("child-exec-{tool}");
              let parent_id = parent.id.clone();
-@@ -725,7 +746,7 @@ enabled_tools = []
+@@ -728,7 +749,7 @@ enabled_tools = []
              )
              .await;
          }
@@ -236,7 +236,7 @@ index f12de00674..485c6d5ec7 100644
              DEFAULT_READ_TIMEOUT,
              mcp.start_turn_and_wait_for_completion(TurnStartParams {
                  thread_id: parent.id.clone(),
-@@ -737,6 +758,10 @@ enabled_tools = []
+@@ -740,6 +761,10 @@ enabled_tools = []
              }),
          )
          .await??;
@@ -248,10 +248,10 @@ index f12de00674..485c6d5ec7 100644
          if tool != "send_message" {
              let completed = timeout(
 diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
-index 89c4eea496..a245996d6c 100644
+index c0db380d41..b5a733c3b9 100644
 --- a/codex-rs/core/config.schema.json
 +++ b/codex-rs/core/config.schema.json
-@@ -1502,6 +1502,9 @@
+@@ -1534,6 +1534,9 @@
              "unleashed_agent_fast_switching": {
                "type": "boolean"
              },
@@ -261,7 +261,7 @@ index 89c4eea496..a245996d6c 100644
              "unleashed_collapsed_tool_activity": {
                "type": "boolean"
              },
-@@ -8811,6 +8814,9 @@
+@@ -9029,6 +9032,9 @@
          "unleashed_agent_fast_switching": {
            "type": "boolean"
          },
@@ -328,10 +328,10 @@ index ef64a6096d..0b44318fe2 100644
              .send_inter_agent_communication(
                  parent_thread_id,
 diff --git a/codex-rs/core/src/tools/handlers/multi_agents_tests.rs b/codex-rs/core/src/tools/handlers/multi_agents_tests.rs
-index d1669b6587..11acda8a1f 100644
+index ebf6ac9af7..1ff0c449cc 100644
 --- a/codex-rs/core/src/tools/handlers/multi_agents_tests.rs
 +++ b/codex-rs/core/src/tools/handlers/multi_agents_tests.rs
-@@ -1896,12 +1896,20 @@ async fn multi_agent_v2_send_message_rejects_interrupt_parameter() {
+@@ -1903,12 +1903,20 @@ async fn multi_agent_v2_send_message_rejects_interrupt_parameter() {
      )));
  }
  
@@ -353,7 +353,7 @@ index d1669b6587..11acda8a1f 100644
      set_turn_config(&mut turn, config);
      let root = manager
          .start_thread(StartThreadOptions::new((*turn.config).clone()))
-@@ -2026,7 +2034,7 @@ async fn multi_agent_v2_followup_task_completion_notifies_parent_on_every_turn()
+@@ -2033,7 +2041,7 @@ async fn multi_agent_v2_followup_task_completion_notifies_parent_on_every_turn()
                                  if communication.author == worker_path
                                      && communication.recipient == AgentPath::root()
                                      && communication.other_recipients.is_empty()
@@ -363,10 +363,10 @@ index d1669b6587..11acda8a1f 100644
                                  Some(communication.content)
                              }
 diff --git a/codex-rs/core/src/tools/spec_plan.rs b/codex-rs/core/src/tools/spec_plan.rs
-index a9adb45ef6..f9c0b0a175 100644
+index 0705e45002..82d4bcfd1d 100644
 --- a/codex-rs/core/src/tools/spec_plan.rs
 +++ b/codex-rs/core/src/tools/spec_plan.rs
-@@ -1539,6 +1539,18 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
+@@ -1467,6 +1467,18 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
                  agent_type_description(turn_context, context.default_agent_type_description);
              let hide_spawn_agent_metadata =
                  turn_context.config.multi_agent_v2.hide_spawn_agent_metadata;
@@ -385,7 +385,7 @@ index a9adb45ef6..f9c0b0a175 100644
              registry.register_trusted_with_native_review(
                  multi_agent_v2_handler(
                      SpawnAgentHandlerV2::new(
-@@ -1556,11 +1568,7 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
+@@ -1485,11 +1497,7 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
                                  .config
                                  .multi_agent_v2
                                  .expose_spawn_agent_model_overrides,
@@ -399,7 +399,7 @@ index a9adb45ef6..f9c0b0a175 100644
                          spawn_agent_description.map(str::to_owned),
                      ),
 diff --git a/codex-rs/core/tests/suite/abort_tasks.rs b/codex-rs/core/tests/suite/abort_tasks.rs
-index e0507ba86e..a0da1ae433 100644
+index 9665eaafad..01670f19d6 100644
 --- a/codex-rs/core/tests/suite/abort_tasks.rs
 +++ b/codex-rs/core/tests/suite/abort_tasks.rs
 @@ -182,6 +182,11 @@ async fn start_active_tree(
@@ -415,7 +415,7 @@ index e0507ba86e..a0da1ae433 100644
      if let Some(gate) = finishing {
          let mut extensions = codex_extension_api::ExtensionRegistryBuilder::new();
 diff --git a/codex-rs/core/tests/suite/agent_execution.rs b/codex-rs/core/tests/suite/agent_execution.rs
-index 4c88ebf602..72db8cdd5b 100644
+index c1b1bd2eb6..0180233c68 100644
 --- a/codex-rs/core/tests/suite/agent_execution.rs
 +++ b/codex-rs/core/tests/suite/agent_execution.rs
 @@ -248,6 +248,10 @@ async fn child_turn_start_preserves_root_attribution() -> Result<()> {
@@ -429,7 +429,7 @@ index 4c88ebf602..72db8cdd5b 100644
          })
          .build_with_auto_env(&server)
          .await?;
-@@ -389,6 +393,10 @@ async fn v2_residency_reload_preserves_inherited_environment_and_tools(
+@@ -393,6 +397,10 @@ async fn v2_residency_reload_preserves_inherited_environment_and_tools(
          .with_model("gpt-5.6-sol")
          .with_exec_server_url("none")
          .with_config(move |config| {
@@ -1149,7 +1149,7 @@ index 0000000000..9cdc27d87c
 +    Ok(())
 +}
 diff --git a/codex-rs/core/tests/suite/cyber_access_program.rs b/codex-rs/core/tests/suite/cyber_access_program.rs
-index bea1bb086d..a6a0677793 100644
+index 4a76ba811d..b82fd5feb5 100644
 --- a/codex-rs/core/tests/suite/cyber_access_program.rs
 +++ b/codex-rs/core/tests/suite/cyber_access_program.rs
 @@ -451,6 +451,10 @@ async fn cyber_access_program_is_inherited_by_child_turns() -> Result<()> {
@@ -1163,7 +1163,7 @@ index bea1bb086d..a6a0677793 100644
                  config
                      .features
                      .enable(Feature::Collab)
-@@ -686,6 +690,12 @@ async fn saved_daybreak_rejection_records_child_input(
+@@ -687,6 +691,12 @@ async fn saved_daybreak_rejection_records_child_input(
              model.use_responses_lite = false;
          })
          .with_config(|config| {
@@ -1177,10 +1177,10 @@ index bea1bb086d..a6a0677793 100644
                  Feature::Collab,
                  Feature::MultiAgentV2,
 diff --git a/codex-rs/core/tests/suite/guardian_root_handoff.rs b/codex-rs/core/tests/suite/guardian_root_handoff.rs
-index 77c696dac7..a601d28ced 100644
+index af8c9440a7..8fee9e2a36 100644
 --- a/codex-rs/core/tests/suite/guardian_root_handoff.rs
 +++ b/codex-rs/core/tests/suite/guardian_root_handoff.rs
-@@ -62,6 +62,11 @@ pub(crate) async fn handoff_scenario(native_history: bool) -> Result<Vec<Respons
+@@ -63,6 +63,11 @@ pub(crate) async fn handoff_scenario(native_history: bool) -> Result<Vec<Respons
          })
          .with_extensions(Arc::new(extensions.build()))
          .with_config(move |config| {
@@ -1193,10 +1193,10 @@ index 77c696dac7..a601d28ced 100644
                  Feature::Collab,
                  Feature::MultiAgentV2,
 diff --git a/codex-rs/core/tests/suite/guardian_subagent_authorization.rs b/codex-rs/core/tests/suite/guardian_subagent_authorization.rs
-index 74c876f4f4..2783145782 100644
+index 19f5ffb808..723c83039c 100644
 --- a/codex-rs/core/tests/suite/guardian_subagent_authorization.rs
 +++ b/codex-rs/core/tests/suite/guardian_subagent_authorization.rs
-@@ -736,6 +736,10 @@ async fn run_guardian_subagent_review(
+@@ -738,6 +738,10 @@ async fn run_guardian_subagent_review(
                  .expect("write messaging rewrite hook");
          })
          .with_config(move |config| {
@@ -1208,7 +1208,7 @@ index 74c876f4f4..2783145782 100644
                  config.model_provider.name = "Local compaction test provider".to_owned();
                  config
 diff --git a/codex-rs/core/tests/suite/guardian_subagent_notification_tests.rs b/codex-rs/core/tests/suite/guardian_subagent_notification_tests.rs
-index 2af9794151..dabd73c22b 100644
+index 38d93a128e..e46d3be064 100644
 --- a/codex-rs/core/tests/suite/guardian_subagent_notification_tests.rs
 +++ b/codex-rs/core/tests/suite/guardian_subagent_notification_tests.rs
 @@ -89,6 +89,11 @@ async fn guardian_circuit_breaker_notifies_parent(action: CircuitBreakAction) ->
@@ -1239,10 +1239,10 @@ index 4e074544db..c9b090457b 100644
          .features
          .enable(Feature::Collab)
 diff --git a/codex-rs/core/tests/suite/scenarios.rs b/codex-rs/core/tests/suite/scenarios.rs
-index ff87eb5acc..5ad765456b 100644
+index 82c5a16fff..af587c10dd 100644
 --- a/codex-rs/core/tests/suite/scenarios.rs
 +++ b/codex-rs/core/tests/suite/scenarios.rs
-@@ -4185,6 +4185,7 @@ async fn astra_async_compaction_keeps_work_added_after_its_snapshot(
+@@ -4441,6 +4441,7 @@ async fn astra_async_compaction_keeps_work_added_after_its_snapshot(
          let positions = input
              .iter()
              .enumerate()
@@ -1250,7 +1250,7 @@ index ff87eb5acc..5ad765456b 100644
              .filter_map(|(i, item)| item.to_string().contains(text).then_some(i))
              .collect::<Vec<_>>();
          assert_eq!(positions.len(), 1, "{text}");
-@@ -4555,10 +4556,7 @@ async fn async_compaction_reuses_pending_work(
+@@ -4810,10 +4811,7 @@ async fn async_compaction_reuses_pending_work(
      const BACKGROUND_TOKENS: i64 = 3_001;
  
      skip_if_no_network!(Ok(()));
@@ -1263,10 +1263,10 @@ index ff87eb5acc..5ad765456b 100644
      let manual = matches!(trigger, CompactionTrigger::Manual);
      let has_background = outcome != PendingCompactionOutcome::Absent;
 diff --git a/codex-rs/core/tests/suite/scenarios_agent_eviction_tests.rs b/codex-rs/core/tests/suite/scenarios_agent_eviction_tests.rs
-index dc525f88cc..3538025584 100644
+index 685f5e8ea7..f2e356bbd2 100644
 --- a/codex-rs/core/tests/suite/scenarios_agent_eviction_tests.rs
 +++ b/codex-rs/core/tests/suite/scenarios_agent_eviction_tests.rs
-@@ -29,6 +29,11 @@ async fn idle_eviction_preserves_worker_context_for_followup() -> Result<()> {
+@@ -35,6 +35,11 @@ async fn idle_eviction_preserves_worker_context_for_followup(
                  .features
                  .enable(Feature::SubagentThreadEnvironments)
                  .expect("enable configured environment inheritance");
@@ -1275,9 +1275,9 @@ index dc525f88cc..3538025584 100644
 +                .features
 +                .disable(Feature::UnleashedBackgroundSubagents)
 +                .expect("keep eviction fixture parent turns explicit");
-             config.features.enable(Feature::Collab).unwrap();
-             config.features.enable(Feature::MultiAgentV2).unwrap();
              config
+                 .features
+                 .enable(Feature::Collab)
 diff --git a/codex-rs/core/tests/suite/scenarios_agent_message_board.rs b/codex-rs/core/tests/suite/scenarios_agent_message_board.rs
 index 258da2debd..0c69a3b9d8 100644
 --- a/codex-rs/core/tests/suite/scenarios_agent_message_board.rs
@@ -1295,7 +1295,7 @@ index 258da2debd..0c69a3b9d8 100644
          .features
          .enable(Feature::AgentMessageBoard)
 diff --git a/codex-rs/core/tests/suite/scenarios_compaction_tests.rs b/codex-rs/core/tests/suite/scenarios_compaction_tests.rs
-index 61ffaf7104..f2b79e988a 100644
+index 5e13972b03..5fdd85d3ec 100644
 --- a/codex-rs/core/tests/suite/scenarios_compaction_tests.rs
 +++ b/codex-rs/core/tests/suite/scenarios_compaction_tests.rs
 @@ -90,6 +90,10 @@ async fn interrupt_during_remote_compaction_preserves_summary_on_resume() -> Res
@@ -1310,7 +1310,7 @@ index 61ffaf7104..f2b79e988a 100644
                  .features
                  .disable(Feature::EnableRequestCompression)
 diff --git a/codex-rs/core/tests/suite/scenarios_turn_input_agent_message.rs b/codex-rs/core/tests/suite/scenarios_turn_input_agent_message.rs
-index 236c583de3..9f7064707c 100644
+index f52ed44a43..d56c903106 100644
 --- a/codex-rs/core/tests/suite/scenarios_turn_input_agent_message.rs
 +++ b/codex-rs/core/tests/suite/scenarios_turn_input_agent_message.rs
 @@ -106,6 +106,10 @@ async fn agent_followup_preserves_native_boundaries(
@@ -1325,10 +1325,10 @@ index 236c583de3..9f7064707c 100644
                  .features
                  .disable(Feature::DeferMailboxPreemption)
 diff --git a/codex-rs/core/tests/suite/step_settings.rs b/codex-rs/core/tests/suite/step_settings.rs
-index 15394819dc..fef673a526 100644
+index 95e941aa46..3101a0802a 100644
 --- a/codex-rs/core/tests/suite/step_settings.rs
 +++ b/codex-rs/core/tests/suite/step_settings.rs
-@@ -2294,6 +2294,10 @@ async fn tool_messages_follow_mid_turn_model_changes() -> Result<()> {
+@@ -2347,6 +2347,10 @@ async fn tool_messages_follow_mid_turn_model_changes() -> Result<()> {
      .await;
      let test = step_settings_test()
          .with_config(move |config| {
@@ -1340,10 +1340,10 @@ index 15394819dc..fef673a526 100644
                  .features
                  .enable(Feature::MultiAgentV2)
 diff --git a/codex-rs/core/tests/suite/subagent_notifications.rs b/codex-rs/core/tests/suite/subagent_notifications.rs
-index 3573c017d5..3e79578979 100644
+index 3ec8736dca..eac016e329 100644
 --- a/codex-rs/core/tests/suite/subagent_notifications.rs
 +++ b/codex-rs/core/tests/suite/subagent_notifications.rs
-@@ -98,6 +98,8 @@ use super::direct_tool_metadata::tool_call_metadata;
+@@ -103,6 +103,8 @@ use super::direct_tool_metadata::tool_call_metadata;
  #[path = "spawn_settings_tests.rs"]
  mod spawn_settings_tests;
  
@@ -1352,7 +1352,7 @@ index 3573c017d5..3e79578979 100644
  #[path = "guardian_subagent_notification_tests.rs"]
  mod guardian_subagent_notification_tests;
  
-@@ -2995,6 +2997,11 @@ async fn multi_agent_v2_peer_followup_completion_notifies_initiating_turn(
+@@ -3104,6 +3106,11 @@ async fn multi_agent_v2_peer_followup_completion_notifies_initiating_turn(
      let mut builder = test_codex()
          .with_model("gpt-5.6-sol")
          .with_config(|config| {
@@ -1365,10 +1365,10 @@ index 3573c017d5..3e79578979 100644
                  config
                      .features
 diff --git a/codex-rs/core/tests/suite/subagent_service_tier.rs b/codex-rs/core/tests/suite/subagent_service_tier.rs
-index 3f3aaaec1b..5c01634bbc 100644
+index cefa61fc36..e20bc3e65c 100644
 --- a/codex-rs/core/tests/suite/subagent_service_tier.rs
 +++ b/codex-rs/core/tests/suite/subagent_service_tier.rs
-@@ -67,6 +67,10 @@ fn assert_request_service_tier(request: &ResponseMock, expected: Option<&str>) {
+@@ -69,6 +69,10 @@ fn assert_request_service_tier(request: &ResponseMock, expected: Option<&str>) {
  }
  
  fn configure_priority_role(config: &mut Config) {
@@ -1380,10 +1380,10 @@ index 3f3aaaec1b..5c01634bbc 100644
          config
              .features
 diff --git a/codex-rs/features/src/lib.rs b/codex-rs/features/src/lib.rs
-index e2654ea181..8c98f44ebb 100644
+index 0d17426f82..22e58226e7 100644
 --- a/codex-rs/features/src/lib.rs
 +++ b/codex-rs/features/src/lib.rs
-@@ -269,6 +269,8 @@ pub enum Feature {
+@@ -284,6 +284,8 @@ pub enum Feature {
      SubagentThreadEnvironments,
      /// Use each subagent model's default context window and auto-compaction threshold.
      SubagentDefaultContextLimits,
@@ -1392,7 +1392,7 @@ index e2654ea181..8c98f44ebb 100644
      /// Keep sampling through reasoning and commentary boundaries when agent mail arrives.
      /// Pending mail is delivered at the next normal input boundary instead.
      DeferMailboxPreemption,
-@@ -1752,6 +1754,12 @@ pub const FEATURES: &[FeatureSpec] = &[
+@@ -1862,6 +1864,12 @@ pub const FEATURES: &[FeatureSpec] = &[
          stage: Stage::UnderDevelopment,
          default_enabled: false,
      },
