@@ -19,10 +19,10 @@ Keep the public stable menu text and update lifecycle. Fetch installers and pack
  create mode 100644 scripts/install/test_install_ps1.ps1
 
 diff --git a/codex-rs/app-server-daemon/src/managed_install.rs b/codex-rs/app-server-daemon/src/managed_install.rs
-index 1afe10c856..aa68ff7678 100644
+index c7afb4ff8a..55ede127b6 100644
 --- a/codex-rs/app-server-daemon/src/managed_install.rs
 +++ b/codex-rs/app-server-daemon/src/managed_install.rs
-@@ -70,6 +70,19 @@ pub(crate) fn managed_codex_bin(codex_home: &Path) -> PathBuf {
+@@ -55,6 +55,19 @@ pub(crate) fn managed_codex_bin(codex_home: &Path) -> PathBuf {
      }
  }
  
@@ -42,7 +42,7 @@ index 1afe10c856..aa68ff7678 100644
  /// Only latest-channel stable releases may run the public latest-version updater.
  pub(crate) fn is_stable_standalone_release(codex_home: &Path, codex_bin: &Path) -> bool {
      let standalone = package_root(codex_home);
-@@ -105,11 +118,7 @@ pub(crate) fn is_stable_standalone_release(codex_home: &Path, codex_bin: &Path)
+@@ -90,11 +103,7 @@ pub(crate) fn is_stable_standalone_release(codex_home: &Path, codex_bin: &Path)
      else {
          return false;
      };
@@ -56,10 +56,10 @@ index 1afe10c856..aa68ff7678 100644
              .is_ok_and(|selected| selected == release_name)
          && std::fs::canonicalize(codex_bin).is_ok_and(|bin| bin.starts_with(&release))
 diff --git a/codex-rs/app-server-daemon/src/managed_install_path_tests.rs b/codex-rs/app-server-daemon/src/managed_install_path_tests.rs
-index e076e7f601..eb702f07f7 100644
+index 858d4d18a9..74ed91b81c 100644
 --- a/codex-rs/app-server-daemon/src/managed_install_path_tests.rs
 +++ b/codex-rs/app-server-daemon/src/managed_install_path_tests.rs
-@@ -121,3 +121,31 @@ async fn older_managed_binary_does_not_claim_updater_support() {
+@@ -128,3 +128,31 @@ async fn older_managed_binary_does_not_claim_updater_support() {
      codex_utils_cargo_bin::write_executable(&binary, "#!/bin/sh\nexit 0\n").expect("newer binary");
      assert!(super::supports_daemon_update_loop(&binary).await);
  }
@@ -92,10 +92,10 @@ index e076e7f601..eb702f07f7 100644
 +    }
 +}
 diff --git a/codex-rs/app-server-daemon/src/prepare_install.rs b/codex-rs/app-server-daemon/src/prepare_install.rs
-index ef09b6dab1..1e0350f8b6 100644
+index 31670c3140..ef1cc08864 100644
 --- a/codex-rs/app-server-daemon/src/prepare_install.rs
 +++ b/codex-rs/app-server-daemon/src/prepare_install.rs
-@@ -226,7 +226,8 @@ async fn prepare_from_package(
+@@ -237,7 +237,8 @@ async fn prepare_from_package(
          "daemon running state changed while awaiting confirmation; retry the command"
      );
      let backend = current_backend;
@@ -105,7 +105,7 @@ index ef09b6dab1..1e0350f8b6 100644
      let releases = root.join("releases");
      std::fs::create_dir_all(&releases)?;
      let stage = tempfile::Builder::new()
-@@ -496,14 +497,6 @@ fn package_tree(
+@@ -560,14 +561,6 @@ fn package_tree(
      Ok(hasher.finalize().to_hex().to_string())
  }
  
@@ -121,12 +121,12 @@ index ef09b6dab1..1e0350f8b6 100644
      let code_mode_host = Path::new(entrypoint).with_file_name(if cfg!(windows) {
          "codex-code-mode-host.exe"
 diff --git a/codex-rs/app-server-daemon/src/prepare_install_tests.rs b/codex-rs/app-server-daemon/src/prepare_install_tests.rs
-index 9180bf6bc1..5c54d9e983 100644
+index 3777abcf48..df42c313d9 100644
 --- a/codex-rs/app-server-daemon/src/prepare_install_tests.rs
 +++ b/codex-rs/app-server-daemon/src/prepare_install_tests.rs
-@@ -475,3 +475,30 @@ async fn broken_selection_is_not_a_missing_installation() {
-         PathBuf::from("missing-release")
-     );
+@@ -517,3 +517,30 @@ async fn broken_selection_requires_explicit_repair() {
+     assert_eq!(current.canonicalize().unwrap(), repaired);
+     assert!(!current.with_file_name("auto-update-version").exists());
  }
 +
 +#[tokio::test]
@@ -156,7 +156,7 @@ index 9180bf6bc1..5c54d9e983 100644
 +    }
 +}
 diff --git a/codex-rs/app-server-daemon/src/update_loop.rs b/codex-rs/app-server-daemon/src/update_loop.rs
-index 344aba56e5..99ffc2f6cd 100644
+index 7034cae804..cc56dcb6fc 100644
 --- a/codex-rs/app-server-daemon/src/update_loop.rs
 +++ b/codex-rs/app-server-daemon/src/update_loop.rs
 @@ -72,9 +72,11 @@ const RESTART_RETRY_INTERVAL: Duration = Duration::from_millis(50);
@@ -356,7 +356,7 @@ index 6ae0840bf5..9d98ba3e67 100644
  $packageAsset = $assetSelection.PackageAsset
  $packageMetadata = $assetSelection.PackageMetadata
 diff --git a/scripts/install/install.sh b/scripts/install/install.sh
-index 93588cb78f..048c5c885d 100755
+index fed4c49770..6e97df4b17 100755
 --- a/scripts/install/install.sh
 +++ b/scripts/install/install.sh
 @@ -5,13 +5,10 @@ set -eu
@@ -520,7 +520,7 @@ index 93588cb78f..048c5c885d 100755
      return 1
    fi
  
-@@ -1088,10 +1029,10 @@ handle_conflicting_install() {
+@@ -1113,10 +1054,10 @@ handle_conflicting_install() {
        uninstall_cmd="brew uninstall --cask codex"
        ;;
      bun)
@@ -580,7 +580,7 @@ index 0000000000..e7e98b91b9
 +if ($selection.PackageMetadata.Url -cne $resolved.Metadata.assets[0].browser_download_url) { throw 'Wrong package download URL.' }
 +Write-Output 'PowerShell release selection and version validation passed.'
 diff --git a/scripts/install/test_install_sh.py b/scripts/install/test_install_sh.py
-index 1b0fccf893..53e743012b 100644
+index 816b05e882..26d94fa12e 100644
 --- a/scripts/install/test_install_sh.py
 +++ b/scripts/install/test_install_sh.py
 @@ -21,6 +21,68 @@ MISMATCH_VERSION = "0.145.0"
@@ -756,7 +756,7 @@ index 1b0fccf893..53e743012b 100644
      def test_daemon_install_preserves_visible_cli_and_profile(self) -> None:
          with tempfile.TemporaryDirectory() as temp_dir:
              root = Path(temp_dir).resolve()
-@@ -684,354 +721,6 @@ class InstallShTest(unittest.TestCase):
+@@ -706,354 +743,6 @@ class InstallShTest(unittest.TestCase):
                  (root / "codex-home/packages/standalone/auto-update-version").exists()
              )
  
@@ -1111,7 +1111,7 @@ index 1b0fccf893..53e743012b 100644
  
  def run_installer(
      release: str,
-@@ -1109,7 +798,7 @@ def run_installer_in(
+@@ -1131,7 +820,7 @@ def run_installer_in(
                  fi
                  printf '%s\n' "$CODEX_TEST_RELEASES_METADATA_JSON"
                  ;;
@@ -1120,7 +1120,7 @@ index 1b0fccf893..53e743012b 100644
                  if [ "$CODEX_TEST_RELEASES_MODE" = "asset_fallback" ]; then
                    exit 22
                  fi
-@@ -1138,7 +827,7 @@ def run_installer_in(
+@@ -1160,7 +849,7 @@ def run_installer_in(
                    exit 22
                  fi
                  ;;
@@ -1129,7 +1129,7 @@ index 1b0fccf893..53e743012b 100644
                  if [ "$CODEX_TEST_RELEASES_MODE" = "corrupt_checksum_and_github" ]; then
                    printf '<html>proxy error</html>\n' >"$output"
                    exit 0
-@@ -1149,14 +838,14 @@ def run_installer_in(
+@@ -1171,14 +860,14 @@ def run_installer_in(
                    exit 22
                  fi
                  ;;
@@ -1146,7 +1146,7 @@ index 1b0fccf893..53e743012b 100644
                  if [ -n "$CODEX_TEST_LEGACY_ARCHIVE_PATH" ]; then
                    cp "$CODEX_TEST_LEGACY_ARCHIVE_PATH" "$output"
                  else
-@@ -1312,7 +1001,7 @@ def create_package_release(
+@@ -1334,7 +1023,7 @@ def create_package_release(
              archive.add(path, arcname=path.name)
  
      archive_digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
@@ -1155,7 +1155,7 @@ index 1b0fccf893..53e743012b 100644
      checksum_path.write_text(f"{archive_digest}  {asset}\n", encoding="utf-8")
      checksum_digest = hashlib.sha256(checksum_path.read_bytes()).hexdigest()
      metadata_json = json.dumps(
-@@ -1320,7 +1009,7 @@ def create_package_release(
+@@ -1342,7 +1031,7 @@ def create_package_release(
              "assets": [
                  {"name": asset, "digest": f"sha256:{archive_digest}"},
                  {
@@ -1164,7 +1164,7 @@ index 1b0fccf893..53e743012b 100644
                      "digest": f"sha256:{checksum_digest}",
                  },
              ],
-@@ -1331,33 +1020,6 @@ def create_package_release(
+@@ -1353,33 +1042,6 @@ def create_package_release(
      return archive_path, checksum_path, metadata_json
  
  
@@ -1198,7 +1198,7 @@ index 1b0fccf893..53e743012b 100644
  def write_executable(path: Path, contents: str) -> None:
      path.write_text(contents, encoding="utf-8")
      path.chmod(0o755)
-@@ -1379,7 +1041,7 @@ def release_metadata(*, compact: bool = False, reorder: bool = False) -> str:
+@@ -1401,7 +1063,7 @@ def release_metadata(*, compact: bool = False, reorder: bool = False) -> str:
      ]
      assets.append(
          asset_metadata(
@@ -1207,7 +1207,7 @@ index 1b0fccf893..53e743012b 100644
              f"sha256:{'b' * 64}",
              reorder=reorder,
          )
-@@ -1413,9 +1075,7 @@ def legacy_release_metadata_with_decoys() -> str:
+@@ -1435,9 +1097,7 @@ def legacy_release_metadata_with_decoys() -> str:
      ]
      return json.dumps(
          {
