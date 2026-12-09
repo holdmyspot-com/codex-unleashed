@@ -314,7 +314,7 @@ index 0000000000..096906366e
 +        .await
 +        .pending_input
 +        .items
-+        .push(TurnInput::InterAgentCommunication(mail.clone().into()));
++        .push(TurnInput::InterAgentCommunication(mail.clone().into()).into());
 +
 +    queue.clear_pending(&active).await;
 +    let (retained, _) = queue.drain_mailbox_input_items().await;
@@ -391,7 +391,8 @@ new file mode 100644
 index 0000000000..9ec4165a2a
 --- /dev/null
 +++ b/codex-rs/core/src/tasks/mailbox_wake_tests.rs
-@@ -0,0 +1,244 @@
+@@ -0,0 +1,248 @@
++use crate::session::InputQueueEntry;
 +use crate::session::TurnInput;
 +use crate::session::tests::make_session_and_context_with_auth_and_config_and_rx;
 +use codex_extension_api::ExtensionRegistryBuilder;
@@ -461,7 +462,10 @@ index 0000000000..9ec4165a2a
 +            .input_queue
 +            .take_pending_input_for_turn_state(turn_state.as_ref())
 +            .await,
-+        vec![pending.clone(), pending]
++        vec![
++            InputQueueEntry::from(pending.clone()),
++            InputQueueEntry::from(pending)
++        ]
 +    );
 +    let (results, _) = session.input_queue.drain_mailbox_input_items().await;
 +    let [TurnInput::InterAgentCommunication(result)] = results.as_slice() else {
