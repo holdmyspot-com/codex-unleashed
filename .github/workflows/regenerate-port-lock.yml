@@ -56,10 +56,23 @@ jobs:
           set -euo pipefail
           # rust-toolchain/README.md: thiserror and thiserror-impl move to 2.0.21 and async-trait to 0.1.92, nothing else.
           cargo update -p thiserror@2.0.18 --precise 2.0.21
-          cargo update -p thiserror-impl@2.0.18 --precise 2.0.21
           cargo update -p async-trait --precise 0.1.92
+          # cargo also stamps the tag's release version on the workspace's own packages (they carry 0.0.0 in the checked-in
+          # lock); put those versions back so the patch changes only the three packages the README names.
+          python3 - <<'PY'
+          import re
+          text = open('Cargo.lock').read()
+          blocks = text.split('[[package]]\n')
+          fixed = [blocks[0]]
+          for block in blocks[1:]:
+              if 'source = ' not in block:
+                  block = re.sub(r'^version = "0\.174\.0"$', 'version = "0.0.0"', block, count=1, flags=re.M)
+              fixed.append(block)
+          open('Cargo.lock', 'w').write('[[package]]\n'.join(fixed))
+          PY
           git -C .. diff --stat -- codex-rs/Cargo.lock
           git -C .. diff -- codex-rs/Cargo.lock | grep '^[-+][^-+]' | sort | uniq -c | sort -rn | head -40
+          test "$(git -C .. diff -U0 -- codex-rs/Cargo.lock | grep -c '^[-+]name = ')" -eq 0
 
       - name: Rebuild the patch
         run: |
