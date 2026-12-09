@@ -13,7 +13,7 @@ Subject: [PATCH] Avoid blocking startup on a duplicate skills refresh
  6 files changed, 167 insertions(+), 3 deletions(-)
 
 diff --git a/codex-rs/tui/src/app/background_requests.rs b/codex-rs/tui/src/app/background_requests.rs
-index bfc796b1f3..9e8dba05da 100644
+index bdbfac335d..5b43715d37 100644
 --- a/codex-rs/tui/src/app/background_requests.rs
 +++ b/codex-rs/tui/src/app/background_requests.rs
 @@ -278,6 +278,7 @@ impl App {
@@ -25,10 +25,10 @@ index bfc796b1f3..9e8dba05da 100644
              let request_id = RequestId::String(format!("startup-skills-list-{}", Uuid::new_v4()));
              let result = fetch_skills_list(
 diff --git a/codex-rs/tui/src/app/startup.rs b/codex-rs/tui/src/app/startup.rs
-index d1fb8e0ac1..dbfcb25e65 100644
+index 7cd825e6ba..ed92c7af45 100644
 --- a/codex-rs/tui/src/app/startup.rs
 +++ b/codex-rs/tui/src/app/startup.rs
-@@ -1203,6 +1203,7 @@ See the Codex keymap documentation for supported actions and examples."
+@@ -1299,6 +1299,7 @@ See the Codex keymap documentation for supported actions and examples."
              app.chat_widget.open_hooks_browser(entry);
          }
          app.update_visible_history_rows(tui.terminal.last_known_screen_size);
@@ -36,7 +36,7 @@ index d1fb8e0ac1..dbfcb25e65 100644
          let initial_session_started_at = Instant::now();
          if let Some(started) = initial_started_thread {
              let thread_id = started.session.thread_id;
-@@ -1319,7 +1320,6 @@ See the Codex keymap documentation for supported actions and examples."
+@@ -1417,7 +1418,6 @@ See the Codex keymap documentation for supported actions and examples."
              event_stream_ms = %event_stream_started_at.elapsed().as_millis(),
              "tui startup initial frame scheduled"
          );
@@ -45,10 +45,10 @@ index d1fb8e0ac1..dbfcb25e65 100644
          // already has data and available reset credits can be surfaced, without
          // delaying the initial frame render.
 diff --git a/codex-rs/tui/src/app/tests/startup_frame_tests.rs b/codex-rs/tui/src/app/tests/startup_frame_tests.rs
-index 9e484afda9..59238f5f90 100644
+index d0ddbd5a47..fd45f46f92 100644
 --- a/codex-rs/tui/src/app/tests/startup_frame_tests.rs
 +++ b/codex-rs/tui/src/app/tests/startup_frame_tests.rs
-@@ -214,3 +214,153 @@ async fn inline_startup_still_renders_with_pending_history() -> Result<()> {
+@@ -211,3 +211,153 @@ async fn inline_startup_still_renders_with_pending_history() -> Result<()> {
      assert!(frame_text(&tui).contains("inline startup draft"));
      Ok(())
  }
@@ -203,10 +203,10 @@ index 9e484afda9..59238f5f90 100644
 +    Ok(())
 +}
 diff --git a/codex-rs/tui/src/chatwidget.rs b/codex-rs/tui/src/chatwidget.rs
-index 5cebf0afee..c2cc3f0009 100644
+index e72b3e4f5b..30628c6c98 100644
 --- a/codex-rs/tui/src/chatwidget.rs
 +++ b/codex-rs/tui/src/chatwidget.rs
-@@ -643,6 +643,7 @@ pub(crate) struct ChatWidget {
+@@ -649,6 +649,7 @@ pub(crate) struct ChatWidget {
      pending_collab_spawn_requests: HashMap<String, multi_agents::SpawnRequestSummary>,
      suppressed_exec_calls: HashSet<String>,
      skills_all: Vec<SkillMetadata>,
@@ -214,7 +214,7 @@ index 5cebf0afee..c2cc3f0009 100644
      skills_initial_state: Option<HashMap<PathUri, bool>>,
      last_unified_wait: Option<UnifiedExecWaitState>,
      unified_exec_wait_streak: Option<UnifiedExecWaitStreak>,
-@@ -1885,6 +1886,11 @@ impl ChatWidget {
+@@ -1891,6 +1892,11 @@ impl ChatWidget {
          self.bottom_pane.clear_esc_backtrack_hint();
      }
  
@@ -227,11 +227,11 @@ index 5cebf0afee..c2cc3f0009 100644
          self.submit_op(AppCommand::list_skills(
              self.session_cwd().clone(),
 diff --git a/codex-rs/tui/src/chatwidget/constructor.rs b/codex-rs/tui/src/chatwidget/constructor.rs
-index 1e4a4cd4ab..10a9fa68d5 100644
+index a1e571a254..bd53a1b960 100644
 --- a/codex-rs/tui/src/chatwidget/constructor.rs
 +++ b/codex-rs/tui/src/chatwidget/constructor.rs
-@@ -131,6 +131,7 @@ impl ChatWidget {
-             config_panel_tui,
+@@ -134,6 +134,7 @@ impl ChatWidget {
+             config_panel_reasoning_summary: None,
              effective_service_tier,
              skills_all: Vec::new(),
 +            startup_skills_refresh_cwd: None,
@@ -239,7 +239,7 @@ index 1e4a4cd4ab..10a9fa68d5 100644
              current_collaboration_mode,
              active_collaboration_mask,
 diff --git a/codex-rs/tui/src/chatwidget/session_flow.rs b/codex-rs/tui/src/chatwidget/session_flow.rs
-index 5bd2a515f5..9764eea191 100644
+index d1303d83cd..798d1e603f 100644
 --- a/codex-rs/tui/src/chatwidget/session_flow.rs
 +++ b/codex-rs/tui/src/chatwidget/session_flow.rs
 @@ -91,7 +91,11 @@ impl ChatWidget {
@@ -255,7 +255,7 @@ index 5bd2a515f5..9764eea191 100644
          self.session_network_proxy = session.network_proxy.clone();
          let previous_thread_id = self.thread_id;
          if previous_thread_id != Some(session.thread_id) || self.cloud_picker_selection.is_some() {
-@@ -283,7 +287,9 @@ impl ChatWidget {
+@@ -286,7 +290,9 @@ impl ChatWidget {
              self.add_info_message("Daybreak is on for new turns.".into(), /*hint*/ None);
          }
          self.transcript.committed_turn_response = None;
