@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From f57f1d2f64b8bbf984756f4e14c79674d04c4e70 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Tue, 10 Nov 2026 17:25:13 -0500
 Subject: [PATCH] test: provide the local runtime capabilities required by MCP
@@ -16,13 +16,13 @@ Integrated local verification: 49 focused tests pass without retries.
 The prior yielded-cell fixture returned unsupported custom tool call: exec.
 Standalone and remote Docker verification are recorded separately.
 ---
- .../tests/suite/guardian_mcp_elicitation.rs   | 65 +++++++++++--------
+ .../tests/suite/guardian_mcp_elicitation.rs   | 55 ++++++++++++-------
  .../tests/suite/mcp_subagent_elicitation.rs   |  5 +-
  .../core/tests/suite/mcp_user_verification.rs |  5 +-
- 3 files changed, 47 insertions(+), 28 deletions(-)
+ 3 files changed, 42 insertions(+), 23 deletions(-)
 
 diff --git a/codex-rs/core/tests/suite/guardian_mcp_elicitation.rs b/codex-rs/core/tests/suite/guardian_mcp_elicitation.rs
-index a064192078..f82d6932fc 100644
+index dce1e23183..6842e0736d 100644
 --- a/codex-rs/core/tests/suite/guardian_mcp_elicitation.rs
 +++ b/codex-rs/core/tests/suite/guardian_mcp_elicitation.rs
 @@ -1,5 +1,7 @@
@@ -33,23 +33,23 @@ index a064192078..f82d6932fc 100644
  use codex_core::TurnInputRequest;
  use codex_core::config::Config;
  use codex_core::config::Constrained;
-@@ -22,6 +24,7 @@ use codex_protocol::protocol::GuardianAssessmentStatus;
- use codex_protocol::protocol::Op;
- use codex_protocol::protocol::ThreadSettingsOverrides;
+@@ -25,6 +27,7 @@ use codex_protocol::protocol::ThreadSettingsOverrides;
+ use codex_protocol::protocol::TurnEnvironmentRequests;
  use codex_protocol::user_input::UserInput;
+ use codex_utils_absolute_path::AbsolutePathBuf;
 +use codex_utils_path_uri::LegacyAppPathString;
  use core_test_support::apps_test_server::apps_enabled_builder;
+ use core_test_support::hooks::write_updating_pre_tool_use_hook;
  use core_test_support::responses;
- use core_test_support::responses::ResponsesRequest;
-@@ -37,6 +40,7 @@ use pretty_assertions::assert_eq;
+@@ -42,6 +45,7 @@ use pretty_assertions::assert_eq;
  use serde_json::Value;
  use serde_json::json;
  use std::collections::BTreeMap;
 +use std::collections::HashMap;
  use std::sync::Arc;
  use std::time::Duration;
- use test_case::test_case;
-@@ -136,12 +140,9 @@ async fn interrupt_aborts_server_initiated_mcp_guardian_review() -> Result<()> {
+ use tempfile::TempDir;
+@@ -158,12 +162,9 @@ async fn interrupt_aborts_server_initiated_mcp_guardian_review() -> Result<()> {
      let mut builder = test_codex().with_config(move |config| {
          config.permissions.approval_policy = Constrained::allow_any(AskForApproval::OnRequest);
          config.approvals_reviewer = ApprovalsReviewer::AutoReview;
@@ -59,12 +59,12 @@ index a064192078..f82d6932fc 100644
 -            .expect("set MCP fixture");
 +        set_host_stdio_servers(config, mcp_servers);
      });
--    let test = builder.build_with_auto_env(&server).await?;
+-    let test = builder.build_with_remote_and_local_env(&server).await?;
 +    let test = builder.build(&server).await?;
      wait_for_mcp_server(&test.codex, "elicitation").await?;
      responses::mount_sse_once(
          &server,
-@@ -302,12 +303,9 @@ async fn server_initiated_mcp_elicitation_can_require_synchronous_auto_review(
+@@ -397,10 +398,7 @@ async fn server_initiated_mcp_elicitation_can_require_synchronous_auto_review(
              } else {
                  ApprovalsReviewer::AutoReview
              };
@@ -74,12 +74,9 @@ index a064192078..f82d6932fc 100644
 -                .expect("set MCP fixture");
 +            set_host_stdio_servers(config, mcp_servers);
          });
--    let test = builder.build_with_auto_env(&server).await?;
-+    let test = builder.build_with_remote_and_local_env(&server).await?;
-     wait_for_mcp_server(&test.codex, "elicitation").await?;
-     responses::mount_sse_once(
-         &server,
-@@ -390,6 +388,21 @@ async fn server_initiated_mcp_elicitation_can_require_synchronous_auto_review(
+     let test = builder.build_with_remote_and_local_env(&server).await?;
+     let local_hook_directory = TempDir::new()?;
+@@ -598,6 +596,21 @@ async fn server_initiated_mcp_elicitation_can_require_synchronous_auto_review(
      Ok(())
  }
  
@@ -101,7 +98,7 @@ index a064192078..f82d6932fc 100644
  struct BrowserMcpServer(codex_config::McpServerConfig);
  
  impl McpServerContributor<Config> for BrowserMcpServer {
-@@ -399,11 +412,13 @@ impl McpServerContributor<Config> for BrowserMcpServer {
+@@ -607,11 +620,13 @@ impl McpServerContributor<Config> for BrowserMcpServer {
  
      fn contribute<'a>(
          &'a self,
@@ -117,7 +114,7 @@ index a064192078..f82d6932fc 100644
                  protocol_mode: None,
              }]
          })
-@@ -568,12 +583,9 @@ async fn assert_nested_elicitation_reviews(
+@@ -777,10 +792,7 @@ async fn assert_nested_elicitation_reviews(
                  .enable(Feature::GuardianNestedApprovalContext)
                  .expect("enable nested approval context");
          }
@@ -127,21 +124,9 @@ index a064192078..f82d6932fc 100644
 -            .expect("set MCP fixture");
 +        set_host_stdio_servers(config, mcp_servers);
      });
--    let test = builder.build_with_auto_env(&server).await?;
-+    let test = builder.build_with_remote_and_local_env(&server).await?;
+     let test = builder.build_with_remote_and_local_env(&server).await?;
      wait_for_mcp_server(&test.codex, server_name).await?;
-     let attributed = call_id_source == CallIdSource::Host && server_name != "elicitation";
-     let capture_history = attributed && server_name == "node_repl" && !strict_auto_review;
-@@ -858,7 +870,7 @@ async fn strict_browser_nested_review_requires_live_browser_identity(
-             config.permissions.approval_policy = Constrained::allow_any(AskForApproval::OnRequest);
-             config.approvals_reviewer = ApprovalsReviewer::User;
-         });
--    let test = builder.build_with_auto_env(&server).await?;
-+    let test = builder.build_with_remote_and_local_env(&server).await?;
-     wait_for_mcp_server(&test.codex, "codex_apps").await?;
-     responses::mount_sse_once(
-         &server,
-@@ -946,12 +958,9 @@ async fn user_review_preserves_unsupported_guardian_elicitations(mode: &str) ->
+@@ -1157,10 +1169,7 @@ async fn user_review_preserves_unsupported_guardian_elicitations(mode: &str) ->
                      mcp_elicitations: true,
                  },
              ));
@@ -151,12 +136,9 @@ index a064192078..f82d6932fc 100644
 -                .expect("set MCP fixture");
 +            set_host_stdio_servers(config, mcp_servers);
          })
--        .build_with_auto_env(&server)
-+        .build_with_remote_and_local_env(&server)
+         .build_with_remote_and_local_env(&server)
          .await?;
-     wait_for_mcp_server(&test.codex, "elicitation").await?;
-     responses::mount_sse_once(
-@@ -1059,11 +1068,15 @@ async fn yielded_code_mode_elicitation_keeps_live_invocation_metadata() -> Resul
+@@ -1275,9 +1284,13 @@ async fn yielded_code_mode_elicitation_keeps_live_invocation_metadata() -> Resul
                  .features
                  .enable(codex_features::Feature::CodeMode)
                  .unwrap();
@@ -169,12 +151,9 @@ index a064192078..f82d6932fc 100644
 -            config.mcp_servers.set(mcp_servers).unwrap();
 +            set_host_stdio_servers(config, mcp_servers);
          });
--    let mut test = builder.build_with_auto_env(&server).await?;
-+    let mut test = builder.build_with_remote_and_local_env(&server).await?;
-     let metrics = MetricsClient::new(
-         MetricsConfig::in_memory("test", "test", "1", Default::default()).with_runtime_reader(),
-     )?;
-@@ -1099,7 +1112,7 @@ async fn yielded_code_mode_elicitation_keeps_live_invocation_metadata() -> Resul
+     let test = builder.build_with_remote_and_local_env(&server).await?;
+     wait_for_mcp_server(&test.codex, "node_repl").await?;
+@@ -1306,7 +1319,7 @@ async fn yielded_code_mode_elicitation_keeps_live_invocation_metadata() -> Resul
      let cell_id = text
          .strip_prefix("Script running with cell ID ")
          .and_then(|text| text.lines().next())
@@ -229,6 +208,3 @@ index 9fbb641a30..c4558ff5db 100644
              "args": ["-u", "-c", SERVER], "default_tools_approval_mode": "approve"
          }
      }))?)?;
--- 
-2.43.0
-
