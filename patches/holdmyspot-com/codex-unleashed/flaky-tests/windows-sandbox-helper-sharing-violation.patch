@@ -1,91 +1,82 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
-Date: Fri, 13 Nov 2026 01:46:43 -0500
-Subject: [PATCH] Keep a staged Windows sandbox helper that a running helper
- holds open
+Date: Wed, 9 Dec 2026 14:47:31 -0500
+Subject: [PATCH] Skip the executable fixture copy when the destination already
+ has the same bytes
 
-The Windows sandbox tests copy codex-windows-sandbox-setup and codex-command-runner next to the test executable, which every binary of a nextest archive shares. A helper started by another test can still be running, and the copy then fails. The tests already keep the staged copy when Windows reports access denied, but Windows ARM64 runners report a sharing violation (os error 32) instead: an unpatched run failed 8 times this way, and the cases it hits change from run to run. The tests now keep the staged copy for either error.
+The Windows sandbox tests stage codex-windows-sandbox-setup and codex-command-runner next to the test executable, which every binary of a nextest archive shares. A helper started by another test can still be running, and Windows then rejects the copy with a sharing violation (os error 32) on ARM64 runners: an unpatched run failed 8 times this way. The staged copy already holds the right bytes, so `copy_executable` leaves a destination with the same bytes alone instead of writing to it. A Windows test holds the staged helpers open the way a running executable is held and stages them again.
 ---
- codex-rs/core/tests/windows_sandbox.rs                |  2 +-
- .../exec-server/tests/exec_process/windows_sandbox.rs |  2 +-
- codex-rs/exec-server/tests/file_system_windows.rs     |  2 +-
- codex-rs/utils/cargo-bin/src/executable.rs            | 11 +++++++++++
- codex-rs/utils/cargo-bin/src/lib.rs                   |  1 +
- 5 files changed, 15 insertions(+), 3 deletions(-)
+ codex-rs/core/tests/windows_sandbox.rs     | 27 ++++++++++++++++++++++
+ codex-rs/utils/cargo-bin/src/executable.rs | 16 +++++++++++++
+ 2 files changed, 43 insertions(+)
 
 diff --git a/codex-rs/core/tests/windows_sandbox.rs b/codex-rs/core/tests/windows_sandbox.rs
-index ade38deb3e..0209f6e1d4 100644
+index 3cb741e5ed..00d422806d 100644
 --- a/codex-rs/core/tests/windows_sandbox.rs
 +++ b/codex-rs/core/tests/windows_sandbox.rs
-@@ -144,7 +144,7 @@ fn stage_windows_sandbox_helpers() -> anyhow::Result<()> {
-             // A sandbox helper can briefly remain alive after the sandboxed
-             // command exits. Bazel may retry the test while that process still
-             // has the staged executable open, so keep the already-staged copy.
--            if err.kind() == std::io::ErrorKind::PermissionDenied && destination.exists() {
-+            if codex_utils_cargo_bin::is_executable_in_use(&err) && destination.exists() {
-                 continue;
-             }
-             return Err(err).with_context(|| {
-diff --git a/codex-rs/exec-server/tests/exec_process/windows_sandbox.rs b/codex-rs/exec-server/tests/exec_process/windows_sandbox.rs
-index 30e60d17f3..2f538fcc1a 100644
---- a/codex-rs/exec-server/tests/exec_process/windows_sandbox.rs
-+++ b/codex-rs/exec-server/tests/exec_process/windows_sandbox.rs
-@@ -175,7 +175,7 @@ async fn tmpdir_uses_command_environment_over_rpc(
-             let source = codex_utils_cargo_bin::cargo_bin(name)?;
-             let destination = resources.join(std::path::Path::new(name).with_extension("exe"));
-             if let Err(error) = codex_utils_cargo_bin::copy_executable(&source, &destination)
--                && !(error.kind() == std::io::ErrorKind::PermissionDenied && destination.is_file())
-+                && !(codex_utils_cargo_bin::is_executable_in_use(&error) && destination.is_file())
-             {
-                 return Err(error).with_context(|| format!("stage Windows sandbox helper {name}"));
-             }
-diff --git a/codex-rs/exec-server/tests/file_system_windows.rs b/codex-rs/exec-server/tests/file_system_windows.rs
-index 7fbb52b5da..03eabb2ebe 100644
---- a/codex-rs/exec-server/tests/file_system_windows.rs
-+++ b/codex-rs/exec-server/tests/file_system_windows.rs
-@@ -490,7 +490,7 @@ async fn file_system_elevated_relative_read_denial_uses_policy_cwd(
-         let source = codex_utils_cargo_bin::cargo_bin(name)?;
-         let destination = resources.join(Path::new(name).with_extension("exe"));
-         if let Err(error) = codex_utils_cargo_bin::copy_executable(&source, &destination)
--            && !(error.kind() == std::io::ErrorKind::PermissionDenied && destination.is_file())
-+            && !(codex_utils_cargo_bin::is_executable_in_use(&error) && destination.is_file())
-         {
-             return Err(error).with_context(|| format!("stage Windows sandbox helper {name}"));
-         }
-diff --git a/codex-rs/utils/cargo-bin/src/executable.rs b/codex-rs/utils/cargo-bin/src/executable.rs
-index cb4cb9f08c..68edbe9242 100644
---- a/codex-rs/utils/cargo-bin/src/executable.rs
-+++ b/codex-rs/utils/cargo-bin/src/executable.rs
-@@ -36,6 +36,17 @@ pub fn write_executable(path: &Path, script: &str) -> io::Result<()> {
-     fs::set_permissions(path, fs::Permissions::from_mode(/*mode*/ 0o755))
+@@ -158,6 +158,33 @@ fn stage_windows_sandbox_helpers() -> anyhow::Result<()> {
+     Ok(())
  }
  
-+/// Returns whether copying an executable fixture failed because a running process holds the destination open.
-+///
-+/// A sandbox helper can outlive the test that started it. Windows then rejects a copy over its executable with
-+/// access denied or with a sharing violation.
-+pub fn is_executable_in_use(error: &io::Error) -> bool {
-+    // ERROR_SHARING_VIOLATION
-+    const SHARING_VIOLATION: i32 = 32;
-+    error.kind() == io::ErrorKind::PermissionDenied
-+        || (cfg!(windows) && error.raw_os_error() == Some(SHARING_VIOLATION))
++#[test]
++#[serial(codex_home)]
++fn staging_keeps_helpers_that_a_running_process_holds_open() -> anyhow::Result<()> {
++    use std::os::windows::fs::OpenOptionsExt;
++
++    const FILE_SHARE_READ: u32 = 0x1;
++    stage_windows_sandbox_helpers()?;
++    let resources_dir = std::env::current_exe()?
++        .parent()
++        .context("Windows test executable should have a parent directory")?
++        .join("codex-resources");
++    // A running executable can be read but not written, which is how Windows holds a started helper.
++    let running = ["codex-windows-sandbox-setup", "codex-command-runner"]
++        .into_iter()
++        .map(|name| {
++            std::fs::OpenOptions::new()
++                .read(true)
++                .share_mode(FILE_SHARE_READ)
++                .open(resources_dir.join(Path::new(name).with_extension("exe")))
++        })
++        .collect::<Result<Vec<_>, _>>()?;
++
++    stage_windows_sandbox_helpers()?;
++    drop(running);
++    Ok(())
 +}
 +
+ fn escape_toml_path(path: &Path) -> String {
+     path.display().to_string().replace('\\', "\\\\")
+ }
+diff --git a/codex-rs/utils/cargo-bin/src/executable.rs b/codex-rs/utils/cargo-bin/src/executable.rs
+index cb4cb9f08c..2e7b923b08 100644
+--- a/codex-rs/utils/cargo-bin/src/executable.rs
++++ b/codex-rs/utils/cargo-bin/src/executable.rs
+@@ -37,7 +37,13 @@ pub fn write_executable(path: &Path, script: &str) -> io::Result<()> {
+ }
+ 
  /// Copies an executable fixture, preserving the source permissions like [`fs::copy`].
++///
++/// Leaves an existing destination with the same bytes untouched. A running process can hold it open,
++/// and Windows then rejects a write to it with a sharing violation.
  pub fn copy_executable(source: &Path, destination: &Path) -> io::Result<()> {
++    if has_same_bytes(source, destination) {
++        return Ok(());
++    }
      #[cfg(target_os = "linux")]
-diff --git a/codex-rs/utils/cargo-bin/src/lib.rs b/codex-rs/utils/cargo-bin/src/lib.rs
-index 6321cfde18..ace474791f 100644
---- a/codex-rs/utils/cargo-bin/src/lib.rs
-+++ b/codex-rs/utils/cargo-bin/src/lib.rs
-@@ -7,6 +7,7 @@ pub use runfiles;
- 
- mod executable;
- pub use executable::copy_executable;
-+pub use executable::is_executable_in_use;
- #[cfg(unix)]
- pub use executable::write_executable;
- 
--- 
-2.43.0
-
+     {
+         let output = Command::new("/bin/cp")
+@@ -60,3 +66,13 @@ pub fn copy_executable(source: &Path, destination: &Path) -> io::Result<()> {
+     fs::copy(source, destination)?;
+     Ok(())
+ }
++
++fn has_same_bytes(source: &Path, destination: &Path) -> bool {
++    matches!(
++        (fs::metadata(source), fs::metadata(destination)),
++        (Ok(source), Ok(destination)) if source.len() == destination.len()
++    ) && matches!(
++        (fs::read(source), fs::read(destination)),
++        (Ok(source), Ok(destination)) if source == destination
++    )
++}
