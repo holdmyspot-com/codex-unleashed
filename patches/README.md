@@ -167,18 +167,18 @@ The release applies these patches in this order:
 153. [flaky-tests/oversized-exchange-client-close.patch](holdmyspot-com/codex-unleashed/flaky-tests/oversized-exchange-client-close.patch)
 154. [flaky-tests/windows-x64-event-waits.patch](holdmyspot-com/codex-unleashed/flaky-tests/windows-x64-event-waits.patch)
 155. [flaky-tests/tcp-tunnel-test-port-reservation.patch](holdmyspot-com/codex-unleashed/flaky-tests/tcp-tunnel-test-port-reservation.patch)
-156. [dependency-upgrades/advisory-fixes.patch](holdmyspot-com/codex-unleashed/dependency-upgrades/advisory-fixes.patch)
-157. [release-build-warnings/app-server-argument-comment.patch](holdmyspot-com/codex-unleashed/release-build-warnings/app-server-argument-comment.patch)
-158. [release-voice-runtime/tracked-change-report.patch](holdmyspot-com/codex-unleashed/release-voice-runtime/tracked-change-report.patch)
-159. [release-reproduction/package-build-limiter.patch](holdmyspot-com/codex-unleashed/release-reproduction/package-build-limiter.patch)
-160. [flaky-tests/windows-database-backup-rename-retry.patch](holdmyspot-com/codex-unleashed/flaky-tests/windows-database-backup-rename-retry.patch)
-161. [flaky-tests/shell-snapshot-cleanup-state-db.patch](holdmyspot-com/codex-unleashed/flaky-tests/shell-snapshot-cleanup-state-db.patch)
-162. [flaky-tests/exec-test-websocket-refusal.patch](holdmyspot-com/codex-unleashed/flaky-tests/exec-test-websocket-refusal.patch)
-163. [flaky-tests/macos-x86-64-cpu-bound-test-timeouts.patch](holdmyspot-com/codex-unleashed/flaky-tests/macos-x86-64-cpu-bound-test-timeouts.patch)
+156. [release-build-warnings/app-server-argument-comment.patch](holdmyspot-com/codex-unleashed/release-build-warnings/app-server-argument-comment.patch)
+157. [release-voice-runtime/tracked-change-report.patch](holdmyspot-com/codex-unleashed/release-voice-runtime/tracked-change-report.patch)
+158. [release-reproduction/package-build-limiter.patch](holdmyspot-com/codex-unleashed/release-reproduction/package-build-limiter.patch)
+159. [flaky-tests/windows-database-backup-rename-retry.patch](holdmyspot-com/codex-unleashed/flaky-tests/windows-database-backup-rename-retry.patch)
+160. [flaky-tests/shell-snapshot-cleanup-state-db.patch](holdmyspot-com/codex-unleashed/flaky-tests/shell-snapshot-cleanup-state-db.patch)
+161. [flaky-tests/exec-test-websocket-refusal.patch](holdmyspot-com/codex-unleashed/flaky-tests/exec-test-websocket-refusal.patch)
+162. [flaky-tests/macos-x86-64-cpu-bound-test-timeouts.patch](holdmyspot-com/codex-unleashed/flaky-tests/macos-x86-64-cpu-bound-test-timeouts.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 
 - `issue-34776/defer-implicit-skill-index.patch` is dropped. Upstream #59280 builds the implicit skill index asynchronously, once per cached skill snapshot, from paths the loader already canonicalizes. Deferring it would need asynchronous lookups or retained environment access, and the patch's benefit was never measured.
+- `dependency-upgrades/advisory-fixes.patch` is dropped on `rust-v0.174.0`: upstream already contains its url, cookie, etherparse and curve25519 bumps and its `deny.toml` and `audit.toml` ignores, so the regenerated patch has no diff.
 - `rama-0.4/rama-0.4.patch` is dropped. Every rama release after `0.3.0-alpha.4` depends on `rama-crypto`, which pins `time =0.3.47`, while the upstream `sqlx-core` git override needs `time ^0.3.48`. The network proxy stays on upstream's rama `0.3.0-alpha.4` with upstream's Hickory advisory exceptions, and the lockfile keeps `time` 0.3.55. Reassess when rama 0.5 is released.
 - `release-build-warnings/bazel-module-versions.patch` is dropped: `rust-v0.171.0` requires `platforms` 1.1.0 and `rules_cc` 0.2.25.
 - `old-main-test-fixes/conpty-lifecycle-input-fixture.patch` is dropped: upstream #60872 made the same fix.
