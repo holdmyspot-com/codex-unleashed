@@ -42,6 +42,11 @@ def old_changes(patch_text):
         if match:
             if match.group(1) == ' ':
                 current = match.group(2)
+            elif match.group(1) == '-':
+                # A removed entry can merge a package's duplicate versions into the surviving one, so a later
+                # added version line still belongs to this package.
+                current = match.group(2)
+                touched.add(match.group(2))
             else:
                 current = None
                 touched.add(match.group(2))
