@@ -1,7 +1,7 @@
 # Remote Runners
 
 When about to dispatch, claim, connect to, or run commands on a remote runner over SSH or Upterm, including a retained
-CI worker under test or diagnosis, lazy load `../include/common/remote-runner-ssh.md`.
+CI worker under test or diagnosis, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/include/common/remote-runner-ssh.md`.
 
 When a failure reproduces only on a remote runner and its cause is still unknown after one failed run, such as a hang,
 a stall, a crash, or a question about a process's state, dispatch the rerun with a retained debug session (the release

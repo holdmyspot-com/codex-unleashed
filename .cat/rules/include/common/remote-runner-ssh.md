@@ -15,7 +15,7 @@ integration checks, key handling, connection, file transfer, retry and integrati
 testing workflow changes on remote runners and for Upterm setup or troubleshooting. Where they differ, this rule's
 idle limit and shutdown steps apply.
 
-When the session runs on this repository's GitHub Actions workflows, lazy load `remote-runner-ssh/github-actions.md`
+When the session runs on this repository's GitHub Actions workflows, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/include/common/remote-runner-ssh/github-actions.md`
 before dispatching the workflow.
 
 When an Upterm follow-up is planned, verify before dispatch that the collector can capture the initial result and accept
