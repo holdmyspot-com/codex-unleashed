@@ -11017,6 +11017,53 @@ index 919ac7c..9ea1fbf 100644
      let user_info = network::USER_INFO_1 {
          usri1_name: username.as_ptr().cast_mut(),
          usri1_password: password.as_ptr().cast_mut(),
+diff --git a/codex-rs/utils/cached-str/src/lib.rs b/codex-rs/utils/cached-str/src/lib.rs
+index 3730724d6a..a000bdee57 100644
+--- a/codex-rs/utils/cached-str/src/lib.rs
++++ b/codex-rs/utils/cached-str/src/lib.rs
+@@ -8,6 +8,7 @@ use std::borrow::Cow;
+ use std::fmt;
+ use std::ops::Deref;
+ use string_cache::DefaultAtom;
++use ts_rs::Config;
+ use ts_rs::TS;
+ 
+ /// Stores short strings inline and shares reference-counted storage for longer strings.
+@@ -69,24 +70,24 @@ impl TS for CodexCachedStr {
+     type WithoutGenerics = Self;
+     type OptionInnerType = Self;
+ 
+-    fn name() -> String {
+-        String::name()
++    fn name(cfg: &Config) -> String {
++        String::name(cfg)
+     }
+ 
+-    fn inline() -> String {
+-        String::inline()
++    fn inline(cfg: &Config) -> String {
++        String::inline(cfg)
+     }
+ 
+-    fn inline_flattened() -> String {
+-        String::inline_flattened()
++    fn inline_flattened(cfg: &Config) -> String {
++        String::inline_flattened(cfg)
+     }
+ 
+-    fn decl() -> String {
+-        String::decl()
++    fn decl(cfg: &Config) -> String {
++        String::decl(cfg)
+     }
+ 
+-    fn decl_concrete() -> String {
+-        String::decl_concrete()
++    fn decl_concrete(cfg: &Config) -> String {
++        String::decl_concrete(cfg)
+     }
+ }
+ 
 -- 
 2.56.1
 
