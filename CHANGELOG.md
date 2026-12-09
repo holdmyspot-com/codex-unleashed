@@ -5,6 +5,22 @@ release notes of every fork release built on an upstream release include that re
 Section headings are exactly `## Upstream rust-vX.Y.Z`, newest upstream release first; add a new release's section above the
 existing ones.
 
+## Upstream rust-v0.174.0
+
+### Patches removed because upstream provides them
+
+- `flaky-tests/tui-startup-input-readable-wait.patch`: the startup input pty test waits for the paste terminator to reach the
+  child. Upstream `rust-v0.174.0` waits for the whole terminator and the unread action with `wait_for_unread_input`, and 300
+  loaded stress iterations without the patch had no failure.
+- `dependency-upgrades/advisory-fixes.patch`: upstream `rust-v0.174.0` already contains the url, cookie, etherparse and
+  curve25519 upgrades and the advisory ignores.
+
+### Patches removed because they broke the flaky-test rules
+
+- `flaky-tests/synthetic-websocket-and-rmcp-integration.patch`, `flaky-tests/tui-mode-picker-readiness-timeout.patch`,
+  `flaky-tests/tui-external-editor-shared-daemon.patch` and `flaky-tests/daemon-startup-timeout-diagnostics.patch`: each
+  added tests with no fix, raised a timeout without a measurement, or changed only a message.
+
 ## Upstream rust-v0.167.0
 
 ### Patches removed because upstream provides them
