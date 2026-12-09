@@ -7,229 +7,233 @@ Subject: [PATCH] Upgrade direct dependencies to their latest releases (part 1
 Raise every direct dependency requirement to its latest stable release under Rust 1.99.1 and adapt Codex to the new APIs: rand 0.10, digest 0.11, hmac 0.13, p256 0.14, reqwest 0.13, tokio 1.54, ctor 1, vt100 0.18, tree-sitter 0.27, whoami 2, base64 0.23, zbus 6 and others. serde_yaml, which is deprecated, is replaced with serde_norway (the YAML patch later moves to serde-saphyr); schemars moves from 0.8 to 1 and ts-rs from 11 to 12, keeping schemars 0.8's published schema names, single-value enums and shapes where generated clients depend on them. secret-service stays on keyring 3.6's release and sse-stream on the 0.2 series that rmcp requires.
 
 The patch is split in two to stay under the repository's blob size limit. Part 1 carries Cargo.lock, the manifests and the source adaptations; part 2 carries the regenerated schema and binding outputs. The tree after part 1 alone has stale generated schemas, so it need not pass the schema checks; the tree after both parts matches the unsplit patch.
+
+Adapt markdown_copy/block.rs and markdown_render.rs to pulldown-cmark 0.13: Tag::BlockQuote and TagEnd::BlockQuote carry a value, and Writer::text takes the source offset for inline and display math.
 ---
- codex-rs/.cargo/audit.toml                    |   1 -
- codex-rs/Cargo.toml                           |  86 ++++----
- codex-rs/agent-identity/src/lib.rs            |   6 +-
- codex-rs/analytics/Cargo.toml                 |   1 +
- codex-rs/analytics/src/accepted_lines.rs      |   2 +-
- codex-rs/analytics/src/reducer.rs             |   6 +-
- codex-rs/app-server-protocol/src/export.rs    |  66 +++---
- .../src/export_user_verification.rs           |   1 +
- .../src/export_user_verification_tests.rs     |  14 +-
- codex-rs/app-server-protocol/src/lib.rs       |   7 +
- .../src/protocol/common.rs                    |   6 +-
- .../src/protocol/serde_helpers.rs             |   4 +-
- .../src/protocol/v2/item.rs                   |  12 +-
- .../src/protocol/v2/permissions.rs            |   2 +
- .../src/protocol/v2/shared.rs                 |  34 +--
- .../src/protocol/v2/thread_data.rs            |   8 +-
- .../src/schema_fixtures.rs                    |  30 ++-
- codex-rs/app-server-transport/Cargo.toml      |   1 +
- .../transport/remote_control/server_api.rs    |   2 +-
- .../src/transport/remote_control/websocket.rs |   2 +-
- .../src/transport/unix_socket.rs              |   2 +-
- codex-rs/app-server/Cargo.toml                |   1 +
- .../request_processors/feedback_processor.rs  |   2 +-
- .../suite/v2/connection_handling_websocket.rs |   1 +
- .../tests/suite/v2/imagegen_extension.rs      |   4 +-
- codex-rs/apply-patch/src/invocation.rs        |   2 +-
- codex-rs/async-utils/src/backoff.rs           |   2 +-
- codex-rs/build-info/Cargo.toml                |   1 +
- codex-rs/build-info/src/lib.rs                |   4 +-
- codex-rs/cli/Cargo.toml                       |   1 +
- codex-rs/cli/src/shared_sandbox_launcher.rs   |  13 +-
- .../cli/tests/app_server_daemon_windows.rs    |   2 +-
- codex-rs/cli/tests/daemon_startup.rs          |   4 +-
- .../cli/tests/exec_server_websocket_auth.rs   |   7 +-
- codex-rs/cloud-config/Cargo.toml              |   3 +-
- codex-rs/cloud-config/src/cache.rs            |   1 +
- codex-rs/cloud-config/src/config_server.rs    |   2 +-
- codex-rs/code-mode/src/grpc_session/mod.rs    |   2 +-
- codex-rs/codex-client/src/retry.rs            |   2 +-
- .../codex-experimental-api-macros/Cargo.toml  |   2 +-
- codex-rs/codex-mcp/Cargo.toml                 |   1 +
- codex-rs/codex-mcp/src/tools.rs               |   2 +-
- codex-rs/config/Cargo.toml                    |   2 +-
- codex-rs/config/src/config_toml.rs            |   3 +-
- codex-rs/config/src/schema.rs                 | 200 +++++++++---------
- codex-rs/config/src/tui_mouse_scroll.rs       |  10 +-
- codex-rs/config/src/types.rs                  |  15 +-
- codex-rs/connectors/Cargo.toml                |   1 +
- .../src/connector_runtime/persistence.rs      |   2 +-
- codex-rs/connectors/src/directory_cache.rs    |   2 +-
- codex-rs/core-plugins/Cargo.toml              |   3 +-
- .../core-plugins/src/command_migration.rs     |   4 +-
- .../core-plugins/src/marketplace_upgrade.rs   |   2 +-
- codex-rs/core-plugins/src/plugin_metrics.rs   |   2 +-
- codex-rs/core/Cargo.toml                      |   1 +
- codex-rs/core/src/context/world_state/mod.rs  |   4 +-
- codex-rs/core/src/mcp_tool_call_tests.rs      |   2 +-
- codex-rs/core/src/turn_diff_tracker.rs        |   2 +-
- codex-rs/core/src/turn_diff_tracker_tests.rs  |   2 +-
- codex-rs/core/src/unified_exec/mod.rs         |   2 +-
- .../core/src/unified_exec/process_manager.rs  |   2 +-
- codex-rs/core/tests/common/lib.rs             |   6 +-
- codex-rs/core/tests/suite/guardian_history.rs |   2 +-
- codex-rs/core/tests/suite/mod.rs              |   2 +-
- .../core/tests/suite/realtime_conversation.rs |   2 +
- codex-rs/core/tests/suite/skills_extension.rs |   2 +-
- .../skills_extension/cloud_skill_tests.rs     |   2 +-
- codex-rs/deny.toml                            |   1 -
- codex-rs/exec-server/src/local_process.rs     |   2 +-
- .../exec-server/src/server/missing_watch.rs   |   7 +-
- codex-rs/exec-server/tests/common/mod.rs      |   2 +-
- codex-rs/ext/extension-api/src/json_schema.rs |  53 +++++
- codex-rs/ext/extension-api/src/lib.rs         |   2 +
- codex-rs/ext/guardian-reviewer/src/retry.rs   |   2 +-
- codex-rs/ext/history-notes/src/requests.rs    |  31 ++-
- codex-rs/ext/history-notes/src/tools.rs       |  31 ++-
- codex-rs/ext/image-generation/Cargo.toml      |   1 +
- codex-rs/ext/image-generation/src/tests.rs    |   2 +-
- codex-rs/ext/image-generation/src/tool.rs     |   4 +-
- codex-rs/ext/items/src/image_generation.rs    |   2 +
- codex-rs/ext/items/src/sleep.rs               |   2 +
- codex-rs/ext/items/src/tests.rs               |  16 +-
- codex-rs/ext/items/src/web_search.rs          |   2 +
- codex-rs/ext/memories/src/schema.rs           |   8 +-
- codex-rs/ext/skills/src/tools/read.rs         |   2 +
- codex-rs/ext/skills/src/tools/schema.rs       |   8 +-
- codex-rs/ext/web-search/src/schema.rs         |   6 +-
- codex-rs/external-agent-migration/Cargo.toml  |   3 +-
- .../src/sessions/ledger.rs                    |   2 +-
- .../src/sessions/ledger_tests.rs              |   8 +-
- .../src/sessions/mod.rs                       |   4 +-
- .../src/sessions/records_cla.rs               |   2 +-
- .../src/sessions/records_cla_tests.rs         |   5 +-
- .../src/sessions/records_cur.rs               |   2 +-
- .../external-agent-migration/src/subagents.rs |   4 +-
- codex-rs/features/src/feature_configs.rs      |  10 +-
- codex-rs/features/src/lib.rs                  |   2 +
- codex-rs/feedback/Cargo.toml                  |   2 +-
- codex-rs/feedback/src/lib.rs                  |   2 +-
- codex-rs/feedback/src/metadata_tests.rs       |   2 +-
- codex-rs/feedback/src/report_upload.rs        |   2 +-
- codex-rs/history/src/guardian_history.rs      |   6 +-
- codex-rs/history/src/lib.rs                   |  12 +-
- codex-rs/history/src/retained_context.rs      |   2 +
- codex-rs/history/src/rollout_payload.rs       |   2 +
- codex-rs/history/src/tests.rs                 |   8 +-
- codex-rs/hooks/Cargo.toml                     |   1 +
- .../hooks/src/engine/plugin_fingerprint.rs    |   2 +-
- codex-rs/hooks/src/engine/plugin_trust.rs     |   2 +-
- codex-rs/hooks/src/events/model_request.rs    |  22 +-
- codex-rs/hooks/src/schema.rs                  | 110 +++++++---
- codex-rs/http-client/Cargo.toml               |   3 +-
- codex-rs/http-client/src/client_builder.rs    |   6 +-
- codex-rs/http-client/src/custom_ca.rs         |   4 +-
- codex-rs/http-client/src/outbound_proxy.rs    |   2 +-
- .../src/route_aware_tls_fallback_tests.rs     |   8 +-
- codex-rs/linux-sandbox/src/seccomp.rs         |   2 +-
- codex-rs/login/Cargo.toml                     |   1 +
- codex-rs/login/src/auth/storage.rs            |   2 +-
- codex-rs/login/src/oauth/authorization.rs     |   2 +-
- codex-rs/login/src/oauth/pkce.rs              |   2 +-
- codex-rs/login/src/oauth_session.rs           |   2 +-
- codex-rs/model-provider/Cargo.toml            |   1 +
- .../model-provider/src/models_identity.rs     |   2 +-
- codex-rs/network-proxy/Cargo.toml             |   1 +
- codex-rs/network-proxy/src/aws_sigv4.rs       |   2 +-
- codex-rs/network-proxy/src/aws_sigv4_tests.rs |   6 +-
- codex-rs/network-proxy/src/certs.rs           |  13 +-
- .../src/credential_broker/configured.rs       |   2 +-
- .../src/credential_broker/providers.rs        |   2 +-
- .../src/mitm_forwarding_tests.rs              |  10 +-
- codex-rs/otel/Cargo.toml                      |   6 +-
- codex-rs/otel/src/network_policy.rs           |   4 +-
- codex-rs/otel/src/otlp.rs                     |   4 +-
- codex-rs/process-hardening/src/lib.rs         |   2 +-
- codex-rs/prompts/src/realtime.rs              |   2 +
- codex-rs/protocol/src/agent_path.rs           |  19 +-
- codex-rs/protocol/src/approvals.rs            |   2 +
- codex-rs/protocol/src/config_types.rs         |  34 +--
- codex-rs/protocol/src/dynamic_tools.rs        |   4 +
- codex-rs/protocol/src/exec_output.rs          |   6 +-
- codex-rs/protocol/src/items.rs                |   5 +
- codex-rs/protocol/src/items/display.rs        |  18 +-
- codex-rs/protocol/src/models.rs               |   2 +
- codex-rs/protocol/src/openai_models.rs        |  46 ++--
- codex-rs/protocol/src/protocol.rs             |   3 +-
- codex-rs/protocol/src/session_id.rs           |   8 +-
- codex-rs/protocol/src/thread_id.rs            |   8 +-
- codex-rs/realtime-webrtc/tests/common/mod.rs  |   2 +-
- codex-rs/responses-api-proxy/Cargo.toml       |   2 +-
- codex-rs/responses-api-proxy/src/main.rs      |   2 +-
- codex-rs/rmcp-client/Cargo.toml               |   3 +-
- .../src/enterprise_oauth_logout_tests.rs      |   2 +-
- codex-rs/rmcp-client/src/oauth.rs             |   4 +-
- .../src/oauth/enterprise_generation.rs        |   2 +-
- .../rmcp-client/src/oauth/refresh_lock.rs     |   2 +-
- codex-rs/rollout-trace/Cargo.toml             |   1 +
- codex-rs/rollout-trace/src/capture_tests.rs   |   2 +-
- .../src/reducer/conversation/normalize.rs     |   8 +-
- .../runtime-agent-instance/src/runtime.rs     |   6 +-
- codex-rs/secrets/Cargo.toml                   |   1 +
- codex-rs/secrets/src/lib.rs                   |   6 +-
- codex-rs/secrets/src/local.rs                 |   6 +-
- .../command_safety/powershell_tree_sitter.rs  |   5 +-
- .../src/shell_snapshot_literals.rs            |   8 +-
- codex-rs/skills/Cargo.toml                    |   2 +-
- codex-rs/skills/src/metadata.rs               |   4 +-
- codex-rs/skills/src/parser.rs                 |   8 +-
- .../src/local/thread_history/search.rs        |  11 +-
- codex-rs/tui/Cargo.toml                       |   3 +-
- .../tui/src/bottom_pane/effort_ignition.rs    |   2 +-
- .../chatwidget/statusline_contract_tests.rs   |   7 +-
- .../src/custom_terminal/tests/cursor_tests.rs |  21 +-
- codex-rs/tui/src/inline_visualization.rs      |   2 +-
- codex-rs/tui/src/markdown.rs                  |   4 +-
- codex-rs/tui/src/markdown_render.rs           |  23 +-
- codex-rs/tui/src/markdown_render/math.rs      |   2 +-
- codex-rs/tui/src/pets/model.rs                |   4 +-
- codex-rs/tui/src/session_lock/linux.rs        |  17 +-
- codex-rs/tui/src/status/remote_connection.rs  |   5 +-
- codex-rs/tui/src/system_motion.rs             |   2 +-
- codex-rs/tui/src/test_backend.rs              |  13 +-
- codex-rs/tui/src/tooltips.rs                  |   6 +-
- codex-rs/tui/src/transcript_view/copy_mode.rs |   8 +-
- .../tui/src/tui/alternate_screen_tests.rs     |  28 ++-
- .../tui/src/tui/inline_image_history_tests.rs |   4 +-
- codex-rs/tui/src/tui/owned_screen_tests.rs    |   4 +-
- codex-rs/tui/src/tui/windows_console_tests.rs |   4 +-
- codex-rs/tui/tests/suite/focus_palette.rs     |   4 +-
- codex-rs/user-verification/Cargo.toml         |   4 +-
- .../user-verification/src/credential_tests.rs |   2 +-
- codex-rs/utils/cached-str/src/lib.rs          |  21 +-
- .../utils/path-uri/src/api_path_string.rs     |   6 +-
- codex-rs/utils/path-uri/src/lib.rs            |   6 +-
- codex-rs/utils/pty/src/spawn_helper_tests.rs  |   7 +-
- codex-rs/utils/pty/src/unix_io.rs             |   8 +-
- codex-rs/utils/redacted-string/src/lib.rs     |   2 +
- codex-rs/utils/sleep-inhibitor/Cargo.toml     |   2 +-
- codex-rs/voice-host/Cargo.toml                |   8 +-
- codex-rs/voice-host/src/audio_track.rs        |  35 +--
- codex-rs/voice-host/src/incoming.rs           |  44 +++-
- codex-rs/voice-host/src/incoming_tests.rs     |   7 +-
- codex-rs/voice-host/src/playout_tests.rs      |   6 +-
- codex-rs/voice-host/src/transport.rs          |  14 +-
- codex-rs/voice-host/src/transport_tests.rs    |   5 +-
- codex-rs/voice-host/tests/installed_client.rs |   5 +-
- codex-rs/websocket-auth/src/auth_tests.rs     |   1 +
- codex-rs/windows-sandbox-rs/Cargo.toml        |  16 +-
- codex-rs/windows-sandbox-rs/src/cap.rs        |   5 +-
- codex-rs/windows-sandbox-rs/src/desktop.rs    |  11 +-
- .../windows-sandbox-rs/src/desktop_tests.rs   |   5 +-
- .../src/elevated/runner_pipe.rs               |   7 +-
- codex-rs/windows-sandbox-rs/src/file_write.rs |   4 +-
- .../windows-sandbox-rs/src/no_reparse_dir.rs  |   4 +-
- .../src/setup_provisioning.rs                 |   2 +-
- .../src/setup_provisioning/sandbox_users.rs   |  11 +-
- .../src/uninstall_windows/principals_tests.rs |   6 +-
- 217 files changed, 1029 insertions(+), 751 deletions(-)
+ codex-rs/.cargo/audit.toml                    |    1 -
+ codex-rs/Cargo.lock                           | 1904 ++++++++++-------
+ codex-rs/Cargo.toml                           |   86 +-
+ codex-rs/agent-identity/src/lib.rs            |    6 +-
+ codex-rs/analytics/Cargo.toml                 |    1 +
+ codex-rs/analytics/src/accepted_lines.rs      |    2 +-
+ codex-rs/analytics/src/reducer.rs             |    6 +-
+ codex-rs/app-server-protocol/src/export.rs    |   66 +-
+ .../src/export_user_verification.rs           |    1 +
+ .../src/export_user_verification_tests.rs     |   14 +-
+ codex-rs/app-server-protocol/src/lib.rs       |    7 +
+ .../src/protocol/common.rs                    |    6 +-
+ .../src/protocol/serde_helpers.rs             |    4 +-
+ .../src/protocol/v2/item.rs                   |   12 +-
+ .../src/protocol/v2/permissions.rs            |    2 +
+ .../src/protocol/v2/shared.rs                 |   34 +-
+ .../src/protocol/v2/thread_data.rs            |    8 +-
+ .../src/schema_fixtures.rs                    |   30 +-
+ codex-rs/app-server-transport/Cargo.toml      |    1 +
+ .../transport/remote_control/server_api.rs    |    2 +-
+ .../src/transport/remote_control/websocket.rs |    2 +-
+ .../src/transport/unix_socket.rs              |    2 +-
+ codex-rs/app-server/Cargo.toml                |    1 +
+ .../request_processors/feedback_processor.rs  |    2 +-
+ .../suite/v2/connection_handling_websocket.rs |    1 +
+ .../tests/suite/v2/imagegen_extension.rs      |    4 +-
+ codex-rs/apply-patch/src/invocation.rs        |    2 +-
+ codex-rs/async-utils/src/backoff.rs           |    2 +-
+ codex-rs/build-info/Cargo.toml                |    1 +
+ codex-rs/build-info/src/lib.rs                |    4 +-
+ codex-rs/cli/Cargo.toml                       |    1 +
+ codex-rs/cli/src/shared_sandbox_launcher.rs   |   13 +-
+ .../cli/tests/app_server_daemon_windows.rs    |    2 +-
+ codex-rs/cli/tests/daemon_startup.rs          |    4 +-
+ .../cli/tests/exec_server_websocket_auth.rs   |    7 +-
+ codex-rs/cloud-config/Cargo.toml              |    3 +-
+ codex-rs/cloud-config/src/cache.rs            |    1 +
+ codex-rs/cloud-config/src/config_server.rs    |    2 +-
+ codex-rs/code-mode/src/grpc_session/mod.rs    |    2 +-
+ codex-rs/codex-client/src/retry.rs            |    2 +-
+ .../codex-experimental-api-macros/Cargo.toml  |    2 +-
+ codex-rs/codex-mcp/Cargo.toml                 |    1 +
+ codex-rs/codex-mcp/src/tools.rs               |    2 +-
+ codex-rs/config/Cargo.toml                    |    2 +-
+ codex-rs/config/src/config_toml.rs            |    3 +-
+ codex-rs/config/src/schema.rs                 |  200 +-
+ codex-rs/config/src/tui_mouse_scroll.rs       |   10 +-
+ codex-rs/config/src/types.rs                  |   15 +-
+ codex-rs/connectors/Cargo.toml                |    1 +
+ .../src/connector_runtime/persistence.rs      |    2 +-
+ codex-rs/connectors/src/directory_cache.rs    |    2 +-
+ codex-rs/core-plugins/Cargo.toml              |    3 +-
+ .../core-plugins/src/command_migration.rs     |    4 +-
+ .../core-plugins/src/marketplace_upgrade.rs   |    2 +-
+ codex-rs/core-plugins/src/plugin_metrics.rs   |    2 +-
+ codex-rs/core/Cargo.toml                      |    1 +
+ codex-rs/core/src/context/world_state/mod.rs  |    4 +-
+ codex-rs/core/src/mcp_tool_call_tests.rs      |    2 +-
+ codex-rs/core/src/turn_diff_tracker.rs        |    2 +-
+ codex-rs/core/src/turn_diff_tracker_tests.rs  |    2 +-
+ codex-rs/core/src/unified_exec/mod.rs         |    2 +-
+ .../core/src/unified_exec/process_manager.rs  |    2 +-
+ codex-rs/core/tests/common/lib.rs             |    6 +-
+ codex-rs/core/tests/suite/guardian_history.rs |    2 +-
+ codex-rs/core/tests/suite/mod.rs              |    2 +-
+ .../core/tests/suite/realtime_conversation.rs |    2 +
+ codex-rs/core/tests/suite/skills_extension.rs |    2 +-
+ .../skills_extension/cloud_skill_tests.rs     |    2 +-
+ codex-rs/deny.toml                            |    1 -
+ codex-rs/exec-server/src/local_process.rs     |    2 +-
+ .../exec-server/src/server/missing_watch.rs   |    7 +-
+ codex-rs/exec-server/tests/common/mod.rs      |    2 +-
+ codex-rs/ext/extension-api/src/json_schema.rs |   53 +
+ codex-rs/ext/extension-api/src/lib.rs         |    2 +
+ codex-rs/ext/guardian-reviewer/src/retry.rs   |    2 +-
+ codex-rs/ext/history-notes/src/requests.rs    |   31 +-
+ codex-rs/ext/history-notes/src/tools.rs       |   31 +-
+ codex-rs/ext/image-generation/Cargo.toml      |    1 +
+ codex-rs/ext/image-generation/src/tests.rs    |    2 +-
+ codex-rs/ext/image-generation/src/tool.rs     |    4 +-
+ codex-rs/ext/items/src/image_generation.rs    |    2 +
+ codex-rs/ext/items/src/sleep.rs               |    2 +
+ codex-rs/ext/items/src/tests.rs               |   16 +-
+ codex-rs/ext/items/src/web_search.rs          |    2 +
+ codex-rs/ext/memories/src/schema.rs           |    8 +-
+ codex-rs/ext/skills/src/tools/read.rs         |    2 +
+ codex-rs/ext/skills/src/tools/schema.rs       |    8 +-
+ codex-rs/ext/web-search/src/schema.rs         |    6 +-
+ codex-rs/external-agent-migration/Cargo.toml  |    3 +-
+ .../src/sessions/ledger.rs                    |    2 +-
+ .../src/sessions/ledger_tests.rs              |    8 +-
+ .../src/sessions/mod.rs                       |    4 +-
+ .../src/sessions/records_cla.rs               |    2 +-
+ .../src/sessions/records_cla_tests.rs         |    5 +-
+ .../src/sessions/records_cur.rs               |    2 +-
+ .../external-agent-migration/src/subagents.rs |    4 +-
+ codex-rs/features/src/feature_configs.rs      |   10 +-
+ codex-rs/features/src/lib.rs                  |    2 +
+ codex-rs/feedback/Cargo.toml                  |    2 +-
+ codex-rs/feedback/src/lib.rs                  |    2 +-
+ codex-rs/feedback/src/metadata_tests.rs       |    2 +-
+ codex-rs/feedback/src/report_upload.rs        |    2 +-
+ codex-rs/history/src/guardian_history.rs      |    6 +-
+ codex-rs/history/src/lib.rs                   |   12 +-
+ codex-rs/history/src/retained_context.rs      |    2 +
+ codex-rs/history/src/rollout_payload.rs       |    2 +
+ codex-rs/history/src/tests.rs                 |    8 +-
+ codex-rs/hooks/Cargo.toml                     |    1 +
+ .../hooks/src/engine/plugin_fingerprint.rs    |    2 +-
+ codex-rs/hooks/src/engine/plugin_trust.rs     |    2 +-
+ codex-rs/hooks/src/events/model_request.rs    |   22 +-
+ codex-rs/hooks/src/schema.rs                  |  110 +-
+ codex-rs/http-client/Cargo.toml               |    3 +-
+ codex-rs/http-client/src/client_builder.rs    |    6 +-
+ codex-rs/http-client/src/custom_ca.rs         |    4 +-
+ codex-rs/http-client/src/outbound_proxy.rs    |    2 +-
+ .../src/route_aware_tls_fallback_tests.rs     |    8 +-
+ codex-rs/linux-sandbox/src/seccomp.rs         |    2 +-
+ codex-rs/login/Cargo.toml                     |    1 +
+ codex-rs/login/src/auth/storage.rs            |    2 +-
+ codex-rs/login/src/oauth/authorization.rs     |    2 +-
+ codex-rs/login/src/oauth/pkce.rs              |    2 +-
+ codex-rs/login/src/oauth_session.rs           |    2 +-
+ codex-rs/model-provider/Cargo.toml            |    1 +
+ .../model-provider/src/models_identity.rs     |    2 +-
+ codex-rs/network-proxy/Cargo.toml             |    1 +
+ codex-rs/network-proxy/src/aws_sigv4.rs       |    2 +-
+ codex-rs/network-proxy/src/aws_sigv4_tests.rs |    6 +-
+ codex-rs/network-proxy/src/certs.rs           |   13 +-
+ .../src/credential_broker/configured.rs       |    2 +-
+ .../src/credential_broker/providers.rs        |    2 +-
+ .../src/mitm_forwarding_tests.rs              |   10 +-
+ codex-rs/otel/Cargo.toml                      |    6 +-
+ codex-rs/otel/src/network_policy.rs           |    4 +-
+ codex-rs/otel/src/otlp.rs                     |    4 +-
+ codex-rs/process-hardening/src/lib.rs         |    2 +-
+ codex-rs/prompts/src/realtime.rs              |    2 +
+ codex-rs/protocol/src/agent_path.rs           |   19 +-
+ codex-rs/protocol/src/approvals.rs            |    2 +
+ codex-rs/protocol/src/config_types.rs         |   34 +-
+ codex-rs/protocol/src/dynamic_tools.rs        |    4 +
+ codex-rs/protocol/src/exec_output.rs          |    6 +-
+ codex-rs/protocol/src/items.rs                |    5 +
+ codex-rs/protocol/src/items/display.rs        |   18 +-
+ codex-rs/protocol/src/models.rs               |    2 +
+ codex-rs/protocol/src/openai_models.rs        |   46 +-
+ codex-rs/protocol/src/protocol.rs             |    3 +-
+ codex-rs/protocol/src/session_id.rs           |    8 +-
+ codex-rs/protocol/src/thread_id.rs            |    8 +-
+ codex-rs/realtime-webrtc/tests/common/mod.rs  |    2 +-
+ codex-rs/responses-api-proxy/Cargo.toml       |    2 +-
+ codex-rs/responses-api-proxy/src/main.rs      |    2 +-
+ codex-rs/rmcp-client/Cargo.toml               |    3 +-
+ .../src/enterprise_oauth_logout_tests.rs      |    2 +-
+ codex-rs/rmcp-client/src/oauth.rs             |    4 +-
+ .../src/oauth/enterprise_generation.rs        |    2 +-
+ .../rmcp-client/src/oauth/refresh_lock.rs     |    2 +-
+ codex-rs/rollout-trace/Cargo.toml             |    1 +
+ codex-rs/rollout-trace/src/capture_tests.rs   |    2 +-
+ .../src/reducer/conversation/normalize.rs     |    8 +-
+ .../runtime-agent-instance/src/runtime.rs     |    6 +-
+ codex-rs/secrets/Cargo.toml                   |    1 +
+ codex-rs/secrets/src/lib.rs                   |    6 +-
+ codex-rs/secrets/src/local.rs                 |    6 +-
+ .../command_safety/powershell_tree_sitter.rs  |    5 +-
+ .../src/shell_snapshot_literals.rs            |    8 +-
+ codex-rs/skills/Cargo.toml                    |    2 +-
+ codex-rs/skills/src/metadata.rs               |    4 +-
+ codex-rs/skills/src/parser.rs                 |    8 +-
+ .../src/local/thread_history/search.rs        |   11 +-
+ codex-rs/tui/Cargo.toml                       |    3 +-
+ .../tui/src/bottom_pane/effort_ignition.rs    |    2 +-
+ .../chatwidget/statusline_contract_tests.rs   |    7 +-
+ .../src/custom_terminal/tests/cursor_tests.rs |   21 +-
+ codex-rs/tui/src/inline_visualization.rs      |    2 +-
+ codex-rs/tui/src/markdown.rs                  |    4 +-
+ codex-rs/tui/src/markdown_copy/block.rs       |    4 +-
+ codex-rs/tui/src/markdown_render.rs           |   23 +-
+ codex-rs/tui/src/markdown_render/math.rs      |    2 +-
+ codex-rs/tui/src/pets/model.rs                |    4 +-
+ codex-rs/tui/src/session_lock/linux.rs        |   17 +-
+ codex-rs/tui/src/status/remote_connection.rs  |    5 +-
+ codex-rs/tui/src/system_motion.rs             |    2 +-
+ codex-rs/tui/src/test_backend.rs              |   13 +-
+ codex-rs/tui/src/tooltips.rs                  |    6 +-
+ codex-rs/tui/src/transcript_view/copy_mode.rs |    8 +-
+ .../tui/src/tui/alternate_screen_tests.rs     |   28 +-
+ .../tui/src/tui/inline_image_history_tests.rs |    4 +-
+ codex-rs/tui/src/tui/owned_screen_tests.rs    |    4 +-
+ codex-rs/tui/src/tui/windows_console_tests.rs |    4 +-
+ codex-rs/tui/tests/suite/focus_palette.rs     |    4 +-
+ codex-rs/user-verification/Cargo.toml         |    4 +-
+ .../user-verification/src/credential_tests.rs |    2 +-
+ codex-rs/utils/cached-str/src/lib.rs          |   21 +-
+ .../utils/path-uri/src/api_path_string.rs     |    6 +-
+ codex-rs/utils/path-uri/src/lib.rs            |    6 +-
+ codex-rs/utils/pty/src/spawn_helper_tests.rs  |    7 +-
+ codex-rs/utils/pty/src/unix_io.rs             |    8 +-
+ codex-rs/utils/redacted-string/src/lib.rs     |    2 +
+ codex-rs/utils/sleep-inhibitor/Cargo.toml     |    2 +-
+ codex-rs/voice-host/Cargo.toml                |    8 +-
+ codex-rs/voice-host/src/audio_track.rs        |   35 +-
+ codex-rs/voice-host/src/incoming.rs           |   44 +-
+ codex-rs/voice-host/src/incoming_tests.rs     |    7 +-
+ codex-rs/voice-host/src/playout_tests.rs      |    6 +-
+ codex-rs/voice-host/src/transport.rs          |   14 +-
+ codex-rs/voice-host/src/transport_tests.rs    |    5 +-
+ codex-rs/voice-host/tests/installed_client.rs |    5 +-
+ codex-rs/websocket-auth/src/auth_tests.rs     |    1 +
+ codex-rs/windows-sandbox-rs/Cargo.toml        |   16 +-
+ codex-rs/windows-sandbox-rs/src/cap.rs        |    5 +-
+ codex-rs/windows-sandbox-rs/src/desktop.rs    |   11 +-
+ .../windows-sandbox-rs/src/desktop_tests.rs   |    5 +-
+ .../src/elevated/runner_pipe.rs               |    7 +-
+ codex-rs/windows-sandbox-rs/src/file_write.rs |    4 +-
+ .../windows-sandbox-rs/src/no_reparse_dir.rs  |    4 +-
+ .../src/setup_provisioning.rs                 |    2 +-
+ .../src/setup_provisioning/sandbox_users.rs   |   11 +-
+ .../src/uninstall_windows/principals_tests.rs |    6 +-
+ 219 files changed, 2120 insertions(+), 1568 deletions(-)
  create mode 100644 codex-rs/ext/extension-api/src/json_schema.rs
 
 diff --git a/codex-rs/.cargo/audit.toml b/codex-rs/.cargo/audit.toml
-index 2c8490a..55daacd 100644
+index 2c8490aa61..55daacdd96 100644
 --- a/codex-rs/.cargo/audit.toml
 +++ b/codex-rs/.cargo/audit.toml
 @@ -2,7 +2,6 @@
@@ -241,7 +245,7 @@ index 2c8490a..55daacd 100644
      "RUSTSEC-2024-0436", # paste 1.0.15 via starlark/v8; upstream crate is unmaintained
      "RUSTSEC-2023-0089", # atomic-polyfill via postcard/heapless/pagable; upstream crate is unmaintained
 diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
-index ef1eaa0..865135e 100644
+index ef1eaa0eac..865135e232 100644
 --- a/codex-rs/Cargo.lock
 +++ b/codex-rs/Cargo.lock
 @@ -94,7 +94,7 @@ dependencies = [
@@ -5496,7 +5500,7 @@ index ef1eaa0..865135e 100644
  name = "zstd"
  version = "0.13.4"
 diff --git a/codex-rs/Cargo.toml b/codex-rs/Cargo.toml
-index f0bdc8c..b1e2959 100644
+index f0bdc8c201..b1e29598d4 100644
 --- a/codex-rs/Cargo.toml
 +++ b/codex-rs/Cargo.toml
 @@ -382,13 +382,13 @@ aws-smithy-runtime-api = { version = "1", features = ["client", "http-1x"] }
@@ -5718,7 +5722,7 @@ index f0bdc8c..b1e2959 100644
  wiremock = "0.6"
  zeroize = "1.8.2"
 diff --git a/codex-rs/agent-identity/src/lib.rs b/codex-rs/agent-identity/src/lib.rs
-index a580f13..e5a8cd5 100644
+index a580f13d21..e5a8cd517b 100644
 --- a/codex-rs/agent-identity/src/lib.rs
 +++ b/codex-rs/agent-identity/src/lib.rs
 @@ -27,8 +27,8 @@ use jsonwebtoken::Validation;
@@ -5742,7 +5746,7 @@ index a580f13..e5a8cd5 100644
          .context("failed to generate agent identity private key seed material")?;
      // Ed25519 stores a 32-byte seed, so derive it from all sampled seed material.
 diff --git a/codex-rs/analytics/Cargo.toml b/codex-rs/analytics/Cargo.toml
-index ad13410..25cbb30 100644
+index ad134107e6..25cbb30a1a 100644
 --- a/codex-rs/analytics/Cargo.toml
 +++ b/codex-rs/analytics/Cargo.toml
 @@ -24,6 +24,7 @@ codex-plugin = { workspace = true }
@@ -5754,7 +5758,7 @@ index ad13410..25cbb30 100644
  os_info = { workspace = true }
  serde = { workspace = true, features = ["derive"] }
 diff --git a/codex-rs/analytics/src/accepted_lines.rs b/codex-rs/analytics/src/accepted_lines.rs
-index 8bb9185..f880856 100644
+index 8bb9185963..f88085622e 100644
 --- a/codex-rs/analytics/src/accepted_lines.rs
 +++ b/codex-rs/analytics/src/accepted_lines.rs
 @@ -66,7 +66,7 @@ pub fn fingerprint_hash(domain: &str, value: &str) -> String {
@@ -5767,7 +5771,7 @@ index 8bb9185..f880856 100644
  
  pub(crate) fn accepted_line_fingerprint_event_requests(
 diff --git a/codex-rs/analytics/src/reducer.rs b/codex-rs/analytics/src/reducer.rs
-index d4d5bc9..dfcbfa1 100644
+index d4d5bc90b3..dfcbfa1907 100644
 --- a/codex-rs/analytics/src/reducer.rs
 +++ b/codex-rs/analytics/src/reducer.rs
 @@ -1501,8 +1501,8 @@ impl AnalyticsReducer {
@@ -5791,7 +5795,7 @@ index d4d5bc9..dfcbfa1 100644
  
  /// Returns a normalized path for skill ID construction.
 diff --git a/codex-rs/app-server-protocol/src/export.rs b/codex-rs/app-server-protocol/src/export.rs
-index 8651f9b..7995943 100644
+index 8651f9b471..79959437dc 100644
 --- a/codex-rs/app-server-protocol/src/export.rs
 +++ b/codex-rs/app-server-protocol/src/export.rs
 @@ -24,7 +24,8 @@ use anyhow::Context;
@@ -5930,7 +5934,7 @@ index 8651f9b..7995943 100644
                  .collect();
          let missing_server_notification_methods: Vec<String> = [
 diff --git a/codex-rs/app-server-protocol/src/export_user_verification.rs b/codex-rs/app-server-protocol/src/export_user_verification.rs
-index b0102ec..8b3c67e 100644
+index b0102ecafc..8b3c67e446 100644
 --- a/codex-rs/app-server-protocol/src/export_user_verification.rs
 +++ b/codex-rs/app-server-protocol/src/export_user_verification.rs
 @@ -38,6 +38,7 @@ pub(super) fn filter_json(value: &mut Value) {
@@ -5942,7 +5946,7 @@ index b0102ec..8b3c67e 100644
              for item in items {
                  filter_json(item);
 diff --git a/codex-rs/app-server-protocol/src/export_user_verification_tests.rs b/codex-rs/app-server-protocol/src/export_user_verification_tests.rs
-index 4a5d2ef..47f8fba 100644
+index 4a5d2ef3f6..47f8fba0fa 100644
 --- a/codex-rs/app-server-protocol/src/export_user_verification_tests.rs
 +++ b/codex-rs/app-server-protocol/src/export_user_verification_tests.rs
 @@ -3,12 +3,14 @@
@@ -5984,7 +5988,7 @@ index 4a5d2ef..47f8fba 100644
      let mut filtered = generated;
      filter_json(&mut filtered);
 diff --git a/codex-rs/app-server-protocol/src/lib.rs b/codex-rs/app-server-protocol/src/lib.rs
-index e09e1b5..e8f2baa 100644
+index e09e1b53f5..e8f2baa9e0 100644
 --- a/codex-rs/app-server-protocol/src/lib.rs
 +++ b/codex-rs/app-server-protocol/src/lib.rs
 @@ -60,6 +60,13 @@ pub(crate) use schemars::JsonSchema;
@@ -6002,7 +6006,7 @@ index e09e1b5..e8f2baa 100644
  #[path = "lib_tests.rs"]
  mod tests;
 diff --git a/codex-rs/app-server-protocol/src/protocol/common.rs b/codex-rs/app-server-protocol/src/protocol/common.rs
-index 9aa7875..945308d 100644
+index 9aa787555d..945308d9db 100644
 --- a/codex-rs/app-server-protocol/src/protocol/common.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/common.rs
 @@ -434,8 +434,9 @@ macro_rules! client_request_definitions {
@@ -6028,7 +6032,7 @@ index 9aa7875..945308d 100644
              Ok(())
          }
 diff --git a/codex-rs/app-server-protocol/src/protocol/serde_helpers.rs b/codex-rs/app-server-protocol/src/protocol/serde_helpers.rs
-index 57a2ce1..091b28d 100644
+index 57a2ce1004..091b28dfae 100644
 --- a/codex-rs/app-server-protocol/src/protocol/serde_helpers.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/serde_helpers.rs
 @@ -7,8 +7,8 @@ use serde::Serializer;
@@ -6043,7 +6047,7 @@ index 57a2ce1..091b28d 100644
  }
  
 diff --git a/codex-rs/app-server-protocol/src/protocol/v2/item.rs b/codex-rs/app-server-protocol/src/protocol/v2/item.rs
-index 9699866..d8c1b35 100644
+index 9699866cb8..d8c1b35dbe 100644
 --- a/codex-rs/app-server-protocol/src/protocol/v2/item.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/v2/item.rs
 @@ -156,6 +156,7 @@ pub enum CommandAction {
@@ -6073,7 +6077,7 @@ index 9699866..d8c1b35 100644
  
  #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, JsonSchema, TS)]
 diff --git a/codex-rs/app-server-protocol/src/protocol/v2/permissions.rs b/codex-rs/app-server-protocol/src/protocol/v2/permissions.rs
-index 6ba2050..92e7835 100644
+index 6ba20500f7..92e7835a66 100644
 --- a/codex-rs/app-server-protocol/src/protocol/v2/permissions.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/v2/permissions.rs
 @@ -790,6 +790,8 @@ impl From<codex_protocol::protocol::SandboxPolicy> for SandboxPolicy {
@@ -6086,7 +6090,7 @@ index 6ba2050..92e7835 100644
      pub command: Vec<String>,
  }
 diff --git a/codex-rs/app-server-protocol/src/protocol/v2/shared.rs b/codex-rs/app-server-protocol/src/protocol/v2/shared.rs
-index 554e1eb..e325cfb 100644
+index 554e1eb49d..e325cfb810 100644
 --- a/codex-rs/app-server-protocol/src/protocol/v2/shared.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/v2/shared.rs
 @@ -8,15 +8,9 @@ use codex_protocol::protocol::CodexErrorInfo as CoreCodexErrorInfo;
@@ -6146,7 +6150,7 @@ index 554e1eb..e325cfb 100644
  
  impl ApprovalsReviewer {
 diff --git a/codex-rs/app-server-protocol/src/protocol/v2/thread_data.rs b/codex-rs/app-server-protocol/src/protocol/v2/thread_data.rs
-index 8b697d2..90853f9 100644
+index 8b697d271a..90853f9147 100644
 --- a/codex-rs/app-server-protocol/src/protocol/v2/thread_data.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/v2/thread_data.rs
 @@ -16,9 +16,9 @@ use codex_protocol::protocol::ThreadHistoryMode as CoreThreadHistoryMode;
@@ -6173,7 +6177,7 @@ index 8b697d2..90853f9 100644
  
      fn json_schema(generator: &mut SchemaGenerator) -> Schema {
 diff --git a/codex-rs/app-server-protocol/src/schema_fixtures.rs b/codex-rs/app-server-protocol/src/schema_fixtures.rs
-index e780e99..0e03800 100644
+index e780e99b8a..0e03800227 100644
 --- a/codex-rs/app-server-protocol/src/schema_fixtures.rs
 +++ b/codex-rs/app-server-protocol/src/schema_fixtures.rs
 @@ -11,6 +11,7 @@ use crate::export::trim_trailing_line_whitespace;
@@ -6284,7 +6288,7 @@ index e780e99..0e03800 100644
  }
  
 diff --git a/codex-rs/app-server-transport/Cargo.toml b/codex-rs/app-server-transport/Cargo.toml
-index 20fbad5..e0548a8 100644
+index 20fbad53d2..e0548a80e0 100644
 --- a/codex-rs/app-server-transport/Cargo.toml
 +++ b/codex-rs/app-server-transport/Cargo.toml
 @@ -39,6 +39,7 @@ codex-utils-rustls-provider = { workspace = true }
@@ -6296,7 +6300,7 @@ index 20fbad5..e0548a8 100644
  owo-colors = { workspace = true, features = ["supports-colors"] }
  rand = { workspace = true }
 diff --git a/codex-rs/app-server-transport/src/transport/remote_control/server_api.rs b/codex-rs/app-server-transport/src/transport/remote_control/server_api.rs
-index 1d32b0c..a965442 100644
+index 1d32b0c0b3..a9654427d7 100644
 --- a/codex-rs/app-server-transport/src/transport/remote_control/server_api.rs
 +++ b/codex-rs/app-server-transport/src/transport/remote_control/server_api.rs
 @@ -9,7 +9,7 @@ use super::protocol::RefreshRemoteServerRequest;
@@ -6309,7 +6313,7 @@ index 1d32b0c..a965442 100644
  use serde::de::DeserializeOwned;
  use std::fmt;
 diff --git a/codex-rs/app-server-transport/src/transport/remote_control/websocket.rs b/codex-rs/app-server-transport/src/transport/remote_control/websocket.rs
-index 837a3ec..33e2321 100644
+index 837a3ecbf9..33e2321c96 100644
 --- a/codex-rs/app-server-transport/src/transport/remote_control/websocket.rs
 +++ b/codex-rs/app-server-transport/src/transport/remote_control/websocket.rs
 @@ -45,7 +45,7 @@ use futures::SinkExt;
@@ -6322,7 +6326,7 @@ index 837a3ec..33e2321 100644
  use std::collections::VecDeque;
  use std::io;
 diff --git a/codex-rs/app-server-transport/src/transport/unix_socket.rs b/codex-rs/app-server-transport/src/transport/unix_socket.rs
-index 10fc906..e339912 100644
+index 10fc906796..e33991215f 100644
 --- a/codex-rs/app-server-transport/src/transport/unix_socket.rs
 +++ b/codex-rs/app-server-transport/src/transport/unix_socket.rs
 @@ -364,7 +364,7 @@ fn protected_socket_path(rendezvous_path: &Path) -> IoResult<std::path::PathBuf>
@@ -6335,7 +6339,7 @@ index 10fc906..e339912 100644
  
  pub struct AppServerStartupLock {
 diff --git a/codex-rs/app-server/Cargo.toml b/codex-rs/app-server/Cargo.toml
-index cfc26f2..7ff5b82 100644
+index cfc26f2dee..7ff5b8272b 100644
 --- a/codex-rs/app-server/Cargo.toml
 +++ b/codex-rs/app-server/Cargo.toml
 @@ -104,6 +104,7 @@ codex-utils-path-uri = { workspace = true }
@@ -6347,7 +6351,7 @@ index cfc26f2..7ff5b82 100644
  serde_json = { workspace = true }
  sha2 = { workspace = true }
 diff --git a/codex-rs/app-server/src/request_processors/feedback_processor.rs b/codex-rs/app-server/src/request_processors/feedback_processor.rs
-index a422047..ca3dae6 100644
+index a4220474fc..ca3dae6949 100644
 --- a/codex-rs/app-server/src/request_processors/feedback_processor.rs
 +++ b/codex-rs/app-server/src/request_processors/feedback_processor.rs
 @@ -502,7 +502,7 @@ async fn feedback_turn_metadata_from_rollout(
@@ -6360,7 +6364,7 @@ index a422047..ca3dae6 100644
  
  fn tool_cache_feedback_attachments(
 diff --git a/codex-rs/app-server/tests/suite/v2/connection_handling_websocket.rs b/codex-rs/app-server/tests/suite/v2/connection_handling_websocket.rs
-index 110f8e5..72838a4 100644
+index 110f8e5004..72838a4326 100644
 --- a/codex-rs/app-server/tests/suite/v2/connection_handling_websocket.rs
 +++ b/codex-rs/app-server/tests/suite/v2/connection_handling_websocket.rs
 @@ -35,6 +35,7 @@ use core_test_support::streaming_sse::start_streaming_sse_server;
@@ -6372,7 +6376,7 @@ index 110f8e5..72838a4 100644
  use http::StatusCode;
  use pretty_assertions::assert_eq;
 diff --git a/codex-rs/app-server/tests/suite/v2/imagegen_extension.rs b/codex-rs/app-server/tests/suite/v2/imagegen_extension.rs
-index 8a47571..2d70ce3 100644
+index 8a47571199..2d70ce3dd5 100644
 --- a/codex-rs/app-server/tests/suite/v2/imagegen_extension.rs
 +++ b/codex-rs/app-server/tests/suite/v2/imagegen_extension.rs
 @@ -354,7 +354,7 @@ async fn transparent_image_preserves_output_metadata_and_persisted_history(
@@ -6394,7 +6398,7 @@ index 8a47571..2d70ce3 100644
      );
  
 diff --git a/codex-rs/apply-patch/src/invocation.rs b/codex-rs/apply-patch/src/invocation.rs
-index 64e6a5b..957f163 100644
+index 64e6a5be60..957f1633f1 100644
 --- a/codex-rs/apply-patch/src/invocation.rs
 +++ b/codex-rs/apply-patch/src/invocation.rs
 @@ -359,7 +359,7 @@ fn extract_apply_patch_from_bash(
@@ -6407,7 +6411,7 @@ index 64e6a5b..957f163 100644
              match name {
                  "heredoc" => {
 diff --git a/codex-rs/async-utils/src/backoff.rs b/codex-rs/async-utils/src/backoff.rs
-index 78d5b3b..433825e 100644
+index 78d5b3b41a..433825e2e3 100644
 --- a/codex-rs/async-utils/src/backoff.rs
 +++ b/codex-rs/async-utils/src/backoff.rs
 @@ -2,7 +2,7 @@
@@ -6420,7 +6424,7 @@ index 78d5b3b..433825e 100644
  const INITIAL_DELAY_MS: u64 = 200;
  const BACKOFF_FACTOR: f64 = 2.0;
 diff --git a/codex-rs/build-info/Cargo.toml b/codex-rs/build-info/Cargo.toml
-index bd9bb03..6931bfe 100644
+index bd9bb036dc..6931bfe5b1 100644
 --- a/codex-rs/build-info/Cargo.toml
 +++ b/codex-rs/build-info/Cargo.toml
 @@ -14,6 +14,7 @@ workspace = true
@@ -6432,7 +6436,7 @@ index bd9bb03..6931bfe 100644
  serde = { workspace = true, features = ["derive"] }
  sha2 = { workspace = true }
 diff --git a/codex-rs/build-info/src/lib.rs b/codex-rs/build-info/src/lib.rs
-index 619918b..97299a8 100644
+index 619918b15c..97299a837f 100644
 --- a/codex-rs/build-info/src/lib.rs
 +++ b/codex-rs/build-info/src/lib.rs
 @@ -136,8 +136,8 @@ pub fn build_id(build_commit: &str, target: &str) -> Option<String> {
@@ -6447,7 +6451,7 @@ index 619918b..97299a8 100644
  
  impl fmt::Display for BuildInfo {
 diff --git a/codex-rs/cli/Cargo.toml b/codex-rs/cli/Cargo.toml
-index 0a90b46..134eeae 100644
+index 0a90b46866..134eeae192 100644
 --- a/codex-rs/cli/Cargo.toml
 +++ b/codex-rs/cli/Cargo.toml
 @@ -137,6 +137,7 @@ codex-utils-cargo-bin = { workspace = true }
@@ -6459,7 +6463,7 @@ index 0a90b46..134eeae 100644
  jsonwebtoken = { workspace = true }
  predicates = { workspace = true }
 diff --git a/codex-rs/cli/src/shared_sandbox_launcher.rs b/codex-rs/cli/src/shared_sandbox_launcher.rs
-index 2c2bee0..cdcc651 100644
+index 2c2bee0305..cdcc651a2b 100644
 --- a/codex-rs/cli/src/shared_sandbox_launcher.rs
 +++ b/codex-rs/cli/src/shared_sandbox_launcher.rs
 @@ -96,10 +96,15 @@ struct Finished {
@@ -6483,7 +6487,7 @@ index 2c2bee0..cdcc651 100644
      let writer = tokio::spawn(async move {
          while let Some(value) = out_rx.recv().await {
 diff --git a/codex-rs/cli/tests/app_server_daemon_windows.rs b/codex-rs/cli/tests/app_server_daemon_windows.rs
-index 2160856..5b8becc 100644
+index 21608564b4..5b8becc656 100644
 --- a/codex-rs/cli/tests/app_server_daemon_windows.rs
 +++ b/codex-rs/cli/tests/app_server_daemon_windows.rs
 @@ -42,7 +42,7 @@ fn winget_package_starts_and_reselects_daemon() -> Result<()> {
@@ -6496,7 +6500,7 @@ index 2160856..5b8becc 100644
          "sha256": { &entrypoint: checksum, "codex-resources/voice/runtime": "untouched" }
      }))?;
 diff --git a/codex-rs/cli/tests/daemon_startup.rs b/codex-rs/cli/tests/daemon_startup.rs
-index 18e5ecf..bc09eaa 100644
+index 18e5ecf631..bc09eaa8de 100644
 --- a/codex-rs/cli/tests/daemon_startup.rs
 +++ b/codex-rs/cli/tests/daemon_startup.rs
 @@ -475,7 +475,9 @@ async fn daemon_startup(command: &str) -> Result<()> {
@@ -6511,7 +6515,7 @@ index 18e5ecf..bc09eaa 100644
          let mut queries: Vec<(&str, &[u8])> = vec![
              ("\x1b[6n", b"\x1b[1;1R"),
 diff --git a/codex-rs/cli/tests/exec_server_websocket_auth.rs b/codex-rs/cli/tests/exec_server_websocket_auth.rs
-index d759de2..5dc0436 100644
+index d759de2df5..5dc0436eb9 100644
 --- a/codex-rs/cli/tests/exec_server_websocket_auth.rs
 +++ b/codex-rs/cli/tests/exec_server_websocket_auth.rs
 @@ -53,7 +53,7 @@ async fn exec_server_websocket_auth_gates_rpc_connections() -> Result<()> {
@@ -6543,7 +6547,7 @@ index d759de2..5dc0436 100644
              }
              let mut executor = command
 diff --git a/codex-rs/cloud-config/Cargo.toml b/codex-rs/cloud-config/Cargo.toml
-index 5e07636..716adb9 100644
+index 5e07636cba..716adb9a3b 100644
 --- a/codex-rs/cloud-config/Cargo.toml
 +++ b/codex-rs/cloud-config/Cargo.toml
 @@ -20,7 +20,8 @@ codex-login = { workspace = true }
@@ -6557,7 +6561,7 @@ index 5e07636..716adb9 100644
  serde_json = { workspace = true }
  sha2 = { workspace = true }
 diff --git a/codex-rs/cloud-config/src/cache.rs b/codex-rs/cloud-config/src/cache.rs
-index a085735..e8b0141 100644
+index a08573500d..e8b014111d 100644
 --- a/codex-rs/cloud-config/src/cache.rs
 +++ b/codex-rs/cloud-config/src/cache.rs
 @@ -12,6 +12,7 @@ use codex_config::AbsolutePathBuf;
@@ -6569,7 +6573,7 @@ index a085735..e8b0141 100644
  use serde::Deserialize;
  use serde::Serialize;
 diff --git a/codex-rs/cloud-config/src/config_server.rs b/codex-rs/cloud-config/src/config_server.rs
-index a351298..eca6edb 100644
+index a351298a7b..eca6edba19 100644
 --- a/codex-rs/cloud-config/src/config_server.rs
 +++ b/codex-rs/cloud-config/src/config_server.rs
 @@ -275,7 +275,7 @@ impl ConfigServerSource {
@@ -6582,7 +6586,7 @@ index a351298..eca6edb 100644
          })
      }
 diff --git a/codex-rs/code-mode/src/grpc_session/mod.rs b/codex-rs/code-mode/src/grpc_session/mod.rs
-index df7f21a..74dcb1f 100644
+index df7f21a748..74dcb1f491 100644
 --- a/codex-rs/code-mode/src/grpc_session/mod.rs
 +++ b/codex-rs/code-mode/src/grpc_session/mod.rs
 @@ -28,7 +28,7 @@ use codex_code_mode_protocol::grpc::code_mode_host_client::CodeModeHostClient;
@@ -6595,7 +6599,7 @@ index df7f21a..74dcb1f 100644
  use tokio::sync::watch;
  use tokio_util::sync::CancellationToken;
 diff --git a/codex-rs/codex-client/src/retry.rs b/codex-rs/codex-client/src/retry.rs
-index b10fa50..af02e22 100644
+index b10fa50794..af02e221cf 100644
 --- a/codex-rs/codex-client/src/retry.rs
 +++ b/codex-rs/codex-client/src/retry.rs
 @@ -1,7 +1,7 @@
@@ -6608,7 +6612,7 @@ index b10fa50..af02e22 100644
  use std::time::Duration;
  
 diff --git a/codex-rs/codex-experimental-api-macros/Cargo.toml b/codex-rs/codex-experimental-api-macros/Cargo.toml
-index 2e148a2..d9fa14b 100644
+index 2e148a21d7..d9fa14b3ed 100644
 --- a/codex-rs/codex-experimental-api-macros/Cargo.toml
 +++ b/codex-rs/codex-experimental-api-macros/Cargo.toml
 @@ -12,7 +12,7 @@ doctest = false
@@ -6621,7 +6625,7 @@ index 2e148a2..d9fa14b 100644
  [lints]
  workspace = true
 diff --git a/codex-rs/codex-mcp/Cargo.toml b/codex-rs/codex-mcp/Cargo.toml
-index 38befbe..bbfaae2 100644
+index 38befbeb2e..bbfaae230a 100644
 --- a/codex-rs/codex-mcp/Cargo.toml
 +++ b/codex-rs/codex-mcp/Cargo.toml
 @@ -37,6 +37,7 @@ codex-utils-path-uri = { workspace = true }
@@ -6633,7 +6637,7 @@ index 38befbe..bbfaae2 100644
  lru = { workspace = true }
  regex-lite = { workspace = true }
 diff --git a/codex-rs/codex-mcp/src/tools.rs b/codex-rs/codex-mcp/src/tools.rs
-index e0b8a57..0959305 100644
+index e0b8a57b89..09593052b9 100644
 --- a/codex-rs/codex-mcp/src/tools.rs
 +++ b/codex-rs/codex-mcp/src/tools.rs
 @@ -278,7 +278,7 @@ fn sha1_hex(s: &str) -> String {
@@ -6646,7 +6650,7 @@ index e0b8a57..0959305 100644
  
  fn callable_name_hash_suffix(raw_identity: &str) -> String {
 diff --git a/codex-rs/config/Cargo.toml b/codex-rs/config/Cargo.toml
-index 5a9b4a1..d0af77b 100644
+index 5a9b4a1788..d0af77b290 100644
 --- a/codex-rs/config/Cargo.toml
 +++ b/codex-rs/config/Cargo.toml
 @@ -54,7 +54,7 @@ dns-lookup = { workspace = true }
@@ -6659,7 +6663,7 @@ index 5a9b4a1..d0af77b 100644
  [target.'cfg(target_os = "windows")'.dependencies]
  codex-windows-sandbox = { workspace = true }
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
-index fff9ee5..4f2d3fe 100644
+index fff9ee58f2..4f2d3fe1fc 100644
 --- a/codex-rs/config/src/config_toml.rs
 +++ b/codex-rs/config/src/config_toml.rs
 @@ -814,8 +814,9 @@ pub struct GoalsToml {
@@ -6674,7 +6678,7 @@ index fff9ee5..4f2d3fe 100644
      /// Whether multi-agent tools are enabled. Defaults to true.
      /// An enabled `features.multi_agent_v2` setting takes precedence.
 diff --git a/codex-rs/config/src/schema.rs b/codex-rs/config/src/schema.rs
-index b583dee..b2f1690 100644
+index b583dee713..b2f1690b84 100644
 --- a/codex-rs/config/src/schema.rs
 +++ b/codex-rs/config/src/schema.rs
 @@ -4,16 +4,16 @@ use codex_features::FEATURES;
@@ -7039,7 +7043,7 @@ index b583dee..b2f1690 100644
  }
  
 diff --git a/codex-rs/config/src/tui_mouse_scroll.rs b/codex-rs/config/src/tui_mouse_scroll.rs
-index 345f994..ff2da0a 100644
+index 345f994183..ff2da0a376 100644
 --- a/codex-rs/config/src/tui_mouse_scroll.rs
 +++ b/codex-rs/config/src/tui_mouse_scroll.rs
 @@ -1,15 +1,15 @@
@@ -7064,7 +7068,7 @@ index 345f994..ff2da0a 100644
  
  pub(crate) fn deserialize<'de, D>(deserializer: D) -> Result<Option<f64>, D::Error>
 diff --git a/codex-rs/config/src/types.rs b/codex-rs/config/src/types.rs
-index bfc9a57..5674415 100644
+index bfc9a57554..5674415d42 100644
 --- a/codex-rs/config/src/types.rs
 +++ b/codex-rs/config/src/types.rs
 @@ -520,8 +520,9 @@ pub struct AppToolConfig {
@@ -7123,7 +7127,7 @@ index bfc9a57..5674415 100644
      /// Defaults for installed plugin activation. Omission preserves source enablement.
      /// Explicit plugin enablement settings override this default, but cannot enable
 diff --git a/codex-rs/connectors/Cargo.toml b/codex-rs/connectors/Cargo.toml
-index ac3ce92..4ec947a 100644
+index ac3ce9241c..4ec947ae44 100644
 --- a/codex-rs/connectors/Cargo.toml
 +++ b/codex-rs/connectors/Cargo.toml
 @@ -15,6 +15,7 @@ codex-login = { workspace = true }
@@ -7135,7 +7139,7 @@ index ac3ce92..4ec947a 100644
  serde = { workspace = true, features = ["derive"] }
  serde_json = { workspace = true }
 diff --git a/codex-rs/connectors/src/connector_runtime/persistence.rs b/codex-rs/connectors/src/connector_runtime/persistence.rs
-index 1111079..b70005e 100644
+index 1111079215..b70005e493 100644
 --- a/codex-rs/connectors/src/connector_runtime/persistence.rs
 +++ b/codex-rs/connectors/src/connector_runtime/persistence.rs
 @@ -228,7 +228,7 @@ pub(super) fn sha1_hex(s: &str) -> String {
@@ -7148,7 +7152,7 @@ index 1111079..b70005e 100644
  
  #[cfg(test)]
 diff --git a/codex-rs/connectors/src/directory_cache.rs b/codex-rs/connectors/src/directory_cache.rs
-index abaa8b0..61e21ff 100644
+index abaa8b049e..61e21ffea1 100644
 --- a/codex-rs/connectors/src/directory_cache.rs
 +++ b/codex-rs/connectors/src/directory_cache.rs
 @@ -109,5 +109,5 @@ fn sha1_hex(value: &str) -> String {
@@ -7159,7 +7163,7 @@ index abaa8b0..61e21ff 100644
 +    hex::encode(sha1)
  }
 diff --git a/codex-rs/core-plugins/Cargo.toml b/codex-rs/core-plugins/Cargo.toml
-index 7353f2a..eefb43e 100644
+index 7353f2a4ad..eefb43eb98 100644
 --- a/codex-rs/core-plugins/Cargo.toml
 +++ b/codex-rs/core-plugins/Cargo.toml
 @@ -45,12 +45,13 @@ codex-utils-plugins = { workspace = true }
@@ -7178,7 +7182,7 @@ index 7353f2a..eefb43e 100644
  tar = { workspace = true }
  tempfile = { workspace = true }
 diff --git a/codex-rs/core-plugins/src/command_migration.rs b/codex-rs/core-plugins/src/command_migration.rs
-index 1544b25..d7417b9 100644
+index 1544b25296..d7417b9106 100644
 --- a/codex-rs/core-plugins/src/command_migration.rs
 +++ b/codex-rs/core-plugins/src/command_migration.rs
 @@ -4,7 +4,7 @@ mod render;
@@ -7200,7 +7204,7 @@ index 1544b25..d7417b9 100644
      mapping.iter().find_map(|(key, value)| {
          if key.as_str()?.trim() == "description" {
 diff --git a/codex-rs/core-plugins/src/marketplace_upgrade.rs b/codex-rs/core-plugins/src/marketplace_upgrade.rs
-index 22d9412..5a5318c 100644
+index 22d94128c4..5a5318c756 100644
 --- a/codex-rs/core-plugins/src/marketplace_upgrade.rs
 +++ b/codex-rs/core-plugins/src/marketplace_upgrade.rs
 @@ -292,7 +292,7 @@ fn upgrade_configured_git_marketplace(
@@ -7213,7 +7217,7 @@ index 22d9412..5a5318c 100644
                  sparse_paths: marketplace
                      .sparse_paths
 diff --git a/codex-rs/core-plugins/src/plugin_metrics.rs b/codex-rs/core-plugins/src/plugin_metrics.rs
-index b7df811..2f55771 100644
+index b7df811968..2f55771fd1 100644
 --- a/codex-rs/core-plugins/src/plugin_metrics.rs
 +++ b/codex-rs/core-plugins/src/plugin_metrics.rs
 @@ -74,7 +74,7 @@ pub(crate) fn load_plugin_metrics_operations(
@@ -7226,7 +7230,7 @@ index b7df811..2f55771 100644
  }
  
 diff --git a/codex-rs/core/Cargo.toml b/codex-rs/core/Cargo.toml
-index 90937d2..e498492 100644
+index 90937d2b8f..e498492955 100644
 --- a/codex-rs/core/Cargo.toml
 +++ b/codex-rs/core/Cargo.toml
 @@ -99,6 +99,7 @@ dirs = { workspace = true }
@@ -7238,7 +7242,7 @@ index 90937d2..e498492 100644
  http-body-util = "0.1.3"
  hyper-util = { workspace = true }
 diff --git a/codex-rs/core/src/context/world_state/mod.rs b/codex-rs/core/src/context/world_state/mod.rs
-index f1922d0..47f2947 100644
+index f1922d045f..47f29474b6 100644
 --- a/codex-rs/core/src/context/world_state/mod.rs
 +++ b/codex-rs/core/src/context/world_state/mod.rs
 @@ -436,7 +436,7 @@ impl WorldStateHash {
@@ -7260,7 +7264,7 @@ index f1922d0..47f2947 100644
  }
  
 diff --git a/codex-rs/core/src/mcp_tool_call_tests.rs b/codex-rs/core/src/mcp_tool_call_tests.rs
-index e43c5c7..1c613cf 100644
+index e43c5c7946..1c613cf933 100644
 --- a/codex-rs/core/src/mcp_tool_call_tests.rs
 +++ b/codex-rs/core/src/mcp_tool_call_tests.rs
 @@ -81,7 +81,7 @@ struct McpPermissionRequestHookFixture {
@@ -7273,7 +7277,7 @@ index e43c5c7..1c613cf 100644
      // musl does not pass argv to constructors. The hook subprocess must
      // recognize its fixture command before libtest parses the arguments.
 diff --git a/codex-rs/core/src/turn_diff_tracker.rs b/codex-rs/core/src/turn_diff_tracker.rs
-index 9db4d66..6fa4946 100644
+index 9db4d66b83..6fa4946133 100644
 --- a/codex-rs/core/src/turn_diff_tracker.rs
 +++ b/codex-rs/core/src/turn_diff_tracker.rs
 @@ -396,7 +396,7 @@ impl TurnDiffTracker {
@@ -7286,7 +7290,7 @@ index 9db4d66..6fa4946 100644
  
  /// Compute the Git SHA-1 blob object ID for the given content (bytes).
 diff --git a/codex-rs/core/src/turn_diff_tracker_tests.rs b/codex-rs/core/src/turn_diff_tracker_tests.rs
-index 46da03b..fe6e9f7 100644
+index 46da03b0bb..fe6e9f7390 100644
 --- a/codex-rs/core/src/turn_diff_tracker_tests.rs
 +++ b/codex-rs/core/src/turn_diff_tracker_tests.rs
 @@ -14,7 +14,7 @@ use std::time::Instant;
@@ -7299,7 +7303,7 @@ index 46da03b..fe6e9f7 100644
  
  async fn apply_verified_patch(root: &Path, patch: &str) -> AppliedPatchDelta {
 diff --git a/codex-rs/core/src/unified_exec/mod.rs b/codex-rs/core/src/unified_exec/mod.rs
-index cda73a5..6cd8529 100644
+index cda73a50f3..6cd852996e 100644
 --- a/codex-rs/core/src/unified_exec/mod.rs
 +++ b/codex-rs/core/src/unified_exec/mod.rs
 @@ -31,7 +31,7 @@ use std::sync::Weak;
@@ -7312,7 +7316,7 @@ index cda73a5..6cd8529 100644
  use tokio::sync::Mutex;
  use tokio_util::sync::CancellationToken;
 diff --git a/codex-rs/core/src/unified_exec/process_manager.rs b/codex-rs/core/src/unified_exec/process_manager.rs
-index 43689f4..429d96b 100644
+index 43689f4422..429d96b8e0 100644
 --- a/codex-rs/core/src/unified_exec/process_manager.rs
 +++ b/codex-rs/core/src/unified_exec/process_manager.rs
 @@ -1,5 +1,5 @@
@@ -7323,7 +7327,7 @@ index 43689f4..429d96b 100644
  use std::collections::HashMap;
  use std::collections::HashSet;
 diff --git a/codex-rs/core/tests/common/lib.rs b/codex-rs/core/tests/common/lib.rs
-index aaa7e2d..cbb2f62 100644
+index aaa7e2dfe9..cbb2f62c64 100644
 --- a/codex-rs/core/tests/common/lib.rs
 +++ b/codex-rs/core/tests/common/lib.rs
 @@ -58,18 +58,18 @@ pub use test_environment::test_target_os;
@@ -7349,7 +7353,7 @@ index aaa7e2d..cbb2f62 100644
      if std::env::var_os("INSTA_WORKSPACE_ROOT").is_some() {
          return;
 diff --git a/codex-rs/core/tests/suite/guardian_history.rs b/codex-rs/core/tests/suite/guardian_history.rs
-index 1266434..281f32b 100644
+index 1266434456..281f32b867 100644
 --- a/codex-rs/core/tests/suite/guardian_history.rs
 +++ b/codex-rs/core/tests/suite/guardian_history.rs
 @@ -45,7 +45,7 @@ use core_test_support::wait_for_event_match;
@@ -7362,7 +7366,7 @@ index 1266434..281f32b 100644
  use rand::rngs::StdRng;
  use serde_json::json;
 diff --git a/codex-rs/core/tests/suite/mod.rs b/codex-rs/core/tests/suite/mod.rs
-index 51202f7..d14bef1 100644
+index 51202f7cd4..d14bef1e22 100644
 --- a/codex-rs/core/tests/suite/mod.rs
 +++ b/codex-rs/core/tests/suite/mod.rs
 @@ -13,7 +13,7 @@ use ctor::ctor;
@@ -7375,7 +7379,7 @@ index 51202f7..d14bef1 100644
      configure_test_binary_dispatch("codex-core-tests", |exe_name, argv1| {
          if argv1 == Some(CODEX_CORE_APPLY_PATCH_ARG1) {
 diff --git a/codex-rs/core/tests/suite/realtime_conversation.rs b/codex-rs/core/tests/suite/realtime_conversation.rs
-index ef685be..ac22fcf 100644
+index ef685be079..ac22fcf8b3 100644
 --- a/codex-rs/core/tests/suite/realtime_conversation.rs
 +++ b/codex-rs/core/tests/suite/realtime_conversation.rs
 @@ -177,8 +177,10 @@ fn expected_realtime_backend_prompt() -> String {
@@ -7390,7 +7394,7 @@ index ef685be..ac22fcf 100644
          .find(|name| !name.is_empty())
          .unwrap_or_else(|| "there".to_string())
 diff --git a/codex-rs/core/tests/suite/skills_extension.rs b/codex-rs/core/tests/suite/skills_extension.rs
-index 7deb647..c9f5ac1 100644
+index 7deb6474cb..c9f5ac14d4 100644
 --- a/codex-rs/core/tests/suite/skills_extension.rs
 +++ b/codex-rs/core/tests/suite/skills_extension.rs
 @@ -2560,7 +2560,7 @@ async fn executor_skill_invocation_is_environment_scoped_and_deduplicated() -> R
@@ -7403,7 +7407,7 @@ index 7deb647..c9f5ac1 100644
      assert_eq!(events[0]["event_params"]["invoke_type"], "implicit");
  
 diff --git a/codex-rs/core/tests/suite/skills_extension/cloud_skill_tests.rs b/codex-rs/core/tests/suite/skills_extension/cloud_skill_tests.rs
-index 7abd9b2..3f1a5d3 100644
+index 7abd9b2534..3f1a5d3aba 100644
 --- a/codex-rs/core/tests/suite/skills_extension/cloud_skill_tests.rs
 +++ b/codex-rs/core/tests/suite/skills_extension/cloud_skill_tests.rs
 @@ -372,7 +372,7 @@ text({ names: result.skills.map(skill => skill.name), warnings: result.warnings,
@@ -7416,7 +7420,7 @@ index 7abd9b2..3f1a5d3 100644
      assert_eq!(events[1]["event_params"]["invoke_type"], "implicit");
  
 diff --git a/codex-rs/deny.toml b/codex-rs/deny.toml
-index 9a90809..63b130b 100644
+index 9a90809bc5..63b130b8be 100644
 --- a/codex-rs/deny.toml
 +++ b/codex-rs/deny.toml
 @@ -73,7 +73,6 @@ ignore = [
@@ -7428,7 +7432,7 @@ index 9a90809..63b130b 100644
      { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained; pulled in via starlark/v8 used by execpolicy/code-mode; no fixed release yet" },
      { id = "RUSTSEC-2023-0089", reason = "atomic-polyfill is unmaintained; pulled in via postcard/heapless/pagable under starlark v0.14.2 used by execpolicy/cli/core; no fixed starlark release yet" },
 diff --git a/codex-rs/exec-server/src/local_process.rs b/codex-rs/exec-server/src/local_process.rs
-index bc42cee..b9231a1 100644
+index bc42cee8a9..b9231a17f1 100644
 --- a/codex-rs/exec-server/src/local_process.rs
 +++ b/codex-rs/exec-server/src/local_process.rs
 @@ -1349,7 +1349,7 @@ mod tests {
@@ -7441,7 +7445,7 @@ index bc42cee..b9231a1 100644
          use std::os::unix::ffi::OsStringExt;
          let command_line = std::fs::read("/proc/self/cmdline").expect("test command line");
 diff --git a/codex-rs/exec-server/src/server/missing_watch.rs b/codex-rs/exec-server/src/server/missing_watch.rs
-index 77be799..a8e4f51 100644
+index 77be7992b0..a8e4f51d90 100644
 --- a/codex-rs/exec-server/src/server/missing_watch.rs
 +++ b/codex-rs/exec-server/src/server/missing_watch.rs
 @@ -113,7 +113,12 @@ fn watch_missing(
@@ -7459,7 +7463,7 @@ index 77be799..a8e4f51 100644
              |error| tracing::debug!(%error, "mount changes unavailable for missing-path watch"),
          )
 diff --git a/codex-rs/exec-server/tests/common/mod.rs b/codex-rs/exec-server/tests/common/mod.rs
-index 1c3c533..e49445c 100644
+index 1c3c5336cf..e49445cb7d 100644
 --- a/codex-rs/exec-server/tests/common/mod.rs
 +++ b/codex-rs/exec-server/tests/common/mod.rs
 @@ -44,7 +44,7 @@ macro_rules! skip_if_mxc_unavailable {
@@ -7473,7 +7477,7 @@ index 1c3c533..e49445c 100644
  // On musl, Rust's argv is unavailable in a constructor. Bazel builds the
 diff --git a/codex-rs/ext/extension-api/src/json_schema.rs b/codex-rs/ext/extension-api/src/json_schema.rs
 new file mode 100644
-index 0000000..93fbfff
+index 0000000000..93fbfffaaf
 --- /dev/null
 +++ b/codex-rs/ext/extension-api/src/json_schema.rs
 @@ -0,0 +1,53 @@
@@ -7531,7 +7535,7 @@ index 0000000..93fbfff
 +    }
 +}
 diff --git a/codex-rs/ext/extension-api/src/lib.rs b/codex-rs/ext/extension-api/src/lib.rs
-index 065b0b1..33e12f4 100644
+index 065b0b164c..33e12f40b3 100644
 --- a/codex-rs/ext/extension-api/src/lib.rs
 +++ b/codex-rs/ext/extension-api/src/lib.rs
 @@ -1,6 +1,7 @@
@@ -7551,7 +7555,7 @@ index 065b0b1..33e12f4 100644
  pub use registry::ExtensionRegistryBuilder;
  pub use registry::empty_extension_registry;
 diff --git a/codex-rs/ext/guardian-reviewer/src/retry.rs b/codex-rs/ext/guardian-reviewer/src/retry.rs
-index 5f6339f..1463c80 100644
+index 5f6339f0fa..1463c80995 100644
 --- a/codex-rs/ext/guardian-reviewer/src/retry.rs
 +++ b/codex-rs/ext/guardian-reviewer/src/retry.rs
 @@ -7,7 +7,7 @@ use crate::GuardianReviewOutcome;
@@ -7564,7 +7568,7 @@ index 5f6339f..1463c80 100644
  use std::time::Duration;
  use tokio::time::Instant;
 diff --git a/codex-rs/ext/history-notes/src/requests.rs b/codex-rs/ext/history-notes/src/requests.rs
-index 37092ce..33995ff 100644
+index 37092cef98..33995ff4dd 100644
 --- a/codex-rs/ext/history-notes/src/requests.rs
 +++ b/codex-rs/ext/history-notes/src/requests.rs
 @@ -2,10 +2,8 @@
@@ -7621,7 +7625,7 @@ index 37092ce..33995ff 100644
  
  #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize, JsonSchema)]
 diff --git a/codex-rs/ext/history-notes/src/tools.rs b/codex-rs/ext/history-notes/src/tools.rs
-index 4d99350..ef9e45c 100644
+index 4d993502b8..ef9e45c8d5 100644
 --- a/codex-rs/ext/history-notes/src/tools.rs
 +++ b/codex-rs/ext/history-notes/src/tools.rs
 @@ -42,7 +42,7 @@ use codex_tools::ToolOutputSchema;
@@ -7675,7 +7679,7 @@ index 4d99350..ef9e45c 100644
  
  #[expect(
 diff --git a/codex-rs/ext/image-generation/Cargo.toml b/codex-rs/ext/image-generation/Cargo.toml
-index d34a807..24aed1b 100644
+index d34a8075ed..24aed1b6a3 100644
 --- a/codex-rs/ext/image-generation/Cargo.toml
 +++ b/codex-rs/ext/image-generation/Cargo.toml
 @@ -28,6 +28,7 @@ codex-tools = { workspace = true }
@@ -7687,7 +7691,7 @@ index d34a807..24aed1b 100644
  schemars = { workspace = true }
  serde = { workspace = true, features = ["derive"] }
 diff --git a/codex-rs/ext/image-generation/src/tests.rs b/codex-rs/ext/image-generation/src/tests.rs
-index 380dde6..a87356b 100644
+index 380dde69b3..a87356b8e0 100644
 --- a/codex-rs/ext/image-generation/src/tests.rs
 +++ b/codex-rs/ext/image-generation/src/tests.rs
 @@ -132,7 +132,7 @@ async fn referenced_files_record_the_exact_bytes_read_for_each_request() {
@@ -7700,7 +7704,7 @@ index 380dde6..a87356b 100644
                  .collect(),
          };
 diff --git a/codex-rs/ext/image-generation/src/tool.rs b/codex-rs/ext/image-generation/src/tool.rs
-index 0e7719d..190b9ef 100644
+index 0e7719dc88..190b9ef349 100644
 --- a/codex-rs/ext/image-generation/src/tool.rs
 +++ b/codex-rs/ext/image-generation/src/tool.rs
 @@ -53,7 +53,7 @@ use codex_utils_image::PromptImageMode;
@@ -7722,7 +7726,7 @@ index 0e7719d..190b9ef 100644
          |error| {
              FunctionCallError::RespondToModel(format!(
 diff --git a/codex-rs/ext/items/src/image_generation.rs b/codex-rs/ext/items/src/image_generation.rs
-index 88695d9..958641f 100644
+index 88695d9a8d..958641f16f 100644
 --- a/codex-rs/ext/items/src/image_generation.rs
 +++ b/codex-rs/ext/items/src/image_generation.rs
 @@ -39,6 +39,8 @@ pub struct ImageGenerationInputImage {
@@ -7735,7 +7739,7 @@ index 88695d9..958641f 100644
      pub id: String,
      pub status: String,
 diff --git a/codex-rs/ext/items/src/sleep.rs b/codex-rs/ext/items/src/sleep.rs
-index 4cca51e..2fbc972 100644
+index 4cca51e16e..2fbc972025 100644
 --- a/codex-rs/ext/items/src/sleep.rs
 +++ b/codex-rs/ext/items/src/sleep.rs
 @@ -7,6 +7,8 @@ use ts_rs::TS;
@@ -7748,7 +7752,7 @@ index 4cca51e..2fbc972 100644
      pub id: String,
      #[ts(type = "number")]
 diff --git a/codex-rs/ext/items/src/tests.rs b/codex-rs/ext/items/src/tests.rs
-index 3e2c2a8..17f86b6 100644
+index 3e2c2a855c..17f86b6cda 100644
 --- a/codex-rs/ext/items/src/tests.rs
 +++ b/codex-rs/ext/items/src/tests.rs
 @@ -211,12 +211,15 @@ fn image_generation_item_preserves_authoritative_transparency() {
@@ -7785,7 +7789,7 @@ index 3e2c2a8..17f86b6 100644
  
  #[test]
 diff --git a/codex-rs/ext/items/src/web_search.rs b/codex-rs/ext/items/src/web_search.rs
-index 2f8d905..a1b9e8b 100644
+index 2f8d905040..a1b9e8bb1f 100644
 --- a/codex-rs/ext/items/src/web_search.rs
 +++ b/codex-rs/ext/items/src/web_search.rs
 @@ -10,6 +10,8 @@ use ts_rs::TS;
@@ -7798,7 +7802,7 @@ index 2f8d905..a1b9e8b 100644
      pub id: String,
      pub query: String,
 diff --git a/codex-rs/ext/memories/src/schema.rs b/codex-rs/ext/memories/src/schema.rs
-index 977cd56..db90efe 100644
+index 977cd5679a..db90efe2f4 100644
 --- a/codex-rs/ext/memories/src/schema.rs
 +++ b/codex-rs/ext/memories/src/schema.rs
 @@ -1,5 +1,5 @@
@@ -7826,7 +7830,7 @@ index 977cd56..db90efe 100644
          unreachable!("root tool schema must be an object");
      };
 diff --git a/codex-rs/ext/skills/src/tools/read.rs b/codex-rs/ext/skills/src/tools/read.rs
-index a2ac7a4..055d50c 100644
+index a2ac7a4e8e..055d50c543 100644
 --- a/codex-rs/ext/skills/src/tools/read.rs
 +++ b/codex-rs/ext/skills/src/tools/read.rs
 @@ -56,6 +56,8 @@ struct ReadInstallationArgs {
@@ -7839,7 +7843,7 @@ index a2ac7a4..055d50c 100644
      resource: String,
      contents: String,
 diff --git a/codex-rs/ext/skills/src/tools/schema.rs b/codex-rs/ext/skills/src/tools/schema.rs
-index d0e9425..ad04f13 100644
+index d0e9425e47..ad04f13016 100644
 --- a/codex-rs/ext/skills/src/tools/schema.rs
 +++ b/codex-rs/ext/skills/src/tools/schema.rs
 @@ -1,5 +1,5 @@
@@ -7867,7 +7871,7 @@ index d0e9425..ad04f13 100644
          unreachable!("root tool schema must be an object");
      };
 diff --git a/codex-rs/ext/web-search/src/schema.rs b/codex-rs/ext/web-search/src/schema.rs
-index 4754b2f..24423d6 100644
+index 4754b2f609..24423d6293 100644
 --- a/codex-rs/ext/web-search/src/schema.rs
 +++ b/codex-rs/ext/web-search/src/schema.rs
 @@ -1,5 +1,5 @@
@@ -7895,7 +7899,7 @@ index 4754b2f..24423d6 100644
          unreachable!("search commands schema must be an object");
      };
 diff --git a/codex-rs/external-agent-migration/Cargo.toml b/codex-rs/external-agent-migration/Cargo.toml
-index 3f49a1a..0462ff3 100644
+index 3f49a1ae00..0462ff3120 100644
 --- a/codex-rs/external-agent-migration/Cargo.toml
 +++ b/codex-rs/external-agent-migration/Cargo.toml
 @@ -27,10 +27,11 @@ codex-protocol = { workspace = true }
@@ -7912,7 +7916,7 @@ index 3f49a1a..0462ff3 100644
  toml = { workspace = true }
  tokio = { workspace = true, features = ["rt", "sync"] }
 diff --git a/codex-rs/external-agent-migration/src/sessions/ledger.rs b/codex-rs/external-agent-migration/src/sessions/ledger.rs
-index 9be9988..ca51297 100644
+index 9be9988ba0..ca51297862 100644
 --- a/codex-rs/external-agent-migration/src/sessions/ledger.rs
 +++ b/codex-rs/external-agent-migration/src/sessions/ledger.rs
 @@ -419,7 +419,7 @@ fn session_content_sha256(path: &Path) -> io::Result<String> {
@@ -7925,7 +7929,7 @@ index 9be9988..ca51297 100644
  
  fn session_modified_at(path: &Path) -> io::Result<Option<i64>> {
 diff --git a/codex-rs/external-agent-migration/src/sessions/ledger_tests.rs b/codex-rs/external-agent-migration/src/sessions/ledger_tests.rs
-index 5fa494c..0f00dfd 100644
+index 5fa494c76a..0f00dfd436 100644
 --- a/codex-rs/external-agent-migration/src/sessions/ledger_tests.rs
 +++ b/codex-rs/external-agent-migration/src/sessions/ledger_tests.rs
 @@ -41,7 +41,7 @@ fn completed_imports_do_not_read_source_files() {
@@ -7958,7 +7962,7 @@ index 5fa494c..0f00dfd 100644
          &codex_home,
          vec![CompletedExternalAgentSessionImport {
 diff --git a/codex-rs/external-agent-migration/src/sessions/mod.rs b/codex-rs/external-agent-migration/src/sessions/mod.rs
-index 8b31556..87d34e7 100644
+index 8b31556e8e..87d34e76e3 100644
 --- a/codex-rs/external-agent-migration/src/sessions/mod.rs
 +++ b/codex-rs/external-agent-migration/src/sessions/mod.rs
 @@ -236,7 +236,7 @@ mod tests {
@@ -7980,7 +7984,7 @@ index 8b31556..87d34e7 100644
          assert_eq!(pending.target, SessionImportTarget::New);
      }
 diff --git a/codex-rs/external-agent-migration/src/sessions/records_cla.rs b/codex-rs/external-agent-migration/src/sessions/records_cla.rs
-index 9579950..940645c 100644
+index 957995074c..940645cd99 100644
 --- a/codex-rs/external-agent-migration/src/sessions/records_cla.rs
 +++ b/codex-rs/external-agent-migration/src/sessions/records_cla.rs
 @@ -155,7 +155,7 @@ pub(super) fn read_session_import(path: &Path) -> io::Result<ParsedSessionImport
@@ -7993,7 +7997,7 @@ index 9579950..940645c 100644
      })
  }
 diff --git a/codex-rs/external-agent-migration/src/sessions/records_cla_tests.rs b/codex-rs/external-agent-migration/src/sessions/records_cla_tests.rs
-index d0a7704..b9266d7 100644
+index d0a7704dfd..b9266d7ad5 100644
 --- a/codex-rs/external-agent-migration/src/sessions/records_cla_tests.rs
 +++ b/codex-rs/external-agent-migration/src/sessions/records_cla_tests.rs
 @@ -36,8 +36,5 @@ fn reads_session_import_in_one_pass() {
@@ -8007,7 +8011,7 @@ index d0a7704..b9266d7 100644
 +    assert_eq!(parsed.content_sha256, hex::encode(Sha256::digest(contents)));
  }
 diff --git a/codex-rs/external-agent-migration/src/sessions/records_cur.rs b/codex-rs/external-agent-migration/src/sessions/records_cur.rs
-index 04ecf73..2442fc9 100644
+index 04ecf73637..2442fc967a 100644
 --- a/codex-rs/external-agent-migration/src/sessions/records_cur.rs
 +++ b/codex-rs/external-agent-migration/src/sessions/records_cur.rs
 @@ -132,7 +132,7 @@ pub(super) fn read_session_import(
@@ -8020,7 +8024,7 @@ index 04ecf73..2442fc9 100644
      })
  }
 diff --git a/codex-rs/external-agent-migration/src/subagents.rs b/codex-rs/external-agent-migration/src/subagents.rs
-index 9490799..6c122a4 100644
+index 949079936e..6c122a452d 100644
 --- a/codex-rs/external-agent-migration/src/subagents.rs
 +++ b/codex-rs/external-agent-migration/src/subagents.rs
 @@ -1,7 +1,7 @@
@@ -8042,7 +8046,7 @@ index 9490799..6c122a4 100644
          Err(err) => return (BTreeMap::new(), Some(err.to_string())),
      };
 diff --git a/codex-rs/features/src/feature_configs.rs b/codex-rs/features/src/feature_configs.rs
-index dc3851d..39f1ffe 100644
+index dc3851dcd6..39f1ffe71a 100644
 --- a/codex-rs/features/src/feature_configs.rs
 +++ b/codex-rs/features/src/feature_configs.rs
 @@ -562,12 +562,10 @@ pub struct RolloutBudgetConfigToml {
@@ -8063,7 +8067,7 @@ index dc3851d..39f1ffe 100644
  
  impl FeatureConfig for RolloutBudgetConfigToml {
 diff --git a/codex-rs/features/src/lib.rs b/codex-rs/features/src/lib.rs
-index 19335e2..0bbe4fe 100644
+index 19335e2eb3..0bbe4fe9bd 100644
 --- a/codex-rs/features/src/lib.rs
 +++ b/codex-rs/features/src/lib.rs
 @@ -1191,6 +1191,8 @@ impl From<BTreeMap<String, bool>> for FeaturesToml {
@@ -8076,7 +8080,7 @@ index 19335e2..0bbe4fe 100644
      Enabled(bool),
      Config(T),
 diff --git a/codex-rs/feedback/Cargo.toml b/codex-rs/feedback/Cargo.toml
-index 80641bd..9622500 100644
+index 80641bdd29..9622500ee4 100644
 --- a/codex-rs/feedback/Cargo.toml
 +++ b/codex-rs/feedback/Cargo.toml
 @@ -19,7 +19,7 @@ flate2 = { workspace = true }
@@ -8089,7 +8093,7 @@ index 80641bd..9622500 100644
  tar = { workspace = true }
  tempfile = { workspace = true }
 diff --git a/codex-rs/feedback/src/lib.rs b/codex-rs/feedback/src/lib.rs
-index f494306..83ef0e2 100644
+index f494306fca..83ef0e215e 100644
 --- a/codex-rs/feedback/src/lib.rs
 +++ b/codex-rs/feedback/src/lib.rs
 @@ -700,7 +700,7 @@ impl FeedbackSnapshot {
@@ -8102,7 +8106,7 @@ index f494306..83ef0e2 100644
              upload::encode_envelope(&envelope).context("failed to serialize feedback event")?;
          anyhow::ensure!(
 diff --git a/codex-rs/feedback/src/metadata_tests.rs b/codex-rs/feedback/src/metadata_tests.rs
-index f214cca..8225440 100644
+index f214ccae3f..8225440fee 100644
 --- a/codex-rs/feedback/src/metadata_tests.rs
 +++ b/codex-rs/feedback/src/metadata_tests.rs
 @@ -70,7 +70,7 @@ fn dynamic_tags_survive_upload_alongside_static_fields() {
@@ -8115,7 +8119,7 @@ index f214cca..8225440 100644
      assert!(size < crate::MAX_EVENT_BYTES);
  }
 diff --git a/codex-rs/feedback/src/report_upload.rs b/codex-rs/feedback/src/report_upload.rs
-index 56f9ee5..bcefd9e 100644
+index 56f9ee54a2..bcefd9ed94 100644
 --- a/codex-rs/feedback/src/report_upload.rs
 +++ b/codex-rs/feedback/src/report_upload.rs
 @@ -121,7 +121,7 @@ impl FeedbackSnapshot {
@@ -8128,7 +8132,7 @@ index 56f9ee5..bcefd9e 100644
      }
  }
 diff --git a/codex-rs/history/src/guardian_history.rs b/codex-rs/history/src/guardian_history.rs
-index e077afd..241f0d9 100644
+index e077afdf27..241f0d918c 100644
 --- a/codex-rs/history/src/guardian_history.rs
 +++ b/codex-rs/history/src/guardian_history.rs
 @@ -57,11 +57,11 @@ impl<'de> Deserialize<'de> for GuardianHistoryCheckpoint {
@@ -8147,7 +8151,7 @@ index e077afd..241f0d9 100644
      }
  }
 diff --git a/codex-rs/history/src/lib.rs b/codex-rs/history/src/lib.rs
-index d21e60a..dbc9e47 100644
+index d21e60a024..dbc9e47cb3 100644
 --- a/codex-rs/history/src/lib.rs
 +++ b/codex-rs/history/src/lib.rs
 @@ -544,15 +544,15 @@ impl<'de> Deserialize<'de> for RolloutItem {
@@ -8189,7 +8193,7 @@ index d21e60a..dbc9e47 100644
      }
  }
 diff --git a/codex-rs/history/src/retained_context.rs b/codex-rs/history/src/retained_context.rs
-index 84bb52a..cd2a148 100644
+index 84bb52a5e3..cd2a1488e2 100644
 --- a/codex-rs/history/src/retained_context.rs
 +++ b/codex-rs/history/src/retained_context.rs
 @@ -103,6 +103,8 @@ impl std::fmt::Debug for RetainedUserMessage {
@@ -8202,7 +8206,7 @@ index 84bb52a..cd2a148 100644
      #[serde(default, skip_serializing_if = "Option::is_none")]
      revision: Option<codex_protocol::ResponseItemId>,
 diff --git a/codex-rs/history/src/rollout_payload.rs b/codex-rs/history/src/rollout_payload.rs
-index 7263d5a..ec34c49 100644
+index 7263d5a34b..ec34c494c7 100644
 --- a/codex-rs/history/src/rollout_payload.rs
 +++ b/codex-rs/history/src/rollout_payload.rs
 @@ -260,6 +260,8 @@ pub(super) struct DynamicToolsUpdatedPayload<'a> {
@@ -8215,7 +8219,7 @@ index 7263d5a..ec34c49 100644
      #[serde(flatten)]
      item: Cow<'a, T>,
 diff --git a/codex-rs/history/src/tests.rs b/codex-rs/history/src/tests.rs
-index 7f93312..1c7543c 100644
+index 7f93312ebe..1c7543c045 100644
 --- a/codex-rs/history/src/tests.rs
 +++ b/codex-rs/history/src/tests.rs
 @@ -1151,7 +1151,11 @@ fn rollout_item_variants_preserve_existing_payload_shapes() -> Result<()> {
@@ -8241,7 +8245,7 @@ index 7f93312..1c7543c 100644
      assert!(response_item["properties"].get("metadata").is_some());
      let payload_ref = response_item["properties"]["payload"]["$ref"]
 diff --git a/codex-rs/hooks/Cargo.toml b/codex-rs/hooks/Cargo.toml
-index 4ebb31b..2df6cc1 100644
+index 4ebb31b674..2df6cc12e0 100644
 --- a/codex-rs/hooks/Cargo.toml
 +++ b/codex-rs/hooks/Cargo.toml
 @@ -24,6 +24,7 @@ codex-utils-absolute-path = { workspace = true }
@@ -8253,7 +8257,7 @@ index 4ebb31b..2df6cc1 100644
  schemars = { workspace = true }
  serde = { workspace = true, features = ["derive"] }
 diff --git a/codex-rs/hooks/src/engine/plugin_fingerprint.rs b/codex-rs/hooks/src/engine/plugin_fingerprint.rs
-index 6b85cd9..afed0e6 100644
+index 6b85cd9ac1..afed0e6739 100644
 --- a/codex-rs/hooks/src/engine/plugin_fingerprint.rs
 +++ b/codex-rs/hooks/src/engine/plugin_fingerprint.rs
 @@ -87,5 +87,5 @@ pub(super) fn plugin_content_hash(
@@ -8264,7 +8268,7 @@ index 6b85cd9..afed0e6 100644
 +    Ok(format!("sha256:{}", hex::encode(hash.finalize())))
  }
 diff --git a/codex-rs/hooks/src/engine/plugin_trust.rs b/codex-rs/hooks/src/engine/plugin_trust.rs
-index 8fe88ef..cc7a0b6 100644
+index 8fe88effa1..cc7a0b62c1 100644
 --- a/codex-rs/hooks/src/engine/plugin_trust.rs
 +++ b/codex-rs/hooks/src/engine/plugin_trust.rs
 @@ -91,7 +91,7 @@ pub(super) fn legacy_trust_path(
@@ -8277,7 +8281,7 @@ index 8fe88ef..cc7a0b6 100644
  
  fn migrate_legacy_trust(path: &AbsolutePathBuf, current_hash: &str) -> io::Result<String> {
 diff --git a/codex-rs/hooks/src/events/model_request.rs b/codex-rs/hooks/src/events/model_request.rs
-index 1d18059..81d1f12 100644
+index 1d180594d2..81d1f12958 100644
 --- a/codex-rs/hooks/src/events/model_request.rs
 +++ b/codex-rs/hooks/src/events/model_request.rs
 @@ -21,6 +21,8 @@ use crate::engine::dispatcher;
@@ -8317,7 +8321,7 @@ index 1d18059..81d1f12 100644
  
  #[derive(Clone, Copy, Debug, Serialize, JsonSchema)]
 diff --git a/codex-rs/hooks/src/schema.rs b/codex-rs/hooks/src/schema.rs
-index 0da8e17..d65b2b8 100644
+index 0da8e17d52..d65b2b8e5a 100644
 --- a/codex-rs/hooks/src/schema.rs
 +++ b/codex-rs/hooks/src/schema.rs
 @@ -1,14 +1,14 @@
@@ -8478,7 +8482,7 @@ index 0da8e17..d65b2b8 100644
  
  fn default_continue() -> bool {
 diff --git a/codex-rs/http-client/Cargo.toml b/codex-rs/http-client/Cargo.toml
-index 8330949..55b9ca8 100644
+index 8330949253..55b9ca8210 100644
 --- a/codex-rs/http-client/Cargo.toml
 +++ b/codex-rs/http-client/Cargo.toml
 @@ -8,12 +8,13 @@ version.workspace = true
@@ -8497,7 +8501,7 @@ index 8330949..55b9ca8 100644
  rustls-native-certs = { workspace = true }
  rustls-pki-types = { workspace = true }
 diff --git a/codex-rs/http-client/src/client_builder.rs b/codex-rs/http-client/src/client_builder.rs
-index 58a755a..f383c06 100644
+index 58a755a200..f383c06aba 100644
 --- a/codex-rs/http-client/src/client_builder.rs
 +++ b/codex-rs/http-client/src/client_builder.rs
 @@ -397,12 +397,10 @@ impl HttpClientBuilder {
@@ -8516,7 +8520,7 @@ index 58a755a..f383c06 100644
          if let Some(identity) = self.tls.client_identity {
              builder = builder.identity(identity.reqwest).https_only(true);
 diff --git a/codex-rs/http-client/src/custom_ca.rs b/codex-rs/http-client/src/custom_ca.rs
-index 6b706b9..86c2a2d 100644
+index 6b706b9478..86c2a2d701 100644
 --- a/codex-rs/http-client/src/custom_ca.rs
 +++ b/codex-rs/http-client/src/custom_ca.rs
 @@ -308,7 +308,7 @@ fn build_reqwest_client_with_env(
@@ -8538,7 +8542,7 @@ index 6b706b9..86c2a2d 100644
          return match builder.build() {
              Ok(client) => Ok(client),
 diff --git a/codex-rs/http-client/src/outbound_proxy.rs b/codex-rs/http-client/src/outbound_proxy.rs
-index 61240dc..ec97a18 100644
+index 61240dc73f..ec97a18edb 100644
 --- a/codex-rs/http-client/src/outbound_proxy.rs
 +++ b/codex-rs/http-client/src/outbound_proxy.rs
 @@ -685,7 +685,7 @@ fn system_proxy_cache_key(request_url: &str) -> String {
@@ -8551,7 +8555,7 @@ index 61240dc..ec97a18 100644
  
  #[cfg(any(test, target_os = "windows"))]
 diff --git a/codex-rs/http-client/src/route_aware_tls_fallback_tests.rs b/codex-rs/http-client/src/route_aware_tls_fallback_tests.rs
-index e5e6cfc..be6f2bf 100644
+index e5e6cfca16..be6f2bf466 100644
 --- a/codex-rs/http-client/src/route_aware_tls_fallback_tests.rs
 +++ b/codex-rs/http-client/src/route_aware_tls_fallback_tests.rs
 @@ -408,10 +408,10 @@ fn spawn_successful_tls_fallback_server() -> io::Result<SuccessfulTlsFallbackSer
@@ -8570,7 +8574,7 @@ index e5e6cfc..be6f2bf 100644
              .redirect(reqwest::redirect::Policy::none())
              .build()
 diff --git a/codex-rs/linux-sandbox/src/seccomp.rs b/codex-rs/linux-sandbox/src/seccomp.rs
-index 210c1f4..05de17f 100644
+index 210c1f4dc1..05de17f42a 100644
 --- a/codex-rs/linux-sandbox/src/seccomp.rs
 +++ b/codex-rs/linux-sandbox/src/seccomp.rs
 @@ -164,7 +164,7 @@ fn install_filesystem_landlock_rules_on_current_thread(
@@ -8583,7 +8587,7 @@ index 210c1f4..05de17f 100644
      if !writable_roots.is_empty() {
          ruleset = ruleset.add_rules(landlock::path_beneath_rules(&writable_roots, access_rw))?;
 diff --git a/codex-rs/login/Cargo.toml b/codex-rs/login/Cargo.toml
-index 03ee834..47dec84 100644
+index 03ee83418d..47dec841bf 100644
 --- a/codex-rs/login/Cargo.toml
 +++ b/codex-rs/login/Cargo.toml
 @@ -24,6 +24,7 @@ codex-terminal-detection = { workspace = true }
@@ -8595,7 +8599,7 @@ index 03ee834..47dec84 100644
  oauth2 = { version = "5", default-features = false }
  once_cell = { workspace = true }
 diff --git a/codex-rs/login/src/auth/storage.rs b/codex-rs/login/src/auth/storage.rs
-index 5c1a8fc..b9a0b39 100644
+index 5c1a8fc61e..b9a0b391d7 100644
 --- a/codex-rs/login/src/auth/storage.rs
 +++ b/codex-rs/login/src/auth/storage.rs
 @@ -315,7 +315,7 @@ fn compute_store_key(codex_home: &Path) -> std::io::Result<String> {
@@ -8608,7 +8612,7 @@ index 5c1a8fc..b9a0b39 100644
      Ok(format!("cli|{truncated}"))
  }
 diff --git a/codex-rs/login/src/oauth/authorization.rs b/codex-rs/login/src/oauth/authorization.rs
-index e1c154b..0e2d129 100644
+index e1c154b258..0e2d12932b 100644
 --- a/codex-rs/login/src/oauth/authorization.rs
 +++ b/codex-rs/login/src/oauth/authorization.rs
 @@ -1,7 +1,7 @@
@@ -8621,7 +8625,7 @@ index e1c154b..0e2d129 100644
  
  use crate::oauth::PkceCodes;
 diff --git a/codex-rs/login/src/oauth/pkce.rs b/codex-rs/login/src/oauth/pkce.rs
-index 9a759ca..6a32027 100644
+index 9a759cadfd..6a32027bf6 100644
 --- a/codex-rs/login/src/oauth/pkce.rs
 +++ b/codex-rs/login/src/oauth/pkce.rs
 @@ -1,7 +1,7 @@
@@ -8634,7 +8638,7 @@ index 9a759ca..6a32027 100644
  use sha2::Sha256;
  
 diff --git a/codex-rs/login/src/oauth_session.rs b/codex-rs/login/src/oauth_session.rs
-index 7464a42..8032406 100644
+index 7464a42b37..8032406c37 100644
 --- a/codex-rs/login/src/oauth_session.rs
 +++ b/codex-rs/login/src/oauth_session.rs
 @@ -421,7 +421,7 @@ impl OAuthSessionManager {
@@ -8647,7 +8651,7 @@ index 7464a42..8032406 100644
  
      async fn load_token_async(&self) -> io::Result<Option<StoredToken>> {
 diff --git a/codex-rs/model-provider/Cargo.toml b/codex-rs/model-provider/Cargo.toml
-index bb4cb58..67f1115 100644
+index bb4cb58b9e..67f1115796 100644
 --- a/codex-rs/model-provider/Cargo.toml
 +++ b/codex-rs/model-provider/Cargo.toml
 @@ -31,6 +31,7 @@ codex-otel = { workspace = true }
@@ -8659,7 +8663,7 @@ index bb4cb58..67f1115 100644
  serde = { workspace = true, features = ["derive"] }
  serde_json = { workspace = true }
 diff --git a/codex-rs/model-provider/src/models_identity.rs b/codex-rs/model-provider/src/models_identity.rs
-index 7095dad..322627f 100644
+index 7095dadc63..322627f392 100644
 --- a/codex-rs/model-provider/src/models_identity.rs
 +++ b/codex-rs/model-provider/src/models_identity.rs
 @@ -104,7 +104,7 @@ pub(crate) fn identity(
@@ -8672,7 +8676,7 @@ index 7095dad..322627f 100644
  
  #[cfg(test)]
 diff --git a/codex-rs/network-proxy/Cargo.toml b/codex-rs/network-proxy/Cargo.toml
-index 12705a9..5a73f05 100644
+index 12705a95b9..5a73f051fe 100644
 --- a/codex-rs/network-proxy/Cargo.toml
 +++ b/codex-rs/network-proxy/Cargo.toml
 @@ -29,6 +29,7 @@ codex-utils-home-dir = { workspace = true }
@@ -8684,7 +8688,7 @@ index 12705a9..5a73f05 100644
  opentelemetry = { workspace = true }
  rand = { workspace = true }
 diff --git a/codex-rs/network-proxy/src/aws_sigv4.rs b/codex-rs/network-proxy/src/aws_sigv4.rs
-index d362b00..f535389 100644
+index d362b0030b..f53538985c 100644
 --- a/codex-rs/network-proxy/src/aws_sigv4.rs
 +++ b/codex-rs/network-proxy/src/aws_sigv4.rs
 @@ -508,7 +508,7 @@ impl AwsSigV4Signer {
@@ -8697,7 +8701,7 @@ index d362b00..f535389 100644
          };
          if ["connection", "proxy-connection", "upgrade", "te"]
 diff --git a/codex-rs/network-proxy/src/aws_sigv4_tests.rs b/codex-rs/network-proxy/src/aws_sigv4_tests.rs
-index 05e164f..d927f4f 100644
+index 05e164f135..d927f4f187 100644
 --- a/codex-rs/network-proxy/src/aws_sigv4_tests.rs
 +++ b/codex-rs/network-proxy/src/aws_sigv4_tests.rs
 @@ -190,7 +190,7 @@ async fn canonicalizes_query_order_without_changing_encoded_s3_path() {
@@ -8721,7 +8725,7 @@ index 05e164f..d927f4f 100644
          let key = aws_sigv4::sign::v4::generate_signing_key(
              "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY",
 diff --git a/codex-rs/network-proxy/src/certs.rs b/codex-rs/network-proxy/src/certs.rs
-index 933ba2c..e5394d6 100644
+index 933ba2c823..e5394d6fa6 100644
 --- a/codex-rs/network-proxy/src/certs.rs
 +++ b/codex-rs/network-proxy/src/certs.rs
 @@ -602,7 +602,7 @@ fn is_generated_managed_ca_artifact_path(path: &Path, proxy_dir: &Path, prefix:
@@ -8759,7 +8763,7 @@ index 933ba2c..e5394d6 100644
          .with_context(|| {
              format!(
 diff --git a/codex-rs/network-proxy/src/credential_broker/configured.rs b/codex-rs/network-proxy/src/credential_broker/configured.rs
-index b4f0630..ddf9215 100644
+index b4f0630d1e..ddf921585a 100644
 --- a/codex-rs/network-proxy/src/credential_broker/configured.rs
 +++ b/codex-rs/network-proxy/src/credential_broker/configured.rs
 @@ -12,7 +12,7 @@ use rama_http::HeaderMap;
@@ -8772,7 +8776,7 @@ index b4f0630..ddf9215 100644
  use regex::RegexBuilder;
  use regex_automata::Anchored;
 diff --git a/codex-rs/network-proxy/src/credential_broker/providers.rs b/codex-rs/network-proxy/src/credential_broker/providers.rs
-index 725b732..47c7c5d 100644
+index 725b73212d..47c7c5d539 100644
 --- a/codex-rs/network-proxy/src/credential_broker/providers.rs
 +++ b/codex-rs/network-proxy/src/credential_broker/providers.rs
 @@ -4,7 +4,7 @@ mod openai;
@@ -8785,7 +8789,7 @@ index 725b732..47c7c5d 100644
  use url::Url;
  
 diff --git a/codex-rs/network-proxy/src/mitm_forwarding_tests.rs b/codex-rs/network-proxy/src/mitm_forwarding_tests.rs
-index 49ecda6..d3e2325 100644
+index 49ecda6b8d..d3e2325d79 100644
 --- a/codex-rs/network-proxy/src/mitm_forwarding_tests.rs
 +++ b/codex-rs/network-proxy/src/mitm_forwarding_tests.rs
 @@ -256,7 +256,7 @@ async fn forwards_aoss_payload_hashes_and_signatures_over_tls() {
@@ -8827,7 +8831,7 @@ index 49ecda6..d3e2325 100644
      let signing_key = aws_sigv4::sign::v4::generate_signing_key(
          "test-secret-key",
 diff --git a/codex-rs/otel/Cargo.toml b/codex-rs/otel/Cargo.toml
-index 45a16d8..9976d46 100644
+index 45a16d8de7..9976d468bb 100644
 --- a/codex-rs/otel/Cargo.toml
 +++ b/codex-rs/otel/Cargo.toml
 @@ -15,7 +15,7 @@ workspace = true
@@ -8858,7 +8862,7 @@ index 45a16d8..9976d46 100644
  serde_json = { workspace = true }
  strum_macros = { workspace = true }
 diff --git a/codex-rs/otel/src/network_policy.rs b/codex-rs/otel/src/network_policy.rs
-index 2311dd9..ca8ea51 100644
+index 2311dd975d..ca8ea51a56 100644
 --- a/codex-rs/otel/src/network_policy.rs
 +++ b/codex-rs/otel/src/network_policy.rs
 @@ -36,10 +36,10 @@ impl<E: SpanExporter> SpanExporter for PolicyExporter<E> {
@@ -8875,7 +8879,7 @@ index 2311dd9..ca8ea51 100644
      }
      fn set_resource(&mut self, resource: &Resource) {
 diff --git a/codex-rs/otel/src/otlp.rs b/codex-rs/otel/src/otlp.rs
-index 53ba300..2e24c6c 100644
+index 53ba300f23..2e24c6ca5d 100644
 --- a/codex-rs/otel/src/otlp.rs
 +++ b/codex-rs/otel/src/otlp.rs
 @@ -115,9 +115,7 @@ fn build_http_client_inner(
@@ -8890,7 +8894,7 @@ index 53ba300..2e24c6c 100644
  
      match (&tls.client_certificate, &tls.client_private_key) {
 diff --git a/codex-rs/process-hardening/src/lib.rs b/codex-rs/process-hardening/src/lib.rs
-index f500e15..187ca3b 100644
+index f500e15d41..187ca3b26d 100644
 --- a/codex-rs/process-hardening/src/lib.rs
 +++ b/codex-rs/process-hardening/src/lib.rs
 @@ -4,7 +4,7 @@ use std::ffi::OsString;
@@ -8903,7 +8907,7 @@ index f500e15..187ca3b 100644
  /// - disabling core dumps
  /// - disabling ptrace attach on Linux and macOS.
 diff --git a/codex-rs/prompts/src/realtime.rs b/codex-rs/prompts/src/realtime.rs
-index 006e60a..0bdc575 100644
+index 006e60ad10..0bdc5758f9 100644
 --- a/codex-rs/prompts/src/realtime.rs
 +++ b/codex-rs/prompts/src/realtime.rs
 @@ -32,8 +32,10 @@ pub fn prepare_realtime_backend_prompt(
@@ -8918,7 +8922,7 @@ index 006e60a..0bdc575 100644
          .find(|name| !name.is_empty())
          .unwrap_or_else(|| DEFAULT_USER_FIRST_NAME.to_string())
 diff --git a/codex-rs/protocol/src/agent_path.rs b/codex-rs/protocol/src/agent_path.rs
-index c0ad8b7..ffe725e 100644
+index c0ad8b734a..ffe725ec03 100644
 --- a/codex-rs/protocol/src/agent_path.rs
 +++ b/codex-rs/protocol/src/agent_path.rs
 @@ -1,4 +1,6 @@
@@ -8957,7 +8961,7 @@ index c0ad8b7..ffe725e 100644
      pub const ROOT: &str = "/root";
      pub const MORPHEUS: &str = "/morpheus";
 diff --git a/codex-rs/protocol/src/approvals.rs b/codex-rs/protocol/src/approvals.rs
-index 6762bbf..ad3dc20 100644
+index 6762bbfe99..ad3dc20585 100644
 --- a/codex-rs/protocol/src/approvals.rs
 +++ b/codex-rs/protocol/src/approvals.rs
 @@ -39,6 +39,8 @@ pub enum EscalationPermissions {
@@ -8970,7 +8974,7 @@ index 6762bbf..ad3dc20 100644
      pub command: Vec<String>,
  }
 diff --git a/codex-rs/protocol/src/config_types.rs b/codex-rs/protocol/src/config_types.rs
-index c80fd86..a7e0e91 100644
+index c80fd868f4..a7e0e91071 100644
 --- a/codex-rs/protocol/src/config_types.rs
 +++ b/codex-rs/protocol/src/config_types.rs
 @@ -1,14 +1,10 @@
@@ -9038,7 +9042,7 @@ index c80fd86..a7e0e91 100644
  #[strum(serialize_all = "camelCase")]
  pub enum MultiAgentMode {
 diff --git a/codex-rs/protocol/src/dynamic_tools.rs b/codex-rs/protocol/src/dynamic_tools.rs
-index 3b96860..175ae0a 100644
+index 3b968605a4..175ae0a6af 100644
 --- a/codex-rs/protocol/src/dynamic_tools.rs
 +++ b/codex-rs/protocol/src/dynamic_tools.rs
 @@ -18,6 +18,8 @@ pub enum DynamicToolSpec {
@@ -9060,7 +9064,7 @@ index 3b96860..175ae0a 100644
      pub name: String,
      pub description: String,
 diff --git a/codex-rs/protocol/src/exec_output.rs b/codex-rs/protocol/src/exec_output.rs
-index 63675fe..a01a9cd 100644
+index 63675fe1d1..a01a9cdcd1 100644
 --- a/codex-rs/protocol/src/exec_output.rs
 +++ b/codex-rs/protocol/src/exec_output.rs
 @@ -7,6 +7,8 @@
@@ -9085,7 +9089,7 @@ index 63675fe..a01a9cd 100644
      // chardetng occasionally reports IBM866 for short strings that only contain Windows-1252 “smart
      // punctuation” bytes (0x80-0x9F) because that range maps to Cyrillic letters in IBM866. When
 diff --git a/codex-rs/protocol/src/items.rs b/codex-rs/protocol/src/items.rs
-index 60a0bee..ed86048 100644
+index 60a0bee495..ed86048715 100644
 --- a/codex-rs/protocol/src/items.rs
 +++ b/codex-rs/protocol/src/items.rs
 @@ -163,6 +163,7 @@ pub struct AsyncUserInputQuestion {
@@ -9115,7 +9119,7 @@ index 60a0bee..ed86048 100644
      pub id: String,
      pub status: String,
 diff --git a/codex-rs/protocol/src/items/display.rs b/codex-rs/protocol/src/items/display.rs
-index 814864d..cbc37ea 100644
+index 814864d1f6..cbc37ea7ec 100644
 --- a/codex-rs/protocol/src/items/display.rs
 +++ b/codex-rs/protocol/src/items/display.rs
 @@ -1,8 +1,8 @@
@@ -9156,7 +9160,7 @@ index 814864d..cbc37ea 100644
  }
  
 diff --git a/codex-rs/protocol/src/models.rs b/codex-rs/protocol/src/models.rs
-index 14a1a00..a5ea3f7 100644
+index 14a1a005a4..a5ea3f70a1 100644
 --- a/codex-rs/protocol/src/models.rs
 +++ b/codex-rs/protocol/src/models.rs
 @@ -2186,6 +2186,8 @@ pub enum LocalShellAction {
@@ -9169,7 +9173,7 @@ index 14a1a00..a5ea3f7 100644
      pub command: Vec<String>,
      pub timeout_ms: Option<u64>,
 diff --git a/codex-rs/protocol/src/openai_models.rs b/codex-rs/protocol/src/openai_models.rs
-index dcee222..4f6cfba 100644
+index dcee222f27..4f6cfba19b 100644
 --- a/codex-rs/protocol/src/openai_models.rs
 +++ b/codex-rs/protocol/src/openai_models.rs
 @@ -11,12 +11,8 @@ use chrono::DateTime;
@@ -9243,7 +9247,7 @@ index dcee222..4f6cfba 100644
          );
      }
 diff --git a/codex-rs/protocol/src/protocol.rs b/codex-rs/protocol/src/protocol.rs
-index 92568b0..5a08769 100644
+index 92568b00d1..5a08769e3a 100644
 --- a/codex-rs/protocol/src/protocol.rs
 +++ b/codex-rs/protocol/src/protocol.rs
 @@ -2422,6 +2422,7 @@ pub struct ModelVerificationEvent {
@@ -9264,7 +9268,7 @@ index 92568b0..5a08769 100644
      }
  
 diff --git a/codex-rs/protocol/src/session_id.rs b/codex-rs/protocol/src/session_id.rs
-index ac22103..6051ecf 100644
+index ac22103d33..6051ecfffb 100644
 --- a/codex-rs/protocol/src/session_id.rs
 +++ b/codex-rs/protocol/src/session_id.rs
 @@ -1,8 +1,8 @@
@@ -9290,7 +9294,7 @@ index ac22103..6051ecf 100644
  
      fn json_schema(generator: &mut SchemaGenerator) -> Schema {
 diff --git a/codex-rs/protocol/src/thread_id.rs b/codex-rs/protocol/src/thread_id.rs
-index 2e0f215..d674e97 100644
+index 2e0f21561b..d674e9792e 100644
 --- a/codex-rs/protocol/src/thread_id.rs
 +++ b/codex-rs/protocol/src/thread_id.rs
 @@ -1,8 +1,8 @@
@@ -9316,7 +9320,7 @@ index 2e0f215..d674e97 100644
  
      fn json_schema(generator: &mut SchemaGenerator) -> Schema {
 diff --git a/codex-rs/realtime-webrtc/tests/common/mod.rs b/codex-rs/realtime-webrtc/tests/common/mod.rs
-index 681b646..321b72e 100644
+index 681b6461c3..321b72e919 100644
 --- a/codex-rs/realtime-webrtc/tests/common/mod.rs
 +++ b/codex-rs/realtime-webrtc/tests/common/mod.rs
 @@ -108,7 +108,7 @@ pub fn package(test: &str) -> Result<Option<PathBuf>> {
@@ -9329,7 +9333,7 @@ index 681b646..321b72e 100644
      if std::env::current_exe()
          .ok()
 diff --git a/codex-rs/responses-api-proxy/Cargo.toml b/codex-rs/responses-api-proxy/Cargo.toml
-index 82a9086..04028d0 100644
+index 82a9086783..04028d07be 100644
 --- a/codex-rs/responses-api-proxy/Cargo.toml
 +++ b/codex-rs/responses-api-proxy/Cargo.toml
 @@ -25,7 +25,7 @@ codex-process-hardening = { workspace = true }
@@ -9342,7 +9346,7 @@ index 82a9086..04028d0 100644
  serde_json = { workspace = true }
  tiny_http = { workspace = true }
 diff --git a/codex-rs/responses-api-proxy/src/main.rs b/codex-rs/responses-api-proxy/src/main.rs
-index c4568d7..748e851 100644
+index c4568d76aa..748e851dbf 100644
 --- a/codex-rs/responses-api-proxy/src/main.rs
 +++ b/codex-rs/responses-api-proxy/src/main.rs
 @@ -1,7 +1,7 @@
@@ -9355,7 +9359,7 @@ index c4568d7..748e851 100644
      codex_process_hardening::pre_main_hardening();
  }
 diff --git a/codex-rs/rmcp-client/Cargo.toml b/codex-rs/rmcp-client/Cargo.toml
-index 5e7f112..7a8cef0 100644
+index 5e7f112cea..7a8cef0e3c 100644
 --- a/codex-rs/rmcp-client/Cargo.toml
 +++ b/codex-rs/rmcp-client/Cargo.toml
 @@ -30,6 +30,7 @@ codex-utils-pty = { workspace = true }
@@ -9376,7 +9380,7 @@ index 5e7f112..7a8cef0 100644
  thiserror = { workspace = true }
  tiny_http = { workspace = true }
 diff --git a/codex-rs/rmcp-client/src/enterprise_oauth_logout_tests.rs b/codex-rs/rmcp-client/src/enterprise_oauth_logout_tests.rs
-index 4f88d27..e95b928 100644
+index 4f88d27028..e95b92875e 100644
 --- a/codex-rs/rmcp-client/src/enterprise_oauth_logout_tests.rs
 +++ b/codex-rs/rmcp-client/src/enterprise_oauth_logout_tests.rs
 @@ -386,7 +386,7 @@ impl CredentialBuilderApi for FileKeyring {
@@ -9389,7 +9393,7 @@ index 4f88d27..e95b928 100644
      }
  
 diff --git a/codex-rs/rmcp-client/src/oauth.rs b/codex-rs/rmcp-client/src/oauth.rs
-index 090ccf4..e4ed308 100644
+index 090ccf4ea4..e4ed308a0d 100644
 --- a/codex-rs/rmcp-client/src/oauth.rs
 +++ b/codex-rs/rmcp-client/src/oauth.rs
 @@ -1238,7 +1238,7 @@ fn compute_secret_name(server_name: &str, server_url: &str) -> Result<SecretName
@@ -9411,7 +9415,7 @@ index 090ccf4..e4ed308 100644
      Ok(truncated.to_string())
  }
 diff --git a/codex-rs/rmcp-client/src/oauth/enterprise_generation.rs b/codex-rs/rmcp-client/src/oauth/enterprise_generation.rs
-index f8c7f1a..f3ff0be 100644
+index f8c7f1ad1a..f3ff0bef6f 100644
 --- a/codex-rs/rmcp-client/src/oauth/enterprise_generation.rs
 +++ b/codex-rs/rmcp-client/src/oauth/enterprise_generation.rs
 @@ -41,7 +41,7 @@ impl EnterpriseOAuthGenerationFile {
@@ -9424,7 +9428,7 @@ index f8c7f1a..f3ff0be 100644
          let mut options = OpenOptions::new();
          options.read(true).write(true).create(true).truncate(false);
 diff --git a/codex-rs/rmcp-client/src/oauth/refresh_lock.rs b/codex-rs/rmcp-client/src/oauth/refresh_lock.rs
-index 1e0e8b2..da4a880 100644
+index 1e0e8b2401..da4a880dee 100644
 --- a/codex-rs/rmcp-client/src/oauth/refresh_lock.rs
 +++ b/codex-rs/rmcp-client/src/oauth/refresh_lock.rs
 @@ -51,7 +51,7 @@ impl RefreshCredentialLock {
@@ -9437,7 +9441,7 @@ index 1e0e8b2..da4a880 100644
              fs::create_dir_all(parent)?;
          }
 diff --git a/codex-rs/rollout-trace/Cargo.toml b/codex-rs/rollout-trace/Cargo.toml
-index 1aed025..749c56a 100644
+index 1aed025c25..749c56abfe 100644
 --- a/codex-rs/rollout-trace/Cargo.toml
 +++ b/codex-rs/rollout-trace/Cargo.toml
 @@ -17,6 +17,7 @@ anyhow = { workspace = true }
@@ -9449,7 +9453,7 @@ index 1aed025..749c56a 100644
  serde = { workspace = true, features = ["derive"] }
  serde_json = { workspace = true, features = ["raw_value"] }
 diff --git a/codex-rs/rollout-trace/src/capture_tests.rs b/codex-rs/rollout-trace/src/capture_tests.rs
-index 1aa0425..864d93d 100644
+index 1aa0425e92..864d93dd13 100644
 --- a/codex-rs/rollout-trace/src/capture_tests.rs
 +++ b/codex-rs/rollout-trace/src/capture_tests.rs
 @@ -112,7 +112,7 @@ fn compressed_budget_admits_small_later_events_after_an_omission() -> Result<()>
@@ -9462,7 +9466,7 @@ index 1aa0425..864d93d 100644
      let omitted = writer.write_json_payload(RawPayloadKind::ProtocolEvent, &noisy)?;
      assert_eq!(
 diff --git a/codex-rs/rollout-trace/src/reducer/conversation/normalize.rs b/codex-rs/rollout-trace/src/reducer/conversation/normalize.rs
-index f8675cb..6e6798f 100644
+index f8675cb298..6e6798fbee 100644
 --- a/codex-rs/rollout-trace/src/reducer/conversation/normalize.rs
 +++ b/codex-rs/rollout-trace/src/reducer/conversation/normalize.rs
 @@ -180,7 +180,8 @@ pub(super) fn normalize_model_item(
@@ -9495,7 +9499,7 @@ index f8675cb..6e6798f 100644
              }
          }
 diff --git a/codex-rs/runtime-agent-instance/src/runtime.rs b/codex-rs/runtime-agent-instance/src/runtime.rs
-index 0a1562c..5ba332e 100644
+index 0a1562cab1..5ba332e48e 100644
 --- a/codex-rs/runtime-agent-instance/src/runtime.rs
 +++ b/codex-rs/runtime-agent-instance/src/runtime.rs
 @@ -10,8 +10,8 @@ use codex_agent_identity::encode_ssh_ed25519_public_key;
@@ -9519,7 +9523,7 @@ index 0a1562c..5ba332e 100644
              .map_err(|_| io::Error::other("failed to generate runtime signing key"))?;
          let signing_key = SigningKey::from_bytes(&seed);
 diff --git a/codex-rs/secrets/Cargo.toml b/codex-rs/secrets/Cargo.toml
-index 2a294ee..c2c02eb 100644
+index 2a294ee391..c2c02eb00e 100644
 --- a/codex-rs/secrets/Cargo.toml
 +++ b/codex-rs/secrets/Cargo.toml
 @@ -13,6 +13,7 @@ anyhow = { workspace = true }
@@ -9531,7 +9535,7 @@ index 2a294ee..c2c02eb 100644
  regex = { workspace = true }
  schemars = { workspace = true }
 diff --git a/codex-rs/secrets/src/lib.rs b/codex-rs/secrets/src/lib.rs
-index 9ef92a0..dda637f 100644
+index 9ef92a03e6..dda637f934 100644
 --- a/codex-rs/secrets/src/lib.rs
 +++ b/codex-rs/secrets/src/lib.rs
 @@ -175,7 +175,7 @@ pub fn environment_id_from_cwd(cwd: &Path) -> String {
@@ -9562,7 +9566,7 @@ index 9ef92a0..dda637f 100644
          assert_eq!(env_id, format!("cwd-{short}"));
      }
 diff --git a/codex-rs/secrets/src/local.rs b/codex-rs/secrets/src/local.rs
-index 3827838..a1f7b24 100644
+index 38278386e8..a1f7b2405b 100644
 --- a/codex-rs/secrets/src/local.rs
 +++ b/codex-rs/secrets/src/local.rs
 @@ -22,8 +22,8 @@ use anyhow::Result;
@@ -9586,7 +9590,7 @@ index 3827838..a1f7b24 100644
          .context("failed to generate random secrets key")?;
      // Base64 keeps the keyring payload ASCII-safe without reducing entropy.
 diff --git a/codex-rs/shell-command/src/command_safety/powershell_tree_sitter.rs b/codex-rs/shell-command/src/command_safety/powershell_tree_sitter.rs
-index a904e92..6b68e2a 100644
+index a904e9249d..6b68e2a775 100644
 --- a/codex-rs/shell-command/src/command_safety/powershell_tree_sitter.rs
 +++ b/codex-rs/shell-command/src/command_safety/powershell_tree_sitter.rs
 @@ -93,7 +93,10 @@ fn collect_command_nodes<'tree>(root: Node<'tree>, commands: &mut Vec<Node<'tree
@@ -9602,7 +9606,7 @@ index a904e92..6b68e2a 100644
              }
          }
 diff --git a/codex-rs/shell-command/src/shell_snapshot_literals.rs b/codex-rs/shell-command/src/shell_snapshot_literals.rs
-index 6985a34..1a6ca14 100644
+index 6985a34d3b..1a6ca1473d 100644
 --- a/codex-rs/shell-command/src/shell_snapshot_literals.rs
 +++ b/codex-rs/shell-command/src/shell_snapshot_literals.rs
 @@ -306,9 +306,9 @@ fn literal_words_with_quoting(
@@ -9628,7 +9632,7 @@ index 6985a34..1a6ca14 100644
                  } else if !literal.is_empty() {
                      words.push(String::from_utf8_lossy(&literal).into_owned());
 diff --git a/codex-rs/skills/Cargo.toml b/codex-rs/skills/Cargo.toml
-index 7342975..6c3f5c5 100644
+index 7342975aae..6c3f5c5112 100644
 --- a/codex-rs/skills/Cargo.toml
 +++ b/codex-rs/skills/Cargo.toml
 @@ -20,7 +20,7 @@ codex-utils-absolute-path = { workspace = true }
@@ -9641,7 +9645,7 @@ index 7342975..6c3f5c5 100644
  thiserror = { workspace = true }
  tracing = { workspace = true }
 diff --git a/codex-rs/skills/src/metadata.rs b/codex-rs/skills/src/metadata.rs
-index bb377e1..d5e8a2d 100644
+index bb377e1773..d5e8a2d2bd 100644
 --- a/codex-rs/skills/src/metadata.rs
 +++ b/codex-rs/skills/src/metadata.rs
 @@ -24,8 +24,8 @@ pub struct ParsedSkillMetadata {
@@ -9656,7 +9660,7 @@ index bb377e1..d5e8a2d 100644
          interface: parsed.interface,
          dependencies: resolve_dependencies(parsed.dependencies),
 diff --git a/codex-rs/skills/src/parser.rs b/codex-rs/skills/src/parser.rs
-index aef295c..82953db 100644
+index aef295cd03..82953db09a 100644
 --- a/codex-rs/skills/src/parser.rs
 +++ b/codex-rs/skills/src/parser.rs
 @@ -33,7 +33,7 @@ pub enum SkillParseError {
@@ -9695,7 +9699,7 @@ index aef295c..82953db 100644
              repaired_lines.push(line.to_string());
              continue;
 diff --git a/codex-rs/thread-store/src/local/thread_history/search.rs b/codex-rs/thread-store/src/local/thread_history/search.rs
-index 5836a44..87df477 100644
+index 5836a44c0f..87df4779c7 100644
 --- a/codex-rs/thread-store/src/local/thread_history/search.rs
 +++ b/codex-rs/thread-store/src/local/thread_history/search.rs
 @@ -410,13 +410,15 @@ fn markdown_to_search_text(markdown: &str) -> String {
@@ -9730,7 +9734,7 @@ index 5836a44..87df477 100644
              | Event::FootnoteReference(_)
              | Event::TaskListMarker(_) => {}
 diff --git a/codex-rs/tui/Cargo.toml b/codex-rs/tui/Cargo.toml
-index 5384ad8..c1437aa 100644
+index 5384ad89bb..c1437aa789 100644
 --- a/codex-rs/tui/Cargo.toml
 +++ b/codex-rs/tui/Cargo.toml
 @@ -91,6 +91,7 @@ derive_more = { workspace = true, features = ["debug", "is_variant"] }
@@ -9751,7 +9755,7 @@ index 5384ad8..c1437aa 100644
  [target.'cfg(windows)'.dependencies]
  clipboard-win = "5.4.3"
 diff --git a/codex-rs/tui/src/bottom_pane/effort_ignition.rs b/codex-rs/tui/src/bottom_pane/effort_ignition.rs
-index 56658fc..66536ce 100644
+index 56658fcaf9..66536ce920 100644
 --- a/codex-rs/tui/src/bottom_pane/effort_ignition.rs
 +++ b/codex-rs/tui/src/bottom_pane/effort_ignition.rs
 @@ -15,7 +15,7 @@ use std::time::Duration;
@@ -9764,7 +9768,7 @@ index 56658fc..66536ce 100644
  use ratatui::layout::Rect;
  use ratatui::style::Color;
 diff --git a/codex-rs/tui/src/chatwidget/statusline_contract_tests.rs b/codex-rs/tui/src/chatwidget/statusline_contract_tests.rs
-index fb90a65..fb2dedc 100644
+index fb90a6536d..fb2dedcdcc 100644
 --- a/codex-rs/tui/src/chatwidget/statusline_contract_tests.rs
 +++ b/codex-rs/tui/src/chatwidget/statusline_contract_tests.rs
 @@ -52,8 +52,9 @@ fn statusline_typescript_contract_matches_the_bundled_reference() -> color_eyre:
@@ -9789,7 +9793,7 @@ index fb90a65..fb2dedc 100644
          "export type ThemeColor = Extract<Color, \"primary\" | \"surface\" | \"accent\">;\n\
           export type AnsiColor = Exclude<Color, ThemeColor | StatusColor | HexRgb>;\n",
 diff --git a/codex-rs/tui/src/custom_terminal/tests/cursor_tests.rs b/codex-rs/tui/src/custom_terminal/tests/cursor_tests.rs
-index 3f8bde0..e6a4d05 100644
+index 3f8bde03f9..e6a4d0528c 100644
 --- a/codex-rs/tui/src/custom_terminal/tests/cursor_tests.rs
 +++ b/codex-rs/tui/src/custom_terminal/tests/cursor_tests.rs
 @@ -11,8 +11,11 @@ fn terminal_draw_keeps_intermediate_cursor_positions_hidden() {
@@ -9835,7 +9839,7 @@ index 3f8bde0..e6a4d05 100644
          terminal.backend_mut().output.clear();
          terminal
 diff --git a/codex-rs/tui/src/inline_visualization.rs b/codex-rs/tui/src/inline_visualization.rs
-index 143ec23..69a5467 100644
+index 143ec233fb..69a54677e1 100644
 --- a/codex-rs/tui/src/inline_visualization.rs
 +++ b/codex-rs/tui/src/inline_visualization.rs
 @@ -11,7 +11,7 @@ use pulldown_cmark::Options;
@@ -9848,7 +9852,7 @@ index 143ec23..69a5467 100644
  use std::collections::HashMap;
  use std::fs;
 diff --git a/codex-rs/tui/src/markdown.rs b/codex-rs/tui/src/markdown.rs
-index 41d0aef..58c841f 100644
+index 41d0aefd18..58c841fbc5 100644
 --- a/codex-rs/tui/src/markdown.rs
 +++ b/codex-rs/tui/src/markdown.rs
 @@ -220,13 +220,13 @@ pub(crate) fn extract_copy_targets(markdown_source: &str) -> Vec<CopyTarget> {
@@ -9867,15 +9871,37 @@ index 41d0aef..58c841f 100644
                  quote_depth = quote_depth.saturating_sub(1);
                  if quote_depth == 0 {
                      quote = None;
+diff --git a/codex-rs/tui/src/markdown_copy/block.rs b/codex-rs/tui/src/markdown_copy/block.rs
+index 704e7f5cd1..4b070ea802 100644
+--- a/codex-rs/tui/src/markdown_copy/block.rs
++++ b/codex-rs/tui/src/markdown_copy/block.rs
+@@ -54,7 +54,7 @@ impl Stack {
+         Some(match tag {
+             Tag::Paragraph => Kind::Paragraph,
+             Tag::Heading { level, .. } => Kind::Heading(*level),
+-            Tag::BlockQuote => Kind::Quote,
++            Tag::BlockQuote(_) => Kind::Quote,
+             Tag::CodeBlock(_) => Kind::Code,
+             Tag::List(_) => Kind::List,
+             Tag::Item => Kind::Item,
+@@ -79,7 +79,7 @@ impl Stack {
+             tag,
+             TagEnd::Paragraph
+                 | TagEnd::Heading(_)
+-                | TagEnd::BlockQuote
++                | TagEnd::BlockQuote(_)
+                 | TagEnd::CodeBlock
+                 | TagEnd::List(_)
+                 | TagEnd::Item
 diff --git a/codex-rs/tui/src/markdown_render.rs b/codex-rs/tui/src/markdown_render.rs
-index 4d3013f..0834cd6 100644
+index 4d3013f86d..95a5725770 100644
 --- a/codex-rs/tui/src/markdown_render.rs
 +++ b/codex-rs/tui/src/markdown_render.rs
 @@ -716,6 +716,7 @@ impl<'a, 'policy> Writer<'a, 'policy> {
              }
              Event::Html(html) => self.html(html, /*inline*/ false),
              Event::InlineHtml(html) => self.html(html, /*inline*/ true),
-+            Event::InlineMath(text) | Event::DisplayMath(text) => self.text(text),
++            Event::InlineMath(text) | Event::DisplayMath(text) => self.text(text, range.start),
              Event::FootnoteReference(_) => {}
              Event::TaskListMarker(checked) => {
                  // The parser can emit a recovered empty item's marker in a later paragraph.
@@ -9930,7 +9956,7 @@ index 4d3013f..0834cd6 100644
      }
  
 diff --git a/codex-rs/tui/src/markdown_render/math.rs b/codex-rs/tui/src/markdown_render/math.rs
-index d856603..8ec43a5 100644
+index d8566032eb..8ec43a576d 100644
 --- a/codex-rs/tui/src/markdown_render/math.rs
 +++ b/codex-rs/tui/src/markdown_render/math.rs
 @@ -43,7 +43,7 @@ impl<'a> MathMarkdown<'a> {
@@ -9943,7 +9969,7 @@ index d856603..8ec43a5 100644
              }
              matches!(
 diff --git a/codex-rs/tui/src/pets/model.rs b/codex-rs/tui/src/pets/model.rs
-index 5066a82..9f8113f 100644
+index 5066a82463..9f8113febd 100644
 --- a/codex-rs/tui/src/pets/model.rs
 +++ b/codex-rs/tui/src/pets/model.rs
 @@ -102,9 +102,9 @@ impl Pet {
@@ -9959,7 +9985,7 @@ index 5066a82..9f8113f 100644
          ))
      }
 diff --git a/codex-rs/tui/src/session_lock/linux.rs b/codex-rs/tui/src/session_lock/linux.rs
-index 7bb5522..8facbe3 100644
+index 7bb552287b..8facbe3812 100644
 --- a/codex-rs/tui/src/session_lock/linux.rs
 +++ b/codex-rs/tui/src/session_lock/linux.rs
 @@ -7,8 +7,8 @@
@@ -10001,7 +10027,7 @@ index 7bb5522..8facbe3 100644
          .build()
          .await
 diff --git a/codex-rs/tui/src/status/remote_connection.rs b/codex-rs/tui/src/status/remote_connection.rs
-index 1aa1a29..1a4c21c 100644
+index 80b02cdfd7..3d91798e86 100644
 --- a/codex-rs/tui/src/status/remote_connection.rs
 +++ b/codex-rs/tui/src/status/remote_connection.rs
 @@ -161,7 +161,10 @@ pub(crate) fn server_version_notice_key(
@@ -10017,7 +10043,7 @@ index 1aa1a29..1a4c21c 100644
  
  pub(crate) fn pending_server_version_notice(
 diff --git a/codex-rs/tui/src/system_motion.rs b/codex-rs/tui/src/system_motion.rs
-index b11c643..48647b2 100644
+index b11c643320..48647b2f1d 100644
 --- a/codex-rs/tui/src/system_motion.rs
 +++ b/codex-rs/tui/src/system_motion.rs
 @@ -60,7 +60,7 @@ async fn detect() -> Option<MotionMode> {
@@ -10030,7 +10056,7 @@ index b11c643..48647b2 100644
              .await
              .ok()?;
 diff --git a/codex-rs/tui/src/test_backend.rs b/codex-rs/tui/src/test_backend.rs
-index d7280f6..ee334ac 100644
+index d7280f691c..ee334acbb8 100644
 --- a/codex-rs/tui/src/test_backend.rs
 +++ b/codex-rs/tui/src/test_backend.rs
 @@ -1,6 +1,7 @@
@@ -10077,7 +10103,7 @@ index d7280f6..ee334ac 100644
              pixels: Size {
                  width: 640,
 diff --git a/codex-rs/tui/src/tooltips.rs b/codex-rs/tui/src/tooltips.rs
-index 83491b2..0777953 100644
+index 83491b27d7..07779533aa 100644
 --- a/codex-rs/tui/src/tooltips.rs
 +++ b/codex-rs/tui/src/tooltips.rs
 @@ -5,7 +5,7 @@ use codex_config::types::TuiKeymap;
@@ -10108,7 +10134,7 @@ index 83491b2..0777953 100644
      // with defaults, or cache shortcut text across /keymap edits.
      let keymap = RuntimeKeymap::from_config(keymap).ok();
 diff --git a/codex-rs/tui/src/transcript_view/copy_mode.rs b/codex-rs/tui/src/transcript_view/copy_mode.rs
-index 0f6a4c0..6331eba 100644
+index 0f6a4c0f94..6331eba8cf 100644
 --- a/codex-rs/tui/src/transcript_view/copy_mode.rs
 +++ b/codex-rs/tui/src/transcript_view/copy_mode.rs
 @@ -167,14 +167,14 @@ impl TranscriptView {
@@ -10147,7 +10173,7 @@ index 0f6a4c0..6331eba 100644
                  code = Some((range.start..range.start, String::new(), kind));
              }
 diff --git a/codex-rs/tui/src/tui/alternate_screen_tests.rs b/codex-rs/tui/src/tui/alternate_screen_tests.rs
-index 45ecb83..458707e 100644
+index 45ecb839f5..458707e354 100644
 --- a/codex-rs/tui/src/tui/alternate_screen_tests.rs
 +++ b/codex-rs/tui/src/tui/alternate_screen_tests.rs
 @@ -21,9 +21,7 @@ fn refreshed_mouse_policy_applies_to_fullscreen_and_overlays() {
@@ -10228,7 +10254,7 @@ index 45ecb83..458707e 100644
      terminal.process(&writer.output);
      assert_eq!(
 diff --git a/codex-rs/tui/src/tui/inline_image_history_tests.rs b/codex-rs/tui/src/tui/inline_image_history_tests.rs
-index 6137eb6..2eb35fc 100644
+index 6137eb6fd9..2eb35fcec1 100644
 --- a/codex-rs/tui/src/tui/inline_image_history_tests.rs
 +++ b/codex-rs/tui/src/tui/inline_image_history_tests.rs
 @@ -118,7 +118,9 @@ fn inline_history_erases_preview_before_scrolling_and_preserves_draft() {
@@ -10243,7 +10269,7 @@ index 6137eb6..2eb35fc 100644
      parser.process(output);
      let contents = parser.screen().contents();
 diff --git a/codex-rs/tui/src/tui/owned_screen_tests.rs b/codex-rs/tui/src/tui/owned_screen_tests.rs
-index f1bb976..34ee52a 100644
+index f1bb976429..34ee52ae92 100644
 --- a/codex-rs/tui/src/tui/owned_screen_tests.rs
 +++ b/codex-rs/tui/src/tui/owned_screen_tests.rs
 @@ -33,9 +33,7 @@ fn owned_screen_preserves_inline_viewport_across_overlay_handoff_and_resume() {
@@ -10258,7 +10284,7 @@ index f1bb976..34ee52a 100644
      assert_eq!(
          (
 diff --git a/codex-rs/tui/src/tui/windows_console_tests.rs b/codex-rs/tui/src/tui/windows_console_tests.rs
-index 4bfa40b..6c54f71 100644
+index 4bfa40bb18..6c54f7144e 100644
 --- a/codex-rs/tui/src/tui/windows_console_tests.rs
 +++ b/codex-rs/tui/src/tui/windows_console_tests.rs
 @@ -114,7 +114,9 @@ fn mouse_capture_restores_console_mode_and_encoding() {
@@ -10273,7 +10299,7 @@ index 4bfa40b..6c54f71 100644
  
      screen
 diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
-index d20a479..d634689 100644
+index d20a479eb3..d634689345 100644
 --- a/codex-rs/tui/tests/suite/focus_palette.rs
 +++ b/codex-rs/tui/tests/suite/focus_palette.rs
 @@ -497,7 +497,9 @@ impl PtyCodex {
@@ -10288,7 +10314,7 @@ index d20a479..d634689 100644
              output: Vec::new(),
              cursor_answered: false,
 diff --git a/codex-rs/user-verification/Cargo.toml b/codex-rs/user-verification/Cargo.toml
-index 50aa510..f1e524e 100644
+index 50aa510964..f1e524e6ce 100644
 --- a/codex-rs/user-verification/Cargo.toml
 +++ b/codex-rs/user-verification/Cargo.toml
 @@ -9,7 +9,7 @@ workspace = true
@@ -10310,7 +10336,7 @@ index 50aa510..f1e524e 100644
  tempfile = { workspace = true }
  
 diff --git a/codex-rs/user-verification/src/credential_tests.rs b/codex-rs/user-verification/src/credential_tests.rs
-index 4aa3326..2126046 100644
+index 4aa3326366..2126046380 100644
 --- a/codex-rs/user-verification/src/credential_tests.rs
 +++ b/codex-rs/user-verification/src/credential_tests.rs
 @@ -14,7 +14,7 @@ fn exported_spki_verifies_the_exact_challenge_signature() {
@@ -10323,7 +10349,7 @@ index 4aa3326..2126046 100644
      )
      .expect("encode public key");
 diff --git a/codex-rs/utils/cached-str/src/lib.rs b/codex-rs/utils/cached-str/src/lib.rs
-index 3730724..a000bde 100644
+index 3730724d6a..a000bdee57 100644
 --- a/codex-rs/utils/cached-str/src/lib.rs
 +++ b/codex-rs/utils/cached-str/src/lib.rs
 @@ -8,6 +8,7 @@ use std::borrow::Cow;
@@ -10370,7 +10396,7 @@ index 3730724..a000bde 100644
  }
  
 diff --git a/codex-rs/utils/path-uri/src/api_path_string.rs b/codex-rs/utils/path-uri/src/api_path_string.rs
-index 21d6f1b..e161673 100644
+index 21d6f1b356..e161673f59 100644
 --- a/codex-rs/utils/path-uri/src/api_path_string.rs
 +++ b/codex-rs/utils/path-uri/src/api_path_string.rs
 @@ -319,11 +319,11 @@ impl Serialize for LegacyAppPathString {
@@ -10389,7 +10415,7 @@ index 21d6f1b..e161673 100644
      }
  }
 diff --git a/codex-rs/utils/path-uri/src/lib.rs b/codex-rs/utils/path-uri/src/lib.rs
-index 200d482..032ae8a 100644
+index 200d4822cf..032ae8aa49 100644
 --- a/codex-rs/utils/path-uri/src/lib.rs
 +++ b/codex-rs/utils/path-uri/src/lib.rs
 @@ -694,11 +694,11 @@ impl Serialize for PathUri {
@@ -10408,7 +10434,7 @@ index 200d482..032ae8a 100644
      }
  }
 diff --git a/codex-rs/utils/pty/src/spawn_helper_tests.rs b/codex-rs/utils/pty/src/spawn_helper_tests.rs
-index c35e6b1..043abf3 100644
+index c35e6b1894..043abf31b5 100644
 --- a/codex-rs/utils/pty/src/spawn_helper_tests.rs
 +++ b/codex-rs/utils/pty/src/spawn_helper_tests.rs
 @@ -19,7 +19,7 @@ use crate::spawn_pipe_process_no_stdin;
@@ -10433,7 +10459,7 @@ index c35e6b1..043abf3 100644
      let stopped = tokio::time::timeout(Duration::from_secs(5), child.readable()).await;
      drop(cleanup);
 diff --git a/codex-rs/utils/pty/src/unix_io.rs b/codex-rs/utils/pty/src/unix_io.rs
-index 315c2b6..536e8a9 100644
+index 315c2b656a..536e8a95df 100644
 --- a/codex-rs/utils/pty/src/unix_io.rs
 +++ b/codex-rs/utils/pty/src/unix_io.rs
 @@ -35,8 +35,12 @@ impl PtyIo {
@@ -10452,7 +10478,7 @@ index 315c2b6..536e8a9 100644
      }
  
 diff --git a/codex-rs/utils/redacted-string/src/lib.rs b/codex-rs/utils/redacted-string/src/lib.rs
-index 0ec6e56..a9aba71 100644
+index 0ec6e56130..a9aba718bc 100644
 --- a/codex-rs/utils/redacted-string/src/lib.rs
 +++ b/codex-rs/utils/redacted-string/src/lib.rs
 @@ -9,6 +9,8 @@ use std::ops::DerefMut;
@@ -10465,7 +10491,7 @@ index 0ec6e56..a9aba71 100644
  
  impl RedactedString {
 diff --git a/codex-rs/utils/sleep-inhibitor/Cargo.toml b/codex-rs/utils/sleep-inhibitor/Cargo.toml
-index 14ab4d6..9328f34 100644
+index 14ab4d675e..9328f3474a 100644
 --- a/codex-rs/utils/sleep-inhibitor/Cargo.toml
 +++ b/codex-rs/utils/sleep-inhibitor/Cargo.toml
 @@ -11,7 +11,7 @@ workspace = true
@@ -10478,7 +10504,7 @@ index 14ab4d6..9328f34 100644
  [target.'cfg(target_os = "linux")'.dependencies]
  libc = { workspace = true }
 diff --git a/codex-rs/voice-host/Cargo.toml b/codex-rs/voice-host/Cargo.toml
-index 6ce04e3..57a40a3 100644
+index 6ce04e3de9..57a40a3021 100644
 --- a/codex-rs/voice-host/Cargo.toml
 +++ b/codex-rs/voice-host/Cargo.toml
 @@ -22,11 +22,11 @@ workspace = true
@@ -10506,7 +10532,7 @@ index 6ce04e3..57a40a3 100644
  [dev-dependencies]
  anyhow = { workspace = true }
 diff --git a/codex-rs/voice-host/src/audio_track.rs b/codex-rs/voice-host/src/audio_track.rs
-index 05a6f01..587a19b 100644
+index 05a6f01aec..587a19b511 100644
 --- a/codex-rs/voice-host/src/audio_track.rs
 +++ b/codex-rs/voice-host/src/audio_track.rs
 @@ -51,21 +51,24 @@ impl AudioTrack {
@@ -10567,7 +10593,7 @@ index 05a6f01..587a19b 100644
                      &[],
                  )
 diff --git a/codex-rs/voice-host/src/incoming.rs b/codex-rs/voice-host/src/incoming.rs
-index 89c46d1..78a94fb 100644
+index 89c46d1fff..78a94fbde5 100644
 --- a/codex-rs/voice-host/src/incoming.rs
 +++ b/codex-rs/voice-host/src/incoming.rs
 @@ -2,6 +2,7 @@
@@ -10662,7 +10688,7 @@ index 89c46d1..78a94fb 100644
  
  #[cfg(test)]
 diff --git a/codex-rs/voice-host/src/incoming_tests.rs b/codex-rs/voice-host/src/incoming_tests.rs
-index 70d6048..fd99291 100644
+index 70d6048e21..fd99291cbc 100644
 --- a/codex-rs/voice-host/src/incoming_tests.rs
 +++ b/codex-rs/voice-host/src/incoming_tests.rs
 @@ -21,7 +21,8 @@ fn packet(size: usize, at: Instant) -> TaggedPacket {
@@ -10694,7 +10720,7 @@ index 70d6048..fd99291 100644
              packet.header.payload_type = 96;
          }
 diff --git a/codex-rs/voice-host/src/playout_tests.rs b/codex-rs/voice-host/src/playout_tests.rs
-index f340cd6..863a3b4 100644
+index f340cd6b24..863a3b47a6 100644
 --- a/codex-rs/voice-host/src/playout_tests.rs
 +++ b/codex-rs/voice-host/src/playout_tests.rs
 @@ -108,7 +108,8 @@ fn jitter_buffer_preserves_packets_delivered_in_a_burst() {
@@ -10718,7 +10744,7 @@ index f340cd6..863a3b4 100644
                  .unwrap();
              let mut packet = incoming.take().unwrap().unwrap();
 diff --git a/codex-rs/voice-host/src/transport.rs b/codex-rs/voice-host/src/transport.rs
-index e376909..ea0213e 100644
+index e3769093a2..ea0213e835 100644
 --- a/codex-rs/voice-host/src/transport.rs
 +++ b/codex-rs/voice-host/src/transport.rs
 @@ -88,11 +88,16 @@ impl Transport {
@@ -10759,7 +10785,7 @@ index e376909..ea0213e 100644
              }
              sender.send_replace(false);
 diff --git a/codex-rs/voice-host/src/transport_tests.rs b/codex-rs/voice-host/src/transport_tests.rs
-index 3646959..52e05bd 100644
+index 3646959820..52e05bdb32 100644
 --- a/codex-rs/voice-host/src/transport_tests.rs
 +++ b/codex-rs/voice-host/src/transport_tests.rs
 @@ -53,8 +53,9 @@ async fn check_negotiation(runtime: Arc<dyn webrtc::runtime::Runtime>) {
@@ -10775,7 +10801,7 @@ index 3646959..52e05bd 100644
              let builder = PeerConnectionBuilder::new()
                  .with_media_engine(media)
 diff --git a/codex-rs/voice-host/tests/installed_client.rs b/codex-rs/voice-host/tests/installed_client.rs
-index ed1d2d8..dcd78ae 100644
+index ed1d2d8d32..dcd78aebcd 100644
 --- a/codex-rs/voice-host/tests/installed_client.rs
 +++ b/codex-rs/voice-host/tests/installed_client.rs
 @@ -31,7 +31,7 @@ use webrtc::peer_connection::RTCIceConnectionState;
@@ -10798,7 +10824,7 @@ index ed1d2d8..dcd78ae 100644
              media.register_default_codecs()?;
              let builder = PeerConnectionBuilder::new()
 diff --git a/codex-rs/websocket-auth/src/auth_tests.rs b/codex-rs/websocket-auth/src/auth_tests.rs
-index b78e87f..bd2e5f0 100644
+index b78e87f3ab..bd2e5f0326 100644
 --- a/codex-rs/websocket-auth/src/auth_tests.rs
 +++ b/codex-rs/websocket-auth/src/auth_tests.rs
 @@ -2,6 +2,7 @@ use super::*;
@@ -10810,7 +10836,7 @@ index b78e87f..bd2e5f0 100644
  use http::HeaderValue;
  use pretty_assertions::assert_eq;
 diff --git a/codex-rs/windows-sandbox-rs/Cargo.toml b/codex-rs/windows-sandbox-rs/Cargo.toml
-index 397b8f3..c3c52c2 100644
+index 397b8f3fc9..c3c52c2c64 100644
 --- a/codex-rs/windows-sandbox-rs/Cargo.toml
 +++ b/codex-rs/windows-sandbox-rs/Cargo.toml
 @@ -44,12 +44,6 @@ serde_json = "1.0"
@@ -10850,7 +10876,7 @@ index 397b8f3..c3c52c2 100644
  [target.'cfg(windows)'.dependencies.windows-sys]
  features = [
 diff --git a/codex-rs/windows-sandbox-rs/src/cap.rs b/codex-rs/windows-sandbox-rs/src/cap.rs
-index 41b33b6..9b0d404 100644
+index 41b33b63fd..9b0d404950 100644
 --- a/codex-rs/windows-sandbox-rs/src/cap.rs
 +++ b/codex-rs/windows-sandbox-rs/src/cap.rs
 @@ -2,8 +2,7 @@ use crate::path_normalization::canonical_path_key;
@@ -10873,7 +10899,7 @@ index 41b33b6..9b0d404 100644
      let b = rng.next_u32();
      let c = rng.next_u32();
 diff --git a/codex-rs/windows-sandbox-rs/src/desktop.rs b/codex-rs/windows-sandbox-rs/src/desktop.rs
-index 815d135..7fddf01 100644
+index 815d135b22..7fddf01ccd 100644
 --- a/codex-rs/windows-sandbox-rs/src/desktop.rs
 +++ b/codex-rs/windows-sandbox-rs/src/desktop.rs
 @@ -18,8 +18,7 @@ use crate::winutil::sid_bytes_from_string;
@@ -10909,7 +10935,7 @@ index 815d135..7fddf01 100644
          let handle = unsafe {
              CreateDesktopW(
 diff --git a/codex-rs/windows-sandbox-rs/src/desktop_tests.rs b/codex-rs/windows-sandbox-rs/src/desktop_tests.rs
-index 00d5160..074102f 100644
+index 00d516058f..074102f4c4 100644
 --- a/codex-rs/windows-sandbox-rs/src/desktop_tests.rs
 +++ b/codex-rs/windows-sandbox-rs/src/desktop_tests.rs
 @@ -12,8 +12,7 @@ use codex_protocol::models::PermissionProfile;
@@ -10932,7 +10958,7 @@ index 00d5160..074102f 100644
      assert!(LaunchDesktop::open_private(&name).is_err());
  }
 diff --git a/codex-rs/windows-sandbox-rs/src/elevated/runner_pipe.rs b/codex-rs/windows-sandbox-rs/src/elevated/runner_pipe.rs
-index b7cd5b2..0d127aa 100644
+index b7cd5b2416..0d127aa89e 100644
 --- a/codex-rs/windows-sandbox-rs/src/elevated/runner_pipe.rs
 +++ b/codex-rs/windows-sandbox-rs/src/elevated/runner_pipe.rs
 @@ -11,8 +11,7 @@ use crate::helper_materialization::resolve_command_runner;
@@ -10957,7 +10983,7 @@ index b7cd5b2..0d127aa 100644
      (format!("{base}-in"), format!("{base}-out"))
  }
 diff --git a/codex-rs/windows-sandbox-rs/src/file_write.rs b/codex-rs/windows-sandbox-rs/src/file_write.rs
-index e0c5b3c..8a39b92 100644
+index e0c5b3cb09..8a39b92cc2 100644
 --- a/codex-rs/windows-sandbox-rs/src/file_write.rs
 +++ b/codex-rs/windows-sandbox-rs/src/file_write.rs
 @@ -3,7 +3,7 @@
@@ -10979,7 +11005,7 @@ index e0c5b3c..8a39b92 100644
          .context("generate sandbox output name")?;
      let id = u64::from_le_bytes(random);
 diff --git a/codex-rs/windows-sandbox-rs/src/no_reparse_dir.rs b/codex-rs/windows-sandbox-rs/src/no_reparse_dir.rs
-index 0abb616..698b046 100644
+index 0abb616fac..698b0462d6 100644
 --- a/codex-rs/windows-sandbox-rs/src/no_reparse_dir.rs
 +++ b/codex-rs/windows-sandbox-rs/src/no_reparse_dir.rs
 @@ -6,7 +6,7 @@ use anyhow::Context;
@@ -11001,7 +11027,7 @@ index 0abb616..698b046 100644
          .context("generate sandbox directory guard name")?;
      let guard_id = u64::from_le_bytes(random);
 diff --git a/codex-rs/windows-sandbox-rs/src/setup_provisioning.rs b/codex-rs/windows-sandbox-rs/src/setup_provisioning.rs
-index 74b398a..1f1bd33 100644
+index 74b398ab89..1f1bd33bd2 100644
 --- a/codex-rs/windows-sandbox-rs/src/setup_provisioning.rs
 +++ b/codex-rs/windows-sandbox-rs/src/setup_provisioning.rs
 @@ -61,8 +61,8 @@ use std::path::PathBuf;
@@ -11015,7 +11041,7 @@ index 74b398a..1f1bd33 100644
  use windows_sys::Win32::Foundation::GetLastError;
  use windows_sys::Win32::Foundation::HLOCAL;
 diff --git a/codex-rs/windows-sandbox-rs/src/setup_provisioning/sandbox_users.rs b/codex-rs/windows-sandbox-rs/src/setup_provisioning/sandbox_users.rs
-index 9af048a..824c95c 100644
+index 9af048a73f..824c95c1ea 100644
 --- a/codex-rs/windows-sandbox-rs/src/setup_provisioning/sandbox_users.rs
 +++ b/codex-rs/windows-sandbox-rs/src/setup_provisioning/sandbox_users.rs
 @@ -1,8 +1,9 @@
@@ -11049,7 +11075,7 @@ index 9af048a..824c95c 100644
      password.shuffle(&mut rng);
      password.into_iter().map(char::from).collect()
 diff --git a/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs b/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs
-index 919ac7c..9ea1fbf 100644
+index 919ac7c73b..9ea1fbf79c 100644
 --- a/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs
 +++ b/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs
 @@ -15,7 +15,7 @@ use anyhow::Context;
@@ -11073,6 +11099,3 @@ index 919ac7c..9ea1fbf 100644
      let user_info = network::USER_INFO_1 {
          usri1_name: username.as_ptr().cast_mut(),
          usri1_password: password.as_ptr().cast_mut(),
--- 
-2.43.0
-
