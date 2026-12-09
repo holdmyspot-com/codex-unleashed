@@ -3,6 +3,8 @@ From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Sat, 7 Nov 2026 09:04:02 -0500
 Subject: [PATCH] Avoid blocking startup on a duplicate skills refresh
 
+
+Build the startup skills test widget with the app's own local settings, because LocalSettings no longer converts from the config on rust-v0.174.0.
 ---
  codex-rs/tui/src/app/background_requests.rs   |   1 +
  codex-rs/tui/src/app/startup.rs               |   2 +-
@@ -45,7 +47,7 @@ index 7cd825e6ba..ed92c7af45 100644
          // already has data and available reset credits can be surfaced, without
          // delaying the initial frame render.
 diff --git a/codex-rs/tui/src/app/tests/startup_frame_tests.rs b/codex-rs/tui/src/app/tests/startup_frame_tests.rs
-index d0ddbd5a47..fd45f46f92 100644
+index d0ddbd5a47..e1fedb13ea 100644
 --- a/codex-rs/tui/src/app/tests/startup_frame_tests.rs
 +++ b/codex-rs/tui/src/app/tests/startup_frame_tests.rs
 @@ -211,3 +211,153 @@ async fn inline_startup_still_renders_with_pending_history() -> Result<()> {
@@ -126,7 +128,7 @@ index d0ddbd5a47..fd45f46f92 100644
 +    let (mut app, events, _ops) = make_test_app_with_channels().await;
 +    let replacement = ChatWidget::new_with_app_event(ChatWidgetInit {
 +        requires_openai_auth: true,
-+        local_settings: crate::local_settings::LocalSettings::from(&app.config),
++        local_settings: app.local_settings.clone(),
 +        config: app.config.clone(),
 +        frame_requester: crate::tui::FrameRequester::test_dummy(),
 +        app_event_tx: app.app_event_tx.clone(),
@@ -266,6 +268,3 @@ index d1303d83cd..798d1e603f 100644
          self.refresh_connector_mentions(/*force_refresh*/ false);
          let initial_user_message_pending = self.initial_user_message.is_some();
          self.submit_initial_user_message_if_pending();
--- 
-2.43.0
-

@@ -3,10 +3,12 @@ From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Sun, 22 Nov 2026 23:12:23 -0500
 Subject: [PATCH] Cover WebSocket probe and RMCP HTTP boundary behavior
 
+
+Define MAX_MCP_MESSAGE_BYTES in mcp_2026_discovery.rs, because the constant exists only in another test crate.
 ---
  .../tests/responses_websocket_probe.rs        | 249 ++++++++++++++++++
- .../rmcp-client/tests/mcp_2026_discovery.rs   |  94 +++++++
- 2 files changed, 343 insertions(+)
+ .../rmcp-client/tests/mcp_2026_discovery.rs   |  95 +++++++
+ 2 files changed, 344 insertions(+)
 
 diff --git a/codex-rs/codex-api/tests/responses_websocket_probe.rs b/codex-rs/codex-api/tests/responses_websocket_probe.rs
 index 278f7ac995..1f485ed801 100644
@@ -290,10 +292,18 @@ index 278f7ac995..1f485ed801 100644
  async fn probe_distinguishes_untrusted_certificates_from_io_failures() -> anyhow::Result<()> {
      codex_utils_rustls_provider::ensure_rustls_crypto_provider();
 diff --git a/codex-rs/rmcp-client/tests/mcp_2026_discovery.rs b/codex-rs/rmcp-client/tests/mcp_2026_discovery.rs
-index 45617c424d..866e3f52d4 100644
+index 45617c424d..98baa14c19 100644
 --- a/codex-rs/rmcp-client/tests/mcp_2026_discovery.rs
 +++ b/codex-rs/rmcp-client/tests/mcp_2026_discovery.rs
-@@ -115,6 +115,100 @@ fn legacy_initialize_response(request: &Value) -> ResponseTemplate {
+@@ -30,6 +30,7 @@ use wiremock::matchers::header;
+ use wiremock::matchers::method;
+ use wiremock::matchers::path;
+ 
++const MAX_MCP_MESSAGE_BYTES: usize = 8 * 1024 * 1024;
+ const MODERN_VERSION: &str = "2026-07-28";
+ const LEGACY_VERSION: &str = "2025-06-18";
+ 
+@@ -115,6 +116,100 @@ fn legacy_initialize_response(request: &Value) -> ResponseTemplate {
      }))
  }
  
@@ -394,6 +404,3 @@ index 45617c424d..866e3f52d4 100644
  #[tokio::test]
  async fn read_only_tool_requests_preserve_host_policy_and_caller_metadata() -> anyhow::Result<()> {
      for mode in [McpProtocolMode::Legacy, McpProtocolMode::V20260728] {
--- 
-2.43.0
-
