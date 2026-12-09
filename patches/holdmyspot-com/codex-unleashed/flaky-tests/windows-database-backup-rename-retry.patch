@@ -9,8 +9,8 @@ Recovery moves a corrupt runtime database into `db-backups` with a plain rename.
 The backup renames now retry on those errors with a backoff of 10 ms doubling to 200 ms, for at most 2 seconds, and then report the last error. Other errors and other platforms rename once, as before. Windows tests hold a file open without delete sharing, one released after 300 ms and one never released.
 ---
  codex-rs/state/src/runtime/recovery.rs       | 45 ++++++++++++-
- codex-rs/state/src/runtime/recovery_tests.rs | 69 ++++++++++++++++++++
- 2 files changed, 112 insertions(+), 2 deletions(-)
+ codex-rs/state/src/runtime/recovery_tests.rs | 67 ++++++++++++++++++++
+ 2 files changed, 110 insertions(+), 2 deletions(-)
 
 diff --git a/codex-rs/state/src/runtime/recovery.rs b/codex-rs/state/src/runtime/recovery.rs
 index da81fc81a5..680887805d 100644
@@ -93,10 +93,10 @@ index da81fc81a5..680887805d 100644
      let mut wal_path = db_path.as_os_str().to_os_string();
      wal_path.push("-wal");
 diff --git a/codex-rs/state/src/runtime/recovery_tests.rs b/codex-rs/state/src/runtime/recovery_tests.rs
-index 0e7acccdfa..74bd5b402c 100644
+index 0e7acccdfa..918fffe38b 100644
 --- a/codex-rs/state/src/runtime/recovery_tests.rs
 +++ b/codex-rs/state/src/runtime/recovery_tests.rs
-@@ -71,6 +71,75 @@ async fn backup_replaces_blocking_sqlite_home_file() -> std::io::Result<()> {
+@@ -71,6 +71,73 @@ async fn backup_replaces_blocking_sqlite_home_file() -> std::io::Result<()> {
      Ok(())
  }
  
@@ -114,28 +114,26 @@ index 0e7acccdfa..74bd5b402c 100644
 +        .open(path)
 +}
 +
-+#[cfg(windows)]
++/// SQLx closes the SQLite handle of a connection whose initialization failed on its worker thread,
++/// after the failed open has already returned, so the backup that recovery starts next has to wait
++/// for it. The repetitions raise the odds of catching that window.
 +#[tokio::test]
-+async fn backup_waits_for_a_handle_that_is_released_soon() -> std::io::Result<()> {
++async fn backup_follows_a_failed_open_of_the_corrupt_database() -> anyhow::Result<()> {
 +    let sqlite_home = unique_temp_dir();
 +    tokio::fs::create_dir_all(sqlite_home.as_path()).await?;
-+    let db_path = crate::SqliteConfig::new_for_testing(sqlite_home.as_path().abs()).state_db_path();
-+    tokio::fs::write(db_path.as_path(), b"not sqlite").await?;
-+    let held = open_without_delete_sharing(db_path.as_path())?;
-+    let release = tokio::spawn(async move {
-+        tokio::time::sleep(Duration::from_millis(/*millis*/ 300)).await;
-+        drop(held);
-+    });
++    let sqlite = crate::SqliteConfig::new_for_testing(sqlite_home.as_path().abs());
++    let db_path = sqlite.state_db_path();
++    for _ in 0..20 {
++        tokio::fs::write(db_path.as_path(), vec![b'z'; 4096]).await?;
++        sqlite
++            .open_read_write_pool(db_path.as_path())
++            .await
++            .expect_err("a file that is not a database cannot be opened");
 +
-+    let backups = backup_runtime_db_for_fresh_start(db_path.as_path()).await?;
-+    release.await?;
++        let backups = backup_runtime_db_for_fresh_start(db_path.as_path()).await?;
 +
-+    assert_eq!(backups.len(), 1);
-+    assert!(!tokio::fs::try_exists(db_path.as_path()).await?);
-+    assert_eq!(
-+        tokio::fs::read(backups[0].backup_path.as_path()).await?,
-+        b"not sqlite"
-+    );
++        assert_eq!(backups.len(), 1);
++    }
 +    Ok(())
 +}
 +
@@ -172,6 +170,3 @@ index 0e7acccdfa..74bd5b402c 100644
  #[test]
  fn sqlite_error_detail_classifies_lock_errors() {
      assert!(sqlite_error_detail_is_lock("database is locked"));
--- 
-2.43.0
-
