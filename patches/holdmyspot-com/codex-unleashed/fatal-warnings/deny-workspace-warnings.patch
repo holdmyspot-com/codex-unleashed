@@ -118,6 +118,19 @@ index 66e5d7ea01..4fa5bae1cb 100644
  use codex_app_server_protocol::UserInput as V2UserInput;
  use core_test_support::responses;
  use pretty_assertions::assert_eq;
+diff --git a/codex-rs/core/src/responses_metadata.rs b/codex-rs/core/src/responses_metadata.rs
+index 25e03bf6b2..a552b81b87 100644
+--- a/codex-rs/core/src/responses_metadata.rs
++++ b/codex-rs/core/src/responses_metadata.rs
+@@ -358,7 +358,7 @@ impl CodexResponsesMetadata {
+         serde_json::to_value(self.turn_metadata_payload()).ok()
+     }
+ 
+-    pub(crate) fn client_metadata(&self, include_internal: bool) -> HashMap<String, String> {
++    pub(crate) fn client_metadata(&self, _include_internal: bool) -> HashMap<String, String> {
+         let mut client_metadata = HashMap::from([
+             (
+                 X_CODEX_INSTALLATION_ID_HEADER.to_string(),
 -- 
 2.43.0
 

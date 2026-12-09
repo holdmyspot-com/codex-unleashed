@@ -232,9 +232,9 @@ index bf7d16ff9d..318be93a83 100644
  
 +    /// Returns whether this input holds mail whose wake an interrupt must cancel.
 +    pub(crate) fn has_interruptible_wake(&self) -> bool {
-+        self.items.iter().any(|input| {
++        self.items.iter().any(|entry| {
 +            matches!(
-+                input,
++                &entry.input,
 +                TurnInput::InterAgentCommunication(communication)
 +                    if communication.wake_policy
 +                        == codex_protocol::MailboxWakePolicy::UnlessInterrupted
