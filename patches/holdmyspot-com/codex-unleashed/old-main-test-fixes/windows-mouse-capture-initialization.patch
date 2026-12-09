@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 1ce6aeda315d6b566c972acaf7cef07a003b7bb4 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Tue, 10 Nov 2026 17:25:13 -0500
 Subject: [PATCH] bugfix: avoid restoring mouse input before Windows capture
@@ -10,11 +10,11 @@ restore a mode that does not exist. ANSI capture still arms cleanup before a
 partial write can enable reporting.
 ---
  codex-rs/tui/src/tui/alternate_screen.rs      | 26 ++++++++++---
- .../src/tui/alternate_screen_windows_tests.rs | 39 +++++++++++++++++--
+ codex-rs/tui/src/tui/windows_console_tests.rs | 39 +++++++++++++++++--
  2 files changed, 56 insertions(+), 9 deletions(-)
 
 diff --git a/codex-rs/tui/src/tui/alternate_screen.rs b/codex-rs/tui/src/tui/alternate_screen.rs
-index 3052820844..52a5c47066 100644
+index d30f88f3ed..2a1fd9d2e2 100644
 --- a/codex-rs/tui/src/tui/alternate_screen.rs
 +++ b/codex-rs/tui/src/tui/alternate_screen.rs
 @@ -57,16 +57,25 @@ pub(super) struct AlternateScreen {
@@ -46,7 +46,7 @@ index 3052820844..52a5c47066 100644
      }
  
      #[cfg(windows)]
-@@ -121,9 +130,14 @@ impl AlternateScreen {
+@@ -140,9 +149,14 @@ impl AlternateScreen {
              .store(/*val*/ false, Ordering::Relaxed);
          self.scroll_dirty.store(/*val*/ true, Ordering::Relaxed);
          let result = if capture_mouse && !self.mouse_capture_disabled.load(Ordering::Relaxed) {
@@ -64,11 +64,11 @@ index 3052820844..52a5c47066 100644
                  // Some Windows terminals send legacy mouse reports as key records. Request SGR
                  // reports so ConPTY can translate them into mouse records instead.
                  writer.write_all(b"\x1b[?1006h")?;
-diff --git a/codex-rs/tui/src/tui/alternate_screen_windows_tests.rs b/codex-rs/tui/src/tui/alternate_screen_windows_tests.rs
-index b5ecc35cd7..be3bc756b0 100644
---- a/codex-rs/tui/src/tui/alternate_screen_windows_tests.rs
-+++ b/codex-rs/tui/src/tui/alternate_screen_windows_tests.rs
-@@ -4,6 +4,7 @@ use super::AlternateScreen;
+diff --git a/codex-rs/tui/src/tui/windows_console_tests.rs b/codex-rs/tui/src/tui/windows_console_tests.rs
+index 6c54f7144e..ff317a0f23 100644
+--- a/codex-rs/tui/src/tui/windows_console_tests.rs
++++ b/codex-rs/tui/src/tui/windows_console_tests.rs
+@@ -6,6 +6,7 @@ use crate::terminal_capabilities::terminal_probe::release_may_be_queued;
  use pretty_assertions::assert_eq;
  use std::fs::File;
  use std::fs::OpenOptions;
@@ -76,7 +76,7 @@ index b5ecc35cd7..be3bc756b0 100644
  use std::os::windows::io::AsRawHandle;
  use std::os::windows::process::CommandExt;
  use std::process::Command;
-@@ -55,14 +56,46 @@ fn mouse_capture_restores_console_mode_and_encoding() {
+@@ -111,8 +112,34 @@ fn mouse_capture_restores_console_mode_and_encoding() {
      assert_ne!(result, 0, "{}", std::io::Error::last_os_error());
      let original_mode = console_mode(&input);
      assert_eq!(original_mode & ENABLE_MOUSE_INPUT, 0);
@@ -109,8 +109,10 @@ index b5ecc35cd7..be3bc756b0 100644
 +        release_result: None,
 +        bytes: Vec::new(),
 +    };
-     let mut terminal = vt100::Parser::default();
- 
+     let mut terminal = vt100::Parser::new(
+         std::num::NonZeroU16::new(24).expect("rows"),
+         std::num::NonZeroU16::new(80).expect("cols"),
+@@ -122,7 +149,13 @@ fn mouse_capture_restores_console_mode_and_encoding() {
      screen
          .configure_input(&mut output, /*capture_mouse*/ true)
          .unwrap();
@@ -125,7 +127,7 @@ index b5ecc35cd7..be3bc756b0 100644
      assert_ne!(console_mode(&input) & ENABLE_MOUSE_INPUT, 0);
      assert_eq!(
          terminal.screen().mouse_protocol_encoding(),
-@@ -72,7 +105,7 @@ fn mouse_capture_restores_console_mode_and_encoding() {
+@@ -132,7 +165,7 @@ fn mouse_capture_restores_console_mode_and_encoding() {
      screen
          .configure_input(&mut output, /*capture_mouse*/ false)
          .unwrap();
@@ -134,6 +136,3 @@ index b5ecc35cd7..be3bc756b0 100644
      assert_eq!(
          (
              console_mode(&input),
--- 
-2.43.0
-
