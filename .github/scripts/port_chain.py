@@ -225,8 +225,8 @@ def run_schema_generators():
 
 def snapshot_tests(update):
     mode = 'always' if update else 'no'
-    prefix = ['env', f'INSTA_UPDATE={mode}'] + (['INSTA_FORCE_PASS=1'] if update else [])
-    guarded(prefix + ['cargo', 'test', '-p', 'codex-app-server', '--test', 'all', '--', 'sample_inherits_parent_context'],
+    prefix = ['env', 'RUST_MIN_STACK=8388608', f'INSTA_UPDATE={mode}'] + (['INSTA_FORCE_PASS=1'] if update else [])
+    guarded(prefix + ['cargo', 'test', '-p', 'codex-app-server', '--test', 'all', '--', 'sample_preserves_context_and_keeps_source_unchanged'],
             cwd=UP / 'codex-rs')
     guarded(prefix + ['cargo', 'test', '-p', 'codex-core', '--test', 'all', '--', 'multi_agent_catalog_parameters',
                       'literature_search_and_open'], cwd=UP / 'codex-rs')
