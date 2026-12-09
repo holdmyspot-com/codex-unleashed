@@ -24,6 +24,10 @@ existing ones.
   failure or measurement.
 - `flaky-tests/windows-prompt-prefix-home-normalization.patch`: the test passes on Windows x64 and ARM64 without it, and the
   short-name temp path condition it targeted was never reproduced.
+- `flaky-tests/otel-policy-export.patch`: upstream changed the test to log in with an API key before starting the server, and
+  1000 of 1000 loaded iterations pass on plain `rust-v0.174.0`.
+- `flaky-tests/focus-palette.patch`: with `mcp-startup-ctrl-c.patch` and `startup-probe-da1-last.patch` the focus palette exit
+  test passes 1000 of 1000 with and without it.
 
 ## Upstream rust-v0.167.0
 
