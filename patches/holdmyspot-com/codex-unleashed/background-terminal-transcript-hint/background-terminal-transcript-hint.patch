@@ -5,6 +5,8 @@ Subject: [PATCH] Show background terminal transcript hints
 
 While background terminals run, /ps explains that the transcript is available after completion; completed and replayed terminal entries show the Ctrl+T shortcut. Snapshots that render those entries include the hint.
 ---
+ codex-rs/tui/src/app/native_history_tests.rs  |  1 +
+ ...widget__tests__unified_exec_late_exit.snap |  2 +
  ...nknown_end_with_active_exploring_cell.snap |  4 +-
  .../tui/src/chatwidget/tests/exec_flow.rs     |  3 +-
  ...ps_across_reasoning_live_and_replayed.snap |  2 +
@@ -17,8 +19,38 @@ While background terminals run, /ps explains that the transcript is available af
  ...utput_multiline_long_command_snapshot.snap |  1 +
  ...__tests__ps_output_multiline_snapshot.snap |  1 +
  codex-rs/tui/src/history_cell/tests.rs        | 12 ++++++
- 12 files changed, 73 insertions(+), 8 deletions(-)
+ 14 files changed, 76 insertions(+), 8 deletions(-)
 
+diff --git a/codex-rs/tui/src/app/native_history_tests.rs b/codex-rs/tui/src/app/native_history_tests.rs
+index 155082c4cf..9e3c777895 100644
+--- a/codex-rs/tui/src/app/native_history_tests.rs
++++ b/codex-rs/tui/src/app/native_history_tests.rs
+@@ -156,6 +156,7 @@ async fn settled_tool_precedes_queued_output_and_is_not_emitted_twice() -> Resul
+ 
+     • Ran build
+       └ built
++    (⌃t to view transcript)
+     ");
+     let answer = text.find("Introduction and conclusion").unwrap();
+     let error = text.find("Paste failed").unwrap();
+diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_late_exit.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_late_exit.snap
+index f6e6ab9580..32217e2809 100644
+--- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_late_exit.snap
++++ b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_late_exit.snap
+@@ -10,11 +10,13 @@ Native scrollback
+ 
+ • Ran echo quick
+   └ quick
++(⌃t to view transcript)
+ 
+ • Finished.
+ 
+ • Ran sleep 20; echo marker; exit 1
+   └ marker
++(⌃t to view transcript)
+ 
+ Transcript after exit
+ $ sleep 20; echo marker; exit 1
 diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_unknown_end_with_active_exploring_cell.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_unknown_end_with_active_exploring_cell.snap
 index 85259b0b13..3b64049f82 100644
 --- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_unknown_end_with_active_exploring_cell.snap
@@ -38,7 +70,7 @@ index 85259b0b13..3b64049f82 100644
  Active:
  • Exploring
 diff --git a/codex-rs/tui/src/chatwidget/tests/exec_flow.rs b/codex-rs/tui/src/chatwidget/tests/exec_flow.rs
-index d5ed970dfe..36317df26a 100644
+index b2db9f5ada..a221399a6a 100644
 --- a/codex-rs/tui/src/chatwidget/tests/exec_flow.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/exec_flow.rs
 @@ -95,6 +95,7 @@ async fn replayed_background_terminals_belong_to_the_displayed_thread() {

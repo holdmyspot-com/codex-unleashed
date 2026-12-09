@@ -19,6 +19,7 @@ Users need to tell a Codex Unleashed build from OpenAI Codex and see which build
  ..._animation_tests__fresh_thread_header.snap | 12 +--
  ...s__status__tests__watch_only_subagent.snap | 10 +--
  ...s_previous_transcript_before_replay-2.snap |  6 +-
+ .../tui/src/app/tests/new_session_tests.rs    |  4 +-
  ...e_reconnect__unavailable_conversation.snap |  2 +-
  ...daemon_command_center_vanished_rename.snap |  2 +-
  ...e_buffered_replay_reconciles_captions.snap |  6 +-
@@ -70,7 +71,7 @@ Users need to tell a Codex Unleashed build from OpenAI Codex and see which build
  ...apshot_shows_refreshing_limits_notice.snap |  4 +-
  ...s_snapshot_shows_stale_limits_message.snap |  4 +-
  ...shot_shows_unavailable_limits_message.snap |  4 +-
- ...tes_halfwidth_kana_in_narrow_terminal.snap |  4 +-
+ ...tes_halfwidth_kana_in_narrow_terminal.snap |  5 +-
  ...snapshot_truncates_in_narrow_terminal.snap |  4 +-
  ...s_default_reasoning_when_config_empty.snap |  4 +-
  ..._limit_labels_for_unsupported_windows.snap |  4 +-
@@ -78,7 +79,7 @@ Users need to tell a Codex Unleashed build from OpenAI Codex and see which build
  codex-rs/tui/src/status/tests.rs              | 12 +++
  codex-rs/tui/src/version.rs                   |  8 +-
  .../smoke_tests/test_codex_package.py         |  8 +-
- 73 files changed, 565 insertions(+), 190 deletions(-)
+ 74 files changed, 569 insertions(+), 191 deletions(-)
  create mode 100644 codex-rs/cli/tests/build_info.rs
  create mode 100644 codex-rs/tui/build.rs
 
@@ -532,6 +533,21 @@ index 8aa1bca71b..36d629ad69 100644
       <thread cwd>
  
  
+diff --git a/codex-rs/tui/src/app/tests/new_session_tests.rs b/codex-rs/tui/src/app/tests/new_session_tests.rs
+index 663f1012f6..69e14a8398 100644
+--- a/codex-rs/tui/src/app/tests/new_session_tests.rs
++++ b/codex-rs/tui/src/app/tests/new_session_tests.rs
+@@ -397,7 +397,9 @@ async fn cloud_fresh_session_refreshes_account_without_project_config() -> Resul
+             .join("\n");
+         insta::allow_duplicates! {
+             insta::assert_snapshot!(normalize_snapshot_paths(history).trim(), @"
+-            >_ OpenAI Codex (v0.0.0)
++            >_ Codex Unleashed (v0.0.0+dev)
++                 Unofficial fork of OpenAI Codex
++                 https://holdmyspot.com/codex-unleashed/
+                  /tmp/project
+             ");
+         }
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__active_reconnect__unavailable_conversation.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__active_reconnect__unavailable_conversation.snap
 index b3e67c6251..a31a4b5265 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__active_reconnect__unavailable_conversation.snap
@@ -1766,17 +1782,18 @@ index 7a91295ca2..624fba868e 100644
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_truncates_halfwidth_kana_in_narrow_terminal.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_truncates_halfwidth_kana_in_narrow_terminal.snap
-index 404e61cf78..70853064ab 100644
+index 404e61cf78..19a6c7ae31 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_truncates_halfwidth_kana_in_narrow_terminal.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_truncates_halfwidth_kana_in_narrow_terminal.snap
-@@ -2,7 +2,9 @@
+@@ -2,7 +2,10 @@
  source: tui/src/status/tests.rs
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
 +  >_ OpenAI Codex (v<VERSION>)
 +     Unofficial fork of OpenAI Codex
-+     https://holdmyspot.com/codex-unleashed/
++     https://holdmyspot.com/codex-unleashe
++     d/
  
    Visit https://chatgpt.com/settings/usage
    for up-to-date
