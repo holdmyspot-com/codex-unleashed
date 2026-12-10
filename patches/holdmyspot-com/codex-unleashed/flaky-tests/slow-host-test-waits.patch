@@ -1,20 +1,22 @@
-From 14605a75c24f12db4864522ae9c89404dfae4c20 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
-Date: Thu, 26 Nov 2026 13:33:50 -0500
-Subject: [PATCH] Give slow-host test waits enough time on loaded CI runners
+Date: Wed, 9 Dec 2026 14:43:13 -0500
+Subject: [PATCH] Wait for events in three slow-host tests instead of fixed
+ timeouts
 
+The PTY dropped-output test, the TUI permissions-menu test and the legacy PowerShell interrupt test each bounded an event they already wait on. Wait on the event itself and let the test runner's own timeout catch a hang. Slow nextest periods stay for two tests whose total run time exceeds the default.
 ---
- codex-rs/.config/nextest.toml                       | 13 +++++++++++++
- .../src/app/tests/background_task_defaults_tests.rs |  3 ++-
- codex-rs/utils/pty/src/tests.rs                     |  3 ++-
- .../windows-sandbox-rs/src/unified_exec/tests.rs    |  4 +++-
- 4 files changed, 20 insertions(+), 3 deletions(-)
+ codex-rs/.config/nextest.toml                 | 13 ++++++++
+ .../tests/background_task_defaults_tests.rs   | 19 ++++++------
+ codex-rs/utils/pty/src/tests.rs               |  2 +-
+ .../src/unified_exec/tests.rs                 | 31 +++++++------------
+ 4 files changed, 35 insertions(+), 30 deletions(-)
 
 diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
-index b73315a090..02d02d48f2 100644
+index 2ca328082f..753fec03d9 100644
 --- a/codex-rs/.config/nextest.toml
 +++ b/codex-rs/.config/nextest.toml
-@@ -99,6 +99,7 @@ test-group = 'core_apply_patch_cli_integration'
+@@ -93,6 +93,7 @@ test-group = 'core_apply_patch_cli_integration'
  platform = 'cfg(windows)'
  filter = '''
      (package(codex-core) & binary(windows_sandbox)) |
@@ -22,9 +24,9 @@ index b73315a090..02d02d48f2 100644
      (package(codex-exec-server) & test(file_system_elevated_relative_read_denial_uses_policy_cwd)) |
      (package(codex-windows-sandbox) & test(elevated_non_tty_cmd_forwards_env_output_and_exit))
  '''
-@@ -134,6 +135,18 @@ slow-timeout = { period = "30s", terminate-after = 4 }
- filter = 'package(codex-feedback) & test(=tests::feedback_upload_delivers_large_files_intact)'
- slow-timeout = { period = "30s", terminate-after = 8 }
+@@ -122,6 +123,18 @@ filter = '''
+ '''
+ slow-timeout = { period = "30s", terminate-after = 4 }
  
 +[[profile.default.overrides]]
 +# Each of 12 iterations serializes a 15 MiB request several times, which exceeds the 60-second ceiling on an
@@ -39,51 +41,95 @@ index b73315a090..02d02d48f2 100644
 +slow-timeout = { period = "30s", terminate-after = 6 }
 +
  [[profile.default.overrides]]
- # These cases take 5 to 50 seconds alone on a loaded Windows ARM64 runner, but more than 90 seconds
- # while the rest of the workspace runs beside them.
+ platform = 'cfg(all(target_os = "macos", target_arch = "aarch64"))'
+ filter = 'package(codex-cli) & binary(=app_server_daemon) & test(=bootstrap_updater_is_ready_in_deep_codex_home)'
 diff --git a/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs b/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
-index 0337fd0fe8..99bf027a41 100644
+index 28045ca137..eec3f9d38d 100644
 --- a/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
 +++ b/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
-@@ -1215,7 +1215,8 @@ async fn command_center_new_checkout_and_worktree_preserve_source_and_default_br
+@@ -1215,17 +1215,16 @@ async fn command_center_new_checkout_and_worktree_preserve_source_and_default_br
          app.chat_widget
              .set_feature_enabled(Feature::GuardianApproval, /*enabled*/ true);
          Box::pin(app.handle_event(&mut tui, &mut server, AppEvent::OpenPermissionsPopup)).await?;
 -        tokio::time::timeout(Duration::from_secs(3), async {
-+        // Permission discovery makes two app-server round trips with its own 10-second budget.
-+        tokio::time::timeout(Duration::from_secs(30), async {
-             while let Some(event) = events.recv().await {
-                 let loaded = matches!(&event, AppEvent::PermissionProfilesLoaded { .. });
-                 Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
+-            while let Some(event) = events.recv().await {
+-                let loaded = matches!(&event, AppEvent::PermissionProfilesLoaded { .. });
+-                Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
+-                if loaded {
+-                    return Ok::<_, color_eyre::Report>(());
+-                }
++        loop {
++            let Some(event) = events.recv().await else {
++                color_eyre::eyre::bail!("permissions menu event stream closed");
++            };
++            let loaded = matches!(&event, AppEvent::PermissionProfilesLoaded { .. });
++            Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
++            if loaded {
++                break;
+             }
+-            color_eyre::eyre::bail!("permissions menu event stream closed");
+-        })
+-        .await??;
++        }
+         app.chat_widget.handle_key_event(KeyCode::Up.into());
+         app.chat_widget.handle_key_event(KeyCode::Enter.into());
+         while let Ok(event) = events.try_recv() {
 diff --git a/codex-rs/utils/pty/src/tests.rs b/codex-rs/utils/pty/src/tests.rs
-index d34ad0a673..bf7d022966 100644
+index 9794c4812b..6d827bdfc2 100644
 --- a/codex-rs/utils/pty/src/tests.rs
 +++ b/codex-rs/utils/pty/src/tests.rs
-@@ -1129,7 +1129,8 @@ async fn pty_dropped_output_receiver_keeps_draining_child() -> anyhow::Result<()
+@@ -1135,7 +1135,7 @@ async fn pty_dropped_output_receiver_keeps_draining_child() -> anyhow::Result<()
          )
          .await?;
          drop(stdout_rx);
 -        let code = tokio::time::timeout(std::time::Duration::from_secs(2), exit_rx).await??;
-+        // The child writes 4 MiB through the PTY; a loaded 4-CPU Intel macOS runner needs more than 2 seconds.
-+        let code = tokio::time::timeout(std::time::Duration::from_secs(10), exit_rx).await??;
++        let code = exit_rx.await?;
          assert_eq!(code, 0, "child should finish even when output is discarded");
      }
      Ok(())
 diff --git a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
-index 6237748fe0..b9b2711d3c 100644
+index 6237748fe0..2588fa9335 100644
 --- a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
 +++ b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
-@@ -525,7 +525,9 @@ fn legacy_non_tty_powershell_interrupt_terminates_process() {
+@@ -525,26 +525,19 @@ fn legacy_non_tty_powershell_interrupt_terminates_process() {
              stderr_rx: _stderr_rx,
              exit_rx,
          } = spawned;
 -        timeout(Duration::from_secs(5), async {
-+        // Cold PowerShell startup compiles the console probe before printing the readiness marker.
-+        // The interrupt deadline below stays 5 seconds.
-+        timeout(Duration::from_secs(30), async {
-             let mut stdout = Vec::new();
-             while let Some(chunk) = stdout_rx.recv().await {
-                 stdout.extend(chunk);
+-            let mut stdout = Vec::new();
+-            while let Some(chunk) = stdout_rx.recv().await {
+-                stdout.extend(chunk);
+-                if String::from_utf8_lossy(&stdout).contains("LEGACY-NONTTY-DIRECT") {
+-                    return;
+-                }
++        let mut stdout = Vec::new();
++        loop {
++            let Some(chunk) = stdout_rx.recv().await else {
++                panic!(
++                    "PowerShell exited before emitting its readiness marker\n{}",
++                    sandbox_log(codex_home.path())
++                );
++            };
++            stdout.extend(chunk);
++            if String::from_utf8_lossy(&stdout).contains("LEGACY-NONTTY-DIRECT") {
++                break;
+             }
+-            panic!(
+-                "PowerShell exited before emitting its readiness marker\n{}",
+-                sandbox_log(codex_home.path())
+-            );
+-        })
+-        .await
+-        .unwrap_or_else(|_| {
+-            panic!(
+-                "timed out waiting for PowerShell readiness marker\n{}",
+-                sandbox_log(codex_home.path())
+-            )
+-        });
++        }
+ 
+         session
+             .signal(ProcessSignal::Interrupt)
 -- 
 2.43.0
 

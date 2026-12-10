@@ -1,126 +1,30 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
-Date: Fri, 13 Nov 2026 02:53:36 -0500
-Subject: [PATCH] Give Windows ARM64 tests slowed by workspace load more time
+Date: Wed, 9 Dec 2026 14:44:42 -0500
+Subject: [PATCH] Start the copy hook fixtures' PowerShell without a profile
 
-Five exec and state tests pass alone on a loaded Windows ARM64 runner in 5 to 50 seconds but exceed their 60 or 90 second ceilings while the full workspace runs beside them. copy_hooks_follow_source_and_target runs a hook shell per environment, and on that runner more than 30 seconds can pass between two events of its turn, so it waits up to 120 seconds.
+copy_hooks_follow_source_and_target starts a hook shell in each selected
+environment, and the shells run with the thread's login-shell setting, which
+makes PowerShell load the user profile. The hooks need no profile, so turn
+the setting off for these environments and let PowerShell start with
+-NoProfile, as remote_env_spawn_tests does.
 ---
- codex-rs/.config/nextest.toml                 | 16 +++++++++++++
- codex-rs/core/tests/common/test_codex.rs      | 24 ++++++++++++++++++-
- .../tests/suite/transfers.rs                  | 10 ++++++--
- 3 files changed, 47 insertions(+), 3 deletions(-)
+ codex-rs/ext/multi-env-copy-file/tests/suite/transfers.rs | 2 ++
+ 1 file changed, 2 insertions(+)
 
-diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
-index fc4f2a5ea3..93a9353a28 100644
---- a/codex-rs/.config/nextest.toml
-+++ b/codex-rs/.config/nextest.toml
-@@ -134,6 +134,22 @@ slow-timeout = { period = "30s", terminate-after = 4 }
- filter = 'package(codex-feedback) & test(=tests::feedback_upload_delivers_large_files_intact)'
- slow-timeout = { period = "30s", terminate-after = 8 }
- 
-+[[profile.default.overrides]]
-+# These cases take 5 to 50 seconds alone on a loaded Windows ARM64 runner, but more than 90 seconds
-+# while the rest of the workspace runs beside them.
-+platform = 'cfg(windows)'
-+filter = '''
-+    (package(codex-exec) & binary(all) & (
-+        test(=suite::auth_env::exec_api_key_cannot_discard_stored_workspace_network_policy) |
-+        test(=suite::auth_env::exec_bootstrap_rejects_redirected_oauth_and_cloud_policy) |
-+        test(=suite::completion_backfill::ignores_unrelated_turn_completion_before_backfilling_primary_turn) |
-+        test(=suite::cyber_access_program::cyber_access_program_is_selected_per_turn)
-+    )) |
-+    (package(codex-state) & test(=sqlite::tests::configured_log_directory_is_initialized_on_use_and_retries_after_failure)) |
-+    (package(codex-multi-env-copy-file) & binary(copy_file) & test(suite::transfers::copy_hooks_follow_source_and_target::))
-+'''
-+slow-timeout = { period = "1m", terminate-after = 4 }
-+
- [[profile.default.overrides]]
- # These Windows-heavy tests spawn subprocesses, session files, or JSON-RPC
- # clients and have been the dominant source of 30s full-CI timeouts.
-diff --git a/codex-rs/core/tests/common/test_codex.rs b/codex-rs/core/tests/common/test_codex.rs
-index 012edbb7a0..31eb06b7a3 100644
---- a/codex-rs/core/tests/common/test_codex.rs
-+++ b/codex-rs/core/tests/common/test_codex.rs
-@@ -1300,6 +1300,7 @@ impl TestCodex {
-             permission_profile,
-             /*service_tier*/ None,
-             /*environments*/ None,
-+            SUBMIT_TURN_COMPLETE_TIMEOUT,
-         )
-         .await
-     }
-@@ -1335,6 +1336,25 @@ impl TestCodex {
-         .await
-     }
- 
-+    /// Like `submit_turn_with_environments`, but allows `turn_complete_timeout` between consecutive
-+    /// events of the turn instead of 30 seconds.
-+    pub async fn submit_turn_with_environments_within(
-+        &self,
-+        prompt: &str,
-+        environments: Option<Vec<TurnEnvironmentSelection>>,
-+        turn_complete_timeout: Duration,
-+    ) -> Result<()> {
-+        self.submit_turn_with_context(
-+            prompt,
-+            AskForApproval::Never,
-+            PermissionProfile::Disabled,
-+            /*service_tier*/ None,
-+            environments,
-+            turn_complete_timeout,
-+        )
-+        .await
-+    }
-+
-     async fn submit_turn_with_permission_profile_context(
-         &self,
-         prompt: &str,
-@@ -1349,6 +1369,7 @@ impl TestCodex {
-             permission_profile,
-             service_tier,
-             environments,
-+            SUBMIT_TURN_COMPLETE_TIMEOUT,
-         )
-         .await
-     }
-@@ -1360,6 +1381,7 @@ impl TestCodex {
-         permission_profile: PermissionProfile,
-         service_tier: Option<Option<String>>,
-         environments: Option<Vec<TurnEnvironmentSelection>>,
-+        turn_complete_timeout: Duration,
-     ) -> Result<()> {
-         let (sandbox_policy, permission_profile) =
-             turn_permission_fields(permission_profile, self.config.cwd.as_path());
-@@ -1404,7 +1426,7 @@ impl TestCodex {
-                 EventMsg::TurnComplete(event) => event.turn_id == turn_id,
-                 _ => false,
-             },
--            SUBMIT_TURN_COMPLETE_TIMEOUT,
-+            turn_complete_timeout,
-         )
-         .await;
-         Ok(())
 diff --git a/codex-rs/ext/multi-env-copy-file/tests/suite/transfers.rs b/codex-rs/ext/multi-env-copy-file/tests/suite/transfers.rs
-index 519b27f4e1..451972787c 100644
+index 519b27f4e1..dc50b780d8 100644
 --- a/codex-rs/ext/multi-env-copy-file/tests/suite/transfers.rs
 +++ b/codex-rs/ext/multi-env-copy-file/tests/suite/transfers.rs
-@@ -400,8 +400,14 @@ async fn copy_hooks_follow_source_and_target(swap_endpoints: bool) -> Result<()>
-         ],
-     )
-     .await;
--    test.submit_turn_with_environments("Copy the file.", Some(selections))
--        .await?;
-+    // Each environment runs its hooks in a new shell. On a loaded Windows runner, PowerShell
-+    // startup alone can leave more than the default 30 seconds between two events of the turn.
-+    test.submit_turn_with_environments_within(
-+        "Copy the file.",
-+        Some(selections),
-+        std::time::Duration::from_secs(120),
-+    )
-+    .await?;
-     let output = mock
-         .function_call_output_text("copy")
-         .context("copy result")?;
+@@ -347,6 +347,8 @@ async fn copy_hooks_follow_source_and_target(swap_endpoints: bool) -> Result<()>
+             config: EnvironmentConfigState::FromThread,
+         };
+         let mut config = environment_config_for_selection(&test.config, &selection);
++        // The hooks need no user profile: run PowerShell with `-NoProfile`.
++        config.allow_login_shell = false;
+         config.permission_profile =
+             PermissionProfileSnapshot::legacy(PermissionProfile::workspace_write_with(
+                 &[],
 -- 
 2.43.0
 
