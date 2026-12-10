@@ -8,6 +8,7 @@ Collapsed command previews keep executable names and arguments visible, shorteni
  codex-rs/core/config.schema.json              |   6 +
  codex-rs/features/src/lib.rs                  |   8 +
  codex-rs/features/src/tests.rs                |  15 +
+ .../tui/src/app/owned_transcript_tests.rs     |   6 +
  .../tui/src/chatwidget/command_lifecycle.rs   |  25 +-
  codex-rs/tui/src/chatwidget/tests/helpers.rs  |   5 +
  .../chatwidget/tests/history_projection.rs    |  86 ++++
@@ -30,7 +31,7 @@ Collapsed command previews keep executable names and arguments visible, shorteni
  codex-rs/tui/src/transcript_view/layout.rs    |  39 +-
  codex-rs/tui/src/transcript_view/text.rs      |  36 ++
  codex-rs/tui/src/transcript_view_tests.rs     | 389 ++++++++++++++++++
- 25 files changed, 1273 insertions(+), 13 deletions(-)
+ 26 files changed, 1279 insertions(+), 13 deletions(-)
  create mode 100644 codex-rs/tui/src/exec_cell/preview.rs
  create mode 100644 codex-rs/tui/src/exec_cell/readable.rs
  create mode 100644 codex-rs/tui/src/transcript_view/commands.rs
@@ -108,6 +109,23 @@ index ee33f11caf..0b9ab047dd 100644
 +    )]));
 +    assert!(!features.enabled(Feature::UnleashedReadableCommands));
 +}
+diff --git a/codex-rs/tui/src/app/owned_transcript_tests.rs b/codex-rs/tui/src/app/owned_transcript_tests.rs
+index bc42594f71..5a4aa9675a 100644
+--- a/codex-rs/tui/src/app/owned_transcript_tests.rs
++++ b/codex-rs/tui/src/app/owned_transcript_tests.rs
+@@ -2728,6 +2728,12 @@ async fn unleashed_collapsed_tool_activity_turn_completion_closes_live_expansion
+         codex_features::Feature::UnleashedCollapsedToolActivity,
+         /*enabled*/ true
+     ));
++    // Readable command previews replace the collapsed tool-activity summary, which this test
++    // exercises, so turn them off.
++    assert!(!app.chat_widget.set_feature_enabled(
++        codex_features::Feature::UnleashedReadableCommands,
++        /*enabled*/ false
++    ));
+     app.transcript_cells.clear();
+     let turn = |status| codex_app_server_protocol::Turn {
+         id: "tool-turn".into(),
 diff --git a/codex-rs/tui/src/chatwidget/command_lifecycle.rs b/codex-rs/tui/src/chatwidget/command_lifecycle.rs
 index 71c0719214..bc3ba95c29 100644
 --- a/codex-rs/tui/src/chatwidget/command_lifecycle.rs
@@ -1271,7 +1289,7 @@ index 086d120c2d..f562828fc3 100644
              if was_following && let MouseMode::Selection(Some((thread_id, id))) = mode {
                  self.disclosure.resume_after_approval = Some((thread_id, id.to_owned()));
 diff --git a/codex-rs/tui/src/transcript_view/layout.rs b/codex-rs/tui/src/transcript_view/layout.rs
-index a971a3fa6d..21efb08f71 100644
+index 49153beb30..5b39bf81f0 100644
 --- a/codex-rs/tui/src/transcript_view/layout.rs
 +++ b/codex-rs/tui/src/transcript_view/layout.rs
 @@ -29,11 +29,34 @@ pub(super) fn activity_layout(
@@ -1309,7 +1327,7 @@ index a971a3fa6d..21efb08f71 100644
      let mut layout = TextLayout::new(bidi::session_lines(lines.activity, bidi_layout), width);
      if lines.disclosure == Some(ActivityDisclosure::ToolActivity) {
          layout.disclosure = true;
-@@ -79,6 +102,7 @@ fn cell_content_layout(
+@@ -81,6 +104,7 @@ fn cell_content_layout(
      mode: HistoryRenderMode,
      presentation: CellPresentation,
      shortcut: Option<ShortcutHint>,
@@ -1317,7 +1335,7 @@ index a971a3fa6d..21efb08f71 100644
  ) -> TextLayout {
      let mut layout = if presentation.expanded_patch_diff {
          TextLayout::new(cell.expanded_hyperlink_lines(width), width)
-@@ -97,6 +121,7 @@ fn cell_content_layout(
+@@ -99,6 +123,7 @@ fn cell_content_layout(
              presentation.expanded,
              presentation.bidi_layout,
              shortcut,
@@ -1325,7 +1343,7 @@ index a971a3fa6d..21efb08f71 100644
          )
      } else {
          let lines = crate::history_cell::fullscreen_session_lines(
-@@ -313,6 +338,10 @@ impl TranscriptView {
+@@ -315,6 +340,10 @@ impl TranscriptView {
              .disclosure
              .keymap
              .primary_hint(KeymapContext::Global, "open_transcript");
@@ -1336,7 +1354,7 @@ index a971a3fa6d..21efb08f71 100644
          let shares_prompt_background = is_rich_user_prompt(cell.as_ref(), mode)
              && (0..index)
                  .rev()
-@@ -339,6 +368,7 @@ impl TranscriptView {
+@@ -341,6 +370,7 @@ impl TranscriptView {
                                  mode,
                                  previous_presentation,
                                  shortcut,
@@ -1344,7 +1362,7 @@ index a971a3fa6d..21efb08f71 100644
                              )
                          })
                  })
-@@ -348,7 +378,14 @@ impl TranscriptView {
+@@ -350,7 +380,14 @@ impl TranscriptView {
          presentation.shares_prompt_background = shares_prompt_background;
          presentation.turn_tip_space = self.turn_tip_key == Some(EntryKey::cell(cell));
          Some(self.cache.get(cell, width, presentation, || {
