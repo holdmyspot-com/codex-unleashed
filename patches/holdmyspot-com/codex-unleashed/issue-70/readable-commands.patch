@@ -8,7 +8,6 @@ Collapsed command previews keep executable names and arguments visible, shorteni
  codex-rs/core/config.schema.json              |   6 +
  codex-rs/features/src/lib.rs                  |   8 +
  codex-rs/features/src/tests.rs                |  15 +
- .../tui/src/app/owned_transcript_tests.rs     |   6 +
  .../tui/src/chatwidget/command_lifecycle.rs   |  25 +-
  codex-rs/tui/src/chatwidget/tests/helpers.rs  |   5 +
  .../chatwidget/tests/history_projection.rs    |  86 ++++
@@ -31,7 +30,7 @@ Collapsed command previews keep executable names and arguments visible, shorteni
  codex-rs/tui/src/transcript_view/layout.rs    |  39 +-
  codex-rs/tui/src/transcript_view/text.rs      |  36 ++
  codex-rs/tui/src/transcript_view_tests.rs     | 389 ++++++++++++++++++
- 26 files changed, 1279 insertions(+), 13 deletions(-)
+ 25 files changed, 1273 insertions(+), 13 deletions(-)
  create mode 100644 codex-rs/tui/src/exec_cell/preview.rs
  create mode 100644 codex-rs/tui/src/exec_cell/readable.rs
  create mode 100644 codex-rs/tui/src/transcript_view/commands.rs
@@ -109,23 +108,6 @@ index ee33f11caf..0b9ab047dd 100644
 +    )]));
 +    assert!(!features.enabled(Feature::UnleashedReadableCommands));
 +}
-diff --git a/codex-rs/tui/src/app/owned_transcript_tests.rs b/codex-rs/tui/src/app/owned_transcript_tests.rs
-index bc42594f71..5a4aa9675a 100644
---- a/codex-rs/tui/src/app/owned_transcript_tests.rs
-+++ b/codex-rs/tui/src/app/owned_transcript_tests.rs
-@@ -2728,6 +2728,12 @@ async fn unleashed_collapsed_tool_activity_turn_completion_closes_live_expansion
-         codex_features::Feature::UnleashedCollapsedToolActivity,
-         /*enabled*/ true
-     ));
-+    // Readable command previews replace the collapsed tool-activity summary, which this test
-+    // exercises, so turn them off.
-+    assert!(!app.chat_widget.set_feature_enabled(
-+        codex_features::Feature::UnleashedReadableCommands,
-+        /*enabled*/ false
-+    ));
-     app.transcript_cells.clear();
-     let turn = |status| codex_app_server_protocol::Turn {
-         id: "tool-turn".into(),
 diff --git a/codex-rs/tui/src/chatwidget/command_lifecycle.rs b/codex-rs/tui/src/chatwidget/command_lifecycle.rs
 index 71c0719214..bc3ba95c29 100644
 --- a/codex-rs/tui/src/chatwidget/command_lifecycle.rs

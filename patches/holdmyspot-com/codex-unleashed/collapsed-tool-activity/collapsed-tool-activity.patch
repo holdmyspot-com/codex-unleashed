@@ -23,7 +23,7 @@ Handle the ToolActivity disclosure when the expanded label is chosen, so the mat
  codex-rs/thread-manager-sample/src/main.rs    |   1 +
  codex-rs/tui/src/app/history_ui.rs            |   3 +
  codex-rs/tui/src/app/owned_transcript.rs      |   1 +
- .../tui/src/app/owned_transcript_tests.rs     | 107 ++++++++++
+ .../tui/src/app/owned_transcript_tests.rs     | 110 ++++++++++
  codex-rs/tui/src/chatwidget.rs                |   6 +-
  .../tui/src/chatwidget/command_lifecycle.rs   |  26 ++-
  .../tui/src/chatwidget/tests/exec_flow.rs     | 191 +++++++++++++++++
@@ -44,7 +44,7 @@ Handle the ToolActivity disclosure when the expanded label is chosen, so the mat
  codex-rs/tui/src/transcript_view/text.rs      |   4 +
  .../tui/src/transcript_view/tool_activity.rs  | 113 ++++++++++
  codex-rs/tui/src/transcript_view_tests.rs     | 195 ++++++++++++++++++
- 30 files changed, 1121 insertions(+), 31 deletions(-)
+ 30 files changed, 1124 insertions(+), 31 deletions(-)
  create mode 100644 codex-rs/tui/src/exec_cell/tool_activity.rs
  create mode 100644 codex-rs/tui/src/transcript_view/tool_activity.rs
 
@@ -292,10 +292,10 @@ index 2f7253046e..98fbe9c915 100644
          let search_changed = view.sync_search_live_tail(transcript_width, active_key, |width| {
              chat_widget.active_cell_transcript_hyperlink_lines(width)
 diff --git a/codex-rs/tui/src/app/owned_transcript_tests.rs b/codex-rs/tui/src/app/owned_transcript_tests.rs
-index 2b9eda2e21..bc42594f71 100644
+index 2b9eda2e21..d6ac571793 100644
 --- a/codex-rs/tui/src/app/owned_transcript_tests.rs
 +++ b/codex-rs/tui/src/app/owned_transcript_tests.rs
-@@ -2717,3 +2717,110 @@ async fn footer_selection_defers_warning_clicks_and_preserves_the_draft() -> Res
+@@ -2717,3 +2717,113 @@ async fn footer_selection_defers_warning_clicks_and_preserves_the_draft() -> Res
      tui.set_owned_screen(/*owned*/ false)?;
      Ok(())
  }
@@ -310,6 +310,9 @@ index 2b9eda2e21..bc42594f71 100644
 +        codex_features::Feature::UnleashedCollapsedToolActivity,
 +        /*enabled*/ true
 +    ));
++    // Collapsed turn details summarize live tools as a turn row, which has no tool-activity
++    // section to expand; this test covers the section itself.
++    app.local_settings.tui.collapse_turn_details = false;
 +    app.transcript_cells.clear();
 +    let turn = |status| codex_app_server_protocol::Turn {
 +        id: "tool-turn".into(),
