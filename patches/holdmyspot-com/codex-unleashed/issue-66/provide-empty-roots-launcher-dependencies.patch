@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Thu, 10 Dec 2026 10:46:06 -0500
+Subject: [PATCH] test: give the empty-workspace-roots exec-server fixture
+ the launcher dependencies it needs, and assert the command ran and was denied
+
+The test accepted any nonzero exit, so a sandbox helper that could not start (no bubblewrap, no dynamic loader without PATH and a readable runtime) passed it without ever running cat. The fixture now keeps PATH and the minimal read-only runtime, and requires cat's own exit 1 with the excluded file named in stderr.
+---
+ codex-rs/exec-server/tests/exec_process.rs | 31 +++++++++++++++-------
+ 1 file changed, 22 insertions(+), 9 deletions(-)
+
+diff --git a/codex-rs/exec-server/tests/exec_process.rs b/codex-rs/exec-server/tests/exec_process.rs
+index b2ac22d834..5cc328f3cb 100644
+--- a/codex-rs/exec-server/tests/exec_process.rs
++++ b/codex-rs/exec-server/tests/exec_process.rs
+@@ -1508,13 +1508,22 @@ async fn remote_process_preserves_empty_workspace_roots() -> Result<()> {
+     let file = tmp.path().join("excluded.txt");
+     std::fs::write(&file, b"excluded")?;
+     let cwd = PathUri::from_host_native_path(tmp.path())?;
+-    let policy = FileSystemSandboxPolicy::restricted(vec![FileSystemSandboxEntry {
+-        path: FileSystemPath::Special {
+-            value: FileSystemSpecialPath::project_roots(/*subpath*/ None),
++    let policy = FileSystemSandboxPolicy::restricted(vec![
++        FileSystemSandboxEntry {
++            path: FileSystemPath::Special {
++                value: FileSystemSpecialPath::Minimal,
++            },
++            access: FileSystemAccessMode::Read,
++            missing_path_behavior: None,
+         },
+-        access: FileSystemAccessMode::Read,
+-        missing_path_behavior: None,
+-    }]);
++        FileSystemSandboxEntry {
++            path: FileSystemPath::Special {
++                value: FileSystemSpecialPath::project_roots(/*subpath*/ None),
++            },
++            access: FileSystemAccessMode::Read,
++            missing_path_behavior: None,
++        },
++    ]);
+     let mut sandbox = FileSystemSandboxContext::from_permission_profile(
+         PermissionProfile::from_runtime_permissions(&policy, NetworkSandboxPolicy::Restricted),
+         cwd.clone(),
+@@ -1530,7 +1539,7 @@ async fn remote_process_preserves_empty_workspace_roots() -> Result<()> {
+             cwd,
+             shell_snapshot: None,
+             env_policy: None,
+-            env: HashMap::new(),
++            env: HashMap::from([("PATH".to_string(), std::env::var("PATH")?)]),
+             tty: false,
+             pipe_stdin: false,
+             arg0: None,
+@@ -1540,11 +1549,15 @@ async fn remote_process_preserves_empty_workspace_roots() -> Result<()> {
+             network_proxy: None,
+         })
+         .await?;
+-    let (stdout, _stderr, exit_code, closed) =
++    let (stdout, stderr, exit_code, closed) =
+         collect_process_output_from_events(session.process).await?;
+ 
+     assert!(!stdout.contains("excluded"), "unexpected stdout: {stdout}");
+-    assert_ne!(exit_code, Some(0));
++    assert_eq!(exit_code, Some(1), "unexpected stderr: {stderr}");
++    assert!(
++        stderr.contains(file.to_string_lossy().as_ref()),
++        "cat should report the excluded file: {stderr}"
++    );
+     assert!(closed);
+     Ok(())
+ }
+-- 
+2.43.0
+

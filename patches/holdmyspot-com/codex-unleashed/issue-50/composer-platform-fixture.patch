@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Thu, 10 Dec 2026 10:47:33 -0500
+Subject: [PATCH] test: make the composer shortcut-overlay tests
+ independent of whether the host is WSL
+
+footer_props asked the host whether it is WSL, so the shortcut overlay snapshots and assertions that expect the Ctrl+V paste hint rendered Ctrl+Alt+V when the tests ran inside WSL. Under test the footer now reads a fixture field that defaults to a non-WSL host, and a new test shows both hints.
+---
+ codex-rs/tui/src/bottom_pane/chat_composer.rs | 21 +++++++++++++++++++
+ .../bottom_pane/chat_composer/footer_state.rs |  8 +++++--
+ 2 files changed, 27 insertions(+), 2 deletions(-)
+
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer.rs b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+index 89005aec82..f29723be20 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+@@ -656,6 +656,8 @@ impl ChatComposerConfig {
+ }
+ 
+ pub(crate) struct ChatComposer {
++    #[cfg(test)]
++    is_wsl: bool,
+     draft: DraftState,
+     popups: PopupState,
+     pub(super) picker_usage: PickerUsage,
+@@ -802,6 +804,8 @@ impl ChatComposer {
+         let default_vim_normal_keymap = default_keymap.vim_normal.clone();
+ 
+         let mut this = Self {
++            #[cfg(test)]
++            is_wsl: false,
+             draft: DraftState::new(),
+             popups: PopupState::default(),
+             picker_usage: PickerUsage::default(),
+@@ -5175,6 +5179,23 @@ mod tests {
+         )
+     }
+ 
++    #[test]
++    fn shortcut_overlay_paste_hint_uses_fixture_platform() {
++        let (mut composer, _rx) = new_test_composer();
++        composer.footer.mode = FooterMode::ShortcutOverlay(Default::default());
++
++        for (is_wsl, expected_hint) in [(false, "⌃v"), (true, "⌃⌥v")] {
++            composer.is_wsl = is_wsl;
++            let lines = crate::bottom_pane::shortcut_overlay::lines(&composer.footer_props(), 120);
++            let paste_line = lines
++                .iter()
++                .map(ToString::to_string)
++                .find(|line| line.contains("Paste image"))
++                .expect("shows the paste image shortcut");
++            assert!(paste_line.contains(expected_hint), "{paste_line}");
++        }
++    }
++
+     #[test]
+     fn parent_owned_thread_placeholder_snapshot() {
+         snapshot_composer_state(
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs b/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
+index 7fe7fc2571..738cc5f6cb 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
+@@ -104,15 +104,19 @@ impl super::ChatComposer {
+     pub(super) fn footer_props(&self) -> FooterProps {
+         let mode = self.footer_mode();
+         let is_wsl = {
+-            #[cfg(target_os = "linux")]
++            #[cfg(all(target_os = "linux", not(test)))]
+             {
+                 matches!(mode, FooterMode::ShortcutOverlay(_))
+                     && crate::clipboard_paste::is_probably_wsl()
+             }
+-            #[cfg(not(target_os = "linux"))]
++            #[cfg(all(not(target_os = "linux"), not(test)))]
+             {
+                 false
+             }
++            #[cfg(test)]
++            {
++                matches!(mode, FooterMode::ShortcutOverlay(_)) && self.is_wsl
++            }
+         };
+ 
+         FooterProps {
+-- 
+2.43.0
+
