@@ -12,11 +12,11 @@ The cleanup only needs the rollout's existence and age, so it now uses `find_thr
 ---
  codex-rs/core/src/rollout.rs              |  2 +-
  codex-rs/core/src/shell_snapshot.rs       |  7 ++-
- codex-rs/core/src/shell_snapshot_tests.rs | 49 +++++++++++++++++++
+ codex-rs/core/src/shell_snapshot_tests.rs | 51 +++++++++++++++++++
  codex-rs/rollout/src/lib.rs               |  1 +
  codex-rs/rollout/src/list.rs              | 57 +++++++++++++++++++----
  codex-rs/rollout/src/tests.rs             | 39 ++++++++++++++++
- 6 files changed, 142 insertions(+), 13 deletions(-)
+ 6 files changed, 144 insertions(+), 13 deletions(-)
 
 diff --git a/codex-rs/core/src/rollout.rs b/codex-rs/core/src/rollout.rs
 index ca1dcdeb17..9ef961b816 100644
@@ -61,7 +61,7 @@ diff --git a/codex-rs/core/src/shell_snapshot_tests.rs b/codex-rs/core/src/shell
 index 5cecb8c34a..df1f857e89 100644
 --- a/codex-rs/core/src/shell_snapshot_tests.rs
 +++ b/codex-rs/core/src/shell_snapshot_tests.rs
-@@ -1986,6 +1986,55 @@ async fn cleanup_stale_snapshots_removes_stale_rollouts() -> Result<()> {
+@@ -1986,6 +1986,57 @@ async fn cleanup_stale_snapshots_removes_stale_rollouts() -> Result<()> {
      Ok(())
  }
  
@@ -105,7 +105,9 @@ index 5cecb8c34a..df1f857e89 100644
 +        "test-provider".to_string(),
 +    )
 +    .await?;
-+    runtime.mark_backfill_complete(/*last_watermark*/ None).await?;
++    runtime
++        .mark_backfill_complete(/*last_watermark*/ None)
++        .await?;
 +
 +    cleanup_stale_snapshots(&codex_home, ThreadId::new(), Some(runtime.clone())).await?;
 +
