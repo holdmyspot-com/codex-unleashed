@@ -9,12 +9,12 @@ that holds that path and so replace it. The launcher now grants such an ancestor
 other children writable, so the protected path stays where it is while its siblings remain writable. Unreadable
 ancestors are still left ungranted, and a protected path that does not exist yet does not guard its ancestors.
 ---
- codex-rs/mxc-sandbox/src/policy.rs       | 122 ++++++++++-
+ codex-rs/mxc-sandbox/src/policy.rs       | 126 ++++++++++-
  codex-rs/mxc-sandbox/src/policy_tests.rs | 262 ++++++++++++++++++++++-
- 2 files changed, 374 insertions(+), 10 deletions(-)
+ 2 files changed, 378 insertions(+), 10 deletions(-)
 
 diff --git a/codex-rs/mxc-sandbox/src/policy.rs b/codex-rs/mxc-sandbox/src/policy.rs
-index ef16ed3aee..d9583df13e 100644
+index ef16ed3aee..b302231085 100644
 --- a/codex-rs/mxc-sandbox/src/policy.rs
 +++ b/codex-rs/mxc-sandbox/src/policy.rs
 @@ -76,6 +76,12 @@ pub enum PolicyError {
@@ -49,13 +49,13 @@ index ef16ed3aee..d9583df13e 100644
 +        .chain(deny.iter())
 +        .map(|(key, path)| (key.clone(), path.clone()))
 +        .collect::<NativePaths>();
-+    let (guarded_write, guard_read) = guard_protected_ancestors(write, &protected)?;
++    let (guarded_write, guard_read) = guard_protected_ancestors(write, &protected, &read)?;
 +    write = guarded_write;
 +    read.extend(guard_read);
      // Resolve equal-path write overrides before reaching MXC so the native
      // API receives one effective access mode for each path identity.
      read.retain(|key, _| !write.contains_key(key) && !deny.contains_key(key));
-@@ -619,6 +639,104 @@ fn can_generate_link_grant(link: &Path, restricted: &[&Path], writable: &[&Path]
+@@ -619,6 +639,108 @@ fn can_generate_link_grant(link: &Path, restricted: &[&Path], writable: &[&Path]
      true
  }
  
@@ -68,10 +68,12 @@ index ef16ed3aee..d9583df13e 100644
 +/// by a grant for every immediate child that is neither protected nor itself an ancestor of a
 +/// protected object. Existing files therefore keep exact grants, and ancestors stay unwritable.
 +/// A protected path that does not exist cannot be renamed, so it guards nothing; ancestors above
-+/// the writable grants are left ungranted.
++/// the writable grants are left ungranted. A writable grant that names the same directory as a
++/// protected or read-only path keeps its single grant, so that the restriction stays in force.
 +pub(super) fn guard_protected_ancestors(
 +    write: NativePaths,
 +    protected: &NativePaths,
++    readonly: &NativePaths,
 +) -> Result<(NativePaths, NativePaths), PolicyError> {
 +    let mut existing = HashSet::new();
 +    let mut ancestors = NativePaths::new();
@@ -91,7 +93,9 @@ index ef16ed3aee..d9583df13e 100644
 +            );
 +        }
 +    }
-+    let restricted_dirs: Vec<_> = directory_candidates(protected).collect();
++    let restricted_dirs: Vec<_> = directory_candidates(protected)
++        .chain(directory_candidates(readonly))
++        .collect();
 +    let mut guarded_write = NativePaths::new();
 +    let mut guards = NativePaths::new();
 +    for (key, path) in write {
