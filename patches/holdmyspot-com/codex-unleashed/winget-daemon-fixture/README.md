@@ -9,7 +9,7 @@
 
 ## Verification
 
-Red: unpatched runs `40758471648` (x86-64) and its ARM64 counterpart in the evidence file fail with that error as a standard user.
+Red: upstream's version on our build server, runs `40758471648` (x86-64) and its ARM64 counterpart in the evidence file fail with that error as a standard user.
 
 Green, from the patched upstream `codex-rs` directory on Windows as a non-elevated user:
 

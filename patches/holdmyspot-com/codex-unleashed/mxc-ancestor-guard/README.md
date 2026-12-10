@@ -42,7 +42,7 @@ cargo test -p codex-mxc-sandbox
 ```
 
 On the pinned `mxc-sdk` revision `b21120168d70befe12356411423266bfef168446` on a hosted `windows-11-arm` runner (run
-`44324069858`), the new tests with the unpatched `policy.rs` pass 19 and fail 6 (three updated existing expectations
+`44324069858`), the new tests with `policy.rs` from upstream's version on our build server pass 19 and fail 6 (three updated existing expectations
 and three new tests), and with this patch all 26 pass. The same session drove the product launcher through 1,059
 sandboxed operations. Without the patch, the operations disagreed with the expected results, including successful
 renames of ancestors of protected paths. With the patch, no operation differed from its expected result. The other

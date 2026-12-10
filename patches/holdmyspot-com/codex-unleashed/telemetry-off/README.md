@@ -38,7 +38,7 @@ The new and changed tests cover the three defaults (`feedback_and_analytics_defa
 `/feedback`, the build-number comparison, and the update actions for each install method. Tests that observed
 feedback uploads or analytics events now enable them explicitly.
 
-On a Linux machine without the V8 artifact, the same suites fail on upstream plus entries 1-86 and on the tree with
+On a Linux machine without the V8 artifact, the same suites fail on upstream's version plus entries 1-86 (a local run, not a build-server run) and on the tree with
 this patch, with the same failing tests apart from timing flakes: `codex-tui` library 27 failures before and after,
 `codex-core` library 9 and 9, `codex-core` integration tests 295 and 293, and `codex-app-server` integration tests
 46 and 46. Those failures need the `codex-code-mode-host` binary, which cannot be built here, or are
