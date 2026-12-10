@@ -125,8 +125,11 @@ builds the ARM64 wrapper when needed, and writes the linker variables, but it ex
 target, an unset `VCToolsInstallDir` or a missing directory runs `VsDevCmd.bat` as before.
 
 The eight controlled cases in `.github/scripts/test-setup-msvc-env.ps1` model the 8,191-character limit with a fake
-`VsDevCmd.bat` and run under PowerShell on Linux or macOS. They cover a first run, reuse, case and separator variants,
-three runs in one job, another target, another host, an unset tools directory and a missing directory.
+`VsDevCmd.bat` and are written to run under PowerShell on Linux or macOS. On the hosted ubuntu and macOS images they
+all fail, with and without the patch, with "Cannot find drive. A drive with the name 'C' does not exist." (runs 48482744826,
+48487834714), and on Windows the script skips itself (run 48486805628), so no hosted runner shows them passing. They
+cover a first run, reuse, case and separator variants, three runs in one job, another target, another host, an unset tools
+directory and a missing directory.
 
 ## Package build memory limiter
 
@@ -148,5 +151,5 @@ Earlier queues carried `workspace_package_versions.patch`, which changed 171 `ve
 ## Rebase onto rust-v0.171.0
 
 - `shared-package-builder.patch`: `rust-v0.171.0` adds the `codex-windows-sandbox-service` Windows binary, so `.github/scripts/codex-package-operations.sh` selects it and `test-codex-package-operations.sh` expects it in both Windows packages; that test passes. The musl link flags stay upstream's `CODEX_MUSL_RELEASE_LINK_FLAGS`.
-- `aws-lc-c-standard.patch` (queue entry 74): upstream moved to `aws-lc` 5.1.0.bcr.3 and `rules_rs` 0.2.3. The `single_version_override` now targets bcr.3, and `patches/aws_lc_c_standard.patch` is regenerated against the bcr.3 overlay `BUILD.bazel`, which still selects C11 explicitly. `patches/BUILD.bazel` no longer exports the zstd-sys patch that upstream deleted. It has not run under Bazel.
+- `aws-lc-c-standard.patch` (queue entry 74): upstream moved to `aws-lc` 5.1.0.bcr.3 and `rules_rs` 0.2.3. The `single_version_override` now targets bcr.3, and `patches/aws_lc_c_standard.patch` is regenerated against the bcr.3 overlay `BUILD.bazel`, which still selects C11 explicitly. `patches/BUILD.bazel` no longer exports the zstd-sys patch that upstream deleted. A local Bazel 9.3.3 run of `//tools/aws-lc-standard:standard_tests` passes all three tests with the patch and fails `crypto_standard_test` and `ssl_standard_test` without the `single_version_override`; it has not run under hosted Bazel.
 - No native build or test has run on the rebased queue.
