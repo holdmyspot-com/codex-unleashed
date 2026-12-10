@@ -39,6 +39,8 @@ existing ones.
   `startup_readiness = "connection"` is already the default, and a fresh session has no earlier state to defer from, so no
   race exists for it to fix. It has no test, and two probe runs (48464309200, 48464312531) failed at iteration 1 with
   `unsupported custom tool call: exec` on upstream's version on our build server, so the race was never exercised.
+- `flaky-tests/windows-slow-e2e-timeouts.patch`: the owner dropped it because it raises timeouts without a reproducing
+  test; its only evidence was run 43356668136 without the patch and run 43371313170 with it.
 
 ## Upstream rust-v0.167.0
 

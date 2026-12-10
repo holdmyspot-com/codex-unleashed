@@ -9,12 +9,12 @@ Reserve all configured nextest slots for the deep-home bootstrap test on macOS A
  1 file changed, 6 insertions(+)
 
 diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
-index a8cc9a0c6b..2ca328082f 100644
+index 80825c5cbc..91d1f4c3b6 100644
 --- a/codex-rs/.config/nextest.toml
 +++ b/codex-rs/.config/nextest.toml
-@@ -122,6 +122,12 @@ filter = '''
- '''
- slow-timeout = { period = "30s", terminate-after = 4 }
+@@ -111,6 +111,12 @@ platform = 'cfg(windows)'
+ filter = 'test(start_thread_uses_all_default_environments_from_codex_home)'
+ slow-timeout = { period = "1m", terminate-after = 2 }
  
 +[[profile.default.overrides]]
 +platform = 'cfg(all(target_os = "macos", target_arch = "aarch64"))'
