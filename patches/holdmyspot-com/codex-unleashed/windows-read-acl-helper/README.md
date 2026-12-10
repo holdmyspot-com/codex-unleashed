@@ -10,7 +10,7 @@
 On a Windows machine where the elevated sandbox has not granted its read ACLs yet, the first sandboxed
 `fs/writeFile` left `codex-exec-server --listen stdio` running after its stdin closed. The package smoke test
 `test_packaged_executor_initializes_and_enforces_sandbox[cli_root]` then timed out waiting 45 seconds for it to exit,
-on this queue and on unpatched upstream alike; a rerun in the same job passed.
+on this queue; a rerun in the same job passed.
 
 The exec-server runs the filesystem helper through the sandbox wrapper with piped standard I/O. The wrapper runs
 sandbox setup through `std::process::Command`, which lets the setup helper inherit every inheritable handle,

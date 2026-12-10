@@ -7,7 +7,7 @@
 
 ## Intent
 
-`defs.bzl` passes `rustc_env_files` (the generated environment files that carry the bundled-bubblewrap SHA256) only to the library and binary targets. Integration test targets compile without it, while `managed_proxy.rs` branches on `CODEX_BWRAP_SHA256`; both `managed_proxy` tests fail on the Linux Bazel baseline at `rust-v0.167.0`.
+`defs.bzl` passes `rustc_env_files` (the generated environment files that carry the bundled-bubblewrap SHA256) only to the library and binary targets. Integration test targets compile without it, while `managed_proxy.rs` branches on `CODEX_BWRAP_SHA256`; both `managed_proxy` tests fail on the Linux Bazel baseline of upstream's version on our build server at `rust-v0.167.0`.
 
 The patch passes `rustc_env_files` to the three integration test targets (the shard-count binary, the ordinary test and the Windows cross-test binary) and adds `bazel_tests_receive_bundled_bwrap_digest`, which fails a Bazel build of the integration tests that lacks the digest. Production sandbox permissions and digest verification are unchanged. The `defs.bzl` hunks are re-based on `rust-v0.171.0`'s integration test targets.
 
