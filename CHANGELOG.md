@@ -28,6 +28,9 @@ existing ones.
   1000 of 1000 loaded iterations pass on plain `rust-v0.174.0`.
 - `flaky-tests/focus-palette.patch`: with `mcp-startup-ctrl-c.patch` and `startup-probe-da1-last.patch` the focus palette exit
   test passes 1000 of 1000 with and without it.
+- `flaky-tests/windows-arm64-cli-stream-timeout.patch` and `flaky-tests/windows-arm64-installer-fixtures.patch`: neither fixed
+  a cause and neither had a failing-then-passing test; the tests they targeted take 1 to 5 seconds against 45 to 60 second
+  limits.
 
 ## Upstream rust-v0.167.0
 
