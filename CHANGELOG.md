@@ -9,6 +9,9 @@ existing ones.
 
 ### Patches changed
 
+- `issue-66/provide-empty-roots-launcher-dependencies.patch` (new): gives the empty-workspace-roots exec-server fixture `PATH` and a Minimal policy with project roots, and asserts that the command ran with `exit_code == Some(1)` and was denied; the original passed without running the command.
+- `issue-48/wsl-explicit-pid-procfs.patch` (new): keeps the inherited procfs when WSL masks apply and the caller inherits the PID namespace explicitly. The `managed_proxy` end-to-end part needs a real WSL host.
+- `issue-50/composer-platform-fixture.patch` (new): the composer shortcut-overlay tests use a fixture `is_wsl` instead of the host's, so their paste hint and snapshots no longer depend on the host. The snapshot behaviour on a real WSL host needs a WSL host.
 - `old-main-test-fixes/windows-markdown-fixture.patch` (new): writes the link destination of `file_citation_after_local_link_soft_break_starts_a_new_line_snapshot` with forward slashes, because the Windows runner's temporary directory `D:\a\_temp\tmp` renders as `D:/a_temp/tmp` when Markdown reads `\_` as an escape. The test fails on Windows x64 and arm64 on upstream's version on our build server (runs `48585131153`, `48585154481`) and passes with the patch.
 - `dependency-upgrades/compatible-updates.patch`: locks `serde_json 1.0.157` instead of `1.0.154`, the release that fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 (`cargo-deny` fails on `1.0.154` in run `48584826379`); `regenerated-outputs/regenerate-module-bazel-lock-3.patch` carries the matching `serde_json_1.0.157` entry.
 - `flaky-tests/shell-snapshot-cleanup-state-db.patch` and `issue-70/readable-commands.patch`: formatted as `cargo fmt` writes them (the `mark_backfill_complete` call split over three lines, and the six-argument `cell_content_layout` call on two lines), which `just fmt-check` requires.
