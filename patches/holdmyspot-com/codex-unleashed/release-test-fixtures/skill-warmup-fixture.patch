@@ -1,5 +1,5 @@
 From b6365a2d28dba17baf0da26a39cca4d2a1c2e520 Mon Sep 17 00:00:00 2001
-From: Codex <codex@openai.com>
+From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Tue, 1 Dec 2026 02:29:25 -0500
 Subject: [PATCH] Warm the skill registry before testing an unreadable skill
 
