@@ -8,6 +8,8 @@
 	that test, not by judgment.
 - Fix a defect the way upstream would: at its cause, with the smallest change that makes the failing condition
 	impossible, so that upstream adopting its own fix later replaces our patch instead of conflicting with it.
+- Say that something fails on upstream only when upstream's own build server shows it, so a patch's stated cause is
+	measured, not guessed.
 
 ## Guidance
 
@@ -49,6 +51,22 @@ upstream would, not with a workaround:
 	in its history, and reuse its helper, naming and style. If upstream's newer tag already contains a fix for the same
 	race, drop the patch (see the removal check above) instead of writing a second fix.
 - Keep the change to the lines that fix the cause: no helper, constant or rewording that the fix does not need.
+
+Evidence sources for a failure claim:
+
+- "Fails on upstream" means the failure appears in execution logs from upstream's own build server (the upstream
+	repository's CI runs), with no patch of ours and no runner of ours involved. Such a log shows whether the problem
+	is in the code or in the environment: a test that fails there as well fails in upstream's code, and one that passes
+	there but fails on our build server is an environment problem. Never write or record "fails on upstream" from any
+	other run.
+- "Upstream's version on our build server" means a build of the upstream tag with none of our patches, run on our
+	build server (the control run). It shows whether the problem is code related: failing there means the code fails
+	without our patches, and passing there while failing with our patches means our patches cause it. It is not
+	evidence that upstream fails, because our environment may be the cause. Use both sources together to find the
+	root cause before choosing a fix.
+- Name which source each claim rests on, with the run link, in commit messages, README entries and reports. When
+	upstream's logs for the test are unavailable, say "fails on upstream's version on our build server" and make no
+	claim about upstream itself.
 
 In the patch's README entry, state the exact failing condition, why the chosen wait covers all of it, and the stress
 measurement (repetitions with and without the patch) that shows the failure and its absence.
