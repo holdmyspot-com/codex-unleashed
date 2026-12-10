@@ -6,9 +6,9 @@ Subject: [PATCH] test: make the composer shortcut-overlay tests
 
 footer_props asked the host whether it is WSL, so the shortcut overlay snapshots and assertions that expect the Ctrl+V paste hint rendered Ctrl+Alt+V when the tests ran inside WSL. Under test the footer now reads a fixture field that defaults to a non-WSL host, and a new test shows both hints.
 ---
- codex-rs/tui/src/bottom_pane/chat_composer.rs | 21 +++++++++++++++++++
+ codex-rs/tui/src/bottom_pane/chat_composer.rs | 24 ++++++++++++++++++++++++
  .../bottom_pane/chat_composer/footer_state.rs |  8 +++++--
- 2 files changed, 27 insertions(+), 2 deletions(-)
+ 2 files changed, 30 insertions(+), 2 deletions(-)
 
 diff --git a/codex-rs/tui/src/bottom_pane/chat_composer.rs b/codex-rs/tui/src/bottom_pane/chat_composer.rs
 index 89005aec82..f29723be20 100644
@@ -32,7 +32,7 @@ index 89005aec82..f29723be20 100644
              draft: DraftState::new(),
              popups: PopupState::default(),
              picker_usage: PickerUsage::default(),
-@@ -5175,6 +5179,23 @@ mod tests {
+@@ -5175,6 +5179,26 @@ mod tests {
          )
      }
  
@@ -43,7 +43,10 @@ index 89005aec82..f29723be20 100644
 +
 +        for (is_wsl, expected_hint) in [(false, "⌃v"), (true, "⌃⌥v")] {
 +            composer.is_wsl = is_wsl;
-+            let lines = crate::bottom_pane::shortcut_overlay::lines(&composer.footer_props(), 120);
++            let lines = crate::bottom_pane::shortcut_overlay::lines(
++                &composer.footer_props(),
++                /*width*/ 120,
++            );
 +            let paste_line = lines
 +                .iter()
 +                .map(ToString::to_string)
