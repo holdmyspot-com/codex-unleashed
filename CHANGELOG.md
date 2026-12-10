@@ -35,6 +35,10 @@ existing ones.
 - `flaky-tests/windows-arm64-cli-stream-timeout.patch` and `flaky-tests/windows-arm64-installer-fixtures.patch`: neither fixed
   a cause and neither had a failing-then-passing test; the tests they targeted take 1 to 5 seconds against 45 to 60 second
   limits.
+- `flaky-tests/guardian-mcp-required-startup.patch`: upstream's `required` setting only disables stdio startup deferral,
+  `startup_readiness = "connection"` is already the default, and a fresh session has no earlier state to defer from, so no
+  race exists for it to fix. It has no test, and two probe runs (48464309200, 48464312531) failed at iteration 1 with
+  `unsupported custom tool call: exec` on upstream's version on our build server, so the race was never exercised.
 
 ## Upstream rust-v0.167.0
 
