@@ -14,11 +14,11 @@ seconds asleep and went past nextest's 30-second period on macOS runners. The
 test now uses `start_sse_server`, which refuses the upgrade with 426 so that
 each process selects HTTP at once, as the daybreak tests do.
 ---
- codex-rs/exec/tests/suite/cyber_access_program_tests.rs | 4 +++-
- 1 file changed, 3 insertions(+), 1 deletion(-)
+ .../tests/suite/cyber_access_program_tests.rs | 22 ++++++++++++++++++-
+ 1 file changed, 21 insertions(+), 1 deletion(-)
 
 diff --git a/codex-rs/exec/tests/suite/cyber_access_program_tests.rs b/codex-rs/exec/tests/suite/cyber_access_program_tests.rs
-index f942da8..fee022b 100644
+index f942da8d50..b445818b04 100644
 --- a/codex-rs/exec/tests/suite/cyber_access_program_tests.rs
 +++ b/codex-rs/exec/tests/suite/cyber_access_program_tests.rs
 @@ -16,7 +16,9 @@ async fn cyber_access_program_is_selected_per_turn() -> anyhow::Result<()> {
@@ -32,6 +32,31 @@ index f942da8..fee022b 100644
      let response_mock = responses::mount_sse_sequence(
          &server,
          (0..4)
+@@ -79,6 +81,24 @@ async fn cyber_access_program_is_selected_per_turn() -> anyhow::Result<()> {
+             None,
+         ]
+     );
++    // A refused upgrade (426) is not retried, so each of the four processes makes one attempt; a
++    // 404 is retried several times by every process.
++    let upgrade_attempts = server
++        .received_requests()
++        .await
++        .expect("the mock server records requests")
++        .iter()
++        .filter(|request| {
++            request
++                .headers
++                .get("upgrade")
++                .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"websocket"))
++        })
++        .count();
++    assert!(
++        upgrade_attempts <= 4,
++        "{upgrade_attempts} WebSocket upgrade attempts from 4 processes"
++    );
+     Ok(())
+ }
+ 
 -- 
 2.43.0
 
