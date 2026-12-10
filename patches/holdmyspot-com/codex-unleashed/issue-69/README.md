@@ -14,3 +14,9 @@ The patch passes `rustc_env_files` to the three integration test targets (the sh
 ## Verification
 
 Run the Linux Bazel test `//codex-rs/linux-sandbox:linux-sandbox-all-test` on a `rust-v0.171.0` queue, with and without the patch. The guard test `bazel_tests_receive_bundled_bwrap_digest` must fail without the `defs.bzl` change and pass with it; the existing managed-proxy tests pass without the patch on `rust-v0.174.0`.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `integration-compiler-environment.patch`: RED VIA NEW TEST (the patch's own test). The guard test `bazel_tests_receive_bundled_bwrap_digest` fails without the `defs.bzl` change (test-only control, run 48493701696) and passes with the patch (run 48486361609). Upstream's existing `managed_proxy` tests pass without the patch (run 48486357870), so the earlier claim that both fail on this base does not hold.

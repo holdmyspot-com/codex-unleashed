@@ -63,3 +63,11 @@ From the patched upstream checkout root:
 cd codex-rs && cargo nextest run -p codex-tui -p codex-core -p codex-features -E 'test(replay_plain_assistant_messages_with_many_writable_roots_stays_responsive) | test(beginning_navigation_holds_the_view_until_the_last_page_arrives) | test(inline_visualization) | test(switching_back_replays_only_latest_compacted_conversation) | test(initial_resume_keeps_compacted_history_when_fast_switching_is_enabled) | test(config_schema_matches_fixture)'
 just fmt-check
 ```
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `avoid-duplicate-startup-skills-refresh.patch`: RED PROVEN. Both startup_skills_refresh_ tests fail without the production change and pass with it (run 48494063798).
+- `background-session-skill-warmup.patch`: RED PROVEN (compile level: the new tests do not compile without the production change). The warmup tests fail to compile without the production change and pass 10/10 with it (run 48482766849).
+- `avoid-slow-agent-switching-and-resume.patch`: RED PROVEN (compile level: the new tests do not compile without the production change). The agent-switching and paged-resume tests fail to compile without the production change and pass with it (run 48482745116).

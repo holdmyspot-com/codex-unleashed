@@ -135,3 +135,14 @@ Every patch's `Cargo.lock` was regenerated with lockfile-only commands (`cargo u
 - `serde-saphyr.patch`: upstream's lockfile already reaches newer serde-saphyr, granit-parser and annotate-snippets releases.
 - `release-adaptations.patch`: the `web_search` `literature_search_and_open` and `thread_sample` `sample_inherits_parent_context` snapshots keep upstream's tool hashes, which need regenerating.
 - `transitive-updates.patch`: upstream openai/codex#59219 builds zstd-sys from Bazel's `@zstd` and deleted `patches/zstd-sys_windows_msvc_include_dirs.patch`, so that hunk is gone. The zruntime annotation uses `annotation_select`, the `rules_rs` 0.2.3 API, as upstream openai/codex#60507 did.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `compatible-updates.patch`: EXEMPT. Dependency and lock bump; the generated outputs are covered by the stale-output check.
+- `latest-releases-1.patch`: EXEMPT. Dependency and lock bump; the generated outputs are covered by the stale-output check.
+- `latest-releases-2.patch`: EXEMPT. Generated output, covered by the stale-output check.
+- `serde-saphyr.patch`: RED RECORDED ON AN OLDER BASE (not re-run on rust-v0.174.0). serde_yaml 0.9.34 and serde_norway 0.9.42 fail the dependency lint leg with nine `dangerous_implicit_autorefs` errors under Rust 1.99 (run 42537177622, job 128903960450, upstream's version plus earlier queue patches on our build server). Not re-run on rust-v0.174.0: a queue without this patch does not apply because `release-adaptations.patch` edits the `Cargo.lock` lines it rewrites.
+- `release-adaptations.patch`: HAS RED (older base, not re-run). Failures 42759554553 and 42765976756 are recorded in this directory's README for the older base; not re-run on rust-v0.174.0.
+- `transitive-updates.patch`: EXEMPT. Bazel label adaptation to the dependency bumps; the Bazel failures it fixes are recorded in this directory's README.
