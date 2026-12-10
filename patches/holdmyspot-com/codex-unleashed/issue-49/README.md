@@ -22,3 +22,9 @@ cargo nextest run -p codex-exec-server -E 'test(shell_snapshot_concurrent_replay
 ```
 
 All selected cases are expected to pass.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `descriptor-fallback-fixture.patch`: HAS RED (older base, not re-run). Red recorded on an older base (run 40220417153 fails both attempts with a bwrap mount error, not an assertion); the green run is not cited and nothing was re-run on rust-v0.174.0.

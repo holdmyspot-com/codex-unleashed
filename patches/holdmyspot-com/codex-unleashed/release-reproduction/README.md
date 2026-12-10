@@ -125,8 +125,11 @@ builds the ARM64 wrapper when needed, and writes the linker variables, but it ex
 target, an unset `VCToolsInstallDir` or a missing directory runs `VsDevCmd.bat` as before.
 
 The eight controlled cases in `.github/scripts/test-setup-msvc-env.ps1` model the 8,191-character limit with a fake
-`VsDevCmd.bat` and run under PowerShell on Linux or macOS. They cover a first run, reuse, case and separator variants,
-three runs in one job, another target, another host, an unset tools directory and a missing directory.
+`VsDevCmd.bat` and are written to run under PowerShell on Linux or macOS. On the hosted ubuntu and macOS images they
+all fail, with and without the patch, with "Cannot find drive. A drive with the name 'C' does not exist." (runs 48482744826,
+48487834714), and on Windows the script skips itself (run 48486805628), so no hosted runner shows them passing. They
+cover a first run, reuse, case and separator variants, three runs in one job, another target, another host, an unset tools
+directory and a missing directory.
 
 ## Package build memory limiter
 
@@ -148,5 +151,23 @@ Earlier queues carried `workspace_package_versions.patch`, which changed 171 `ve
 ## Rebase onto rust-v0.171.0
 
 - `shared-package-builder.patch`: `rust-v0.171.0` adds the `codex-windows-sandbox-service` Windows binary, so `.github/scripts/codex-package-operations.sh` selects it and `test-codex-package-operations.sh` expects it in both Windows packages; that test passes. The musl link flags stay upstream's `CODEX_MUSL_RELEASE_LINK_FLAGS`.
-- `aws-lc-c-standard.patch` (queue entry 74): upstream moved to `aws-lc` 5.1.0.bcr.3 and `rules_rs` 0.2.3. The `single_version_override` now targets bcr.3, and `patches/aws_lc_c_standard.patch` is regenerated against the bcr.3 overlay `BUILD.bazel`, which still selects C11 explicitly. `patches/BUILD.bazel` no longer exports the zstd-sys patch that upstream deleted. It has not run under Bazel.
+- `aws-lc-c-standard.patch` (queue entry 74): upstream moved to `aws-lc` 5.1.0.bcr.3 and `rules_rs` 0.2.3. The `single_version_override` now targets bcr.3, and `patches/aws_lc_c_standard.patch` is regenerated against the bcr.3 overlay `BUILD.bazel`, which still selects C11 explicitly. `patches/BUILD.bazel` no longer exports the zstd-sys patch that upstream deleted. A local Bazel 9.3.3 run of `//tools/aws-lc-standard:standard_tests` passes all three tests with the patch and fails `crypto_standard_test` and `ssl_standard_test` without the `single_version_override`; it has not run under hosted Bazel.
 - No native build or test has run on the rebased queue.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `deterministic-archives.patch`: RED PROVEN. Red phase: with this patch's non-test files restored to their state before it, `python3 scripts/codex_package/test_archive.py` fails (4 of 7 fail: test_metadata_differences_do_not_change_archive_sha256, test_special_files_are_rejected, test_windows_executables_keep_their_role_without_host_execute_bits, test_symbols_script_normalizes_equal_payloads_with_different_source_mtimes (digests differ without the patch)); with the patch it passes (probe run 48482744826, job 148934091144).
+- `shared-package-builder.patch`: RED PROVEN (the suite fails by absence of the script). Red phase: with this patch's non-test files restored to their state before it, `bash .github/scripts/test-codex-package-operations.sh` fails (dispatcher .github/scripts/codex-package-operations.sh is absent, so the suite fails by absence); with the patch it passes (probe run 48482744826, job 148934090919).
+- `archive-command.patch`: RED PROVEN. Red phase: with this patch's non-test files restored to their state before it, `python3 scripts/codex_package/test_archive.py ArchiveModuleCommandTest` fails (4 failures and 1 error: the module command does not exist (invalid invocation, resolver, writer failure and forced replacement cases)); with the patch it passes (probe run 48482744826, job 148934091109).
+- `code-mode-symbol-validation.patch`: RED PROVEN. Red phase: with the validation step withheld, `python3 .github/scripts/test-code-mode-symbol-validation.py` fails 17 assertions across its 8 tests (Linux entrypoint and nm handling, macOS DWARF members); with the patch all 8 pass (probe run 48487834714, job 148951075525).
+- `dev-drive-bfs.patch`: RED PROVEN. Red phase: with this patch's non-test files restored to their state before it, `pwsh -NoProfile -File .github/scripts/test-setup-dev-drive-bfs.ps1` fails ('Installed BFS setup did not complete checks in order; indexes=-1,-1,-1,-1,-1' (no BFS check is run before publishing the new drive)); with the patch it passes (probe run 48482744826, job 148934090965).
+- `aws-lc-c-standard.patch`: RED PROVEN (local Bazel run, no hosted Bazel run). Red phase: `bazel test //tools/aws-lc-standard:standard_tests` fails crypto_standard_test and ssl_standard_test ("Each C action selects C11 exactly once", got /std:c17 and /std:c11) when the MODULE.bazel `single_version_override` for aws-lc is withheld, and passes all three tests with it (local run, Bazel 9.3.3).
+- `python-format.patch`: EXEMPT. Formatting only; no behavior to test.
+- `symbol-test-format.patch`: EXEMPT. Formatting only; no behavior to test.
+- `dev-drive-volume-predicate.patch`: RED PROVEN. Red phase: with this patch's non-test files restored to their state before it, `pwsh -NoProfile -File .github/scripts/test-setup-dev-drive-bfs.ps1` fails ('existing ordinary D: provisions owned VHD CI_BUILD_ROOT line expected CI_BUILD_ROOT=R: but received CI_BUILD_ROOT=D:'); with the patch it passes (probe run 48482744826, job 148934090940).
+- `msvc-environment-reuse.patch`: NO RED POSSIBLE. The patch's own PowerShell test did not pass on any hosted runner, so it shows no red-to-green: with and without the patch it fails all 8 cases on ubuntu (run 48482744826, job 148934091097) and macOS (run 48487834714, job 148951075016) with "Cannot find drive. A drive with the name 'C' does not exist.", and it skips itself on Windows (run 48486805628, job 148947612606). The test header's statement that its cases run on Linux or macOS does not hold on the hosted images.
+- `reuse-prepared-musl-package-tools.patch`: EXEMPT (CI action configuration). No hosted job fails without it (GitHub only warns about the unexpected input). A static check, `check-prepared-musl.py`, fails on the queue through entry 86 with five errors (input undeclared in both actions, both install steps still run, no verify step) and passes on the queue with the patch; the check is not carried in the queue.
+- `reuse-verified-package-executables.patch`: RED PROVEN. Red phase: with this patch's non-test files restored to their state before it, `bash .github/scripts/test-codex-package-operations.sh` fails ('Unknown option: --restored-final-outputs' (exit 2)); with the patch it passes (probe run 48482744826, job 148934090787).
+- `package-build-limiter.patch`: RED PROVEN. Red phase: with this patch's non-test files restored to their state before it, `bash .github/scripts/test-codex-package-operations.sh` fails (limiter log is never written: expected 'cargo build --target x86_64-unknown-linux-musl --release --timings --bin bwrap | cargo build ... --bin codex --bin codex-app-server', actual empty); with the patch it passes (probe run 48482744826, job 148934090927).

@@ -10,12 +10,13 @@ Every session starts a background cleanup of `shell_snapshots` that looks up the
 
 The cleanup only needs the rollout's existence and age, so it now uses `find_thread_path_by_id_str_without_repair`, which does the same lookup and skips the repair write. `find_thread_path_by_id_str` and `find_archived_thread_path_by_id_str` repair as before.
 ---
- codex-rs/core/src/rollout.rs        |  2 +-
- codex-rs/core/src/shell_snapshot.rs |  7 +++-
- codex-rs/rollout/src/lib.rs         |  1 +
- codex-rs/rollout/src/list.rs        | 57 ++++++++++++++++++++++++-----
- codex-rs/rollout/src/tests.rs       | 39 ++++++++++++++++++++
- 5 files changed, 93 insertions(+), 13 deletions(-)
+ codex-rs/core/src/rollout.rs              |  2 +-
+ codex-rs/core/src/shell_snapshot.rs       |  7 ++-
+ codex-rs/core/src/shell_snapshot_tests.rs | 49 +++++++++++++++++++
+ codex-rs/rollout/src/lib.rs               |  1 +
+ codex-rs/rollout/src/list.rs              | 57 +++++++++++++++++++----
+ codex-rs/rollout/src/tests.rs             | 39 ++++++++++++++++
+ 6 files changed, 142 insertions(+), 13 deletions(-)
 
 diff --git a/codex-rs/core/src/rollout.rs b/codex-rs/core/src/rollout.rs
 index ca1dcdeb17..9ef961b816 100644
@@ -56,6 +57,66 @@ index 286727c883..0f04642bf1 100644
          let Some(rollout_path) = rollout_path else {
              remove_snapshot_file(&path).await;
              continue;
+diff --git a/codex-rs/core/src/shell_snapshot_tests.rs b/codex-rs/core/src/shell_snapshot_tests.rs
+index 5cecb8c34a..df1f857e89 100644
+--- a/codex-rs/core/src/shell_snapshot_tests.rs
++++ b/codex-rs/core/src/shell_snapshot_tests.rs
+@@ -1986,6 +1986,55 @@ async fn cleanup_stale_snapshots_removes_stale_rollouts() -> Result<()> {
+     Ok(())
+ }
+ 
++#[tokio::test]
++async fn cleanup_stale_snapshots_leaves_missing_state_db_row_absent() -> Result<()> {
++    let dir = tempdir()?;
++    let codex_home = dir.path().abs();
++    let snapshot_dir = codex_home.join(SNAPSHOT_DIR);
++    fs::create_dir_all(&snapshot_dir).await?;
++
++    // A recent rollout with a readable session header: a repairing lookup would insert its row.
++    let session = ThreadId::new();
++    let snapshot = snapshot_dir.join(format!("{session}.123.sh"));
++    let rollout_path = write_rollout_stub(&codex_home, session).await?;
++    let timestamp = "2025-01-01T00-00-00";
++    let session_meta = serde_json::json!({
++        "timestamp": timestamp,
++        "type": "session_meta",
++        "payload": {
++            "session_id": session.to_string(),
++            "id": session.to_string(),
++            "timestamp": timestamp,
++            "cwd": ".",
++            "originator": "test_originator",
++            "cli_version": "test_version",
++            "base_instructions": null,
++            "source": "cli",
++            "model_provider": "test-provider",
++        },
++    });
++    let user_event = serde_json::json!({
++        "timestamp": timestamp,
++        "type": "event_msg",
++        "payload": {"type": "user_message", "message": "Hello from user", "kind": "plain"},
++    });
++    fs::write(&rollout_path, format!("{session_meta}\n{user_event}\n")).await?;
++    fs::write(&snapshot, "snapshot").await?;
++
++    let runtime = codex_state::StateRuntime::init(
++        codex_state::SqliteConfig::new_for_testing(codex_home.clone()),
++        "test-provider".to_string(),
++    )
++    .await?;
++    runtime.mark_backfill_complete(/*last_watermark*/ None).await?;
++
++    cleanup_stale_snapshots(&codex_home, ThreadId::new(), Some(runtime.clone())).await?;
++
++    assert_eq!(snapshot.exists(), true);
++    assert_eq!(runtime.get_thread(session).await?.is_none(), true);
++    Ok(())
++}
++
+ #[cfg(unix)]
+ #[tokio::test]
+ async fn cleanup_stale_snapshots_skips_active_session() -> Result<()> {
 diff --git a/codex-rs/rollout/src/lib.rs b/codex-rs/rollout/src/lib.rs
 index ef4854938d..08e43b950f 100644
 --- a/codex-rs/rollout/src/lib.rs
@@ -69,10 +130,10 @@ index ef4854938d..08e43b950f 100644
  pub use list::get_threads_in_root;
  pub use list::parse_cursor;
 diff --git a/codex-rs/rollout/src/list.rs b/codex-rs/rollout/src/list.rs
-index 2120ea389a..2efe1822b6 100644
+index df94d49bd2..e7ce8deb14 100644
 --- a/codex-rs/rollout/src/list.rs
 +++ b/codex-rs/rollout/src/list.rs
-@@ -1292,6 +1292,7 @@ async fn find_thread_path_by_id_str_in_subdir(
+@@ -1257,6 +1257,7 @@ async fn find_thread_path_by_id_str_in_subdir(
      subdir: &str,
      id_str: &str,
      state_db_ctx: Option<&codex_state::StateRuntime>,
@@ -80,7 +141,7 @@ index 2120ea389a..2efe1822b6 100644
  ) -> io::Result<Option<PathBuf>> {
      // Validate UUID format early.
      if Uuid::parse_str(id_str).is_err() {
-@@ -1439,13 +1440,15 @@ async fn find_thread_path_by_id_str_in_subdir(
+@@ -1403,13 +1404,15 @@ async fn find_thread_path_by_id_str_in_subdir(
                  /*telemetry_override*/ None,
              );
          }
@@ -103,7 +164,7 @@ index 2120ea389a..2efe1822b6 100644
      }
  
      Ok(found.or(unverified_db_path))
-@@ -1567,7 +1570,35 @@ pub async fn find_thread_path_by_id_str(
+@@ -1531,7 +1534,35 @@ pub async fn find_thread_path_by_id_str(
      id_str: &str,
      state_db_ctx: Option<&codex_state::StateRuntime>,
  ) -> io::Result<Option<PathBuf>> {
@@ -140,7 +201,7 @@ index 2120ea389a..2efe1822b6 100644
  }
  
  /// Locate the newest archived rollout file owned by a thread ID.
-@@ -1576,8 +1607,14 @@ pub async fn find_archived_thread_path_by_id_str(
+@@ -1540,8 +1571,14 @@ pub async fn find_archived_thread_path_by_id_str(
      id_str: &str,
      state_db_ctx: Option<&codex_state::StateRuntime>,
  ) -> io::Result<Option<PathBuf>> {
@@ -158,10 +219,10 @@ index 2120ea389a..2efe1822b6 100644
  
  /// Locate one immutable rollout file by its rollout ID across unarchived and archived storage.
 diff --git a/codex-rs/rollout/src/tests.rs b/codex-rs/rollout/src/tests.rs
-index dfc4970978..437de46021 100644
+index 23c8da15ff..73d6cefb25 100644
 --- a/codex-rs/rollout/src/tests.rs
 +++ b/codex-rs/rollout/src/tests.rs
-@@ -25,6 +25,7 @@ use crate::RolloutItem;
+@@ -26,6 +26,7 @@ use crate::RolloutItem;
  use crate::RolloutLine;
  use crate::find_rollout_path_by_rollout_id;
  use crate::find_thread_path_by_id_str;
@@ -169,7 +230,7 @@ index dfc4970978..437de46021 100644
  use crate::list::ThreadItem;
  use crate::list::ThreadSortKey;
  use crate::list::ThreadsPage;
-@@ -394,6 +395,44 @@ async fn find_thread_path_repairs_missing_db_row_after_filesystem_fallback() {
+@@ -395,6 +396,44 @@ async fn find_thread_path_repairs_missing_db_row_after_filesystem_fallback() {
      assert_state_db_rollout_path(home, thread_id, Some(fs_rollout_path.as_path())).await;
  }
  

@@ -55,3 +55,9 @@ Evidence on `holdmyspot-com/codex-unleashed`, Linux nextest, `codex-tui`, on the
 Upstream rewrote MCP startup rounds (openai/codex#60280 and #60622): servers are keyed by name and environment, and the round has no expected-server set, so `set_mcp_startup_expected_servers` is gone. The patch now treats a round as user startup while any server other than the TUI tools server (`codex_tui` with no environment) is `Starting`. The round finishes when no server is `Starting`, so the TUI tools server still holds queued input until it is ready. The status line's run state uses the same check. The tests no longer set expected servers. The `mcp_startup_header_booting` snapshot was not regenerated.
 
 Because the round no longer knows which servers to expect, a Ctrl+C that arrives before a user server reports `Starting` quits instead of interrupting. No native build or test has run on the rebased patch.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `mcp-startup-ctrl-c.patch`: RED PROVEN. Without the patch, upstream's version on our build server failed three tests in run 43336705606 and failed at iteration 5 in run 43300544442; with it 30 of 30 iterations passed in run 43336783607.

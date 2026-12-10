@@ -11,9 +11,9 @@ test is built without the digest. Keep production sandbox permissions and
 digest verification unchanged.
 
 defs.bzl passes rustc_env_files only to the library and binaries, while
-managed_proxy.rs branches on CODEX_BWRAP_SHA256. Both managed_proxy tests
-fail on the Linux Bazel baseline at rust-v0.167.0. A Linux Bazel run must
-confirm the repair.
+managed_proxy.rs branches on CODEX_BWRAP_SHA256. The existing managed_proxy
+tests pass without the patch on rust-v0.174.0; the guard test
+bazel_tests_receive_bundled_bwrap_digest fails without the defs.bzl change.
 
 Base rust-v0.171.0 (ccf9be8cc458bd6b8336fe84d68d8893f2691a5e) with the
 queue through `issue-63/root-metadata-identities.patch`; the defs.bzl hunks

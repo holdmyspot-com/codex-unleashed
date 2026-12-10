@@ -15,14 +15,39 @@ load. The shared fixture now uses `start_sse_server`, which refuses the
 upgrade with 426 so that each process selects HTTP at once, as the resume
 tests already do.
 ---
- codex-rs/exec/tests/suite/daybreak.rs | 4 +++-
- 1 file changed, 3 insertions(+), 1 deletion(-)
+ codex-rs/exec/tests/suite/daybreak.rs | 28 ++++++++++++++++++++++++++-
+ 1 file changed, 27 insertions(+), 1 deletion(-)
 
 diff --git a/codex-rs/exec/tests/suite/daybreak.rs b/codex-rs/exec/tests/suite/daybreak.rs
-index 3faf58d8cd..b412d0d367 100644
+index 3faf58d8cd..c4c56268fc 100644
 --- a/codex-rs/exec/tests/suite/daybreak.rs
 +++ b/codex-rs/exec/tests/suite/daybreak.rs
-@@ -162,7 +162,9 @@ async fn exec_custom_provider_daybreak_uses_capability() -> anyhow::Result<()> {
+@@ -159,10 +159,34 @@ async fn exec_custom_provider_daybreak_uses_capability() -> anyhow::Result<()> {
+     Ok(())
+ }
+ 
++/// Fails when the server saw more Responses WebSocket upgrade attempts than `processes`. A refused
++/// upgrade (426) is not retried, so each `codex-exec` process makes one attempt; a 404 is
++/// retried several times by every process.
++async fn assert_one_websocket_upgrade_per_process(server: &wiremock::MockServer, processes: usize) {
++    let attempts = server
++        .received_requests()
++        .await
++        .expect("the mock server records requests")
++        .iter()
++        .filter(|request| {
++            request
++                .headers
++                .get("upgrade")
++                .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"websocket"))
++        })
++        .count();
++    assert!(
++        attempts <= processes,
++        "{attempts} WebSocket upgrade attempts from {processes} processes"
++    );
++}
++
  async fn configured_daybreak_exec() -> anyhow::Result<(TestCodexExecBuilder, wiremock::MockServer)>
  {
      let test = test_codex_exec();
@@ -33,6 +58,15 @@ index 3faf58d8cd..b412d0d367 100644
      let token = concat!(
          "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.",
          "eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9wbGFuX3R5cGUiOiJlbnRlcnByaXNlIiwiY2hhdGdwdF9hY2NvdW50X2lkIjoid29ya3NwYWNlIn19.",
+@@ -298,6 +322,8 @@ async fn exec_resumes_and_forks_the_saved_daybreak_choice() -> anyhow::Result<()
+             expected.map(|program| json!({"cyber": program})).as_ref()
+         );
+     }
++    // One process for the first turn and one for each of the five resume and fork turns.
++    assert_one_websocket_upgrade_per_process(&server, /*processes*/ 6).await;
+     Ok(())
+ }
+ 
 -- 
 2.43.0
 

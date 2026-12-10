@@ -123,3 +123,16 @@ Verification: argument-comment-lint run `47291189895` reported the line at `app-
 - `debug-only-release-items.patch` no longer changes `codex-cloud-tasks`: upstream's route-aware HTTP client pool removed the two imports that release builds left unused.
 - `workspace-rustdoc.patch` no longer carries the precomputed app-server exports (`app-server-exports-stable.json.zst` and `-experimental.json.zst`); they are stale and need upstream's generator.
 - `stale-cargo-deny-entries.patch`: see the table above.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `debug-only-release-items.patch`: RED PROVEN (local run on our machine). With the rest of the queue applied, `RUSTFLAGS=-Dwarnings cargo check --release -p codex-app-server` fails without this patch with `variable does not need to be mutable` (app-server/src/lib.rs `mut loader_overrides`) and passes with it.
+- `bubblewrap-netlink-initializers.patch`: RED PROVEN (local run on our machine). Compiling `vendor/bubblewrap/network.c` with `gcc -Wall -Wextra -Werror` fails without this patch at lines 53 and 142 (`missing initializer for field 'nl_pid'`) and passes with it.
+- `nextest-local-profile.patch`: RED PROVEN (local run on our machine). `cargo nextest list -P local` with nextest 0.9.103 prints `ignoring unknown configuration keys: profile.local.inherits` without this patch and nothing with it.
+- `rmcp-client-doc-links.patch`: RED PROVEN (hosted run). Rustdoc leg of the platform lint on the 0.172.0 queue: without this patch run 48487454453 fails with eight `this URL is not a hyperlink` errors in codex-rmcp-client; with it run 48487431652 passes.
+- `workspace-rustdoc.patch`: RED PROVEN (hosted run). Rustdoc leg of the platform lint on the 0.172.0 queue: with this patch's Rust edits undone run 48492388041 fails in 24 crates (bare URLs, `[UNSTABLE]` links, unclosed `<name>` tags); with the patch run 48487431652 passes.
+- `stale-cargo-deny-entries.patch`: RED PROVEN (local cargo-deny run). cargo-deny 0.22.3 on the queue reports the seven not-encountered warnings for these entries without the patch and none of them with it (14 warnings of those kinds before, 10 after; the 10 left are other advisory exceptions).
+- `debug-only-test-imports.patch`: RED PROVEN (local run on our machine). With the rest of the queue applied, `RUSTFLAGS=-Dwarnings cargo check --release --tests -p codex-analytics -p codex-cli` fails without this patch (five unused-import/dead-code errors in `analytics/src/client_tests.rs` and `cli/tests/update.rs`) and passes with it.
+- `app-server-argument-comment.patch`: RED PROVEN (hosted run). Argument-comment lint on the queue: without this patch run 48482373918 fails at `app-server/src/message_processor.rs:425` (`external_time_provider`); with it run 48482355480 passes.
