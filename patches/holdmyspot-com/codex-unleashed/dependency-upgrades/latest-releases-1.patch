@@ -1,4 +1,4 @@
-From c34836753570ddf0b89cadf6a25aff4454d743c4 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Sun, 8 Nov 2026 20:58:49 -0500
 Subject: [PATCH] Upgrade direct dependencies to their latest releases (part 1
@@ -11,7 +11,7 @@ The patch is split in two to stay under the repository's blob size limit. Part 1
 Adapt markdown_copy/block.rs and markdown_render.rs to pulldown-cmark 0.13: Tag::BlockQuote and TagEnd::BlockQuote carry a value, and Writer::text takes the source offset for inline and display math.
 ---
  codex-rs/.cargo/audit.toml                    |    1 -
- codex-rs/Cargo.lock                           | 1904 ++++++++++-------
+ codex-rs/Cargo.lock                           | 1906 ++++++++++-------
  codex-rs/Cargo.toml                           |   86 +-
  codex-rs/agent-identity/src/lib.rs            |    6 +-
  codex-rs/analytics/Cargo.toml                 |    1 +
@@ -229,7 +229,7 @@ Adapt markdown_copy/block.rs and markdown_render.rs to pulldown-cmark 0.13: Tag:
  .../src/setup_provisioning.rs                 |    2 +-
  .../src/setup_provisioning/sandbox_users.rs   |   11 +-
  .../src/uninstall_windows/principals_tests.rs |    6 +-
- 219 files changed, 2121 insertions(+), 1569 deletions(-)
+ 219 files changed, 2122 insertions(+), 1570 deletions(-)
  create mode 100644 codex-rs/ext/extension-api/src/json_schema.rs
 
 diff --git a/codex-rs/.cargo/audit.toml b/codex-rs/.cargo/audit.toml
@@ -245,7 +245,7 @@ index 2c8490aa61..55daacdd96 100644
      "RUSTSEC-2024-0436", # paste 1.0.15 via starlark/v8; upstream crate is unmaintained
      "RUSTSEC-2023-0089", # atomic-polyfill via postcard/heapless/pagable; upstream crate is unmaintained
 diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
-index ef1eaa0eac..865135e232 100644
+index 3653cfb075..dc35f6e590 100644
 --- a/codex-rs/Cargo.lock
 +++ b/codex-rs/Cargo.lock
 @@ -94,7 +94,7 @@ dependencies = [
@@ -4759,7 +4759,7 @@ index ef1eaa0eac..865135e232 100644
  ]
  
  [[package]]
-@@ -15403,7 +15594,7 @@ dependencies = [
+@@ -15404,7 +15595,7 @@ dependencies = [
   "rustls",
   "serde",
   "serde_json",
@@ -4768,7 +4768,16 @@ index ef1eaa0eac..865135e232 100644
   "smallvec",
   "thiserror 2.0.21",
   "time",
-@@ -15474,7 +15665,7 @@ dependencies = [
+@@ -15444,7 +15635,7 @@ dependencies = [
+  "quote",
+  "serde",
+  "serde_json",
+- "sha2 0.11.0",
++ "sha2 0.11.1",
+  "sqlx-core",
+  "sqlx-mysql",
+  "sqlx-postgres",
+@@ -15475,7 +15666,7 @@ dependencies = [
   "percent-encoding",
   "serde",
   "sha1 0.11.0",
@@ -4777,7 +4786,7 @@ index ef1eaa0eac..865135e232 100644
   "sqlx-core",
   "thiserror 2.0.21",
   "time",
-@@ -15506,10 +15697,10 @@ dependencies = [
+@@ -15507,10 +15698,10 @@ dependencies = [
   "log",
   "md-5 0.11.0",
   "memchr",
@@ -4790,7 +4799,7 @@ index ef1eaa0eac..865135e232 100644
   "smallvec",
   "sqlx-core",
   "stringprep",
-@@ -15517,7 +15708,7 @@ dependencies = [
+@@ -15518,7 +15709,7 @@ dependencies = [
   "time",
   "tracing",
   "uuid",
@@ -4799,7 +4808,7 @@ index ef1eaa0eac..865135e232 100644
  ]
  
  [[package]]
-@@ -15708,7 +15899,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -15710,7 +15901,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "ffa8a5dbe8b3f0bbe29d4c3225daafaeead63afdc1b65fc4c01a1384166038e6"
  dependencies = [
   "new_debug_unreachable",
@@ -4808,7 +4817,7 @@ index ef1eaa0eac..865135e232 100644
   "phf_shared 0.14.0",
   "precomputed-hash",
   "serde",
-@@ -15766,34 +15957,13 @@ version = "0.11.1"
+@@ -15768,34 +15959,13 @@ version = "0.11.1"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
  
@@ -4844,7 +4853,7 @@ index ef1eaa0eac..865135e232 100644
  ]
  
  [[package]]
-@@ -15985,9 +16155,9 @@ dependencies = [
+@@ -15987,9 +16157,9 @@ dependencies = [
  
  [[package]]
  name = "syn"
@@ -4856,7 +4865,7 @@ index ef1eaa0eac..865135e232 100644
  dependencies = [
   "proc-macro2",
   "quote",
-@@ -16022,7 +16192,7 @@ checksum = "901704edd0dfe137f1987838ee4f259e4e063c31371bdb423f7ae38ec6f77f02"
+@@ -16024,7 +16194,7 @@ checksum = "901704edd0dfe137f1987838ee4f259e4e063c31371bdb423f7ae38ec6f77f02"
  dependencies = [
   "proc-macro2",
   "quote",
@@ -4865,7 +4874,7 @@ index ef1eaa0eac..865135e232 100644
  ]
  
  [[package]]
-@@ -16065,6 +16235,17 @@ dependencies = [
+@@ -16067,6 +16237,17 @@ dependencies = [
   "system-configuration-sys",
  ]
  
@@ -4883,7 +4892,7 @@ index ef1eaa0eac..865135e232 100644
  [[package]]
  name = "system-configuration-sys"
  version = "0.6.0"
-@@ -16084,7 +16265,7 @@ dependencies = [
+@@ -16086,7 +16267,7 @@ dependencies = [
   "cfg-expr",
   "heck",
   "pkg-config",
@@ -4892,7 +4901,7 @@ index ef1eaa0eac..865135e232 100644
   "version-compare",
  ]
  
-@@ -16126,7 +16307,7 @@ dependencies = [
+@@ -16128,7 +16309,7 @@ dependencies = [
   "getrandom 0.4.2",
   "once_cell",
   "rustix 1.1.6",
@@ -4901,7 +4910,7 @@ index ef1eaa0eac..865135e232 100644
  ]
  
  [[package]]
-@@ -16179,9 +16360,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -16181,9 +16362,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "9048a889effe34a5cddee0af7f53285198b16dca3be510858d38dfdb3e62a04e"
  dependencies = [
   "bitflags 2.13.2",
@@ -4913,7 +4922,7 @@ index ef1eaa0eac..865135e232 100644
   "windows-sys 0.61.2",
  ]
  
-@@ -16258,7 +16439,7 @@ dependencies = [
+@@ -16260,7 +16441,7 @@ dependencies = [
   "pest_derive",
   "phf",
   "sha2 0.10.9",
@@ -4922,7 +4931,7 @@ index ef1eaa0eac..865135e232 100644
   "siphasher",
   "terminfo",
   "termios",
-@@ -16292,7 +16473,7 @@ dependencies = [
+@@ -16294,7 +16475,7 @@ dependencies = [
   "cfg-if",
   "proc-macro2",
   "quote",
@@ -4931,7 +4940,7 @@ index ef1eaa0eac..865135e232 100644
  ]
  
  [[package]]
-@@ -16303,7 +16484,7 @@ checksum = "802d6165a14df1598b7290a8c546df402940d3cfbe82d15c0fd35de176771693"
+@@ -16305,7 +16486,7 @@ checksum = "802d6165a14df1598b7290a8c546df402940d3cfbe82d15c0fd35de176771693"
  dependencies = [
   "proc-macro2",
   "quote",
@@ -4940,7 +4949,7 @@ index ef1eaa0eac..865135e232 100644
   "test-case-core",
  ]
  
-@@ -16396,7 +16577,7 @@ checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+@@ -16398,7 +16579,7 @@ checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
  dependencies = [
   "proc-macro2",
   "quote",
@@ -4949,7 +4958,7 @@ index ef1eaa0eac..865135e232 100644
  ]
  
  [[package]]
-@@ -16554,11 +16735,12 @@ dependencies = [
+@@ -16556,11 +16737,12 @@ dependencies = [
   "bytes",
   "libc",
   "mio",
@@ -4963,7 +4972,7 @@ index ef1eaa0eac..865135e232 100644
   "windows-sys 0.61.2",
  ]
  
-@@ -16684,32 +16866,17 @@ dependencies = [
+@@ -16686,32 +16868,17 @@ dependencies = [
  
  [[package]]
  name = "toml"
@@ -5000,7 +5009,7 @@ index ef1eaa0eac..865135e232 100644
  ]
  
  [[package]]
-@@ -16723,9 +16890,9 @@ dependencies = [
+@@ -16725,9 +16892,9 @@ dependencies = [
  
  [[package]]
  name = "toml_datetime"
@@ -5012,7 +5021,7 @@ index ef1eaa0eac..865135e232 100644
  dependencies = [
   "serde_core",
  ]
-@@ -16744,31 +16911,31 @@ dependencies = [
+@@ -16746,31 +16913,31 @@ dependencies = [
  
  [[package]]
  name = "toml_edit"
@@ -5052,7 +5061,7 @@ index ef1eaa0eac..865135e232 100644
  
  [[package]]
  name = "tonic"
-@@ -16842,6 +17009,17 @@ dependencies = [
+@@ -16844,6 +17011,17 @@ dependencies = [
   "tonic-build",
  ]
  
@@ -5070,7 +5079,7 @@ index ef1eaa0eac..865135e232 100644
  [[package]]
  name = "tower"
  version = "0.5.3"
-@@ -16980,9 +17158,9 @@ dependencies = [
+@@ -16982,9 +17160,9 @@ dependencies = [
  
  [[package]]
  name = "tracing-opentelemetry"
@@ -5082,7 +5091,7 @@ index ef1eaa0eac..865135e232 100644
  dependencies = [
   "js-sys",
   "opentelemetry",
-@@ -17048,13 +17226,12 @@ dependencies = [
+@@ -17050,13 +17228,12 @@ dependencies = [
  
  [[package]]
  name = "tree-sitter"
@@ -5098,7 +5107,7 @@ index ef1eaa0eac..865135e232 100644
   "serde_json",
   "streaming-iterator",
   "tree-sitter-language",
-@@ -17072,9 +17249,9 @@ dependencies = [
+@@ -17074,9 +17251,9 @@ dependencies = [
  
  [[package]]
  name = "tree-sitter-language"
@@ -5110,7 +5119,7 @@ index ef1eaa0eac..865135e232 100644
  
  [[package]]
  name = "tree-sitter-powershell"
-@@ -17115,9 +17292,9 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
+@@ -17117,9 +17294,9 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
  
  [[package]]
  name = "ts-rs"
@@ -5122,7 +5131,7 @@ index ef1eaa0eac..865135e232 100644
  dependencies = [
   "serde_json",
   "thiserror 2.0.21",
-@@ -17127,9 +17304,9 @@ dependencies = [
+@@ -17129,9 +17306,9 @@ dependencies = [
  
  [[package]]
  name = "ts-rs-macros"
@@ -5134,7 +5143,7 @@ index ef1eaa0eac..865135e232 100644
  dependencies = [
   "proc-macro2",
   "quote",
-@@ -17225,7 +17402,7 @@ checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
+@@ -17227,7 +17404,7 @@ checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
  dependencies = [
   "memoffset",
   "tempfile",
@@ -5143,7 +5152,7 @@ index ef1eaa0eac..865135e232 100644
  ]
  
  [[package]]
-@@ -17350,10 +17527,10 @@ dependencies = [
+@@ -17352,10 +17529,10 @@ dependencies = [
  ]
  
  [[package]]
@@ -5157,7 +5166,7 @@ index ef1eaa0eac..865135e232 100644
  
  [[package]]
  name = "untrusted"
-@@ -17369,11 +17546,11 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
+@@ -17371,11 +17548,11 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
  
  [[package]]
  name = "ureq"
@@ -5172,7 +5181,7 @@ index ef1eaa0eac..865135e232 100644
   "der 0.8.3",
   "log",
   "native-tls",
-@@ -17386,11 +17563,11 @@ dependencies = [
+@@ -17388,11 +17565,11 @@ dependencies = [
  
  [[package]]
  name = "ureq-proto"
@@ -5187,7 +5196,7 @@ index ef1eaa0eac..865135e232 100644
   "http",
   "httparse",
   "log",
-@@ -17512,9 +17689,9 @@ checksum = "5c3082ca00d5a5ef149bb8b555a72ae84c9c59f7250f013ac822ac2e49b19c64"
+@@ -17514,9 +17691,9 @@ checksum = "5c3082ca00d5a5ef149bb8b555a72ae84c9c59f7250f013ac822ac2e49b19c64"
  
  [[package]]
  name = "vt100"
@@ -5199,7 +5208,7 @@ index ef1eaa0eac..865135e232 100644
  dependencies = [
   "itoa",
   "unicode-width 0.2.3",
-@@ -17583,6 +17760,15 @@ version = "0.11.1+wasi-snapshot-preview1"
+@@ -17585,6 +17762,15 @@ version = "0.11.1+wasi-snapshot-preview1"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
  
@@ -5215,7 +5224,7 @@ index ef1eaa0eac..865135e232 100644
  [[package]]
  name = "wasip2"
  version = "1.0.2+wasi-0.2.9"
-@@ -17603,9 +17789,12 @@ dependencies = [
+@@ -17605,9 +17791,12 @@ dependencies = [
  
  [[package]]
  name = "wasite"
@@ -5230,7 +5239,7 @@ index ef1eaa0eac..865135e232 100644
  
  [[package]]
  name = "wasm-bindgen"
-@@ -17688,19 +17877,6 @@ dependencies = [
+@@ -17690,19 +17879,6 @@ dependencies = [
   "wasmparser",
  ]
  
@@ -5250,7 +5259,7 @@ index ef1eaa0eac..865135e232 100644
  [[package]]
  name = "wasm-streams"
  version = "0.5.0"
-@@ -17783,7 +17959,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -17785,7 +17961,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "338e30461b3a2b67d70eb30a6d89f8e0c93a833e07d2ae89085cd070c4a00ac0"
  dependencies = [
   "proc-macro2",
@@ -5259,7 +5268,7 @@ index ef1eaa0eac..865135e232 100644
   "quote",
  ]
  
-@@ -17852,9 +18028,9 @@ dependencies = [
+@@ -17854,9 +18030,9 @@ dependencies = [
  
  [[package]]
  name = "webrtc"
@@ -5271,7 +5280,7 @@ index ef1eaa0eac..865135e232 100644
  dependencies = [
   "async-broadcast",
   "async-channel",
-@@ -17969,21 +18145,17 @@ dependencies = [
+@@ -17971,21 +18147,17 @@ dependencies = [
  
  [[package]]
  name = "whoami"
@@ -5297,7 +5306,7 @@ index ef1eaa0eac..865135e232 100644
  [[package]]
  name = "widestring"
  version = "1.2.1"
-@@ -18027,7 +18199,7 @@ version = "0.1.11"
+@@ -18029,7 +18201,7 @@ version = "0.1.11"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
  dependencies = [
@@ -5306,7 +5315,7 @@ index ef1eaa0eac..865135e232 100644
  ]
  
  [[package]]
-@@ -18481,6 +18653,9 @@ name = "winnow"
+@@ -18483,6 +18655,9 @@ name = "winnow"
  version = "1.0.4"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "23b97319f7b8343df12cc98938e5c3eb436064524c8d2b4e30a1d3a36eecdf81"
@@ -5316,7 +5325,7 @@ index ef1eaa0eac..865135e232 100644
  
  [[package]]
  name = "winreg"
-@@ -18511,6 +18686,16 @@ dependencies = [
+@@ -18513,6 +18688,16 @@ dependencies = [
   "windows-sys 0.59.0",
  ]
  
@@ -5333,7 +5342,7 @@ index ef1eaa0eac..865135e232 100644
  [[package]]
  name = "winresource"
  version = "0.1.34"
-@@ -18539,7 +18724,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -18541,7 +18726,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "3f3fd376f71958b862e7afb20cfe5a22830e1963462f3a17f49d82a6c1d1f42d"
  dependencies = [
   "bitflags 2.13.2",
@@ -5342,7 +5351,7 @@ index ef1eaa0eac..865135e232 100644
  ]
  
  [[package]]
-@@ -18671,6 +18856,18 @@ dependencies = [
+@@ -18673,6 +18858,18 @@ dependencies = [
   "wayland-protocols-wlr",
  ]
  
@@ -5361,7 +5370,7 @@ index ef1eaa0eac..865135e232 100644
  [[package]]
  name = "writeable"
  version = "0.6.4"
-@@ -18700,7 +18897,7 @@ version = "2.0.1"
+@@ -18702,7 +18899,7 @@ version = "2.0.1"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "c7e468321c81fb07fa7f4c636c3972b9100f0346e5b6a9f2bd0603a52f7ed277"
  dependencies = [
@@ -5370,7 +5379,7 @@ index ef1eaa0eac..865135e232 100644
   "rand_core 0.6.4",
   "serde",
   "zeroize",
-@@ -18793,7 +18990,7 @@ checksum = "ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71"
+@@ -18795,7 +18992,7 @@ checksum = "ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71"
  dependencies = [
   "proc-macro2",
   "quote",
@@ -5379,7 +5388,7 @@ index ef1eaa0eac..865135e232 100644
   "synstructure 0.14.0",
  ]
  
-@@ -18830,11 +19027,40 @@ dependencies = [
+@@ -18832,11 +19029,40 @@ dependencies = [
   "uds_windows",
   "windows-sys 0.52.0",
   "xdg-home",
@@ -5421,7 +5430,7 @@ index ef1eaa0eac..865135e232 100644
  [[package]]
  name = "zbus_macros"
  version = "4.4.0"
-@@ -18848,6 +19074,18 @@ dependencies = [
+@@ -18850,6 +19076,18 @@ dependencies = [
   "zvariant_utils",
  ]
  
@@ -5440,7 +5449,7 @@ index ef1eaa0eac..865135e232 100644
  [[package]]
  name = "zbus_names"
  version = "3.0.0"
-@@ -18859,6 +19097,28 @@ dependencies = [
+@@ -18861,6 +19099,28 @@ dependencies = [
   "zvariant",
  ]
  
@@ -5469,7 +5478,7 @@ index ef1eaa0eac..865135e232 100644
  [[package]]
  name = "zerocopy"
  version = "0.8.37"
-@@ -18953,7 +19213,7 @@ checksum = "c3743ddbf47738d929cd1ae2e199d40d0162979dfe31aef8ae646d2bf00bf97a"
+@@ -18955,7 +19215,7 @@ checksum = "c3743ddbf47738d929cd1ae2e199d40d0162979dfe31aef8ae646d2bf00bf97a"
  dependencies = [
   "proc-macro2",
   "quote",
@@ -5478,7 +5487,7 @@ index ef1eaa0eac..865135e232 100644
  ]
  
  [[package]]
-@@ -19022,6 +19282,20 @@ dependencies = [
+@@ -19024,6 +19284,20 @@ dependencies = [
   "simd-adler32",
  ]
  
@@ -5500,7 +5509,7 @@ index ef1eaa0eac..865135e232 100644
  name = "zstd"
  version = "0.13.4"
 diff --git a/codex-rs/Cargo.toml b/codex-rs/Cargo.toml
-index f0bdc8c201..b1e29598d4 100644
+index b3ec019c87..00b4b9b844 100644
 --- a/codex-rs/Cargo.toml
 +++ b/codex-rs/Cargo.toml
 @@ -382,13 +382,13 @@ aws-smithy-runtime-api = { version = "1", features = ["client", "http-1x"] }
@@ -5653,8 +5662,8 @@ index f0bdc8c201..b1e29598d4 100644
  spiffe = { version = "0.18.0", default-features = false, features = ["transport-grpc"] }
  symphonia = { version = "0.6.0", default-features = false, features = [
      "isomp4",
-@@ -545,11 +545,11 @@ sqlx-macros = { version = "=0.9.0", default-features = false, features = ["deriv
- sqlx-sqlite = { version = "=0.9.0", default-features = false, features = ["offline"] }
+@@ -545,11 +545,11 @@ sqlx-macros = { version = "=0.9.1", default-features = false, features = ["deriv
+ sqlx-sqlite = { version = "=0.9.1", default-features = false, features = ["offline"] }
  starlark = { version = "0.14.2", default-features = false }
  string_cache = "0.11"
 -strum = "0.27.2"
@@ -7420,7 +7429,7 @@ index 7abd9b2534..3f1a5d3aba 100644
      assert_eq!(events[1]["event_params"]["invoke_type"], "implicit");
  
 diff --git a/codex-rs/deny.toml b/codex-rs/deny.toml
-index 9a90809bc5..63b130b8be 100644
+index 8426d58346..585355777e 100644
 --- a/codex-rs/deny.toml
 +++ b/codex-rs/deny.toml
 @@ -73,7 +73,6 @@ ignore = [
@@ -11102,5 +11111,5 @@ index 919ac7c73b..9ea1fbf79c 100644
          usri1_name: username.as_ptr().cast_mut(),
          usri1_password: password.as_ptr().cast_mut(),
 -- 
-2.43.0
-         usri1_password: password.as_ptr().cast_mut(),
+2.56.1
+
