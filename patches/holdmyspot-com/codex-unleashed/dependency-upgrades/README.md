@@ -27,7 +27,7 @@ Raises the direct requirements to their latest stable major releases under Rust 
 
   These migrations change generated schema and TypeScript output, not wire data. schemars keeps draft-07 output and the published 0.8 names for generic types, single-value enums and schema shapes that generated clients depend on. schemars 1 identifies schemas by type, so the hosted image-generation and web-search items get names apart from the extension's types. ts-rs 12's map types drop the optional `?` for non-enum keys.
 
-test-case 3.4 names each generated case `test_case_<n>_<name>`, where 3.3 named it `<name>`, keeping a leading underscore when the name began with one. The test IDs therefore change; the Java `compare-test-baseline` command matches IDs without that prefix, so baselines recorded on unpatched upstream still match.
+test-case 3.4 names each generated case `test_case_<n>_<name>`, where 3.3 named it `<name>`, keeping a leading underscore when the name began with one. The test IDs therefore change; the Java `compare-test-baseline` command matches IDs without that prefix, so baselines recorded on upstream's version on our build server still match.
 
 The upgrade moves 148 direct dependencies, which forces 177 transitive packages to new versions, adds 24 and removes 14. None of the 177 can return to its old version: each reverted alone fails cargo's resolver with a "required by package" constraint from an upgraded package.
 
@@ -113,7 +113,7 @@ cargo nextest run --workspace
 cargo clippy --workspace --tests -- -D warnings
 ```
 
-The platform, macOS and Windows lint workflows and the Linux test workflow run on the full queue. On the Linux test run before the last fixes (`42692670763`, 23,184 tests), the only failures that remained beyond those fixes also fail on unpatched upstream:
+The platform, macOS and Windows lint workflows and the Linux test workflow run on the full queue. On the Linux test run before the last fixes (`42692670763`, 23,184 tests), the only failures that remained beyond those fixes also fail on upstream's version on our build server (run `42692670763`):
 - `host_roots::tests::repo_ancestry_without_project_marker_does_not_walk_parents`;
 - `root_metadata_symlinks_cannot_reopen_approved_denials`;
 - `sandbox_blocks_curl`;
@@ -121,7 +121,7 @@ The platform, macOS and Windows lint workflows and the Linux test workflow run o
 
 `sandbox_with_network_proxy_blocks_direct_loopback_access` timed out because the workflow's job-wide curl retry configuration retried the refused connection the test expects; the Linux test workflow no longer applies that configuration to the test steps, and focused run `42746049933` passes it.
 
-`local_compaction_retries_preserve_instructions_and_tool_metadata::metadata_enabled` runs close to its 60-second limit on unpatched upstream as well and times out on loaded runners (34-patch run `42712983966`). See [upstream-failure-comparison.md](../../../../docs/upstream-failure-comparison.md).
+`local_compaction_retries_preserve_instructions_and_tool_metadata::metadata_enabled` runs close to its 60-second limit on upstream's version on our build server as well and times out on loaded runners (34-patch run `42712983966`). See [upstream-failure-comparison.md](../../../../docs/upstream-failure-comparison.md).
 
 ## Rebase onto rust-v0.167.0
 

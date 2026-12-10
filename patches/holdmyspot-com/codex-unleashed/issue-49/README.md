@@ -13,7 +13,7 @@
 
 ## Verification
 
-Red: unpatched run `40220417153` fails both attempts with `bwrap: Can't mount tmpfs on /newroot/dev/fd: No such file or directory`.
+Red: upstream's version on our build server, run `40220417153`, fails both attempts with `bwrap: Can't mount tmpfs on /newroot/dev/fd: No such file or directory`.
 
 Green, from the patched upstream `codex-rs` directory on Linux with bubblewrap available:
 
