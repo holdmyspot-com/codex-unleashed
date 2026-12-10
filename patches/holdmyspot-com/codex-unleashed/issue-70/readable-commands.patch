@@ -27,10 +27,10 @@ Collapsed command previews keep executable names and arguments visible, shorteni
  .../tui/src/transcript_view/disclosure.rs     |   2 +-
  codex-rs/tui/src/transcript_view/footer.rs    |   7 +
  codex-rs/tui/src/transcript_view/input.rs     |  12 +-
- codex-rs/tui/src/transcript_view/layout.rs    |  39 +-
+ codex-rs/tui/src/transcript_view/layout.rs    |  33 +-
  codex-rs/tui/src/transcript_view/text.rs      |  36 ++
  codex-rs/tui/src/transcript_view_tests.rs     | 389 ++++++++++++++++++
- 25 files changed, 1273 insertions(+), 13 deletions(-)
+ 25 files changed, 1267 insertions(+), 13 deletions(-)
  create mode 100644 codex-rs/tui/src/exec_cell/preview.rs
  create mode 100644 codex-rs/tui/src/exec_cell/readable.rs
  create mode 100644 codex-rs/tui/src/transcript_view/commands.rs
@@ -1344,19 +1344,13 @@ index 49153beb30..5b39bf81f0 100644
                              )
                          })
                  })
-@@ -350,7 +380,14 @@ impl TranscriptView {
+@@ -350,7 +380,8 @@ impl TranscriptView {
          presentation.shares_prompt_background = shares_prompt_background;
          presentation.turn_tip_space = self.turn_tip_key == Some(EntryKey::cell(cell));
          Some(self.cache.get(cell, width, presentation, || {
 -            let mut layout = cell_content_layout(cell, width, mode, presentation, shortcut);
-+            let mut layout = cell_content_layout(
-+                cell,
-+                width,
-+                mode,
-+                presentation,
-+                shortcut,
-+                command_shortcut,
-+            );
++            let mut layout =
++                cell_content_layout(cell, width, mode, presentation, shortcut, command_shortcut);
              if shares_prompt_background {
                  layout = layout.without_leading_blank_row();
              }
