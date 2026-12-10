@@ -1,30 +1,40 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
-Date: Fri, 13 Nov 2026 01:41:04 -0500
-Subject: [PATCH] Give the slow feedback upload test a four-minute timeout
+Date: Wed, 9 Dec 2026 17:20:37 -0500
+Subject: [PATCH] Build the large feedback upload test's archive without
+ compressing it
 
-feedback_upload_delivers_large_files_intact takes 57 to 60 seconds on an Intel macOS runner when it passes (unpatched runs time out on the first try and pass in 57 s and 59 s on the retry), and 37 to 41 seconds on Windows. A busy runner pushes it past the 60-second ceiling on both tries, and a heavily loaded macOS runner pushed it past the two-minute ceiling of four 30-second periods on both tries, so it gets the 30-second period with eight terminations (four minutes).
+feedback_upload_delivers_large_files_intact timed out at 60 seconds on an Intel macOS runner under load, in iteration 1 of 5 (60.03 s). Timing the test there showed 58 of its 60 seconds went into building the fixture archive: it deflated 62 MiB of random-looking data with a debug build of flate2. The test needs only an archive above 40 MB that gzip cannot shrink, so the archive now holds 41 MiB of random bytes in stored gzip blocks, which costs no deflate pass. The upload and the checks are unchanged.
 ---
- codex-rs/.config/nextest.toml | 6 ++++++
- 1 file changed, 6 insertions(+)
+ codex-rs/feedback/src/lib_tests.rs | 12 +++++-------
+ 1 file changed, 5 insertions(+), 7 deletions(-)
 
-diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
-index 04cbb1807c..fc4f2a5ea3 100644
---- a/codex-rs/.config/nextest.toml
-+++ b/codex-rs/.config/nextest.toml
-@@ -128,6 +128,12 @@ filter = '''
- '''
- slow-timeout = { period = "30s", terminate-after = 4 }
- 
-+[[profile.default.overrides]]
-+# This upload round trip takes 37 to 41 seconds on a Windows runner and 57 to 60 seconds on an
-+# Intel macOS runner when it passes, so it exceeds the default 60-second ceiling there.
-+filter = 'package(codex-feedback) & test(=tests::feedback_upload_delivers_large_files_intact)'
-+slow-timeout = { period = "30s", terminate-after = 8 }
-+
- [[profile.default.overrides]]
- # These Windows-heavy tests spawn subprocesses, session files, or JSON-RPC
- # clients and have been the dominant source of 30s full-CI timeouts.
+diff --git a/codex-rs/feedback/src/lib_tests.rs b/codex-rs/feedback/src/lib_tests.rs
+index 9e21368d04..22491574fe 100644
+--- a/codex-rs/feedback/src/lib_tests.rs
++++ b/codex-rs/feedback/src/lib_tests.rs
+@@ -290,16 +290,14 @@ async fn feedback_upload_delivers_large_files_intact() {
+             file.write_all(block.as_bytes()).unwrap();
+         }
+     }
+-    // Repeats beyond gzip's window keep the archive above the former 38.1 MiB cap.
++    // Random bytes repeat beyond gzip's window and stay incompressible, so the stored archive
++    // stays above the former 38.1 MiB cap and the upload sends it uncompressed. Stored blocks
++    // skip the deflate pass that building the archive would cost in a debug build.
+     let record_block = (0..4096)
+         .flat_map(|_| sentry::types::Uuid::new_v4().into_bytes())
+-        .map(|byte| {
+-            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+-                [usize::from(byte % 64)]
+-        })
+         .collect::<Vec<_>>();
+-    let mut file = GzEncoder::new(fs::File::create(&binary_path).unwrap(), Compression::fast());
+-    for mib in [32, 30] {
++    let mut file = GzEncoder::new(fs::File::create(&binary_path).unwrap(), Compression::none());
++    for mib in [21, 20] {
+         file.write_all(b"{\"message\":\"").unwrap();
+         for _ in 0..mib * 1024 * 1024 / record_block.len() {
+             file.write_all(&record_block).unwrap();
 -- 
 2.43.0
 
