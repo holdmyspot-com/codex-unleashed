@@ -28,3 +28,9 @@ On a hosted `ubuntu-24.04` runner with the apt `bubblewrap` installed, run
 `cargo test -p codex-linux-sandbox --test all root_metadata`. Without the patch the test prints
 `skipping root metadata test: bwrap: setting up uid map: Operation not permitted` and passes without running an
 assertion. Old main's native run `40172691443` showed the caller-identity variant passing on the same runner type.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `root-metadata-identities.patch`: NO RED POSSIBLE. No failing-then-passing test: on hosted runners the original test passes by skipping (run 48483115875, "bwrap: setting up uid map: Operation not permitted"); with the patch the caller-identity pass runs and passes and only the UID 0 pass skips (run 48483119495).

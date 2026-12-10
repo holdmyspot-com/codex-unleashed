@@ -14,3 +14,9 @@ From the patched upstream checkout root:
 cd codex-rs && cargo nextest run -p codex-config -p codex-core -E 'test(/codex_unleashed|config_schema_matches_fixture/)'
 just fmt-check
 ```
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `codex-unleashed-configuration.patch`: RED PROVEN. Without the `codex_unleashed` table the two strict-schema tests fail; with it they pass (run 48482699659).

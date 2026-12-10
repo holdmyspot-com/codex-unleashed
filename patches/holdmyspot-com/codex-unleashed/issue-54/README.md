@@ -39,3 +39,9 @@ The handoff regression uses isolated local processes and sockets. It covers
 different updater executables, legacy PID records, and reuse of a matching
 updater without changing its PID record. The Windows handoff needs a Windows
 host.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `updater-executable-handoff.patch`: RED PROVEN. The handoff regression fails to compile on Linux and fails `failed_updater_handoff_preserves_predecessor_record` on Windows x64 without the production change; both pass with it (runs 48482904938, 48482949700).

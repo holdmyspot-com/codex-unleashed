@@ -43,3 +43,9 @@ a Windows target on a fresh runner.
 `x86_64-pc-windows-gnullvm` from Linux, with the C build steps of `ring`, `aws-lc-sys` and `libz-sys` replaced by
 stubs, which a type check does not link. The tests and the package smoke workflow have not been run on Windows with
 this patch.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `inherit-no-handles.patch`: RED VIA NEW TEST (the patch's own test). With the spawn replaced by upstream's plain `std::process::Command` spawn, `isolated_child_does_not_keep_inheritable_pipe_open` fails (10 s timeout, run 48493912541); with the patch both of its tests pass (run 48483129874). The control swaps in upstream-style spawn code because the test calls the patch's function.

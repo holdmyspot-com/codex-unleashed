@@ -52,3 +52,9 @@ terminal-dependent snapshots. `codex-config` and the `codex-app-server` library 
 - The core test harness keeps upstream's plugin recommendation switches and still turns analytics on.
 - `/feedback` is not listed in this build, so the feedback popup snapshot test opens the popup directly, and the `/feedback` command suggestion snapshot is deleted. The daybreak refusal test turns feedback on to keep its "Give feedback" row.
 - No native build or test has run on the rebased queue.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `telemetry-off.patch`: RED PROVEN. On upstream's version plus the queue without the production change, the default-off test and the terminal-size telemetry test fail; with it all four selected tests pass (run 48482927085).

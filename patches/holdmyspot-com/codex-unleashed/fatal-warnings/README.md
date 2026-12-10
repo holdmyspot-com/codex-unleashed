@@ -46,3 +46,9 @@ git am fixtures/unused-variable.patch && cargo build -p codex-utils-elapsed
 ```
 
 The first build passes. The second fails with `error: unused variable: `fatal_warning_fixture`` and the note ``-D unused-variables` implied by `-D warnings``; Cargo exits 101 (release run `42536065614`, x86_64 Linux). `python3 .github/scripts/verify_bazel_clippy_lints.py` and `python3 .github/scripts/verify_cargo_workspace_manifests.py` still pass.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `deny-workspace-warnings.patch`: RED PROVEN (local run on our machine). On the rust-v0.172.0 queue, `git am fixtures/unused-variable.patch && cargo build -p codex-utils-elapsed` fails with `error: unused variable` with this patch and builds with a warning without it.
