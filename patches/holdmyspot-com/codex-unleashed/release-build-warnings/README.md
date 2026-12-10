@@ -9,7 +9,8 @@
   4. `rmcp-client-doc-links.patch`: rustdoc's bare-URL warnings in `codex-rmcp-client` (queued after `fatal-warnings`).
   5. `workspace-rustdoc.patch`: rustdoc's warnings in the other 22 workspace crates (queued after 4).
   6. `stale-cargo-deny-entries.patch`: cargo-deny's warnings about `deny.toml` entries that match no crate (queued after the dependency upgrades; see its section for the advisories and why it is needed).
-  7. `app-server-argument-comment.patch`: the argument-comment lint's rejection of an anonymous `None` in `codex-app-server` (queued last).
+  7. `app-server-argument-comment.patch`: the argument-comment lint's rejection of an anonymous `None` in `codex-app-server` (queued after the flaky-test patches).
+  8. `clippy-findings.patch`: the `clippy::let_and_return` finding in `codex-core` that Rust 1.99.1's Clippy reports under `-D warnings` (queued last).
 
 The inventory these come from, with the warnings left open and why, is [warning-inventory.md](../../../../docs/warning-inventory.md).
 
@@ -117,6 +118,12 @@ Verification: derived from the lockfile, the advisory database and each crate's 
 
 Verification: argument-comment-lint run `47291189895` reported the line at `app-server/src/message_processor.rs:423`.
 
+## clippy-findings.patch
+
+The platform lint runs `cargo clippy --tests -- -D warnings`. On `rust-v0.174.0` with Rust 1.99.1 it reports `clippy::let_and_return` at `core/src/rollout_budget.rs:145`: `let enforcement = self.enforce_posted_limit(&state); enforcement`. Upstream denies only the lints its workspace table names and leaves `let_and_return` at its default level, so the finding appears only under our `-D warnings`. The patch ends the block with the call. The result type `CodexResult<()>` borrows nothing from the `state` guard, and in edition 2024 the temporaries of a tail expression drop before the block's locals, so the guard is released as before and behavior is unchanged. The finding stopped Clippy at `codex-core`, which masked the crates after it; the patch fixes no other file. The next finding, five `clippy::unwrap_used` errors in `cli/tests/rollout_trace.rs`, came from `flaky-tests/rollout-trace.patch` and is fixed in that patch.
+
+Verification: the platform lint's Clippy legs, as in the Red phase section.
+
 ## Rebase onto rust-v0.171.0
 
 - `bazel-module-versions.patch` is dropped: `rust-v0.171.0` requires `platforms` 1.1.0 and `rules_cc` 0.2.25.
@@ -136,3 +143,4 @@ Each patch's red phase result follows. A control is upstream's version, or upstr
 - `stale-cargo-deny-entries.patch`: RED PROVEN (local cargo-deny run). cargo-deny 0.22.3 on the queue reports the seven not-encountered warnings for these entries without the patch and none of them with it (14 warnings of those kinds before, 10 after; the 10 left are other advisory exceptions).
 - `debug-only-test-imports.patch`: RED PROVEN (local run on our machine). With the rest of the queue applied, `RUSTFLAGS=-Dwarnings cargo check --release --tests -p codex-analytics -p codex-cli` fails without this patch (five unused-import/dead-code errors in `analytics/src/client_tests.rs` and `cli/tests/update.rs`) and passes with it.
 - `app-server-argument-comment.patch`: RED PROVEN (hosted run). Argument-comment lint on the queue: without this patch run 48482373918 fails at `app-server/src/message_processor.rs:425` (`external_time_provider`); with it run 48482355480 passes.
+- `clippy-findings.patch`: RED PROVEN (hosted run, upstream's version plus the queue without the patch, on our build server). Platform lint on the 138-patch queue, run `48585954884`, fails both Clippy legs (x86_64 and aarch64 musl) with `clippy::let_and_return` at `core/src/rollout_budget.rs:145`; this is not upstream's own build server, so it does not show that upstream fails. With this patch alone, run `48592524904` passes `codex-core` and fails both legs only at the five `unwrap_used` errors of `flaky-tests/rollout-trace.patch`. With this patch and the amended `rollout-trace.patch`, run `48596625077` passes both Clippy legs.

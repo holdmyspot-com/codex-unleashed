@@ -150,6 +150,7 @@ The release applies these patches in this order:
 136. [flaky-tests/shell-snapshot-cleanup-state-db.patch](holdmyspot-com/codex-unleashed/flaky-tests/shell-snapshot-cleanup-state-db.patch)
 137. [flaky-tests/exec-test-websocket-refusal.patch](holdmyspot-com/codex-unleashed/flaky-tests/exec-test-websocket-refusal.patch)
 138. [flaky-tests/macos-x86-64-cpu-bound-test-timeouts.patch](holdmyspot-com/codex-unleashed/flaky-tests/macos-x86-64-cpu-bound-test-timeouts.patch)
+139. [release-build-warnings/clippy-findings.patch](holdmyspot-com/codex-unleashed/release-build-warnings/clippy-findings.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
 

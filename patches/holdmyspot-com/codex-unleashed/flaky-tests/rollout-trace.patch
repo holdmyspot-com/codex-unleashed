@@ -1,4 +1,4 @@
-From 2c2bf16c7ec6e5ab56e17cc6a3140dbcf4acbccc Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Wed, 9 Dec 2026 07:12:22 -0500
 Subject: [PATCH] Stop the rollout trace tests from failing on a slow
@@ -16,14 +16,17 @@ dropped the mock server, whose unmet-expectation panic replaced the real
   expectation, and the helper checks that exactly one responses request arrived after
   the other assertions, so an earlier error is the one reported.
 ---
- codex-rs/cli/tests/rollout_trace.rs | 277 +++++++++++++++-------------
- 1 file changed, 152 insertions(+), 125 deletions(-)
+ codex-rs/cli/tests/rollout_trace.rs | 290 ++++++++++++++++------------
+ 1 file changed, 165 insertions(+), 125 deletions(-)
 
 diff --git a/codex-rs/cli/tests/rollout_trace.rs b/codex-rs/cli/tests/rollout_trace.rs
-index 9b290a2b2c..867f8e0ea9 100644
+index 9b290a2b2c..9d6a3d63c4 100644
 --- a/codex-rs/cli/tests/rollout_trace.rs
 +++ b/codex-rs/cli/tests/rollout_trace.rs
-@@ -3,7 +3,7 @@
+@@ -1,9 +1,10 @@
+ //! Exercise trace acceptance through the CLI app-server and its offline reducer.
+ 
++use anyhow::Context;
  use anyhow::Result;
  use app_test_support::MockResponsesConfig;
  use app_test_support::TestAppServer;
@@ -32,7 +35,7 @@ index 9b290a2b2c..867f8e0ea9 100644
  use codex_app_server_protocol::AgentMessageDeltaNotification;
  use codex_app_server_protocol::ClientRequest;
  use codex_app_server_protocol::RequestId;
-@@ -33,7 +33,7 @@ use tokio::sync::oneshot;
+@@ -33,7 +34,7 @@ use tokio::sync::oneshot;
  async fn enabled_recording_cannot_silently_fail_to_start() -> Result<()> {
      let codex = codex_utils_cargo_bin::cargo_bin("codex")?;
      let home = TempDir::new()?;
@@ -41,7 +44,7 @@ index 9b290a2b2c..867f8e0ea9 100644
      MockResponsesConfig::new(&server.uri())
          .with_extra_config("[rollout_trace]\nmax_payload_bytes = 64")
          .write(home.path())?;
-@@ -99,136 +99,163 @@ async fn enabled_recording_cannot_silently_fail_to_start() -> Result<()> {
+@@ -99,136 +100,175 @@ async fn enabled_recording_cannot_silently_fail_to_start() -> Result<()> {
      Ok(())
  }
  
@@ -229,13 +232,20 @@ index 9b290a2b2c..867f8e0ea9 100644
 -            call.inference_call_id
 -        );
 +    // There is no following request to prove acceptance of this final item.
-+    let bundle = std::fs::read_dir(traces.path())?.next().unwrap()?.path();
++    let bundle = std::fs::read_dir(traces.path())?
++        .next()
++        .context("the trace directory has no bundle")??
++        .path();
 +    let rollout = reduce_with_recording_binary(&codex, home.path(), &bundle).await?;
 +    assert_eq!(
 +        rollout.recording_status,
 +        codex_rollout_trace::RecordingStatus::Complete
 +    );
-+    let call = rollout.inference_calls.values().next().unwrap();
++    let call = rollout
++        .inference_calls
++        .values()
++        .next()
++        .context("the rollout has no inference call")?;
 +    let output_id = &call.response_item_ids[0];
 +    let output = &rollout.conversation_items[output_id];
 +    let mut expected = call.request_item_ids.clone();
@@ -258,11 +268,16 @@ index 9b290a2b2c..867f8e0ea9 100644
 +    if let Some(source_id) = source_id {
 +        assert_eq!(output.responses_item_id.as_deref(), Some(source_id));
      }
-+    let requests = server.received_requests().await.unwrap();
++    let requests = server
++        .received_requests()
++        .await
++        .context("the mock server did not record requests")?;
 +    let mut response_requests = requests
 +        .iter()
 +        .filter(|request| request.url.path().ends_with("/responses"));
-+    let request = response_requests.next().unwrap();
++    let request = response_requests
++        .next()
++        .context("no responses request arrived")?;
 +    assert!(response_requests.next().is_none());
 +    let mut reader = codex_rollout_trace::PayloadReader::new(&bundle);
 +    assert_eq!(
@@ -274,7 +289,7 @@ index 9b290a2b2c..867f8e0ea9 100644
 +    assert!(
 +        prepared["input"]
 +            .as_array()
-+            .unwrap()
++            .context("the prepared prompt input is not an array")?
 +            .iter()
 +            .any(|item| item["role"] == "user")
 +    );
@@ -328,6 +343,3 @@ index 9b290a2b2c..867f8e0ea9 100644
  #[tokio::test]
  async fn accepted_output_survives_interruption_and_shutdown() -> Result<()> {
      let codex = codex_utils_cargo_bin::cargo_bin("codex")?;
--- 
-2.43.0
-
