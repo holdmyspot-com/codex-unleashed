@@ -19,7 +19,6 @@ Windows (x64 unless noted):
 - `windows-mouse-capture-initialization.patch`: native mouse-capture cleanup is armed only after Crossterm has saved the console mode. Without it, releasing input during the scroll write fails with "Initial console modes not set". Run `42838035115`.
 
 Linux:
-- `close-remote-client-owner.patch`: dropping the owning remote app-server client closes the peer websocket even while a request handle is retained. Without it, `dropping_remote_client_closes_peer_with_retained_request_handle` fails ("peer should observe client closure: Elapsed"). Run `42841247651`.
 - `host-hook-cwd.patch`: host hooks run in the host turn's working directory when only a remote environment is selected. Without it, `hook_cwd_stays_on_host_when_only_a_remote_environment_is_selected` sees `core` instead of `core/host-workspace`. Run `42842159760`.
 - `ui-plugin-startup-fixtures.patch`: the generic TUI test configuration disables `Feature::Plugins`, so fixtures do not start plugin marketplace sync. The new regression `generic_fixture_keeps_plugin_startup_opt_in` fails without it. Run `42838827152`.
 - `local-stdio-mcp-fixtures.patch`: the MCP elicitation and verification fixtures register the local runtime capabilities their stdio servers need. Without it, `guardian_mcp_elicitation`, `mcp_subagent_elicitation` and `mcp_user_verification` fail when a remote environment is configured. Run `42839938136`.

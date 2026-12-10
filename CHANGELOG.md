@@ -42,6 +42,28 @@ existing ones.
 - `flaky-tests/windows-slow-e2e-timeouts.patch`: the owner dropped it because it raises timeouts without a reproducing
   test; its only evidence was run 43356668136 without the patch and run 43371313170 with it.
 
+### Patches removed because their tests pass without them
+
+Each ran its test on upstream's version on our build server (a build of the upstream tag with none of our patches); the
+runs are not upstream's own build server logs.
+
+- `old-main-test-fixes/close-remote-client-owner.patch`: its production change was doc comments only, and
+  `dropping_remote_client_closes_peer_with_retained_request_handle` passes on upstream's version (run 48482663402).
+- `issue-63/protect-root-metadata-fixture-launcher.patch`: the `root_metadata` test passes without it, with the caller
+  identity pass running (run 48483119495), and with it (run 48483122943).
+- `release-test-fixtures/windows-native-capture.patch`: `process_exec_tool_call_preserves_full_buffer_capture_policy`
+  passed 120 of 120 loaded iterations on Windows x64 and ARM64 without it (runs 48481950344, 48489136181); it only made the
+  test faster.
+- `flaky-tests/websocket-probe-and-rmcp-http-boundary-fixtures.patch`,
+  `flaky-tests/rmcp-oauth-issuer-and-origin-fixtures.patch`,
+  `flaky-tests/rmcp-limit-and-doctor-websocket-report-fixtures.patch`,
+  `flaky-tests/rmcp-configured-response-cap-fixture.patch`,
+  `flaky-tests/rmcp-oauth-authorization-origin-fixture.patch`, `flaky-tests/rmcp-sse-event-limit-fixture.patch`,
+  `flaky-tests/rmcp-oversize-discovery-and-error-body-fixture.patch` and
+  `flaky-tests/rmcp-header-bearing-redirect-refusal-fixture.patch`: each adds coverage tests with no fix, and the tests
+  pass on upstream's version (run 48481777412, 445 of 445 passed). `flaky-tests/rmcp-stdio-line-limit-fixtures.patch`
+  stays because `rmcp-stdio/close-after-oversized-line.patch` edits the test module it creates.
+
 ## Upstream rust-v0.167.0
 
 ### Patches removed because upstream provides them
