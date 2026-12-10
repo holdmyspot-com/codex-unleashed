@@ -10,12 +10,12 @@ On macOS ARM64 runners the codex-cli app_server_daemon tests start and restart a
  2 files changed, 9 insertions(+), 12 deletions(-)
 
 diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
-index 42fb1af63a..a8cc9a0c6b 100644
+index ac49a2d90c..80825c5cbc 100644
 --- a/codex-rs/.config/nextest.toml
 +++ b/codex-rs/.config/nextest.toml
-@@ -122,6 +122,13 @@ filter = '''
- '''
- slow-timeout = { period = "30s", terminate-after = 4 }
+@@ -111,6 +111,13 @@ platform = 'cfg(windows)'
+ filter = 'test(start_thread_uses_all_default_environments_from_codex_home)'
+ slow-timeout = { period = "1m", terminate-after = 2 }
  
 +[[profile.default.overrides]]
 +# Each daemon test starts and restarts a real app-server daemon. On macOS ARM64 runners these tests
