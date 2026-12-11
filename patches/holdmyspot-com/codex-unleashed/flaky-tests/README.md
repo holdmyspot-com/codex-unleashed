@@ -139,5 +139,5 @@ the fixture are unchanged, and no timeout is raised. `loaded-runner-event-waits.
 limit, is dropped by owner decision.
 
 Red phase: the single test is terminated at 60.0 seconds by nextest's default limit on Windows x64 and arm64 (runs 48703249051
-and 48703252906) and on upstream's version on our build server (control run 48624196916, arm64). The patched queue's result is
-recorded in CHANGELOG.md for this release's final run.
+and 48703252906) and on upstream's version on our build server (control run 48624196916, arm64). With the matrix the 64 cases pass within the default
+limit on Windows x64 and arm64 (run 48716551008 and 48716554439, where the test is not among the failures).
