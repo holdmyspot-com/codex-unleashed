@@ -70,3 +70,23 @@ Evidence sources for a failure claim:
 
 In the patch's README entry, state the exact failing condition, why the chosen wait covers all of it, and the stress
 measurement (repetitions with and without the patch) that shows the failure and its absence.
+
+## Proving a queue with the least work
+
+Before running a workflow, write down the claim it must prove (for example "this hunk compiles on Windows arm64", "the
+queue applies", "the formatter accepts this file", "no test fails on the frozen queue on any platform"). Then choose the
+smallest run that proves exactly that claim and run only that: the apply-check for "applies", the format or lint job for
+a format or lint fix, a test filter on the one platform a fixture fix is for, a stress run of the one test for a flaky
+test. A run that does more than the claim needs is wasted runner time, and macOS queueing alone can take hours. Do not
+dispatch a workflow without a named claim, and do not rerun jobs that the claim does not depend on. When a rerun
+is needed, rerun only the failed jobs or the affected platform.
+
+Iterate with targeted runs. Run the full suite on every platform (Linux, Windows x64 and arm64, macOS arm64 and x86_64,
+package `--workspace`) once, when the queue is frozen, to prove "no test fails on this queue", because only a full run
+shows how patches interact across platforms. After that, change the queue only to fix a failure, and prove each fix
+with the targeted run of what it touched, then rerun the full suite on only the affected platform, not on all of them.
+Do not restart the full suite for a formatting change, a comment, a re-anchor of an unchanged patch, or a README or
+CHANGELOG edit; the apply-check proves those.
+
+Judge a test run by its test results, never by job colors. Read each shard's nextest summary and the failing-test list,
+because a green job can hide failing tests, and name the run link and the counts when recording a pass.
