@@ -1,0 +1,19 @@
+{
+  "failed": [
+    "codex-core::all suite::compact::compact_hooks_respect_matchers_and_post_runs_after_compaction",
+    "codex-core::all suite::compact::manual_pre_compact_block_decision_does_not_block_compaction",
+    "codex-core::all suite::subagent_notifications::subagent_stop_replaces_stop_and_skips_internal_subagents",
+    "codex-tui markdown_render::inline_directives::tests::file_citation_after_local_link_soft_break_starts_a_new_line_snapshot",
+    "codex-tui pets::tests::kitty_local_file_pet_image_uses_file_reference_without_inline_payload",
+    "codex-v8-poc tests::sandbox_feature_matches_linked_v8",
+    "codex-windows-sandbox unified_exec::tests::legacy_workspace_write_delete_is_limited_to_writable_roots"
+  ],
+  "platform": "windows-x86_64",
+  "runner": "nextest",
+  "tests_executed": 24523,
+  "timed_out": [
+    "codex-core compact::tests::local_compaction_retries_preserve_instructions_and_tool_metadata::metadata_enabled",
+    "codex-tui app::tests::background_task_defaults_tests::command_center_new_checkout_and_worktree_preserve_source_and_default_branch"
+  ],
+  "upstream_commit": "2d42293d1d32079068f1e4ed8aa70fdbf146ec01"
+}
