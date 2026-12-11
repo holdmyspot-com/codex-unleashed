@@ -17,7 +17,7 @@ Green: the same selection passes with the patch on both targets.
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/codex-rs/tui/src/markdown_render/file_citations_tests.rs b/codex-rs/tui/src/markdown_render/file_citations_tests.rs
-index a067fcbc6d..c433897e0d 100644
+index a067fcb..c433897 100644
 --- a/codex-rs/tui/src/markdown_render/file_citations_tests.rs
 +++ b/codex-rs/tui/src/markdown_render/file_citations_tests.rs
 @@ -237,7 +237,7 @@ fn file_citation_after_local_link_soft_break_starts_a_new_line_snapshot() {

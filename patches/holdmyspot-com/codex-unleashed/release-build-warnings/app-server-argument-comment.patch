@@ -13,7 +13,7 @@ on it. Name the argument with `/*external_time_provider*/`.
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/codex-rs/app-server/src/message_processor.rs b/codex-rs/app-server/src/message_processor.rs
-index 8071e73bdb..6a4687cfcb 100644
+index 8071e73..6a4687c 100644
 --- a/codex-rs/app-server/src/message_processor.rs
 +++ b/codex-rs/app-server/src/message_processor.rs
 @@ -422,7 +422,7 @@ impl MessageProcessor {

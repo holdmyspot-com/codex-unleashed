@@ -8,7 +8,7 @@ Subject: [PATCH] Give the sidebar agent transcript test an explicit stack
  1 file changed, 16 insertions(+), 2 deletions(-)
 
 diff --git a/codex-rs/tui/src/app/sidebar_agent_status_tests.rs b/codex-rs/tui/src/app/sidebar_agent_status_tests.rs
-index afabcbf..488bb17 100644
+index e22b3ab..3e2a9d9 100644
 --- a/codex-rs/tui/src/app/sidebar_agent_status_tests.rs
 +++ b/codex-rs/tui/src/app/sidebar_agent_status_tests.rs
 @@ -297,8 +297,22 @@ async fn active_discovery_supersedes_restored_completion() -> color_eyre::Result

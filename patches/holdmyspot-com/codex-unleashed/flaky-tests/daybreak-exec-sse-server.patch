@@ -19,7 +19,7 @@ tests already do.
  1 file changed, 27 insertions(+), 1 deletion(-)
 
 diff --git a/codex-rs/exec/tests/suite/daybreak.rs b/codex-rs/exec/tests/suite/daybreak.rs
-index 3faf58d8cd..c4c56268fc 100644
+index 3faf58d..c4c5626 100644
 --- a/codex-rs/exec/tests/suite/daybreak.rs
 +++ b/codex-rs/exec/tests/suite/daybreak.rs
 @@ -159,10 +159,34 @@ async fn exec_custom_provider_daybreak_uses_capability() -> anyhow::Result<()> {

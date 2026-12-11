@@ -8,7 +8,7 @@ Subject: [PATCH] Synchronize the immediate registration error fixture
  1 file changed, 19 insertions(+), 6 deletions(-)
 
 diff --git a/codex-rs/exec-server/src/remote/registration_retry_tests.rs b/codex-rs/exec-server/src/remote/registration_retry_tests.rs
-index d74bab6f4d..ce1a8420fc 100644
+index d74bab6..ce1a842 100644
 --- a/codex-rs/exec-server/src/remote/registration_retry_tests.rs
 +++ b/codex-rs/exec-server/src/remote/registration_retry_tests.rs
 @@ -166,15 +166,28 @@ async fn registration_requires_a_confirmed_pre_write_failure_before_replay(

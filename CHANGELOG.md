@@ -19,6 +19,10 @@ existing ones.
 - `flaky-tests/rollout-trace.patch`: the helper `check_accepted_output` reports missing values through `anyhow::Context` instead of `unwrap()`, which Clippy's `unwrap_used` rejects outside a test function (runs `48592524904`, `48596625077`).
 - `dependency-upgrades/compatible-updates.patch`: replaces upstream's git override of `sqlx-core` and `sqlx-sqlite` (transact-rs/sqlx rev `10462fa441`, which let `libsqlite3-sys 0.39.1` resolve) with the sqlx 0.9.1 release from crates.io, which allows that `libsqlite3-sys`. The `deny.toml` `allow-git` entry for the fork goes with it, and `latest-releases-1.patch` and the Bazel lock patches follow.
 
+### Patches removed by owner decision
+
+- `flaky-tests/loaded-runner-event-waits.patch`: dropped. The test `code_mode_excludes_mcp_servers_using_their_configured_identity` keeps nextest's default limit; if it times out, fix the cause instead of raising the timeout.
+
 ### Patches removed because upstream provides them
 
 - `flaky-tests/tui-startup-input-readable-wait.patch`: the startup input pty test waits for the paste terminator to reach the

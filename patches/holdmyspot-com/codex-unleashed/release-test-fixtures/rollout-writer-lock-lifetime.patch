@@ -9,7 +9,7 @@ Subject: [PATCH] Release rollout writer ownership when its task exits
  2 files changed, 16 insertions(+), 5 deletions(-)
 
 diff --git a/codex-rs/rollout/src/recorder.rs b/codex-rs/rollout/src/recorder.rs
-index 3bc16c9..7004d2f 100644
+index 0ef24f0..f8a802f 100644
 --- a/codex-rs/rollout/src/recorder.rs
 +++ b/codex-rs/rollout/src/recorder.rs
 @@ -146,17 +146,14 @@ enum RolloutCmd {
@@ -47,7 +47,7 @@ index 3bc16c9..7004d2f 100644
              if let Err(err) = result {
                  // This is the terminal background-task failure path. Normal I/O failures stay inside
 diff --git a/codex-rs/thread-store/src/local/mod.rs b/codex-rs/thread-store/src/local/mod.rs
-index 006d8c6..26da105 100644
+index ff3823b..0c78525 100644
 --- a/codex-rs/thread-store/src/local/mod.rs
 +++ b/codex-rs/thread-store/src/local/mod.rs
 @@ -2083,6 +2083,9 @@ mod tests {

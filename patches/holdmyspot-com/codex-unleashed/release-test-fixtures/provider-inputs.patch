@@ -13,7 +13,7 @@ Pass signed_out (false) from the job-control PTY test to PtyCodex::start_binary.
  4 files changed, 53 insertions(+), 5 deletions(-)
 
 diff --git a/codex-rs/tui/tests/suite/external_editor_tests.rs b/codex-rs/tui/tests/suite/external_editor_tests.rs
-index 2279f6b56d..0932787cd7 100644
+index 2279f6b..0932787 100644
 --- a/codex-rs/tui/tests/suite/external_editor_tests.rs
 +++ b/codex-rs/tui/tests/suite/external_editor_tests.rs
 @@ -53,7 +53,14 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
@@ -33,7 +33,7 @@ index 2279f6b56d..0932787cd7 100644
          terminal.wait_for_screen("GPT-5.6-Terra")?;
          terminal.write_input(b"initial draft")?;
 diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
-index d2de40eb78..9a258f96fe 100644
+index 29ef8eb..d1074a8 100644
 --- a/codex-rs/tui/tests/suite/focus_palette.rs
 +++ b/codex-rs/tui/tests/suite/focus_palette.rs
 @@ -414,6 +414,20 @@ impl PtyCodex {
@@ -98,7 +98,7 @@ index d2de40eb78..9a258f96fe 100644
              .stdin(stdin)
              .stdout(stdout)
 diff --git a/codex-rs/tui/tests/suite/job_control_tests.rs b/codex-rs/tui/tests/suite/job_control_tests.rs
-index fae0b1ba24..a467934fee 100644
+index fae0b1b..a467934 100644
 --- a/codex-rs/tui/tests/suite/job_control_tests.rs
 +++ b/codex-rs/tui/tests/suite/job_control_tests.rs
 @@ -96,6 +96,7 @@ finally:
@@ -110,7 +110,7 @@ index fae0b1ba24..a467934fee 100644
      terminal.wait_for_startup()?;
      // The /status palette can appear during startup. The separator only appears
 diff --git a/codex-rs/tui/tests/suite/provider_defaults.rs b/codex-rs/tui/tests/suite/provider_defaults.rs
-index eaa1d9101b..92c4eeaa2c 100644
+index eaa1d91..92c4eea 100644
 --- a/codex-rs/tui/tests/suite/provider_defaults.rs
 +++ b/codex-rs/tui/tests/suite/provider_defaults.rs
 @@ -1,7 +1,7 @@

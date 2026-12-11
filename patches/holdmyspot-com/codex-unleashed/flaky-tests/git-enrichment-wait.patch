@@ -19,7 +19,7 @@ bounds the wait.
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/codex-rs/core/tests/suite/git_enrichment.rs b/codex-rs/core/tests/suite/git_enrichment.rs
-index 1569654c60..1b11e703b0 100644
+index 1569654..1b11e70 100644
 --- a/codex-rs/core/tests/suite/git_enrichment.rs
 +++ b/codex-rs/core/tests/suite/git_enrichment.rs
 @@ -532,7 +532,7 @@ async fn ephemeral_system_thread_prewarm_skips_and_turn_observes_fresh_state(
