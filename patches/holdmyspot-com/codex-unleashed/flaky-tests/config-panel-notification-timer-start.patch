@@ -20,7 +20,7 @@ earlier ones.
  1 file changed, 5 insertions(+)
 
 diff --git a/codex-rs/tui/src/app/config_panel_tests.rs b/codex-rs/tui/src/app/config_panel_tests.rs
-index 50e03c80d2..d1342acaaa 100644
+index b2dd217..ce09947 100644
 --- a/codex-rs/tui/src/app/config_panel_tests.rs
 +++ b/codex-rs/tui/src/app/config_panel_tests.rs
 @@ -381,6 +381,11 @@ async fn notification_test_delay_rejects_cancelled_and_rescheduled_timers() -> R

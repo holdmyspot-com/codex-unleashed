@@ -17,7 +17,7 @@ rests on the earlier rehearsal failure only.
  2 files changed, 46 insertions(+), 26 deletions(-)
 
 diff --git a/codex-rs/core/tests/suite/compact.rs b/codex-rs/core/tests/suite/compact.rs
-index d72ff03ab1..d8eb68be5f 100644
+index d72ff03..d8eb68b 100644
 --- a/codex-rs/core/tests/suite/compact.rs
 +++ b/codex-rs/core/tests/suite/compact.rs
 @@ -64,6 +64,7 @@ use core_test_support::test_codex::turn_permission_fields;
@@ -87,7 +87,7 @@ index d72ff03ab1..d8eb68be5f 100644
      assert_eq!(request_log.requests().len(), 2);
      assert!(
 diff --git a/codex-rs/core/tests/suite/token_budget.rs b/codex-rs/core/tests/suite/token_budget.rs
-index 818a128725..cc540bd880 100644
+index 818a128..cc540bd 100644
 --- a/codex-rs/core/tests/suite/token_budget.rs
 +++ b/codex-rs/core/tests/suite/token_budget.rs
 @@ -1,3 +1,4 @@

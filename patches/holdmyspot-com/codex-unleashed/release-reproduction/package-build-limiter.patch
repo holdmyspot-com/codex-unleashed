@@ -16,7 +16,7 @@ commands run as before.
  2 files changed, 38 insertions(+), 2 deletions(-)
 
 diff --git a/.github/scripts/codex-package-operations.sh b/.github/scripts/codex-package-operations.sh
-index 1eb87d90b3..e6466f1544 100644
+index 1eb87d9..e6466f1 100644
 --- a/.github/scripts/codex-package-operations.sh
 +++ b/.github/scripts/codex-package-operations.sh
 @@ -148,7 +148,9 @@ profile_assignments() {
@@ -44,7 +44,7 @@ index 1eb87d90b3..e6466f1544 100644
  
  # Creates an empty result directory owned by this operation.
 diff --git a/.github/scripts/test-codex-package-operations.sh b/.github/scripts/test-codex-package-operations.sh
-index e0510024bb..f48560a360 100644
+index e051002..f48560a 100644
 --- a/.github/scripts/test-codex-package-operations.sh
 +++ b/.github/scripts/test-codex-package-operations.sh
 @@ -306,6 +306,36 @@ STUB

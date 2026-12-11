@@ -8,7 +8,7 @@ Subject: [PATCH] Apply PowerShell parser scheduling to the archived tests
  1 file changed, 5 insertions(+), 5 deletions(-)
 
 diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
-index 1de5ebd6f3..e78198fad5 100644
+index 5eabaf5..59a1a4e 100644
 --- a/codex-rs/.config/nextest.toml
 +++ b/codex-rs/.config/nextest.toml
 @@ -69,15 +69,15 @@ max-threads = 1

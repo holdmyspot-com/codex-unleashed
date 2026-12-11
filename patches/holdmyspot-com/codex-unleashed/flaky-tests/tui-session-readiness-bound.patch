@@ -33,7 +33,7 @@ for it. The save wait gets its own bound.
  4 files changed, 23 insertions(+), 8 deletions(-)
 
 diff --git a/codex-rs/tui/BUILD.bazel b/codex-rs/tui/BUILD.bazel
-index 5729ce5297..abf4374464 100644
+index 5729ce5..abf4374 100644
 --- a/codex-rs/tui/BUILD.bazel
 +++ b/codex-rs/tui/BUILD.bazel
 @@ -14,6 +14,9 @@ codex_rust_crate(
@@ -47,7 +47,7 @@ index 5729ce5297..abf4374464 100644
      rustc_flags_extra = MACOS_WEBRTC_RUSTC_LINK_FLAGS,
      test_data_extra = glob([
 diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
-index 9a258f96fe..ee61d7c744 100644
+index d1074a8..1a90801 100644
 --- a/codex-rs/tui/tests/suite/focus_palette.rs
 +++ b/codex-rs/tui/tests/suite/focus_palette.rs
 @@ -17,8 +17,12 @@ use anyhow::ensure;
@@ -66,7 +66,7 @@ index 9a258f96fe..ee61d7c744 100644
  const FOCUS_PROBE_INPUT: &str = "focus-palette-24527";
  
 diff --git a/codex-rs/tui/tests/suite/provider_defaults.rs b/codex-rs/tui/tests/suite/provider_defaults.rs
-index 92c4eeaa2c..56fd59120e 100644
+index 92c4eea..56fd591 100644
 --- a/codex-rs/tui/tests/suite/provider_defaults.rs
 +++ b/codex-rs/tui/tests/suite/provider_defaults.rs
 @@ -1,6 +1,7 @@
@@ -106,7 +106,7 @@ index 92c4eeaa2c..56fd59120e 100644
          ensure!(
              std::time::Instant::now() < deadline,
 diff --git a/codex-rs/tui/tests/suite/reconnect.rs b/codex-rs/tui/tests/suite/reconnect.rs
-index 920689c224..e2904c855e 100644
+index 920689c..e2904c8 100644
 --- a/codex-rs/tui/tests/suite/reconnect.rs
 +++ b/codex-rs/tui/tests/suite/reconnect.rs
 @@ -1,6 +1,7 @@

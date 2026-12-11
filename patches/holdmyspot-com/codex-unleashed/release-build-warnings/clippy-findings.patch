@@ -11,7 +11,7 @@ the state guard, so the call itself can end the block.
  1 file changed, 1 insertion(+), 2 deletions(-)
 
 diff --git a/codex-rs/core/src/rollout_budget.rs b/codex-rs/core/src/rollout_budget.rs
-index 85469be71c..87f75b2826 100644
+index 85469be..87f75b2 100644
 --- a/codex-rs/core/src/rollout_budget.rs
 +++ b/codex-rs/core/src/rollout_budget.rs
 @@ -141,8 +141,7 @@ impl RolloutBudget {

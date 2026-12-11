@@ -13,7 +13,7 @@ The backup renames now retry on those errors with a backoff of 10 ms doubling to
  2 files changed, 110 insertions(+), 2 deletions(-)
 
 diff --git a/codex-rs/state/src/runtime/recovery.rs b/codex-rs/state/src/runtime/recovery.rs
-index da81fc81a5..680887805d 100644
+index da81fc8..6808878 100644
 --- a/codex-rs/state/src/runtime/recovery.rs
 +++ b/codex-rs/state/src/runtime/recovery.rs
 @@ -12,9 +12,16 @@ use std::cell::RefCell;
@@ -93,7 +93,7 @@ index da81fc81a5..680887805d 100644
      let mut wal_path = db_path.as_os_str().to_os_string();
      wal_path.push("-wal");
 diff --git a/codex-rs/state/src/runtime/recovery_tests.rs b/codex-rs/state/src/runtime/recovery_tests.rs
-index 0e7acccdfa..918fffe38b 100644
+index 0e7accc..918fffe 100644
 --- a/codex-rs/state/src/runtime/recovery_tests.rs
 +++ b/codex-rs/state/src/runtime/recovery_tests.rs
 @@ -71,6 +71,73 @@ async fn backup_replaces_blocking_sqlite_home_file() -> std::io::Result<()> {
