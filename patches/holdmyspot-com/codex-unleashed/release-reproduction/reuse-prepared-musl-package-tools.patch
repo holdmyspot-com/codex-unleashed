@@ -10,7 +10,7 @@ The package cache pilot keys the native preparation before Cargo starts. Keep th
  2 files changed, 19 insertions(+), 3 deletions(-)
 
 diff --git a/.github/actions/build-cargo-package-binaries/action.yml b/.github/actions/build-cargo-package-binaries/action.yml
-index eeb6c15b3e..6ce8b47f02 100644
+index eeb6c15..6ce8b47 100644
 --- a/.github/actions/build-cargo-package-binaries/action.yml
 +++ b/.github/actions/build-cargo-package-binaries/action.yml
 @@ -10,6 +10,8 @@ inputs:
@@ -58,7 +58,7 @@ index eeb6c15b3e..6ce8b47f02 100644
        if: ${{ runner.os == 'Linux' }}
        shell: bash
 diff --git a/.github/actions/build-codex-packages/action.yml b/.github/actions/build-codex-packages/action.yml
-index a6bb18f1f8..86e2e3e01f 100644
+index a6bb18f..86e2e3e 100644
 --- a/.github/actions/build-codex-packages/action.yml
 +++ b/.github/actions/build-codex-packages/action.yml
 @@ -13,6 +13,8 @@ inputs:

@@ -23,7 +23,7 @@ Intel macOS Bazel remains a hosted acceptance gate.
  1 file changed, 25 insertions(+), 2 deletions(-)
 
 diff --git a/codex-rs/tui/tests/suite/gov_cloud_guidance_tests.rs b/codex-rs/tui/tests/suite/gov_cloud_guidance_tests.rs
-index ee79c7ca58..2692ce4adb 100644
+index ee79c7c..2692ce4 100644
 --- a/codex-rs/tui/tests/suite/gov_cloud_guidance_tests.rs
 +++ b/codex-rs/tui/tests/suite/gov_cloud_guidance_tests.rs
 @@ -27,9 +27,32 @@ fn gov_cloud_startup_persists_only_acknowledgment() -> Result<()> {

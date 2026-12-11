@@ -12,7 +12,7 @@ Subject: [PATCH] Reuse verified pre-strip executables in Linux and Intel macOS
  4 files changed, 177 insertions(+), 6 deletions(-)
 
 diff --git a/.github/actions/build-cargo-package-binaries/action.yml b/.github/actions/build-cargo-package-binaries/action.yml
-index 6ce8b47f02..39eec9a134 100644
+index 6ce8b47..39eec9a 100644
 --- a/.github/actions/build-cargo-package-binaries/action.yml
 +++ b/.github/actions/build-cargo-package-binaries/action.yml
 @@ -10,6 +10,12 @@ inputs:
@@ -58,7 +58,7 @@ index 6ce8b47f02..39eec9a134 100644
          cat "${build_result}/export.env" >> "$GITHUB_ENV"
          echo "CODEX_PACKAGE_BUILD_RESULT=${build_result}" >> "$GITHUB_ENV"
 diff --git a/.github/actions/build-codex-packages/action.yml b/.github/actions/build-codex-packages/action.yml
-index 86e2e3e01f..af3742c54f 100644
+index 86e2e3e..af3742c 100644
 --- a/.github/actions/build-codex-packages/action.yml
 +++ b/.github/actions/build-codex-packages/action.yml
 @@ -13,6 +13,12 @@ inputs:
@@ -104,7 +104,7 @@ index 86e2e3e01f..af3742c54f 100644
        shell: bash
        working-directory: codex-rs
 diff --git a/.github/scripts/codex-package-operations.sh b/.github/scripts/codex-package-operations.sh
-index 5fdac81055..1eb87d90b3 100644
+index 5fdac81..1eb87d9 100644
 --- a/.github/scripts/codex-package-operations.sh
 +++ b/.github/scripts/codex-package-operations.sh
 @@ -42,6 +42,8 @@ parse_arguments() {
@@ -215,7 +215,7 @@ index 5fdac81055..1eb87d90b3 100644
  }
  
 diff --git a/.github/scripts/test-codex-package-operations.sh b/.github/scripts/test-codex-package-operations.sh
-index 44c58f1104..e0510024bb 100644
+index 44c58f1..e051002 100644
 --- a/.github/scripts/test-codex-package-operations.sh
 +++ b/.github/scripts/test-codex-package-operations.sh
 @@ -221,6 +221,91 @@ assert values[b"STABLE_GIT_COMMIT"] == b"fixture-commit-123"

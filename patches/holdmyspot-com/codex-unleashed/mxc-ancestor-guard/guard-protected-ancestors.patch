@@ -14,7 +14,7 @@ ancestors are still left ungranted, and a protected path that does not exist yet
  2 files changed, 378 insertions(+), 10 deletions(-)
 
 diff --git a/codex-rs/mxc-sandbox/src/policy.rs b/codex-rs/mxc-sandbox/src/policy.rs
-index ef16ed3aee..b302231085 100644
+index ef16ed3..b302231 100644
 --- a/codex-rs/mxc-sandbox/src/policy.rs
 +++ b/codex-rs/mxc-sandbox/src/policy.rs
 @@ -76,6 +76,12 @@ pub enum PolicyError {
@@ -165,7 +165,7 @@ index ef16ed3aee..b302231085 100644
      paths
          .into_iter()
 diff --git a/codex-rs/mxc-sandbox/src/policy_tests.rs b/codex-rs/mxc-sandbox/src/policy_tests.rs
-index 707cdba3e4..df62334594 100644
+index 707cdba..df62334 100644
 --- a/codex-rs/mxc-sandbox/src/policy_tests.rs
 +++ b/codex-rs/mxc-sandbox/src/policy_tests.rs
 @@ -1,6 +1,7 @@
