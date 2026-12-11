@@ -23,7 +23,7 @@ are re-based on upstream's current imports.
  1 file changed, 9 insertions(+), 4 deletions(-)
 
 diff --git a/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs b/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs
-index 9ea1fbf79c..7d33c9b95e 100644
+index 9ea1fbf..7d33c9b 100644
 --- a/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs
 +++ b/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs
 @@ -19,6 +19,7 @@ use rand::TryRng;

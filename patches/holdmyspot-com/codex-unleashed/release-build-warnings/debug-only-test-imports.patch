@@ -12,7 +12,7 @@ release test targets build without unused-import and dead-code warnings.
  2 files changed, 7 insertions(+)
 
 diff --git a/codex-rs/analytics/src/client_tests.rs b/codex-rs/analytics/src/client_tests.rs
-index ab47becf11..a2a06a3fa6 100644
+index 003b488..afeebd3 100644
 --- a/codex-rs/analytics/src/client_tests.rs
 +++ b/codex-rs/analytics/src/client_tests.rs
 @@ -91,7 +91,9 @@ use codex_app_server_protocol::TurnStartResponse;
@@ -26,7 +26,7 @@ index ab47becf11..a2a06a3fa6 100644
  #[cfg(debug_assertions)]
  use codex_login::AuthManager;
 diff --git a/codex-rs/cli/tests/update.rs b/codex-rs/cli/tests/update.rs
-index cf1742cda7..4d95ba6a73 100644
+index cf1742c..4d95ba6 100644
 --- a/codex-rs/cli/tests/update.rs
 +++ b/codex-rs/cli/tests/update.rs
 @@ -1,8 +1,13 @@

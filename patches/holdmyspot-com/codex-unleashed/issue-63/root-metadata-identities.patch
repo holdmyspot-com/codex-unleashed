@@ -18,7 +18,7 @@ Track: https://github.com/holdmyspot-com/codex-unleashed/issues/63
  1 file changed, 170 insertions(+), 154 deletions(-)
 
 diff --git a/codex-rs/linux-sandbox/tests/suite/root_metadata_tests.rs b/codex-rs/linux-sandbox/tests/suite/root_metadata_tests.rs
-index 5566b292ea..2b79e1bc95 100644
+index 5566b29..2b79e1b 100644
 --- a/codex-rs/linux-sandbox/tests/suite/root_metadata_tests.rs
 +++ b/codex-rs/linux-sandbox/tests/suite/root_metadata_tests.rs
 @@ -25,167 +25,183 @@ async fn root_metadata_symlinks_cannot_reopen_approved_denials() {

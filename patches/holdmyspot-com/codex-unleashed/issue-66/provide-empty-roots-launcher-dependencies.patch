@@ -10,7 +10,7 @@ The test accepted any nonzero exit, so a sandbox helper that could not start (no
  1 file changed, 22 insertions(+), 9 deletions(-)
 
 diff --git a/codex-rs/exec-server/tests/exec_process.rs b/codex-rs/exec-server/tests/exec_process.rs
-index b2ac22d834..5cc328f3cb 100644
+index b2ac22d..5cc328f 100644
 --- a/codex-rs/exec-server/tests/exec_process.rs
 +++ b/codex-rs/exec-server/tests/exec_process.rs
 @@ -1508,13 +1508,22 @@ async fn remote_process_preserves_empty_workspace_roots() -> Result<()> {

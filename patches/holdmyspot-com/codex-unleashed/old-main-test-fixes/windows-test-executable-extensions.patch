@@ -22,7 +22,7 @@ queue through `issue-63/root-metadata-identities.patch`.
  2 files changed, 5 insertions(+), 1 deletion(-)
 
 diff --git a/.bazelrc b/.bazelrc
-index c6d9f2b61f..d17762bc0e 100644
+index c6d9f2b..d17762b 100644
 --- a/.bazelrc
 +++ b/.bazelrc
 @@ -56,6 +56,8 @@ common:macos --strategy=CcConfigureMakeRule=remote,sandboxed,local
@@ -35,7 +35,7 @@ index c6d9f2b61f..d17762bc0e 100644
  common:windows --test_env=LOCALAPPDATA
  # Rust's libtest harness runs test bodies on std-spawned threads. The default
 diff --git a/codex-rs/cli/tests/doctor_path_safety.rs b/codex-rs/cli/tests/doctor_path_safety.rs
-index 86a1a1b35d..360628fd3f 100644
+index 86a1a1b..360628f 100644
 --- a/codex-rs/cli/tests/doctor_path_safety.rs
 +++ b/codex-rs/cli/tests/doctor_path_safety.rs
 @@ -190,7 +190,9 @@ fn startup_and_doctor_do_not_execute_path_helpers() -> Result<()> {

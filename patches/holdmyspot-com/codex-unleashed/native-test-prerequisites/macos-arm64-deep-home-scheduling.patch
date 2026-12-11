@@ -9,7 +9,7 @@ Reserve all configured nextest slots for the deep-home bootstrap test on macOS A
  1 file changed, 6 insertions(+)
 
 diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
-index 80825c5cbc..91d1f4c3b6 100644
+index 80825c5..91d1f4c 100644
 --- a/codex-rs/.config/nextest.toml
 +++ b/codex-rs/.config/nextest.toml
 @@ -111,6 +111,12 @@ platform = 'cfg(windows)'

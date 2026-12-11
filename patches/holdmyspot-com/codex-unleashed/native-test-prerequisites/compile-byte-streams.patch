@@ -9,7 +9,7 @@ The raw execution result carries byte streams. Construct empty byte streams expl
  1 file changed, 12 insertions(+), 3 deletions(-)
 
 diff --git a/codex-rs/core/src/exec_tests.rs b/codex-rs/core/src/exec_tests.rs
-index 56c4c00f92..649b17f8b3 100644
+index 182b638..01aa1a8 100644
 --- a/codex-rs/core/src/exec_tests.rs
 +++ b/codex-rs/core/src/exec_tests.rs
 @@ -377,9 +377,18 @@ fn windows_capture_unix_signal_compatibility() {

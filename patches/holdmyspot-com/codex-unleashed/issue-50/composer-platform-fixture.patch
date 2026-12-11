@@ -11,7 +11,7 @@ footer_props asked the host whether it is WSL, so the shortcut overlay snapshots
  2 files changed, 30 insertions(+), 2 deletions(-)
 
 diff --git a/codex-rs/tui/src/bottom_pane/chat_composer.rs b/codex-rs/tui/src/bottom_pane/chat_composer.rs
-index 89005aec82..f29723be20 100644
+index 89005ae..633fcdc 100644
 --- a/codex-rs/tui/src/bottom_pane/chat_composer.rs
 +++ b/codex-rs/tui/src/bottom_pane/chat_composer.rs
 @@ -656,6 +656,8 @@ impl ChatComposerConfig {
@@ -60,7 +60,7 @@ index 89005aec82..f29723be20 100644
      fn parent_owned_thread_placeholder_snapshot() {
          snapshot_composer_state(
 diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs b/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
-index 7fe7fc2571..738cc5f6cb 100644
+index 7fe7fc2..738cc5f 100644
 --- a/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
 +++ b/codex-rs/tui/src/bottom_pane/chat_composer/footer_state.rs
 @@ -104,15 +104,19 @@ impl super::ChatComposer {
