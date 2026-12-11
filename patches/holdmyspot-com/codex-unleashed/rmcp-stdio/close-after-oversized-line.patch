@@ -13,7 +13,7 @@ rmcp's Transport::receive returns no error, so the oversized line is still repor
  2 files changed, 69 insertions(+), 12 deletions(-)
 
 diff --git a/codex-rs/rmcp-client/src/bounded_stdio_transport.rs b/codex-rs/rmcp-client/src/bounded_stdio_transport.rs
-index f3af7b6b8e..2c39e4ffeb 100644
+index f3af7b6..2c39e4f 100644
 --- a/codex-rs/rmcp-client/src/bounded_stdio_transport.rs
 +++ b/codex-rs/rmcp-client/src/bounded_stdio_transport.rs
 @@ -29,6 +29,10 @@ pub(super) struct BoundedStdioTransport {
@@ -73,7 +73,7 @@ index f3af7b6b8e..2c39e4ffeb 100644
              }
  
 diff --git a/codex-rs/rmcp-client/src/bounded_stdio_transport_tests.rs b/codex-rs/rmcp-client/src/bounded_stdio_transport_tests.rs
-index e3bac17f13..12c49c818c 100644
+index e3bac17..12c49c8 100644
 --- a/codex-rs/rmcp-client/src/bounded_stdio_transport_tests.rs
 +++ b/codex-rs/rmcp-client/src/bounded_stdio_transport_tests.rs
 @@ -20,14 +20,22 @@ fn padded_ping(content_len: usize) -> Vec<u8> {

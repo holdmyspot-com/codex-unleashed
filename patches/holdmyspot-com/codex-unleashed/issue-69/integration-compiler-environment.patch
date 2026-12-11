@@ -24,7 +24,7 @@ are re-based on upstream's current integration test targets.
  2 files changed, 15 insertions(+), 1 deletion(-)
 
 diff --git a/codex-rs/linux-sandbox/tests/suite/managed_proxy.rs b/codex-rs/linux-sandbox/tests/suite/managed_proxy.rs
-index 82124b7b6e..6c2216880c 100644
+index a29ac86..a3a945a 100644
 --- a/codex-rs/linux-sandbox/tests/suite/managed_proxy.rs
 +++ b/codex-rs/linux-sandbox/tests/suite/managed_proxy.rs
 @@ -490,6 +490,16 @@ printf 'legacy proc fallback\n'
@@ -45,7 +45,7 @@ index 82124b7b6e..6c2216880c 100644
  async fn unsupported_system_bwrap_falls_back_to_bundled_bwrap() {
      if option_env!("CODEX_BWRAP_SHA256")
 diff --git a/defs.bzl b/defs.bzl
-index 1217f89f06..7a9f2b5b15 100644
+index 91ec2bb..d3d3e27 100644
 --- a/defs.bzl
 +++ b/defs.bzl
 @@ -263,7 +263,8 @@ def codex_rust_crate(

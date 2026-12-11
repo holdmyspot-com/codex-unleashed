@@ -10,7 +10,7 @@ Generator output for the whole patch queue on rust-v0.172.0, including advisory-
  1 file changed, 35 insertions(+), 24 deletions(-)
 
 diff --git a/MODULE.bazel.lock b/MODULE.bazel.lock
-index f93618e..90caf5a 100644
+index e0d4c91..b4e703c 100644
 --- a/MODULE.bazel.lock
 +++ b/MODULE.bazel.lock
 @@ -2300,21 +2300,19 @@

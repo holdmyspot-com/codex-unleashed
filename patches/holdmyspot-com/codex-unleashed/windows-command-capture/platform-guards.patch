@@ -8,7 +8,7 @@ Subject: [PATCH] Keep Windows capture helpers out of Linux production builds
  1 file changed, 7 insertions(+)
 
 diff --git a/codex-rs/windows-sandbox-rs/src/capture.rs b/codex-rs/windows-sandbox-rs/src/capture.rs
-index 2d32246daa..c605edf814 100644
+index 2d32246..c605edf 100644
 --- a/codex-rs/windows-sandbox-rs/src/capture.rs
 +++ b/codex-rs/windows-sandbox-rs/src/capture.rs
 @@ -1,10 +1,13 @@

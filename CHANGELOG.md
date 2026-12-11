@@ -9,6 +9,7 @@ existing ones.
 
 ### Patches changed
 
+- `release-voice-runtime/native-voice-cmake-initial-cache.patch` (new, owner decision): `build_native.py` passes the generic native settings to CMake through an initial cache file, which removes the "Manually-specified variables were not used by the project" configure warnings in the ninja, opus, pcre2 and zlib builds.
 - `issue-66/provide-empty-roots-launcher-dependencies.patch` (new): gives the empty-workspace-roots exec-server fixture `PATH` and a Minimal policy with project roots, and asserts that the command ran with `exit_code == Some(1)` and was denied; the original passed without running the command.
 - `issue-48/wsl-explicit-pid-procfs.patch` (new): keeps the inherited procfs when WSL masks apply and the caller inherits the PID namespace explicitly. The `managed_proxy` end-to-end part needs a real WSL host.
 - `issue-50/composer-platform-fixture.patch` (new): the composer shortcut-overlay tests use a fixture `is_wsl` instead of the host's, so their paste hint and snapshots no longer depend on the host. The snapshot behaviour on a real WSL host needs a WSL host.
