@@ -88,5 +88,10 @@ with the targeted run of what it touched, then rerun the full suite on only the 
 Do not restart the full suite for a formatting change, a comment, a re-anchor of an unchanged patch, or a README or
 CHANGELOG edit; the apply-check proves those.
 
+The full-suite run is the dry run of `upstream-auto-release.yml` (`dry_run=true`, `upstream_tag` set to the port's
+release), dispatched on a candidate branch that holds the frozen queue. It applies the queue and runs every gate (the
+nextest suites on all platforms, the lints and the release build) and publishes nothing, so do not also run the baseline
+suites separately for the same claim. Run the baseline suites alone only to prove a narrower claim during iteration.
+
 Judge a test run by its test results, never by job colors. Read each shard's nextest summary and the failing-test list,
 because a green job can hide failing tests, and name the run link and the counts when recording a pass.
