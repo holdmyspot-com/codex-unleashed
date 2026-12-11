@@ -9,7 +9,7 @@ Subject: [PATCH] Observe approved probe replies before resolving the
  1 file changed, 67 insertions(+), 16 deletions(-)
 
 diff --git a/codex-rs/core/tests/suite/network_approval.rs b/codex-rs/core/tests/suite/network_approval.rs
-index fda3992..c56ed70 100644
+index 7c4fa74..ff69198 100644
 --- a/codex-rs/core/tests/suite/network_approval.rs
 +++ b/codex-rs/core/tests/suite/network_approval.rs
 @@ -1166,6 +1166,7 @@ async fn user_network_approval_once_session_and_denial_semantics(

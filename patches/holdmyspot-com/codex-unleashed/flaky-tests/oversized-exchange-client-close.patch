@@ -21,7 +21,7 @@ ends whatever the scheduler or the loopback buffer sizes do.
  1 file changed, 5 insertions(+)
 
 diff --git a/codex-rs/responses-api-proxy/src/auth_tests.rs b/codex-rs/responses-api-proxy/src/auth_tests.rs
-index c8fb755af5..d704675ede 100644
+index c8fb755..d704675 100644
 --- a/codex-rs/responses-api-proxy/src/auth_tests.rs
 +++ b/codex-rs/responses-api-proxy/src/auth_tests.rs
 @@ -252,6 +252,11 @@ fn oversized_exchange_never_becomes_a_cached_credential() {

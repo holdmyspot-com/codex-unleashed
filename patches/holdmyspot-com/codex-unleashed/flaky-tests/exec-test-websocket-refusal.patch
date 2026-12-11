@@ -18,7 +18,7 @@ each process selects HTTP at once, as the daybreak tests do.
  1 file changed, 21 insertions(+), 1 deletion(-)
 
 diff --git a/codex-rs/exec/tests/suite/cyber_access_program_tests.rs b/codex-rs/exec/tests/suite/cyber_access_program_tests.rs
-index f942da8d50..b445818b04 100644
+index f942da8..b445818 100644
 --- a/codex-rs/exec/tests/suite/cyber_access_program_tests.rs
 +++ b/codex-rs/exec/tests/suite/cyber_access_program_tests.rs
 @@ -16,7 +16,9 @@ async fn cyber_access_program_is_selected_per_turn() -> anyhow::Result<()> {

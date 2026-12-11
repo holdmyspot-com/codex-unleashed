@@ -13,7 +13,7 @@ The PTY dropped-output test, the TUI permissions-menu test and the legacy PowerS
  4 files changed, 35 insertions(+), 30 deletions(-)
 
 diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
-index 91d1f4c3b6..1ce1cb6eb4 100644
+index 91d1f4c..1ce1cb6 100644
 --- a/codex-rs/.config/nextest.toml
 +++ b/codex-rs/.config/nextest.toml
 @@ -93,6 +93,7 @@ test-group = 'core_apply_patch_cli_integration'
@@ -44,7 +44,7 @@ index 91d1f4c3b6..1ce1cb6eb4 100644
  platform = 'cfg(all(target_os = "macos", target_arch = "aarch64"))'
  filter = 'package(codex-cli) & binary(=app_server_daemon) & test(=bootstrap_updater_is_ready_in_deep_codex_home)'
 diff --git a/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs b/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
-index 28045ca137..eec3f9d38d 100644
+index 28045ca..eec3f9d 100644
 --- a/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
 +++ b/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
 @@ -1215,17 +1215,16 @@ async fn command_center_new_checkout_and_worktree_preserve_source_and_default_br
@@ -75,7 +75,7 @@ index 28045ca137..eec3f9d38d 100644
          app.chat_widget.handle_key_event(KeyCode::Enter.into());
          while let Ok(event) = events.try_recv() {
 diff --git a/codex-rs/utils/pty/src/tests.rs b/codex-rs/utils/pty/src/tests.rs
-index 9794c4812b..6d827bdfc2 100644
+index 9794c48..6d827bd 100644
 --- a/codex-rs/utils/pty/src/tests.rs
 +++ b/codex-rs/utils/pty/src/tests.rs
 @@ -1135,7 +1135,7 @@ async fn pty_dropped_output_receiver_keeps_draining_child() -> anyhow::Result<()
@@ -88,7 +88,7 @@ index 9794c4812b..6d827bdfc2 100644
      }
      Ok(())
 diff --git a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
-index 6237748fe0..2588fa9335 100644
+index 6237748..2588fa9 100644
 --- a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
 +++ b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
 @@ -525,26 +525,19 @@ fn legacy_non_tty_powershell_interrupt_terminates_process() {

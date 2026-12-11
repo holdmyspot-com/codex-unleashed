@@ -8,7 +8,7 @@ Subject: [PATCH] Measure legacy capture latency from the cancellation request
  1 file changed, 19 insertions(+), 8 deletions(-)
 
 diff --git a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
-index 2588fa9335..d81376480c 100644
+index 2588fa9..d813764 100644
 --- a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
 +++ b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
 @@ -948,6 +948,17 @@ fn legacy_workspace_write_delete_is_limited_to_writable_roots() {

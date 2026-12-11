@@ -19,7 +19,7 @@ The cleanup only needs the rollout's existence and age, so it now uses `find_thr
  6 files changed, 144 insertions(+), 13 deletions(-)
 
 diff --git a/codex-rs/core/src/rollout.rs b/codex-rs/core/src/rollout.rs
-index ca1dcdeb17..9ef961b816 100644
+index ca1dcde..9ef961b 100644
 --- a/codex-rs/core/src/rollout.rs
 +++ b/codex-rs/core/src/rollout.rs
 @@ -46,7 +46,7 @@ impl codex_rollout::RolloutConfigView for Config {
@@ -32,7 +32,7 @@ index ca1dcdeb17..9ef961b816 100644
  
  #[cfg(test)]
 diff --git a/codex-rs/core/src/shell_snapshot.rs b/codex-rs/core/src/shell_snapshot.rs
-index 286727c883..0f04642bf1 100644
+index 286727c..0f04642 100644
 --- a/codex-rs/core/src/shell_snapshot.rs
 +++ b/codex-rs/core/src/shell_snapshot.rs
 @@ -7,7 +7,7 @@ use std::time::Duration;
@@ -58,7 +58,7 @@ index 286727c883..0f04642bf1 100644
              remove_snapshot_file(&path).await;
              continue;
 diff --git a/codex-rs/core/src/shell_snapshot_tests.rs b/codex-rs/core/src/shell_snapshot_tests.rs
-index 5cecb8c34a..df1f857e89 100644
+index 5cecb8c..f056eed 100644
 --- a/codex-rs/core/src/shell_snapshot_tests.rs
 +++ b/codex-rs/core/src/shell_snapshot_tests.rs
 @@ -1986,6 +1986,57 @@ async fn cleanup_stale_snapshots_removes_stale_rollouts() -> Result<()> {
@@ -120,7 +120,7 @@ index 5cecb8c34a..df1f857e89 100644
  #[tokio::test]
  async fn cleanup_stale_snapshots_skips_active_session() -> Result<()> {
 diff --git a/codex-rs/rollout/src/lib.rs b/codex-rs/rollout/src/lib.rs
-index ef4854938d..08e43b950f 100644
+index ef48549..08e43b9 100644
 --- a/codex-rs/rollout/src/lib.rs
 +++ b/codex-rs/rollout/src/lib.rs
 @@ -130,6 +130,7 @@ pub use list::find_rollout_paths_by_rollout_ids;
@@ -132,7 +132,7 @@ index ef4854938d..08e43b950f 100644
  pub use list::get_threads_in_root;
  pub use list::parse_cursor;
 diff --git a/codex-rs/rollout/src/list.rs b/codex-rs/rollout/src/list.rs
-index df94d49bd2..e7ce8deb14 100644
+index df94d49..e7ce8de 100644
 --- a/codex-rs/rollout/src/list.rs
 +++ b/codex-rs/rollout/src/list.rs
 @@ -1257,6 +1257,7 @@ async fn find_thread_path_by_id_str_in_subdir(
@@ -221,7 +221,7 @@ index df94d49bd2..e7ce8deb14 100644
  
  /// Locate one immutable rollout file by its rollout ID across unarchived and archived storage.
 diff --git a/codex-rs/rollout/src/tests.rs b/codex-rs/rollout/src/tests.rs
-index 23c8da15ff..73d6cefb25 100644
+index 23c8da1..73d6cef 100644
 --- a/codex-rs/rollout/src/tests.rs
 +++ b/codex-rs/rollout/src/tests.rs
 @@ -26,6 +26,7 @@ use crate::RolloutItem;

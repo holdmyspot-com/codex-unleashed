@@ -23,7 +23,7 @@ stops a test whose turn never starts.
  2 files changed, 78 insertions(+), 1 deletion(-)
 
 diff --git a/codex-rs/core/src/agent/control_tests.rs b/codex-rs/core/src/agent/control_tests.rs
-index eb46069cb2..8c4005bb70 100644
+index 3fc2b3b..dfbd5fb 100644
 --- a/codex-rs/core/src/agent/control_tests.rs
 +++ b/codex-rs/core/src/agent/control_tests.rs
 @@ -43,11 +43,17 @@ use crate::tools::handlers::multi_agents_common::thread_spawn_source;
@@ -147,7 +147,7 @@ index eb46069cb2..8c4005bb70 100644
      let mut no_hint_child_config = harness.config.clone();
      no_hint_child_config.multi_agent_v2.preserve_fork_prefix = false;
 diff --git a/codex-rs/core/src/thread_manager.rs b/codex-rs/core/src/thread_manager.rs
-index b11e9bfae9..76ffc61748 100644
+index f688002..d835195 100644
 --- a/codex-rs/core/src/thread_manager.rs
 +++ b/codex-rs/core/src/thread_manager.rs
 @@ -821,6 +821,19 @@ impl ThreadManager {

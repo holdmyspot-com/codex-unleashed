@@ -26,7 +26,7 @@ operating system's counter is.
  1 file changed, 32 insertions(+), 6 deletions(-)
 
 diff --git a/codex-rs/tcp-tunnel/src/transport_tests.rs b/codex-rs/tcp-tunnel/src/transport_tests.rs
-index 7cdf1d6d2e..1cb1b90a6d 100644
+index 7cdf1d6..1cb1b90 100644
 --- a/codex-rs/tcp-tunnel/src/transport_tests.rs
 +++ b/codex-rs/tcp-tunnel/src/transport_tests.rs
 @@ -1,6 +1,9 @@

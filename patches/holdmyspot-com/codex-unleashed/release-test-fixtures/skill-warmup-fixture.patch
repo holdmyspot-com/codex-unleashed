@@ -8,7 +8,7 @@ Subject: [PATCH] Warm the skill registry before testing an unreadable skill
  1 file changed, 13 insertions(+), 25 deletions(-)
 
 diff --git a/codex-rs/core/tests/suite/skills_extension.rs b/codex-rs/core/tests/suite/skills_extension.rs
-index 53ef91f958..839d92f2a9 100644
+index c9f5ac1..1b014eb 100644
 --- a/codex-rs/core/tests/suite/skills_extension.rs
 +++ b/codex-rs/core/tests/suite/skills_extension.rs
 @@ -3399,7 +3399,7 @@ async fn production_turn_suppresses_only_the_superseded_host_skill_prompt() -> R

@@ -9,7 +9,7 @@ Subject: [PATCH] Allow the step settings PTY fixture to deliver its first
  1 file changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/codex-rs/core/tests/suite/step_settings.rs b/codex-rs/core/tests/suite/step_settings.rs
-index fef673a526..5f7db8c72f 100644
+index 3101a08..05dcb23 100644
 --- a/codex-rs/core/tests/suite/step_settings.rs
 +++ b/codex-rs/core/tests/suite/step_settings.rs
 @@ -2702,6 +2702,8 @@ async fn captured_step_controls_exec_completion_and_write_stdin_output() -> Resu
