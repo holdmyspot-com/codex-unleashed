@@ -53,7 +53,7 @@ Run the producer fixture suite, Bash syntax check and ShellCheck commands above 
 
 ## Native build CMake initial cache
 
-`native-voice-cmake-initial-cache.patch` (owner decision) passes the generic native settings (toolchain, offline discovery, installation and platform settings) to CMake through an initial cache file instead of command-line options, which removes the `Manually-specified variables were not used by the project` configure warnings. It keeps exact literal values and records the settings in the build provenance. This changes how upstream's `build_native.py` hands settings to CMake.
+`native-voice-cmake-initial-cache.patch` (owner decision) passes the generic native settings (toolchain, offline discovery, installation and platform settings) to CMake through an initial cache file instead of command-line options, which removes the `Manually-specified variables were not used by the project` configure warnings. It keeps exact literal values and records the settings in the build provenance. On Windows targets path-valued settings are written with forward slashes, as `-D` converts them: with backslashes, `opus.pc` carried a backslash prefix and the `gst-plugins-base` build failed with `Cannot open include file: 'opus.h'` (Windows lints run 48693724954, x64 and arm64; the same queue without this patch built it, run 48650407342). The unit test `test_cmake_initial_cache_converts_windows_paths_to_forward_slashes` covers the conversion. This changes how upstream's `build_native.py` hands settings to CMake.
 
 ## Tracked-change report
 
