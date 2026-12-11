@@ -130,8 +130,14 @@ Each patch's red phase result follows. A control is upstream's version, or upstr
 - `exec-test-websocket-refusal.patch`: RED VIA NEW TEST. `cyber_access_program_is_selected_per_turn` counts the WebSocket upgrade attempts the mock server receives and allows one per process. With upstream's fixture (upgrade answered 404) the test saw 28 attempts from 4 processes and took 31.9 s (run 48483093571); with `start_sse_server` it passed 3 of 3 in 11-13 s (run 48483114101).
 - `macos-x86-64-cpu-bound-test-timeouts.patch`: RED PROVEN. On macOS x86_64 under load, upstream's version on our build server timed out all three tests at 60 s (run 48389967704); with the patches they passed 15 of 15 (run 48389998906).
 
-## Dropped: loaded-runner-event-waits.patch
+## Code Mode MCP exclusion matrix
 
-`loaded-runner-event-waits.patch` is dropped from the rust-v0.174.0 queue by owner decision. The test
-`code_mode_excludes_mcp_servers_using_their_configured_identity` keeps nextest's default limit. If it times out, fix the
-cause; do not raise the timeout.
+`code-mode-mcp-identity-matrix.patch` runs the 64 combinations of `code_mode_excludes_mcp_servers_using_their_configured_identity`
+as a `test_matrix`, the way upstream already runs `mcp_code_mode_exclusion_does_not_change_direct_mode_tool_exposure`.
+Each combination starts its own mock server and MCP session under nextest's default limit. The test body, the assertions and
+the fixture are unchanged, and no timeout is raised. `loaded-runner-event-waits.patch`, which gave the single test a longer
+limit, is dropped by owner decision.
+
+Red phase: the single test is terminated at 60.0 seconds by nextest's default limit on Windows x64 and arm64 (runs 48703249051
+and 48703252906) and on upstream's version on our build server (control run 48624196916, arm64). The patched queue's result is
+recorded in CHANGELOG.md for this release's final run.

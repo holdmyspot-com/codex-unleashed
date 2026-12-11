@@ -9,6 +9,7 @@ existing ones.
 
 ### Patches changed
 
+- `flaky-tests/code-mode-mcp-identity-matrix.patch` (new): runs the 64 combinations of `code_mode_excludes_mcp_servers_using_their_configured_identity` as a `test_matrix`, so each starts its own session under nextest's default limit instead of the whole test being terminated at 60 seconds on Windows. No timeout is raised.
 - `release-voice-runtime/native-voice-cmake-initial-cache.patch` (new, owner decision): `build_native.py` passes the generic native settings to CMake through an initial cache file, which removes the "Manually-specified variables were not used by the project" configure warnings in the ninja, opus, pcre2 and zlib builds.
 - `issue-66/provide-empty-roots-launcher-dependencies.patch` (new): gives the empty-workspace-roots exec-server fixture `PATH` and a Minimal policy with project roots, and asserts that the command ran with `exit_code == Some(1)` and was denied; the original passed without running the command.
 - `issue-48/wsl-explicit-pid-procfs.patch` (new): keeps the inherited procfs when WSL masks apply and the caller inherits the PID namespace explicitly. The `managed_proxy` end-to-end part needs a real WSL host.
