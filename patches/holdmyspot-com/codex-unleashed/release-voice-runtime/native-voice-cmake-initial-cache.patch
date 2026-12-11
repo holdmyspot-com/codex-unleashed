@@ -19,18 +19,19 @@ Path-valued settings use forward slashes on Windows targets, as -D does:
 a backslash prefix reached opus.pc and the Windows gst-plugins-base build
 failed with "Cannot open include file: opus.h" (run 48693724954).
 ---
- third_party/voice/build_native.py      | 54 ++++++++++++++++++--------
- third_party/voice/test_build_native.py | 39 ++++++++++++++++++-
- 2 files changed, 75 insertions(+), 18 deletions(-)
+ third_party/voice/build_native.py      | 55 ++++++++++++++++++--------
+ third_party/voice/test_build_native.py | 39 +++++++++++++++++-
+ 2 files changed, 76 insertions(+), 18 deletions(-)
 
 diff --git a/third_party/voice/build_native.py b/third_party/voice/build_native.py
-index 18d6f2a..2cb4a64 100644
+index 18d6f2a..74d3fe9 100644
 --- a/third_party/voice/build_native.py
 +++ b/third_party/voice/build_native.py
-@@ -233,6 +233,41 @@ class NativeBuild:
+@@ -233,6 +233,42 @@ class NativeBuild:
              else "Ninja"
          )
          make = self.bootstrap_make if bootstrap else self.environment["NINJA"]
++
 +        def cmake_path(path):
 +            # CMake reads backslashes in a cache value as part of the string,
 +            # while -D converts a path value to forward slashes.
@@ -69,7 +70,7 @@ index 18d6f2a..2cb4a64 100644
          self.run(
              name + "-configure",
              [
-@@ -243,23 +278,8 @@ class NativeBuild:
+@@ -243,23 +279,8 @@ class NativeBuild:
                  directory,
                  "-G",
                  generator,
