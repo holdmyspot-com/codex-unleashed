@@ -69,6 +69,11 @@ case "$mode" in
       read -r -a packages <<< "$TEST_PACKAGE"
       for package in "${packages[@]}"; do build_args+=(-p "$package"); done
     fi
+    # Cargo unifies the v8 crate's sandbox feature through codex-code-mode-runtime, so the linked V8 is the sandbox build
+    # whenever that crate is in the build, and codex-v8-poc's tests assert that its own sandbox feature matches.
+    if [[ "$TEST_PACKAGE" == --workspace || " $TEST_PACKAGE " == *" codex-v8-poc "* ]]; then
+      build_args+=(--features codex-v8-poc/sandbox)
+    fi
     mkdir -p "$(dirname "$archive")"
     # A memory limit turns running out of memory into a logged failure instead of a lost runner.
     bash "$script_dir/run-memory-limited.sh" "${build_args[@]}" --archive-file "$archive_windows"
