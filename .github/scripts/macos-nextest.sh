@@ -52,6 +52,11 @@ build_archive() {
     read -r -a packages <<< "$TEST_PACKAGE"
     for package in "${packages[@]}"; do args+=(-p "$package"); done
   fi
+  # Cargo unifies the v8 crate's sandbox feature through codex-code-mode-runtime, so the linked V8 is the sandbox build
+  # whenever that crate is in the build, and codex-v8-poc's tests assert that its own sandbox feature matches.
+  if [[ -z "$TEST_PACKAGE" || "$TEST_PACKAGE" == --workspace || " $TEST_PACKAGE " == *" codex-v8-poc "* ]]; then
+    args+=(--features codex-v8-poc/sandbox)
+  fi
   cd "$GITHUB_WORKSPACE/codex-rs"
   mkdir -p "$(dirname "$archive")"
   # A memory limit turns running out of memory into a logged failure instead of a lost runner.
