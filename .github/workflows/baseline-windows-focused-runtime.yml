@@ -47,6 +47,7 @@ jobs:
       cancel-in-progress: false
       queue: max
     env:
+      CARGO_PROFILE_CI_TEST_OPT_LEVEL: '3'
       FOCUS_PACKAGE: ${{ inputs.package }}
       FOCUS_TEST_BINARY: ${{ inputs.test_binary }}
       FOCUS_TEST_NAME: ${{ inputs.test_name }}

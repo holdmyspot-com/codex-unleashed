@@ -260,8 +260,8 @@ jobs:
           } >> "$GITHUB_ENV"
 
       # As upstream's rust-ci-full-nextest-platform.yml: debug symbols for hundreds of test binaries exhaust the disk.
-      - name: Build the test profile without debug information
-        run: printf 'CARGO_PROFILE_CI_TEST_DEBUG=0\n' >> "$GITHUB_ENV"
+      - name: Build the test profile without debug information and with release optimization
+        run: printf 'CARGO_PROFILE_CI_TEST_DEBUG=0\nCARGO_PROFILE_CI_TEST_OPT_LEVEL=3\n' >> "$GITHUB_ENV"
 
       - name: Warn when no Dev Drive is available
         if: steps.dev-drive.outcome != 'success'
@@ -317,7 +317,7 @@ jobs:
         uses: ./.github/actions/test-compiled-cache-restore
         with:
           patches: ${{ inputs.patches }}
-          command-line: cargo nextest archive --target ${{ inputs.target }} --cargo-profile ci-test --features codex-v8-poc/sandbox ${{ inputs.package }}
+          command-line: CARGO_PROFILE_CI_TEST_OPT_LEVEL=3 cargo nextest archive --target ${{ inputs.target }} --cargo-profile ci-test --features codex-v8-poc/sandbox ${{ inputs.package }}
 
       # Cargo's download state is cached apart from the compiled state: without it the build fetches every crate
       # and git dependency into an empty CARGO_HOME. Failures never fail the job.

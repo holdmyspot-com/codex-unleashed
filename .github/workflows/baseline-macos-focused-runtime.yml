@@ -32,6 +32,7 @@ jobs:
       TARGET: ${{ inputs.target }}
       CODEX_CI_TARGET: ${{ inputs.target }}
       CODEX_CI_PROFILE: ci-test
+      CARGO_PROFILE_CI_TEST_OPT_LEVEL: '3'
       CARGO_INCREMENTAL: '0'
       CARGO_CACHE_PARTS: '1'
       RUST_BACKTRACE: '1'

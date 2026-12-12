@@ -293,7 +293,7 @@ jobs:
             bash "$RUNNER_TEMP/macos-setup/macos-gstreamer.sh" finish
           fi
           bash "$RUNNER_TEMP/macos-setup/background-task.sh" join xcode-reclaim
-          printf 'CARGO_PROFILE_CI_TEST_DEBUG=0\n' >> "$GITHUB_ENV"
+          printf 'CARGO_PROFILE_CI_TEST_DEBUG=0\nCARGO_PROFILE_CI_TEST_OPT_LEVEL=3\n' >> "$GITHUB_ENV"
 
       - name: Record the native host and capacity
         run: |
@@ -355,7 +355,7 @@ jobs:
         with:
           restart-root: ${{ github.workspace }}/restart-metadata
           patches: ${{ inputs.patches }}
-          command-line: cargo nextest archive --target ${{ matrix.target }} --cargo-profile ci-test --features codex-v8-poc/sandbox ${{ inputs.package }}
+          command-line: CARGO_PROFILE_CI_TEST_OPT_LEVEL=3 cargo nextest archive --target ${{ matrix.target }} --cargo-profile ci-test --features codex-v8-poc/sandbox ${{ inputs.package }}
 
       # Cargo's download state is cached apart from the compiled state: without it the build fetches every crate
       # and git dependency into an empty CARGO_HOME. Failures never fail the job.

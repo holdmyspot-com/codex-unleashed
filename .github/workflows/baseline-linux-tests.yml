@@ -85,6 +85,7 @@ jobs:
       # As upstream's rust-ci-full-nextest-platform.yml: debug symbols for hundreds of test binaries exhaust the disk
       # (the extracted full-workspace archive reached 80 GB in run 42972048686).
       CARGO_PROFILE_CI_TEST_DEBUG: "0"
+      CARGO_PROFILE_CI_TEST_OPT_LEVEL: "3"
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       RUST_MIN_STACK: "8388608"
       RUST_BACKTRACE: "1"
@@ -344,7 +345,7 @@ jobs:
         with:
           restart-root: ${{ github.workspace }}/restart-metadata
           patches: ${{ inputs.patches }}
-          command-line: cargo nextest archive --target x86_64-unknown-linux-gnu --cargo-profile ci-test --features codex-v8-poc/sandbox ${{ inputs.package }}
+          command-line: CARGO_PROFILE_CI_TEST_OPT_LEVEL=3 cargo nextest archive --target x86_64-unknown-linux-gnu --cargo-profile ci-test --features codex-v8-poc/sandbox ${{ inputs.package }}
 
       # Cargo's download state is cached apart from the compiled state: without it the build fetches every crate
       # and git dependency into an empty CARGO_HOME. Failures never fail the job.
@@ -649,6 +650,7 @@ jobs:
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_CI_TEST_DEBUG: "0"
+      CARGO_PROFILE_CI_TEST_OPT_LEVEL: "3"
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       RUST_MIN_STACK: "8388608"
       RUST_BACKTRACE: "1"
