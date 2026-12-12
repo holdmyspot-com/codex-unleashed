@@ -35,6 +35,10 @@ on:
         description: Number of trailing patches under test; the red phase restores red_restore paths to their state before them
         type: string
         default: "1"
+      debug_public_key:
+        description: Public SSH key; a non-empty value holds each shard runner for a debugging client instead of running the selection
+        type: string
+        default: ""
       stress_count:
         description: Optional repeat count; requires a package other than --workspace and runs each selected test this many times under CPU load, with no retries
         type: string
@@ -654,8 +658,38 @@ jobs:
       - name: Size the test run to this runner's memory and disk
         run: bash restart-metadata/.github/scripts/fit-build-resources.sh apply check "${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE}"
 
+      - name: Record the job environment for a debugging client
+        if: ${{ inputs.debug_public_key != '' && matrix.target == 'x86_64-apple-darwin' }}
+        run: export -p > "$RUNNER_TEMP/job-env.sh"
+
+      - name: Make the debugging action available beside the upstream source
+        if: ${{ inputs.debug_public_key != '' && matrix.target == 'x86_64-apple-darwin' }}
+        run: |
+          set -euo pipefail
+          mkdir -p .github/actions
+          cp -R restart-metadata/.github/actions/debug-failed-runner .github/actions/
+
+      - name: Open a restricted debugging session
+        if: ${{ inputs.debug_public_key != '' && matrix.target == 'x86_64-apple-darwin' }}
+        uses: ./.github/actions/debug-failed-runner
+        with:
+          public-key: ${{ inputs.debug_public_key }}
+          idle-timeout-minutes: '15'
+          artifact-suffix: -${{ matrix.target }}
+
+      - name: Hold the runner until the debugging client finishes
+        if: ${{ inputs.debug_public_key != '' && matrix.target == 'x86_64-apple-darwin' }}
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS+9000))
+          until [[ -f "$RUNNER_TEMP/debug-done" ]]; do
+            if (( SECONDS >= deadline )); then exit 1; fi
+            sleep 5
+          done
+
       - name: Run the selection
         id: tests
+        if: ${{ inputs.debug_public_key == '' || matrix.target != 'x86_64-apple-darwin' }}
         env:
           SHARD: ${{ matrix.shard }}
           SHARD_COUNT: ${{ needs.plan.outputs.shard_count }}
