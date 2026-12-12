@@ -338,7 +338,7 @@ jobs:
         with:
           restart-root: ${{ github.workspace }}/restart-metadata
           patches: ${{ inputs.patches }}
-          command-line: cargo nextest archive --target ${{ matrix.target }} --cargo-profile ci-test ${{ inputs.package }}
+          command-line: cargo nextest archive --target ${{ matrix.target }} --cargo-profile ci-test --features codex-v8-poc/sandbox ${{ inputs.package }}
 
       # Cargo's download state is cached apart from the compiled state: without it the build fetches every crate
       # and git dependency into an empty CARGO_HOME. Failures never fail the job.

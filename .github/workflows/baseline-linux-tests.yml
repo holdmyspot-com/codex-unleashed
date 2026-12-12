@@ -15,10 +15,6 @@ on:
         description: Trace the selected failing remote shell cases after their untraced archive run
         type: boolean
         default: false
-      cargo_features:
-        description: Optional Cargo features for the archive, such as codex-v8-poc/sandbox, so a test sees the build configuration it asserts
-        type: string
-        default: ""
       filter:
         description: Optional nextest expression for an unmodified-source comparison
         type: string
@@ -348,7 +344,7 @@ jobs:
         with:
           restart-root: ${{ github.workspace }}/restart-metadata
           patches: ${{ inputs.patches }}
-          command-line: cargo nextest archive --target x86_64-unknown-linux-gnu --cargo-profile ci-test ${{ inputs.package }}
+          command-line: cargo nextest archive --target x86_64-unknown-linux-gnu --cargo-profile ci-test --features codex-v8-poc/sandbox ${{ inputs.package }}
 
       # Cargo's download state is cached apart from the compiled state: without it the build fetches every crate
       # and git dependency into an empty CARGO_HOME. Failures never fail the job.
@@ -442,13 +438,17 @@ jobs:
         working-directory: codex-rs
         env:
           BASELINE_TEST_PACKAGE: ${{ inputs.package }}
-          BASELINE_CARGO_FEATURES: ${{ inputs.cargo_features }}
           BASELINE_ARCHIVE_COMPARE: ${{ inputs.compare_upstream_image || inputs.trace_shell_startup }}
         run: |
           set -euo pipefail
           archive_args=(archive --target x86_64-unknown-linux-gnu --cargo-profile ci-test --archive-file "$RUNNER_TEMP/baseline-test-archive.tar.zst")
           for package in $BASELINE_TEST_PACKAGE; do archive_args+=(-p "$package"); done
-          if [[ -n "$BASELINE_CARGO_FEATURES" ]]; then archive_args+=(--features "$BASELINE_CARGO_FEATURES"); fi
+          # setup-rusty-v8 links the sandbox V8, and codex-v8-poc's tests assert that its sandbox feature matches the
+          # linked V8, as upstream's Cargo smoke test passes --features sandbox for the sandbox archive. The feature
+          # is only valid when codex-v8-poc is selected: the whole workspace, or a package list naming it.
+          if [[ -z "$BASELINE_TEST_PACKAGE" || " $BASELINE_TEST_PACKAGE " == *" codex-v8-poc "* ]]; then
+            archive_args+=(--features codex-v8-poc/sandbox)
+          fi
           if [[ -n "$BASELINE_TEST_PACKAGE" && "$BASELINE_ARCHIVE_COMPARE" != true ]]; then
             # A package-limited archive would lack codex-rmcp-client's test servers, which the other packages' tests start.
             archive_args+=(-p codex-rmcp-client)
