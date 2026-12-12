@@ -71,6 +71,26 @@ Evidence sources for a failure claim:
 In the patch's README entry, state the exact failing condition, why the chosen wait covers all of it, and the stress
 measurement (repetitions with and without the patch) that shows the failure and its absence.
 
+## Diagnosing every failure
+
+Investigate the root cause of every failure that a run shows, whether or not our patches cause it. Comparing the patched
+run with the patch-free control run (see the evidence-source rule above) answers one question only: whether the patches
+cause the failure. That is the first step of the diagnosis, not the whole of it. A failure that also fails in the
+control run is not explained by that fact, and it is not a baseline entry until its cause is known.
+
+For each failing test or job, read its own failure output (the JUnit failure message and the log around it) and decide
+which of these it is, with the evidence: a bug in the code under test, a mismatch between our runner or build
+environment and what the test needs, a timing or load dependency, or a failure of the runner or its setup (a package
+install that times out, a runner that never starts the job). Record the cause beside the failure in the README entry or
+report. Do not describe a failure as "the same in the control" or "environmental" without the observation behind it.
+
+Establish the cause with the fastest means available. When the cause is not visible in the retained logs after one
+failed run, open a debug connection to a live runner (the `public_key` input of the focused-runtime, release-build and
+auto-release workflows, as the remote-runner rule describes) and investigate there: run the failing test or step by
+hand, inspect the process, files and tool versions, and try a fix on the runner before committing it. Do not dispatch
+another unattended run that only adds logging. A live runner answers each question in seconds; a rerun takes hours.
+Release the runner as soon as the cause is known.
+
 ## Proving a queue with the least work
 
 Before running a workflow, write down the claim it must prove (for example "this hunk compiles on Windows arm64", "the
