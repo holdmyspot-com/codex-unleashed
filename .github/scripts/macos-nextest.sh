@@ -44,7 +44,7 @@ apply_patches() {
 
 build_archive() {
   local archive="$1"
-  local args=(cargo nextest archive --target "$TARGET" --cargo-profile ci-test)
+  local args=(cargo nextest archive --target "$TARGET" --cargo-profile ci-test --config 'profile.ci-test.package."*".opt-level=3')
   if [[ -z "$TEST_PACKAGE" || "$TEST_PACKAGE" == --workspace ]]; then
     args+=(--workspace)
   else
