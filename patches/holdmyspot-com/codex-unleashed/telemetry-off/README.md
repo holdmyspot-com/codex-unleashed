@@ -1,6 +1,6 @@
 # Turn feedback and analytics off by default and point the update check at our releases
 
-- Applies to: upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`. It is
+- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`. It is
   queue entry 87 and is listed last. It changes `codex-rs/core`, `config`, `cli`, `tui` and the `app-server`, `cli`
   and `core` tests, and no earlier entry's changes conflict with it.
 

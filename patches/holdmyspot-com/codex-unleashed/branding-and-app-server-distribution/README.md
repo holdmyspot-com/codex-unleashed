@@ -1,6 +1,6 @@
 # Codex Unleashed branding and build information
 
-- Applies to: upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`.
+- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`.
 - Prerequisites: the release queue through `issue-70/readable-commands.patch`. The CLI hunks share `MultitoolCli` with the earlier queue patches.
 - Upstream status: fork-specific; not proposed upstream.
 
