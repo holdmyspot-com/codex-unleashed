@@ -97,6 +97,15 @@ its build environment, fix the environment (the workflow, the runner setup or th
 and its tests unchanged. Patch the product or a test only when the observation shows that the code is wrong in any
 environment, and say so in the patch's README entry.
 
+Measure a fix for a slow or timed-out test before adopting it. Compare the gate's wall-clock time and the runner's disk
+use with and without the fix, on the frozen queue and with the compiled-state cache as it will be in use, because a build
+cost is paid once per cache key and test shards run in parallel. A fix that adds more build time than it saves in test
+time, and does not repair a failing gate, is not a fix at the cause. Where the cause is a slow runner or a build setting
+and the fix costs more than it saves, prefer the cheaper environment fix: a faster runner, or optimizing only the
+dependencies the profile shows to be hot. A longer nextest limit is allowed only when the measurement shows the test is
+slow because of load on the runner and not because of the code. Put it in our own nextest configuration for the named
+test, never in a patch to upstream's file, and record the measured time and the reason in the README.
+
 ## Proving a queue with the least work
 
 Before running a workflow, write down the claim it must prove (for example "this hunk compiles on Windows arm64", "the
