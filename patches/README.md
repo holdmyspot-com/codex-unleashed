@@ -4,7 +4,7 @@ Downstream patches to upstream `openai/codex`, generated with `git format-patch`
 
 A patch never contains a copy of a dependency, whole or vendored, even one changed by a single line. When a fix needs a dependency changed and no release provides it, the dependency stays at its released version and the finding is recorded as accepted (see "Deferred dependency concerns" in [restart-scope.md](../docs/plans/restart-scope.md)).
 
-The queue sits on upstream `openai/codex` tag `rust-v0.172.0` (commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`). The patches in `regenerated-outputs` come last and hold the generators' output for the whole queue (schemas, TypeScript bindings, `config.schema.json`, the Python SDK models, `MODULE.bazel.lock`); see [regenerated-outputs/README.md](holdmyspot-com/codex-unleashed/regenerated-outputs/README.md).
+The queue sits on upstream `openai/codex` tag `rust-v0.174.0` (commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`). The patches in `regenerated-outputs` come last and hold the generators' output for the whole queue (schemas, TypeScript bindings, `config.schema.json`, the Python SDK models, `MODULE.bazel.lock`); see [regenerated-outputs/README.md](holdmyspot-com/codex-unleashed/regenerated-outputs/README.md).
 
 `MODULE.bazel.lock` is stale from `rust-toolchain/rust-1.99.patch` onward: that patch and the `dependency-upgrades` patches change `codex-rs/Cargo.lock`, and `dependency-upgrades/compatible-updates.patch`, `dependency-upgrades/transitive-updates.patch` and `release-reproduction/aws-lc-c-standard.patch` change `MODULE.bazel`, without regenerating it. The `regenerated-outputs/regenerate-module-bazel-lock-*.patch` patches, at the end of the queue, regenerate it from the full queue.
 

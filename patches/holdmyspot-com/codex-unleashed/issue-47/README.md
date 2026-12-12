@@ -1,7 +1,7 @@
 # Avoid repeating Bash startup when replaying shell snapshots
 
 - Issue: [holdmyspot-com/codex-unleashed#47](https://github.com/holdmyspot-com/codex-unleashed/issues/47)
-- Applies to: upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`. No downstream prerequisites.
+- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`. No downstream prerequisites.
 
 ## Intent
 
