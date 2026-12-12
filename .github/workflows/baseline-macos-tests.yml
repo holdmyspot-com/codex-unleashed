@@ -204,7 +204,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/macos-setup"
           cp restart-metadata/.github/scripts/macos-gstreamer.sh restart-metadata/.github/scripts/background-task.sh \
             "$RUNNER_TEMP/macos-setup/"
-          bash "$RUNNER_TEMP/macos-setup/macos-gstreamer.sh" start
+          # The x86_64 runner image has no Homebrew bottles for Intel, so it builds the libraries by upstream's recipe below.
+          if [[ "${{ matrix.target }}" != x86_64-apple-darwin ]]; then
+            bash "$RUNNER_TEMP/macos-setup/macos-gstreamer.sh" start
+          fi
           bash "$RUNNER_TEMP/macos-setup/background-task.sh" start xcode-reclaim \
             bash "$CODEX_TOOLING" reclaim-baseline-macos-xcodes \
             --evidence-directory "$RUNNER_TEMP/baseline-macos-nextest-evidence"
@@ -282,7 +285,9 @@ jobs:
       - name: Wait for the GStreamer libraries and the Xcode reclaim
         run: |
           set -euo pipefail
-          bash "$RUNNER_TEMP/macos-setup/macos-gstreamer.sh" finish
+          if [[ "${{ matrix.target }}" != x86_64-apple-darwin ]]; then
+            bash "$RUNNER_TEMP/macos-setup/macos-gstreamer.sh" finish
+          fi
           bash "$RUNNER_TEMP/macos-setup/background-task.sh" join xcode-reclaim
           printf 'CARGO_PROFILE_CI_TEST_DEBUG=0\n' >> "$GITHUB_ENV"
 
@@ -331,6 +336,14 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | oras login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           owner="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
           printf 'CARGO_CACHE_REPOSITORY=ghcr.io/%s/%s\n' "$owner" "$(cat restart-metadata/.github/cargo-cache-package)" >> "$GITHUB_ENV"
+
+      # The libraries are cached in GHCR by everything their build reads, so they are rebuilt only when upstream's voice
+      # recipe, the runner image or its compilers change, and published to the shard jobs beside the nextest archive.
+      - name: Provide the native voice libraries without Homebrew
+        if: ${{ matrix.target == 'x86_64-apple-darwin' }}
+        env:
+          TARGET: ${{ matrix.target }}
+        run: bash restart-metadata/.github/scripts/macos-native-voice.sh provide
 
       - name: Restore compiled dependencies and test outputs
         id: cache
@@ -511,7 +524,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/macos-setup"
           cp restart-metadata/.github/scripts/macos-gstreamer.sh restart-metadata/.github/scripts/background-task.sh \
             "$RUNNER_TEMP/macos-setup/"
-          bash "$RUNNER_TEMP/macos-setup/macos-gstreamer.sh" start
+          if [[ "${{ matrix.target }}" != x86_64-apple-darwin ]]; then
+            bash "$RUNNER_TEMP/macos-setup/macos-gstreamer.sh" start
+          fi
           if [[ "$RECLAIM" == true ]]; then
             bash "$RUNNER_TEMP/macos-setup/background-task.sh" start xcode-reclaim \
               bash "$CODEX_TOOLING" reclaim-baseline-macos-xcodes \
@@ -591,10 +606,19 @@ jobs:
           RECLAIM: ${{ steps.disk.outputs.reclaim }}
         run: |
           set -euo pipefail
-          bash "$RUNNER_TEMP/macos-setup/macos-gstreamer.sh" finish
+          if [[ "${{ matrix.target }}" != x86_64-apple-darwin ]]; then
+            bash "$RUNNER_TEMP/macos-setup/macos-gstreamer.sh" finish
+          fi
           if [[ "$RECLAIM" == true ]]; then
             bash "$RUNNER_TEMP/macos-setup/background-task.sh" join xcode-reclaim
           fi
+
+      # The archive job built the native voice libraries and published them beside the archive.
+      - name: Install the native voice libraries without Homebrew
+        if: ${{ matrix.target == 'x86_64-apple-darwin' }}
+        env:
+          TARGET: ${{ matrix.target }}
+        run: bash restart-metadata/.github/scripts/macos-native-voice.sh install
 
       - name: Record the native host and capacity
         run: |
