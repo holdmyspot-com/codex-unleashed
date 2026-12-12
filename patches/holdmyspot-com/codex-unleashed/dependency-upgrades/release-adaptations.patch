@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 967d94107e215f6ee0cd27b6ba838f1f976d6780 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Mon, 9 Nov 2026 11:13:20 -0500
 Subject: [PATCH] Adapt tests and runtime behavior to the upgraded releases
@@ -66,7 +66,6 @@ Fix what the upgraded releases change at run time or in test expectations: rtc 0
  ...e_rechecked_without_rewriting_history.snap |  8 +--
  ...eb_search__literature_search_and_open.snap |  4 +-
  ...rch__literature_search_web_run_schema.snap | 12 ++--
- ..._preserves_discovery_and_call_history.snap |  8 +--
  ...prefix__extension_window_prefix_local.snap | 12 ++--
  ...refix__extension_window_prefix_remote.snap | 12 ++--
  .../src/noise_relay/harness_tests.rs          | 29 ++++++++--
@@ -75,21 +74,22 @@ Fix what the upgraded releases change at run time or in test expectations: rtc 0
  codex-rs/otel/src/metrics/client.rs           |  2 +
  codex-rs/otel/src/network_policy.rs           |  6 +-
  codex-rs/otel/src/otlp.rs                     | 11 ++++
- codex-rs/otel/src/provider.rs                 |  5 ++
+ codex-rs/otel/src/provider.rs                 |  4 ++
  .../tests/fixtures/plugin_process.rs          |  8 ++-
  codex-rs/state/src/log_db.rs                  | 11 ++++
  codex-rs/state/src/log_db_filter_tests.rs     |  1 +
  ...ask_list_tests__lists_preserve_layout.snap | 10 ++--
+ ...me_picker__tests__resume_picker_table.snap |  2 +-
  codex-rs/utils/cargo-bin/Cargo.toml           |  1 -
  codex-rs/utils/cargo-bin/src/lib.rs           | 41 +++++++------
  .../voice-host/src/capture_worker_tests.rs    | 58 ++++++++++++++-----
- 78 files changed, 370 insertions(+), 265 deletions(-)
+ 78 files changed, 366 insertions(+), 262 deletions(-)
 
 diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
-index b8dde3b324..3a4f981dd1 100644
+index d225b669ea..44723a398f 100644
 --- a/codex-rs/Cargo.lock
 +++ b/codex-rs/Cargo.lock
-@@ -225,7 +225,7 @@ checksum = "0258346f92c78dbc5b336b9a5b27c64447aa10643bc64e651db2edb145361564"
+@@ -232,7 +232,7 @@ checksum = "0258346f92c78dbc5b336b9a5b27c64447aa10643bc64e651db2edb145361564"
  dependencies = [
   "anstyle",
   "memchr",
@@ -98,7 +98,7 @@ index b8dde3b324..3a4f981dd1 100644
  ]
  
  [[package]]
-@@ -2867,7 +2867,7 @@ dependencies = [
+@@ -2931,7 +2931,7 @@ dependencies = [
   "tracing",
   "tracing-subscriber",
   "unicode-segmentation",
@@ -107,7 +107,7 @@ index b8dde3b324..3a4f981dd1 100644
   "uuid",
   "wiremock",
  ]
-@@ -4422,7 +4422,7 @@ version = "0.0.0"
+@@ -4525,7 +4525,7 @@ version = "0.0.0"
  dependencies = [
   "insta",
   "pretty_assertions",
@@ -116,7 +116,7 @@ index b8dde3b324..3a4f981dd1 100644
  ]
  
  [[package]]
-@@ -5462,7 +5462,7 @@ dependencies = [
+@@ -5664,7 +5664,7 @@ dependencies = [
   "unicode-bidi",
   "unicode-linebreak",
   "unicode-segmentation",
@@ -125,7 +125,7 @@ index b8dde3b324..3a4f981dd1 100644
   "url",
   "urlencoding",
   "uuid",
-@@ -5573,7 +5573,6 @@ dependencies = [
+@@ -5795,7 +5795,6 @@ dependencies = [
  name = "codex-utils-cargo-bin"
  version = "0.0.0"
  dependencies = [
@@ -133,7 +133,7 @@ index b8dde3b324..3a4f981dd1 100644
   "runfiles",
   "thiserror 2.0.21",
  ]
-@@ -10377,6 +10376,7 @@ version = "11.1.0"
+@@ -10616,6 +10615,7 @@ version = "11.1.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "e75fe14a82d81e5f5af639997db37d8b96045938a7ac6ab18cdbe1c7467e05e1"
  dependencies = [
@@ -141,7 +141,7 @@ index b8dde3b324..3a4f981dd1 100644
   "base64 0.22.1",
   "getrandom 0.2.17",
   "js-sys",
-@@ -13455,7 +13455,7 @@ dependencies = [
+@@ -13744,7 +13744,7 @@ dependencies = [
   "thiserror 2.0.21",
   "unicode-segmentation",
   "unicode-truncate",
@@ -150,7 +150,7 @@ index b8dde3b324..3a4f981dd1 100644
  ]
  
  [[package]]
-@@ -13529,7 +13529,7 @@ dependencies = [
+@@ -13818,7 +13818,7 @@ dependencies = [
   "strum",
   "time",
   "unicode-segmentation",
@@ -159,7 +159,7 @@ index b8dde3b324..3a4f981dd1 100644
  ]
  
  [[package]]
-@@ -16261,7 +16261,7 @@ checksum = "c13547615a44dc9c452a8a534638acdf07120d4b6847c8178705da06306a3057"
+@@ -16573,7 +16573,7 @@ checksum = "c13547615a44dc9c452a8a534638acdf07120d4b6847c8178705da06306a3057"
  dependencies = [
   "smawk",
   "unicode-linebreak",
@@ -168,7 +168,7 @@ index b8dde3b324..3a4f981dd1 100644
  ]
  
  [[package]]
-@@ -17219,7 +17219,7 @@ checksum = "16b380a1238663e5f8a691f9039c73e1cdae598a30e9855f541d29b08b53e9a5"
+@@ -17531,7 +17531,7 @@ checksum = "16b380a1238663e5f8a691f9039c73e1cdae598a30e9855f541d29b08b53e9a5"
  dependencies = [
   "itertools 0.14.0",
   "unicode-segmentation",
@@ -177,7 +177,7 @@ index b8dde3b324..3a4f981dd1 100644
  ]
  
  [[package]]
-@@ -17230,9 +17230,9 @@ checksum = "7dd6e30e90baa6f72411720665d41d89b9a3d039dc45b8faea1ddd07f617f6af"
+@@ -17542,9 +17542,9 @@ checksum = "7dd6e30e90baa6f72411720665d41d89b9a3d039dc45b8faea1ddd07f617f6af"
  
  [[package]]
  name = "unicode-width"
@@ -189,7 +189,7 @@ index b8dde3b324..3a4f981dd1 100644
  
  [[package]]
  name = "unicode-xid"
-@@ -17377,7 +17377,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -17724,7 +17724,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "eb05cdd19ae8707bf6a0a269972c07e6358103a7079faec749dec318a5b3dc23"
  dependencies = [
   "itoa",
@@ -199,10 +199,10 @@ index b8dde3b324..3a4f981dd1 100644
  ]
  
 diff --git a/codex-rs/Cargo.toml b/codex-rs/Cargo.toml
-index 3ed9ea3a12..5f2a5ed844 100644
+index 1df038f8d0..e7e2cc4ecf 100644
 --- a/codex-rs/Cargo.toml
 +++ b/codex-rs/Cargo.toml
-@@ -425,7 +425,7 @@ insta = "1.46.3"
+@@ -444,7 +444,7 @@ insta = "1.46.3"
  inventory = "0.3.19"
  itertools = "0.15.0"
  jsonptr = { version = "0.8.2", default-features = false }
@@ -211,7 +211,7 @@ index 3ed9ea3a12..5f2a5ed844 100644
  keyring = { version = "3.6", default-features = false }
  landlock = "0.4.4"
  lazy_static = "1"
-@@ -566,7 +566,9 @@ unicode-bidi = "0.3.18"
+@@ -586,7 +586,9 @@ unicode-bidi = "0.3.18"
  unicode-linebreak = "0.1.5"
  unicode-normalization = "0.1.25"
  unicode-segmentation = "1.12.0"
@@ -324,10 +324,10 @@ index fa9c341330..758ca1185f 100644
      )
      .await?;
 diff --git a/codex-rs/app-server/tests/suite/v2/realtime_conversation.rs b/codex-rs/app-server/tests/suite/v2/realtime_conversation.rs
-index b84d6ee7ef..1a0d88522f 100644
+index 747528b790..7122802dba 100644
 --- a/codex-rs/app-server/tests/suite/v2/realtime_conversation.rs
 +++ b/codex-rs/app-server/tests/suite/v2/realtime_conversation.rs
-@@ -4864,16 +4864,12 @@ async fn realtime_requests_use_runtime_auth(transport: &str, mode: &str) -> Resu
+@@ -4844,16 +4844,12 @@ async fn realtime_requests_use_runtime_auth(transport: &str, mode: &str) -> Resu
      .await;
      let target =
          url::Url::parse(realtime.uri())?.socket_addrs(/*default_port_number*/ || None)?[0];
@@ -350,68 +350,68 @@ index b84d6ee7ef..1a0d88522f 100644
              assert!(
                  realtime
 diff --git a/codex-rs/app-server/tests/suite/v2/snapshots/all__suite__v2__thread_sample__sample_inherits_parent_context.snap b/codex-rs/app-server/tests/suite/v2/snapshots/all__suite__v2__thread_sample__sample_inherits_parent_context.snap
-index 44cec7ae21..34f249f119 100644
+index 3851d88777..9f71839bc9 100644
 --- a/codex-rs/app-server/tests/suite/v2/snapshots/all__suite__v2__thread_sample__sample_inherits_parent_context.snap
 +++ b/codex-rs/app-server/tests/suite/v2/snapshots/all__suite__v2__thread_sample__sample_inherits_parent_context.snap
-@@ -16,7 +16,7 @@ Settings:
-   stream: true
+@@ -17,7 +17,7 @@ Settings:
+   stream_options: {"reasoning_summary_delivery":"sequential_cutoff"}
    tool_choice: "auto"
  -- request 1 (turn) --
--00:additional_tools/developer (3; hash=ba5ddd25650ac9fa):
-+00:additional_tools/developer (3; hash=06092bb334f30604):
+-00:additional_tools/developer (3; hash=9445912cf18299ef):
++00:additional_tools/developer (3; hash=8ffa3228eaf69f69):
          - namespace/functions; hash=5fbfd3cadf9e76ac
            - function/exec_command
            - function/write_stdin
-@@ -33,7 +33,7 @@ Settings:
+@@ -34,7 +34,7 @@ Settings:
            - function/send_input
            - function/spawn_agent
            - function/wait_agent
--        - namespace/web: Tools in the web namespace.; hash=0037b1ed8d50fab5
-+        - namespace/web: Tools in the web namespace.; hash=ed1c60da95696abb
+-        - namespace/web: Tools in the web namespace.; hash=f73e9a1a8be647ee
++        - namespace/web: Tools in the web namespace.; hash=9957585f88798e94
            - function/run
  01:message/developer:
      Retain these base instructions.
-@@ -77,7 +77,7 @@ Settings:
+@@ -78,7 +78,7 @@ Settings:
  ## Window 2 (after request 2: input repeated)
  Settings: same as window 1
  -- request 3 (turn) --
--00:additional_tools/developer (3; hash=ba5ddd25650ac9fa):
-+00:additional_tools/developer (3; hash=06092bb334f30604):
+-00:additional_tools/developer (3; hash=9445912cf18299ef):
++00:additional_tools/developer (3; hash=8ffa3228eaf69f69):
          - namespace/functions; hash=5fbfd3cadf9e76ac
            - function/exec_command
            - function/write_stdin
-@@ -94,7 +94,7 @@ Settings: same as window 1
+@@ -95,7 +95,7 @@ Settings: same as window 1
            - function/send_input
            - function/spawn_agent
            - function/wait_agent
--        - namespace/web: Tools in the web namespace.; hash=0037b1ed8d50fab5
-+        - namespace/web: Tools in the web namespace.; hash=ed1c60da95696abb
+-        - namespace/web: Tools in the web namespace.; hash=f73e9a1a8be647ee
++        - namespace/web: Tools in the web namespace.; hash=9957585f88798e94
            - function/run
  01:message/developer:
      Retain these base instructions.
-@@ -137,7 +137,7 @@ Settings: same as window 1
+@@ -138,7 +138,7 @@ Settings: same as window 1
  ## Window 3 (after request 3: input repeated)
  Settings: same as window 1
  -- request 4 (turn) --
--00:additional_tools/developer (3; hash=ba5ddd25650ac9fa):
-+00:additional_tools/developer (3; hash=06092bb334f30604):
+-00:additional_tools/developer (3; hash=9445912cf18299ef):
++00:additional_tools/developer (3; hash=8ffa3228eaf69f69):
          - namespace/functions; hash=5fbfd3cadf9e76ac
            - function/exec_command
            - function/write_stdin
-@@ -154,7 +154,7 @@ Settings: same as window 1
+@@ -155,7 +155,7 @@ Settings: same as window 1
            - function/send_input
            - function/spawn_agent
            - function/wait_agent
--        - namespace/web: Tools in the web namespace.; hash=0037b1ed8d50fab5
-+        - namespace/web: Tools in the web namespace.; hash=ed1c60da95696abb
+-        - namespace/web: Tools in the web namespace.; hash=f73e9a1a8be647ee
++        - namespace/web: Tools in the web namespace.; hash=9957585f88798e94
            - function/run
  01:message/developer:
      Retain these base instructions.
 diff --git a/codex-rs/app-server/tests/suite/v2/turn_cost_otel.rs b/codex-rs/app-server/tests/suite/v2/turn_cost_otel.rs
-index f9a06f2e47..c3f2b4acc7 100644
+index 5f5c5f173e..9ee1c92031 100644
 --- a/codex-rs/app-server/tests/suite/v2/turn_cost_otel.rs
 +++ b/codex-rs/app-server/tests/suite/v2/turn_cost_otel.rs
-@@ -268,7 +268,7 @@ metrics_exporter = {{ otlp-http = {{ endpoint = "{}/metrics", protocol = "json"
+@@ -269,7 +269,7 @@ metrics_exporter = {{ otlp-http = {{ endpoint = "{}/metrics", protocol = "json"
          }
      }
      assert_eq!(points.len(), 1);
@@ -447,10 +447,10 @@ index 1176a1d692..3c0ca5626f 100644
            Allow permitted private IP destinations to use the configured upstream
            proxy. If no valid upstream proxy applies to the request protocol,
 diff --git a/codex-rs/cli/tests/worktree.rs b/codex-rs/cli/tests/worktree.rs
-index aea4463087..4faaff6bc7 100644
+index 0eba7bfd92..6d34cb84e6 100644
 --- a/codex-rs/cli/tests/worktree.rs
 +++ b/codex-rs/cli/tests/worktree.rs
-@@ -669,7 +669,7 @@ trust_level = "trusted"
+@@ -672,7 +672,7 @@ trust_level = "trusted"
                      .find(|metric| metric["name"] == "codex.daemon.update")
                      .context("handoff metric")?;
                  let update_point = &update["sum"]["dataPoints"][0];
@@ -459,7 +459,7 @@ index aea4463087..4faaff6bc7 100644
              }
              let point = exported
                  .iter()
-@@ -677,7 +677,7 @@ trust_level = "trusted"
+@@ -680,7 +680,7 @@ trust_level = "trusted"
                  .flat_map(|metric| metric["sum"]["dataPoints"].as_array().into_iter().flatten())
                  .next()
                  .context("codex.tui.start data point")?;
@@ -468,7 +468,7 @@ index aea4463087..4faaff6bc7 100644
              let tags = point["attributes"]
                  .as_array()
                  .context("codex.tui.start attributes")?
-@@ -730,7 +730,7 @@ trust_level = "trusted"
+@@ -733,7 +733,7 @@ trust_level = "trusted"
                  .collect::<Vec<_>>();
              assert_eq!(observations.len(), 2);
              for observation in observations {
@@ -516,13 +516,13 @@ index d2636e0cb7..4b16de9c22 100644
                      }
                  }
 diff --git a/codex-rs/core/tests/common/runtime_auth.rs b/codex-rs/core/tests/common/runtime_auth.rs
-index 9eec29bbad..f78ffe9dbe 100644
+index 55b8af9d91..ec9e5f1a68 100644
 --- a/codex-rs/core/tests/common/runtime_auth.rs
 +++ b/codex-rs/core/tests/common/runtime_auth.rs
-@@ -147,6 +147,14 @@ pub async fn run_harness_through_proxy_until(
-         #[allow(unreachable_code)]
-         Ok::<_, anyhow::Error>(())
-     });
+@@ -50,6 +50,14 @@ pub async fn run_harness_through_proxy_until(
+     environment: &[(&str, Option<&str>)],
+     observer_completion: impl Future<Output = Result<()>>,
+ ) -> Result<()> {
 +    // Parameterized tests are generated by `test-case`, whose generated names changed between
 +    // releases (`{case}` became `test_case_{n}_{case}`). The running test thread carries the real
 +    // name, so `test_name` only has to be its function path.
@@ -531,27 +531,27 @@ index 9eec29bbad..f78ffe9dbe 100644
 +        Some(name) if name.starts_with(test_name) => name,
 +        _ => test_name,
 +    };
-     let mut command = Command::new(std::env::current_exe()?);
-     command
-         .args(["--exact", test_name, "--nocapture"])
-@@ -172,6 +180,12 @@ pub async fn run_harness_through_proxy_until(
-         String::from_utf8_lossy(&output.stdout),
-         String::from_utf8_lossy(&output.stderr)
-     );
-+    // An exact filter that matches nothing also exits successfully.
-+    assert!(
-+        String::from_utf8_lossy(&output.stdout).contains("running 1 test"),
-+        "harness subprocess did not run `{test_name}`\n{}",
-+        String::from_utf8_lossy(&output.stdout)
-+    );
- 
-     let result = observer_completion.await;
-     proxy_tasks.shutdown().await;
+     with_harness_proxy(server, realtime_target, async |mut command| {
+         command
+             .args(["--exact", test_name, "--nocapture"])
+@@ -67,6 +75,12 @@ pub async fn run_harness_through_proxy_until(
+             String::from_utf8_lossy(&output.stdout),
+             String::from_utf8_lossy(&output.stderr)
+         );
++        // An exact filter that matches nothing also exits successfully.
++        assert!(
++            String::from_utf8_lossy(&output.stdout).contains("running 1 test"),
++            "harness subprocess did not run `{test_name}`\n{}",
++            String::from_utf8_lossy(&output.stdout)
++        );
+         observer_completion.await
+     })
+     .await
 diff --git a/codex-rs/core/tests/suite/realtime_sideband_endpoint.rs b/codex-rs/core/tests/suite/realtime_sideband_endpoint.rs
-index 7d0381cd6d..121515aa0b 100644
+index 059d0a461e..085c8a19d6 100644
 --- a/codex-rs/core/tests/suite/realtime_sideband_endpoint.rs
 +++ b/codex-rs/core/tests/suite/realtime_sideband_endpoint.rs
-@@ -258,14 +258,9 @@ async fn existing_call_runtime_auth_reconnects_and_stops(external_headers: bool)
+@@ -257,14 +257,9 @@ async fn existing_call_runtime_auth_reconnects_and_stops(external_headers: bool)
          }
          Ok::<_, anyhow::Error>(())
      }));
@@ -587,7 +587,7 @@ index eb0e51ece2..a2f7f6ea1f 100644
      ).await?;
      let requests = server
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_active_environment_selection.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_active_environment_selection.snap
-index 2444544584..e92cf06858 100644
+index fb0b40caf7..1434a2b331 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_active_environment_selection.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_active_environment_selection.snap
 @@ -6,7 +6,7 @@ Scenario: Astra sees two environments with different permissions. Only the secon
@@ -609,7 +609,7 @@ index 2444544584..e92cf06858 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_live_suffix.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_live_suffix.snap
-index c41bf87ef1..c96ef08b38 100644
+index a858bcd113..82743057bc 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_live_suffix.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_live_suffix.snap
 @@ -6,7 +6,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
@@ -630,7 +630,7 @@ index c41bf87ef1..c96ef08b38 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -45,7 +45,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
+@@ -44,7 +44,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
  
  ## Window 2 (after request 2: input diverged at item 10)
  -- request 3 (request) --
@@ -639,7 +639,7 @@ index c41bf87ef1..c96ef08b38 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -53,7 +53,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
+@@ -52,7 +52,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -648,7 +648,7 @@ index c41bf87ef1..c96ef08b38 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -88,7 +88,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
+@@ -86,7 +86,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
  
  ## Window 3 (after request 3: input diverged at item 02)
  -- request 4 (request) --
@@ -657,7 +657,7 @@ index c41bf87ef1..c96ef08b38 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -96,7 +96,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
+@@ -94,7 +94,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -667,7 +667,7 @@ index c41bf87ef1..c96ef08b38 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_question_and_answer.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_question_and_answer.snap
-index bf3eb75290..4276cef855 100644
+index 1fb4ace9c3..756a39dbfd 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_question_and_answer.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_question_and_answer.snap
 @@ -6,7 +6,7 @@ Scenario: Astra uses the catalog question schema to ask who a launch update is f
@@ -689,7 +689,7 @@ index bf3eb75290..4276cef855 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_code_mode_call_timing.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_code_mode_call_timing.snap
-index 53ab286cb0..0daad8061f 100644
+index 651068c837..8a153f1e4c 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_code_mode_call_timing.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_code_mode_call_timing.snap
 @@ -6,7 +6,7 @@ Scenario: Astra reads code-mode timings and the collector notice even at zero to
@@ -711,7 +711,7 @@ index 53ab286cb0..0daad8061f 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_disabled_executor_skills.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_disabled_executor_skills.snap
-index 6dbe7030ac..efb6697a6c 100644
+index b5b68cd105..44a945a9c8 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_disabled_executor_skills.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_disabled_executor_skills.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -733,7 +733,7 @@ index 6dbe7030ac..efb6697a6c 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_executor_plugin_policy_refresh.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_executor_plugin_policy_refresh.snap
-index 3de0473247..6ad704968e 100644
+index 6cd489cf70..3b7c06bee4 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_executor_plugin_policy_refresh.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_executor_plugin_policy_refresh.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -755,7 +755,7 @@ index 3de0473247..6ad704968e 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_interrupts_response.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_interrupts_response.snap
-index 8b38e7b708..d9e75223aa 100644
+index 7a045679f3..fd374d1239 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_interrupts_response.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_interrupts_response.snap
 @@ -6,7 +6,7 @@ Scenario: Astra receives new user input after its unfinished response is interru
@@ -777,7 +777,7 @@ index 8b38e7b708..d9e75223aa 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_yields_code_mode_cell.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_yields_code_mode_cell.snap
-index ad03bdb398..2d601b9503 100644
+index 50624c72af..de805ac476 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_yields_code_mode_cell.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_yields_code_mode_cell.snap
 @@ -6,7 +6,7 @@ Scenario: Astra continues after new user input yields a running code cell, then
@@ -799,7 +799,7 @@ index ad03bdb398..2d601b9503 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_kickoff_remote_compaction_windows.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_kickoff_remote_compaction_windows.snap
-index 26c47317e7..d8fbb2cde4 100644
+index 32c9da54bf..d3f0aeaf86 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_kickoff_remote_compaction_windows.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_kickoff_remote_compaction_windows.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -820,7 +820,7 @@ index 26c47317e7..d8fbb2cde4 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -188,7 +188,7 @@ Settings:
+@@ -172,7 +172,7 @@ Settings:
  ## Window 2 (after request 3: input diverged at item 02)
  Settings: same as window 1
  -- request 4 (turn) --
@@ -829,7 +829,7 @@ index 26c47317e7..d8fbb2cde4 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -196,7 +196,7 @@ Settings: same as window 1
+@@ -180,7 +180,7 @@ Settings: same as window 1
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -839,7 +839,7 @@ index 26c47317e7..d8fbb2cde4 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_limits_visible_skills.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_limits_visible_skills.snap
-index a2c544b9a6..9a2d28df1e 100644
+index 61e38088f0..a117d2c461 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_limits_visible_skills.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_limits_visible_skills.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -861,7 +861,7 @@ index a2c544b9a6..9a2d28df1e 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_without_skill_descriptions.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_without_skill_descriptions.snap
-index 2a3e8aa35f..a818897d91 100644
+index 089bd614e2..e53ec4ef4b 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_without_skill_descriptions.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_without_skill_descriptions.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -883,7 +883,7 @@ index 2a3e8aa35f..a818897d91 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_off.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_off.snap
-index 366f577373..847e1960e3 100644
+index 5ead9c41b1..4ac0662467 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_off.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_off.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -905,7 +905,7 @@ index 366f577373..847e1960e3 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_on.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_on.snap
-index 3e17661c46..0184e213d2 100644
+index b03501555c..572daac587 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_on.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_on.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -927,7 +927,7 @@ index 3e17661c46..0184e213d2 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_settings_release_check_tool_shapes.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_settings_release_check_tool_shapes.snap
-index eaea544f25..5a30819d3d 100644
+index 10905dc86a..260b79e4c9 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_settings_release_check_tool_shapes.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_settings_release_check_tool_shapes.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -949,7 +949,7 @@ index eaea544f25..5a30819d3d 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__attached_side_chat_preserves_model_context_on_cold_resume.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__attached_side_chat_preserves_model_context_on_cold_resume.snap
-index f67ca8ad25..29db009968 100644
+index 76448cb143..b15e0b7e52 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__attached_side_chat_preserves_model_context_on_cold_resume.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__attached_side_chat_preserves_model_context_on_cold_resume.snap
 @@ -6,7 +6,7 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn,
@@ -970,7 +970,7 @@ index f67ca8ad25..29db009968 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -108,7 +108,7 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn,
+@@ -92,7 +92,7 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn,
  
  ## Window 2 (after request 1: settings changed (prompt_cache_key))
  -- request 2 (turn) --
@@ -979,7 +979,7 @@ index f67ca8ad25..29db009968 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -116,7 +116,7 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn,
+@@ -100,7 +100,7 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn,
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -989,7 +989,7 @@ index f67ca8ad25..29db009968 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__budget_context__host_budget_context_after_compaction.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__budget_context__host_budget_context_after_compaction.snap
-index bd88db3096..7e65ba38c9 100644
+index e6e316ef30..1c0f7e1334 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__budget_context__host_budget_context_after_compaction.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__budget_context__host_budget_context_after_compaction.snap
 @@ -6,7 +6,7 @@ Scenario: Core renders the host's roster with native World State cadence. Compac
@@ -1010,7 +1010,7 @@ index bd88db3096..7e65ba38c9 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -63,7 +63,7 @@ Scenario: Core renders the host's roster with native World State cadence. Compac
+@@ -62,7 +62,7 @@ Scenario: Core renders the host's roster with native World State cadence. Compac
  
  ## Window 2 (after request 4: input diverged at item 02)
  -- request 5 (turn) --
@@ -1019,7 +1019,7 @@ index bd88db3096..7e65ba38c9 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -71,7 +71,7 @@ Scenario: Core renders the host's roster with native World State cadence. Compac
+@@ -70,7 +70,7 @@ Scenario: Core renders the host's roster with native World State cadence. Compac
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -1029,7 +1029,7 @@ index bd88db3096..7e65ba38c9 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__child_completion_wakes_parent_after_final_answer.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__child_completion_wakes_parent_after_final_answer.snap
-index ca1c9f8599..dbf2b89d5a 100644
+index 051946c3cd..7d613b953d 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__child_completion_wakes_parent_after_final_answer.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__child_completion_wakes_parent_after_final_answer.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -1050,7 +1050,7 @@ index ca1c9f8599..dbf2b89d5a 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -54,14 +54,14 @@ Settings:
+@@ -53,14 +53,14 @@ Settings:
  ## Window 2 (after request 3: input diverged at item 00)
  Settings: same as window 1
  -- request 4 (turn) --
@@ -1068,7 +1068,7 @@ index ca1c9f8599..dbf2b89d5a 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages.snap
-index c5e4f35726..40d532ed9e 100644
+index 2c4a4520d1..8ed405249a 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages.snap
 @@ -15,14 +15,14 @@ Settings:
@@ -1089,7 +1089,7 @@ index c5e4f35726..40d532ed9e 100644
        - function/interrupt_agent
        - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages_ranked_search.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages_ranked_search.snap
-index c7f9ee1a0d..8c510d9649 100644
+index bb37f0105c..e8be8386a4 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages_ranked_search.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages_ranked_search.snap
 @@ -15,14 +15,14 @@ Settings:
@@ -1110,7 +1110,7 @@ index c7f9ee1a0d..8c510d9649 100644
        - function/interrupt_agent
        - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_settled_helpers__code_mode_settled_helpers.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_settled_helpers__code_mode_settled_helpers.snap
-index 82038f55b7..c71166e99c 100644
+index 41e5943f45..02bc6d6f7a 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_settled_helpers__code_mode_settled_helpers.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_settled_helpers__code_mode_settled_helpers.snap
 @@ -6,7 +6,7 @@ Scenario: Settlement helpers deliver fulfilled and rejected records with input i
@@ -1132,7 +1132,7 @@ index 82038f55b7..c71166e99c 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__command_sessions__command_sessions_world_state.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__command_sessions__command_sessions_world_state.snap
-index 24cd56d7e1..083e04e274 100644
+index ce928ae13b..b10ca8b1b6 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__command_sessions__command_sessions_world_state.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__command_sessions__command_sessions_world_state.snap
 @@ -6,7 +6,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
@@ -1153,7 +1153,7 @@ index 24cd56d7e1..083e04e274 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -58,7 +58,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
+@@ -53,7 +53,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
  
  ## Window 2 (after request 3: settings changed (model))
  -- request 4 (turn) --
@@ -1162,7 +1162,7 @@ index 24cd56d7e1..083e04e274 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -66,7 +66,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
+@@ -61,7 +61,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -1171,7 +1171,7 @@ index 24cd56d7e1..083e04e274 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -130,7 +130,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
+@@ -118,7 +118,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
  
  ## Window 3 (after request 5: input diverged at item 00, settings changed (model))
  -- request 6 (turn) --
@@ -1180,7 +1180,7 @@ index 24cd56d7e1..083e04e274 100644
          - namespace/functions; hash=f6f779209c4af0f3
            - custom/exec
            - function/wait
-@@ -138,7 +138,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
+@@ -126,7 +126,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -1190,7 +1190,7 @@ index 24cd56d7e1..083e04e274 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__compaction__remote_slash_compact.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__compaction__remote_slash_compact.snap
-index 2278efdefe..ac33014d35 100644
+index 2047a3c206..fd702251c1 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__compaction__remote_slash_compact.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__compaction__remote_slash_compact.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -1211,7 +1211,7 @@ index 2278efdefe..ac33014d35 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -112,7 +112,7 @@ Settings:
+@@ -96,7 +96,7 @@ Settings:
  ## Window 2 (after request 2: input diverged at item 07)
  Settings: same as window 1
  -- request 3 (compaction; Repeated /compact after resume) --
@@ -1220,7 +1220,7 @@ index 2278efdefe..ac33014d35 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -120,7 +120,7 @@ Settings: same as window 1
+@@ -104,7 +104,7 @@ Settings: same as window 1
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -1229,7 +1229,7 @@ index 2278efdefe..ac33014d35 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -205,7 +205,7 @@ Settings: same as window 1
+@@ -173,7 +173,7 @@ Settings: same as window 1
  ## Window 3 (after request 3: input diverged at item 02)
  Settings: same as window 1
  -- request 4 (turn; First turn after /compact) --
@@ -1238,7 +1238,7 @@ index 2278efdefe..ac33014d35 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -213,7 +213,7 @@ Settings: same as window 1
+@@ -181,7 +181,7 @@ Settings: same as window 1
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -1248,7 +1248,7 @@ index 2278efdefe..ac33014d35 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__dynamic_tools__dynamic_tools_update_preserves_pending_calls_and_survives_resume.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__dynamic_tools__dynamic_tools_update_preserves_pending_calls_and_survives_resume.snap
-index ed9a23ac85..cde9a2406c 100644
+index 927a4ad769..23ea792b8e 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__dynamic_tools__dynamic_tools_update_preserves_pending_calls_and_survives_resume.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__dynamic_tools__dynamic_tools_update_preserves_pending_calls_and_survives_resume.snap
 @@ -15,7 +15,7 @@ Settings:
@@ -1269,7 +1269,7 @@ index ed9a23ac85..cde9a2406c 100644
        - function/followup_task
        - function/interrupt_agent
        - function/list_agents
-@@ -50,7 +50,7 @@ Settings:
+@@ -49,7 +49,7 @@ Settings:
  
  ## Window 2 (after request 1)
  Settings: relative to window 1
@@ -1278,7 +1278,7 @@ index ed9a23ac85..cde9a2406c 100644
      - removed function/release
      + function/deployment: Check deployment.; args=[]; hash=2e9a71e9a20e43ad
  -- request 2 (turn) --
-@@ -80,7 +80,7 @@ Settings: relative to window 1
+@@ -78,7 +78,7 @@ Settings: relative to window 1
  
  ## Window 3 (after request 4)
  Settings: relative to window 2
@@ -1288,7 +1288,7 @@ index ed9a23ac85..cde9a2406c 100644
  -- request 5 (turn) --
  00:message/developer:
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__frozen_cloud_skills__frozen_cloud_skills_with_named_executor_request_history.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__frozen_cloud_skills__frozen_cloud_skills_with_named_executor_request_history.snap
-index c85ebfdad7..396e9eafa3 100644
+index 1716843011..fd15ad06f5 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__frozen_cloud_skills__frozen_cloud_skills_with_named_executor_request_history.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__frozen_cloud_skills__frozen_cloud_skills_with_named_executor_request_history.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -1331,7 +1331,7 @@ index 780ffe2d73..d340c8a2bc 100644
          - tool_search: # Tool discovery  Searches over deferred tool metadata with BM25 and exposes matching tools for t...; args=[limit, query]; hash=b573ed69c0b0e6c7
  01:message/developer:
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__indirect_namespace_prefixes__catalog_indirect_namespace_prefixes.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__indirect_namespace_prefixes__catalog_indirect_namespace_prefixes.snap
-index 1596fccb49..78d1830422 100644
+index 989a39912a..86bdcc1af5 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__indirect_namespace_prefixes__catalog_indirect_namespace_prefixes.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__indirect_namespace_prefixes__catalog_indirect_namespace_prefixes.snap
 @@ -15,8 +15,8 @@ Settings:
@@ -1357,7 +1357,7 @@ index 1596fccb49..78d1830422 100644
  00:message/developer:
      <MODEL_INSTRUCTIONS>
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_failure_preserves_ordinary_mcp_history.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_failure_preserves_ordinary_mcp_history.snap
-index 419fb17ffe..d117d2cbbf 100644
+index 7a667cffa5..b3b812bb3a 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_failure_preserves_ordinary_mcp_history.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_failure_preserves_ordinary_mcp_history.snap
 @@ -15,7 +15,7 @@ Settings:
@@ -1379,7 +1379,7 @@ index 419fb17ffe..d117d2cbbf 100644
        - function/interrupt_agent
        - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_revocation_preserves_history_and_ordinary_tools.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_revocation_preserves_history_and_ordinary_tools.snap
-index 3ec48ae763..b31840970b 100644
+index 353d068038..53629684ed 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_revocation_preserves_history_and_ordinary_tools.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_revocation_preserves_history_and_ordinary_tools.snap
 @@ -15,7 +15,7 @@ Settings:
@@ -1400,7 +1400,7 @@ index 3ec48ae763..b31840970b 100644
        - function/followup_task
        - function/interrupt_agent
        - function/list_agents
-@@ -67,7 +67,7 @@ Settings:
+@@ -66,7 +66,7 @@ Settings:
  
  ## Window 2 (after request 2)
  Settings: relative to window 1
@@ -1410,7 +1410,7 @@ index 3ec48ae763..b31840970b 100644
  -- request 3 (turn) --
  00:message/developer:
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_resource_messages__mcp_resource_messages.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_resource_messages__mcp_resource_messages.snap
-index 541550d009..5fbc973c3a 100644
+index 6b58eef9a4..a0c5508bb3 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_resource_messages__mcp_resource_messages.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_resource_messages__mcp_resource_messages.snap
 @@ -15,13 +15,13 @@ Settings:
@@ -1430,15 +1430,15 @@ index 541550d009..5fbc973c3a 100644
        - function/interrupt_agent
        - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__multi_agent_catalog_parameters.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__multi_agent_catalog_parameters.snap
-index 42680fb14f..5ed1b3c4e4 100644
+index d0dde9e883..273b834212 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__multi_agent_catalog_parameters.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__multi_agent_catalog_parameters.snap
 @@ -16,7 +16,7 @@ Settings:
    text: {"verbosity":"low"}
    tool_choice: "auto"
  -- request 1 (turn) --
--00:additional_tools/developer (3; hash=5133d148141b321a):
-+00:additional_tools/developer (3; hash=e84de11da826f7b8):
+-00:additional_tools/developer (3; hash=66d05cb35c31b776):
++00:additional_tools/developer (3; hash=51340dd083735eac):
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
@@ -1446,13 +1446,13 @@ index 42680fb14f..5ed1b3c4e4 100644
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=bcd67096347e246f
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=c889fd390dc75689
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=617bfb6a066417b3
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=3caf782182377e85
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__partial_answers__preserved_answer_fork.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__partial_answers__preserved_answer_fork.snap
-index ea8485113f..37d779ffbd 100644
+index 7ea0b7a34a..b6e7b502c7 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__partial_answers__preserved_answer_fork.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__partial_answers__preserved_answer_fork.snap
 @@ -6,13 +6,13 @@ Scenario: A worker inherits the parent prefix, then receives its own window hint
@@ -1488,7 +1488,7 @@ index ea8485113f..37d779ffbd 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__prediction_fork_preserves_context_above_compaction_threshold.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__prediction_fork_preserves_context_above_compaction_threshold.snap
-index 4eacde0df4..11ca824eb0 100644
+index 19ebf0c5e8..01d3d43bbd 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__prediction_fork_preserves_context_above_compaction_threshold.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__prediction_fork_preserves_context_above_compaction_threshold.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -1510,7 +1510,7 @@ index 4eacde0df4..11ca824eb0 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__provider_capabilities__custom_provider_capabilities.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__provider_capabilities__custom_provider_capabilities.snap
-index 6500de5fc4..2dce114a7d 100644
+index a3a27e6f92..3f50428fc6 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__provider_capabilities__custom_provider_capabilities.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__provider_capabilities__custom_provider_capabilities.snap
 @@ -15,12 +15,12 @@ Settings:
@@ -1529,7 +1529,7 @@ index 6500de5fc4..2dce114a7d 100644
        - function/interrupt_agent
        - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_retention_disabled.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_retention_disabled.snap
-index a3c72ed8a8..b644197ad4 100644
+index 8670ae0067..9415bdd6aa 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_retention_disabled.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_retention_disabled.snap
 @@ -6,7 +6,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
@@ -1550,7 +1550,7 @@ index a3c72ed8a8..b644197ad4 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -45,7 +45,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
+@@ -44,7 +44,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
  
  ## Window 2 (after request 3: input diverged at item 11)
  -- request 4 (compaction) --
@@ -1559,7 +1559,7 @@ index a3c72ed8a8..b644197ad4 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -53,7 +53,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
+@@ -52,7 +52,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -1568,7 +1568,7 @@ index a3c72ed8a8..b644197ad4 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -84,7 +84,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
+@@ -82,7 +82,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
  
  ## Window 3 (after request 4: input diverged at item 06)
  -- request 5 (turn) --
@@ -1577,7 +1577,7 @@ index a3c72ed8a8..b644197ad4 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -92,7 +92,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
+@@ -90,7 +90,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -1587,7 +1587,7 @@ index a3c72ed8a8..b644197ad4 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_survives_compaction_and_resume.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_survives_compaction_and_resume.snap
-index f8c8b21317..da7effcf51 100644
+index b3319f304b..fb26b01f7a 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_survives_compaction_and_resume.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_survives_compaction_and_resume.snap
 @@ -6,7 +6,7 @@ Scenario: Retained thread instructions stop emergency tool-output trimming. Comp
@@ -1608,7 +1608,7 @@ index f8c8b21317..da7effcf51 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -48,7 +48,7 @@ Scenario: Retained thread instructions stop emergency tool-output trimming. Comp
+@@ -47,7 +47,7 @@ Scenario: Retained thread instructions stop emergency tool-output trimming. Comp
  
  ## Window 2 (after request 4: input diverged at item 06)
  -- request 5 (turn) --
@@ -1617,7 +1617,7 @@ index f8c8b21317..da7effcf51 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -56,7 +56,7 @@ Scenario: Retained thread instructions stop emergency tool-output trimming. Comp
+@@ -55,7 +55,7 @@ Scenario: Retained thread instructions stop emergency tool-output trimming. Comp
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -1627,7 +1627,7 @@ index f8c8b21317..da7effcf51 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_before_budgeting.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_before_budgeting.snap
-index 36dbfc1e1b..15fa84f09c 100644
+index 0119aed51f..0aed77f1f1 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_before_budgeting.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_before_budgeting.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -1649,7 +1649,7 @@ index 36dbfc1e1b..15fa84f09c 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_without_descriptions.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_without_descriptions.snap
-index 4a16d6151d..c89732a37c 100644
+index 69fbcc93e9..4db08161ca 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_without_descriptions.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_without_descriptions.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -1671,7 +1671,7 @@ index 4a16d6151d..c89732a37c 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__skill_catalog_deltas.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__skill_catalog_deltas.snap
-index ce633e6c26..d3ab24cfc6 100644
+index 00f81eeee0..e28c768728 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__skill_catalog_deltas.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__skill_catalog_deltas.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -1692,7 +1692,7 @@ index ce633e6c26..d3ab24cfc6 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -160,7 +160,7 @@ Settings:
+@@ -144,7 +144,7 @@ Settings:
  ## Window 2 (after request 7: input diverged at item 02)
  Settings: same as window 1
  -- request 8 (turn) --
@@ -1701,7 +1701,7 @@ index ce633e6c26..d3ab24cfc6 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -168,7 +168,7 @@ Settings: same as window 1
+@@ -152,7 +152,7 @@ Settings: same as window 1
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -1710,7 +1710,7 @@ index ce633e6c26..d3ab24cfc6 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -295,7 +295,7 @@ Settings: same as window 1
+@@ -263,7 +263,7 @@ Settings: same as window 1
  ## Window 3 (after request 11: input diverged at item 07)
  Settings: same as window 1
  -- request 12 (turn) --
@@ -1719,7 +1719,7 @@ index ce633e6c26..d3ab24cfc6 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -303,7 +303,7 @@ Settings: same as window 1
+@@ -271,7 +271,7 @@ Settings: same as window 1
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -1728,7 +1728,7 @@ index ce633e6c26..d3ab24cfc6 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -436,7 +436,7 @@ Settings: same as window 1
+@@ -388,7 +388,7 @@ Settings: same as window 1
  ## Window 4 (after request 18: input diverged at item 10)
  Settings: same as window 1
  -- request 19 (turn) --
@@ -1737,7 +1737,7 @@ index ce633e6c26..d3ab24cfc6 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -444,7 +444,7 @@ Settings: same as window 1
+@@ -396,7 +396,7 @@ Settings: same as window 1
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -1747,10 +1747,10 @@ index ce633e6c26..d3ab24cfc6 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_read_installation_recovery_request_history.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_read_installation_recovery_request_history.snap
-index a137987fc5..f7803e8f34 100644
+index cb1ec81a6f..4766fb2d64 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_read_installation_recovery_request_history.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_read_installation_recovery_request_history.snap
-@@ -6,7 +6,7 @@ Scenario: Astra reads Cloud instructions, discovers an omitted deployment instal
+@@ -6,7 +6,7 @@ Scenario: Astra loads the explicitly selected env-04 skill, reads Cloud instruct
  
  ## Window 1
  -- request 1 (request) --
@@ -1759,7 +1759,7 @@ index a137987fc5..f7803e8f34 100644
          - namespace/functions; hash=3eb85b1b397a4861
            - custom/exec
            - function/wait
-@@ -14,7 +14,7 @@ Scenario: Astra reads Cloud instructions, discovers an omitted deployment instal
+@@ -14,7 +14,7 @@ Scenario: Astra loads the explicitly selected env-04 skill, reads Cloud instruct
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -1769,7 +1769,7 @@ index a137987fc5..f7803e8f34 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__statusline_authoring__explicit_statusline_mention_loads_the_bundled_skill.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__statusline_authoring__explicit_statusline_mention_loads_the_bundled_skill.snap
-index 765784d052..73e788bba7 100644
+index 336043088c..ffe70adb3a 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__statusline_authoring__explicit_statusline_mention_loads_the_bundled_skill.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__statusline_authoring__explicit_statusline_mention_loads_the_bundled_skill.snap
 @@ -6,7 +6,7 @@ Scenario: A user requests the bundled statusline skill by name.
@@ -1791,7 +1791,7 @@ index 765784d052..73e788bba7 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__strict_3p_cache__strict_3p_mcp_catalog_cache.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__strict_3p_cache__strict_3p_mcp_catalog_cache.snap
-index 65f3664391..9cc6abaca6 100644
+index 3f64b62f85..0df031d418 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__strict_3p_cache__strict_3p_mcp_catalog_cache.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__strict_3p_cache__strict_3p_mcp_catalog_cache.snap
 @@ -24,7 +24,7 @@ Settings:
@@ -1804,7 +1804,7 @@ index 65f3664391..9cc6abaca6 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__unavailable_images_are_rechecked_without_rewriting_history.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__unavailable_images_are_rechecked_without_rewriting_history.snap
-index 28198e58fc..654d46b4fd 100644
+index 1fa4448d10..aca4fc64d2 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__unavailable_images_are_rechecked_without_rewriting_history.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__unavailable_images_are_rechecked_without_rewriting_history.snap
 @@ -6,7 +6,7 @@ Scenario: Available file references pass through. A later request replaces missi
@@ -1825,7 +1825,7 @@ index 28198e58fc..654d46b4fd 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -42,7 +42,7 @@ Scenario: Available file references pass through. A later request replaces missi
+@@ -41,7 +41,7 @@ Scenario: Available file references pass through. A later request replaces missi
  
  ## Window 2 (after request 1: input diverged at item 06)
  -- request 2 (turn) --
@@ -1834,7 +1834,7 @@ index 28198e58fc..654d46b4fd 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -50,7 +50,7 @@ Scenario: Available file references pass through. A later request replaces missi
+@@ -49,7 +49,7 @@ Scenario: Available file references pass through. A later request replaces missi
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -1844,22 +1844,22 @@ index 28198e58fc..654d46b4fd 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_and_open.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_and_open.snap
-index 5462bbff2c..f4cb9cb4d6 100644
+index 79628eab46..4a15dbb074 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_and_open.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_and_open.snap
 @@ -15,13 +15,13 @@ Settings:
    stream: true
    text: {"verbosity":"low"}
    tool_choice: "auto"
--  tools (7; hash=efb9f8abcd12f60b):
-+  tools (7; hash=fdc88669ba438955):
+-  tools (7; hash=f22e689d0a5a1304):
++  tools (7; hash=38b4590581e684ce):
      - function/exec_command: Runs a command in a PTY, returning output or a session ID for ongoing interaction.; args=[cmd, justification, login, max_output_tokens, prefix_rule, sandbox_permissions, shell, tty, workdir, yield_time_ms]; hash=24f4b6739dd5d940
      - function/write_stdin: Writes characters to an existing unified exec session and returns recent output.; args=[chars, max_output_tokens, session_id, yield_time_ms]; hash=7fb62d8a3e2df4e2
      - function/request_user_input: Request user input for one to three short questions and wait for the response. This tool is only ...; args=[questions]; hash=64a729b25c424fc6
      - custom/apply_patch: The `apply_patch` tool can be used to edit files. This is a FREEFORM tool, so do not wrap the pat...; hash=dea9f12b0111a4ba
      - function/view_image: View a local image file from the filesystem when visual inspection is needed. Use this for images...; args=[path]; hash=1908de9c0be7118a
--    - namespace/web: Tools in the web namespace.; hash=c60e4db83b9fd6b0
-+    - namespace/web: Tools in the web namespace.; hash=ea89bde980bfc902
+-    - namespace/web: Tools in the web namespace.; hash=5c6d22785615522d
++    - namespace/web: Tools in the web namespace.; hash=8521f95992c7be9f
        - function/run
      - tool_search: # Tool discovery  Searches over deferred tool metadata with BM25 and exposes matching tools for t...; args=[limit, query]; hash=b573ed69c0b0e6c7
  -- request 1 (turn) --
@@ -1900,41 +1900,8 @@ index 66517ac2c6..e00cc7015a 100644
          ],
          "type": "object"
        },
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__model_selected_search_preserves_discovery_and_call_history.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__model_selected_search_preserves_discovery_and_call_history.snap
-index 23d4f44666..16afe8069d 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__model_selected_search_preserves_discovery_and_call_history.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__model_selected_search_preserves_discovery_and_call_history.snap
-@@ -15,7 +15,7 @@ Settings:
-   stream: true
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
--  tools (10; hash=2b1f11b924b13f60):
-+  tools (10; hash=8c24fdf4276330ea):
-     - function/exec_command: Runs a command in a PTY, returning output or a session ID for ongoing interaction.; args=[cmd, justification, login, max_output_tokens, prefix_rule, sandbox_permissions, shell, tty, workdir, yield_time_ms]; hash=24f4b6739dd5d940
-     - function/write_stdin: Writes characters to an existing unified exec session and returns recent output.; args=[chars, max_output_tokens, session_id, yield_time_ms]; hash=7fb62d8a3e2df4e2
-     - function/list_mcp_resources: Lists resources provided by MCP servers. Resources allow servers to share data that provides cont...; args=[cursor, server]; hash=6792edaff13561bd
-@@ -24,7 +24,7 @@ Settings:
-     - function/request_user_input: Request user input for one to three short questions and wait for the response. This tool is only ...; args=[questions]; hash=64a729b25c424fc6
-     - custom/apply_patch: The `apply_patch` tool can be used to edit files. This is a FREEFORM tool, so do not wrap the pat...; hash=dea9f12b0111a4ba
-     - function/view_image: View a local image file from the filesystem when visual inspection is needed. Use this for images...; args=[path]; hash=1908de9c0be7118a
--    - namespace/web: Tools in the web namespace.; hash=c60e4db83b9fd6b0
-+    - namespace/web: Tools in the web namespace.; hash=ea89bde980bfc902
-       - function/run
-     - tool_search: # Tool discovery  Searches over deferred tool metadata with BM25 and exposes matching tools for t...; args=[limit, query]; hash=b573ed69c0b0e6c7
- -- request 1 (turn) --
-@@ -106,8 +106,8 @@ Settings: relative to window 1
- ## Window 3 (after request 7)
- Settings: relative to window 2
-   model: "native-paper"
--  tools (10; hash=52194b2cfc736bb5):
--    + namespace/web: Tools in the web namespace.; hash=0037b1ed8d50fab5
-+  tools (10; hash=6d48d601a3fb2ec3):
-+    + namespace/web: Tools in the web namespace.; hash=ed1c60da95696abb
-       - function/run
- -- request 8 (turn) --
- 00:message/developer:
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_local.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_local.snap
-index 7be7c5dd27..060b3824a7 100644
+index 2261c45a32..b863e5efbb 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_local.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_local.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -1955,7 +1922,7 @@ index 7be7c5dd27..060b3824a7 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -132,7 +132,7 @@ Settings:
+@@ -116,7 +116,7 @@ Settings:
  ## Window 2 (after request 4: input diverged at item 02)
  Settings: unavailable (items only)
  -- request 5 (items; Stored replacement before next turn) --
@@ -1964,7 +1931,7 @@ index 7be7c5dd27..060b3824a7 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -140,7 +140,7 @@ Settings: unavailable (items only)
+@@ -124,7 +124,7 @@ Settings: unavailable (items only)
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -1973,7 +1940,7 @@ index 7be7c5dd27..060b3824a7 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -229,7 +229,7 @@ Settings: unavailable (items only)
+@@ -197,7 +197,7 @@ Settings: unavailable (items only)
  ## Window 3 (after request 5)
  Settings: same as window 1
  -- request 6 (turn; Unchanged policy C after compaction) --
@@ -1982,7 +1949,7 @@ index 7be7c5dd27..060b3824a7 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -237,7 +237,7 @@ Settings: same as window 1
+@@ -205,7 +205,7 @@ Settings: same as window 1
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -1992,7 +1959,7 @@ index 7be7c5dd27..060b3824a7 100644
            - function/interrupt_agent
            - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_remote.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_remote.snap
-index bfef2ba025..d4a6fc0263 100644
+index 6ffdb6195c..6b8fddccd2 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_remote.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_remote.snap
 @@ -16,7 +16,7 @@ Settings:
@@ -2013,7 +1980,7 @@ index bfef2ba025..d4a6fc0263 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -123,7 +123,7 @@ Settings:
+@@ -107,7 +107,7 @@ Settings:
  ## Window 2 (after request 4: input diverged at item 02)
  Settings: unavailable (items only)
  -- request 5 (items; Stored replacement before next turn) --
@@ -2022,7 +1989,7 @@ index bfef2ba025..d4a6fc0263 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -131,7 +131,7 @@ Settings: unavailable (items only)
+@@ -115,7 +115,7 @@ Settings: unavailable (items only)
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -2031,7 +1998,7 @@ index bfef2ba025..d4a6fc0263 100644
            - function/followup_task
            - function/interrupt_agent
            - function/list_agents
-@@ -218,7 +218,7 @@ Settings: unavailable (items only)
+@@ -186,7 +186,7 @@ Settings: unavailable (items only)
  ## Window 3 (after request 5)
  Settings: same as window 1
  -- request 6 (turn; Unchanged policy C after compaction) --
@@ -2040,7 +2007,7 @@ index bfef2ba025..d4a6fc0263 100644
          - namespace/functions; hash=81846de5bc4e7474
            - custom/exec
            - function/wait
-@@ -226,7 +226,7 @@ Settings: same as window 1
+@@ -194,7 +194,7 @@ Settings: same as window 1
            - function/request_user_input_async
          - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
            - function/sleep
@@ -2105,10 +2072,10 @@ index 4c2d77d2d4..c028540d15 100644
          }) {
              fields.0.insert("trace_id".to_owned(), trace_id.to_string());
 diff --git a/codex-rs/exec-server/src/remote.rs b/codex-rs/exec-server/src/remote.rs
-index ed1fa073fc..770743f50f 100644
+index 33c42bd3ae..6a9f2eb4e9 100644
 --- a/codex-rs/exec-server/src/remote.rs
 +++ b/codex-rs/exec-server/src/remote.rs
-@@ -1719,6 +1719,12 @@ mod tests {
+@@ -1784,6 +1784,12 @@ mod tests {
                  .accept()
                  .await
                  .expect("registry request should connect");
@@ -2144,10 +2111,10 @@ index d65745cbeb..681f2b07dc 100644
      let cert = leaf.signed_by(&key, &ca).unwrap();
      let config = rustls::ServerConfig::builder()
 diff --git a/codex-rs/otel/src/metrics/client.rs b/codex-rs/otel/src/metrics/client.rs
-index c21a01db81..2a1dbe4f63 100644
+index 86127ce49f..951138a63f 100644
 --- a/codex-rs/otel/src/metrics/client.rs
 +++ b/codex-rs/otel/src/metrics/client.rs
-@@ -713,6 +713,7 @@ fn build_otlp_metric_exporter(
+@@ -722,6 +722,7 @@ fn build_otlp_metric_exporter<E: ExporterScope>(
  
              opentelemetry_otlp::MetricExporter::builder()
                  .with_tonic()
@@ -2155,7 +2122,7 @@ index c21a01db81..2a1dbe4f63 100644
                  .with_endpoint(endpoint)
                  .with_temporality(temporality)
                  .with_metadata(MetadataMap::from_headers(header_map))
-@@ -735,6 +736,7 @@ fn build_otlp_metric_exporter(
+@@ -744,6 +745,7 @@ fn build_otlp_metric_exporter<E: ExporterScope>(
  
              let mut exporter_builder = opentelemetry_otlp::MetricExporter::builder()
                  .with_http()
@@ -2210,10 +2177,10 @@ index 2e24c6ca5d..59d37b2574 100644
      let mut header_map = HeaderMap::new();
      for (key, value) in headers {
 diff --git a/codex-rs/otel/src/provider.rs b/codex-rs/otel/src/provider.rs
-index 1b4ecffdc7..f8aa132ad6 100644
+index 015e91e8ae..ff4f0914c2 100644
 --- a/codex-rs/otel/src/provider.rs
 +++ b/codex-rs/otel/src/provider.rs
-@@ -523,6 +523,7 @@ fn build_logger(
+@@ -560,6 +560,7 @@ fn build_logger(
  
              let exporter = LogExporter::builder()
                  .with_tonic()
@@ -2221,7 +2188,7 @@ index 1b4ecffdc7..f8aa132ad6 100644
                  .with_endpoint(endpoint)
                  .with_metadata(MetadataMap::from_headers(header_map))
                  .with_tls_config(tls_config)
-@@ -548,6 +549,7 @@ fn build_logger(
+@@ -585,6 +586,7 @@ fn build_logger(
  
              let mut exporter_builder = LogExporter::builder()
                  .with_http()
@@ -2229,7 +2196,7 @@ index 1b4ecffdc7..f8aa132ad6 100644
                  .with_endpoint(endpoint)
                  .with_protocol(protocol)
                  .with_headers(headers);
-@@ -609,6 +611,7 @@ fn build_tracer_provider(
+@@ -649,6 +651,7 @@ fn build_tracer_provider<E: ExporterScope>(
  
              SpanExporter::builder()
                  .with_tonic()
@@ -2237,15 +2204,7 @@ index 1b4ecffdc7..f8aa132ad6 100644
                  .with_endpoint(endpoint)
                  .with_metadata(MetadataMap::from_headers(header_map))
                  .with_tls_config(tls_config)
-@@ -630,6 +633,7 @@ fn build_tracer_provider(
- 
-                 let mut exporter_builder = SpanExporter::builder()
-                     .with_http()
-+                    .with_retry_policy(crate::otlp::export_retry_policy())
-                     .with_endpoint(endpoint)
-                     .with_protocol(protocol)
-                     .with_headers(headers);
-@@ -663,6 +667,7 @@ fn build_tracer_provider(
+@@ -669,6 +672,7 @@ fn build_tracer_provider<E: ExporterScope>(
  
              let mut exporter_builder = SpanExporter::builder()
                  .with_http()
@@ -2359,6 +2318,19 @@ index 636eba47d2..8f3113db08 100644
  ---
  ☑ <div>done</div>
  ---
+diff --git a/codex-rs/tui/src/snapshots/codex_tui__resume_picker__tests__resume_picker_table.snap b/codex-rs/tui/src/snapshots/codex_tui__resume_picker__tests__resume_picker_table.snap
+index 8854246e1e..41a13e7e98 100644
+--- a/codex-rs/tui/src/snapshots/codex_tui__resume_picker__tests__resume_picker_table.snap
++++ b/codex-rs/tui/src/snapshots/codex_tui__resume_picker__tests__resume_picker_table.snap
+@@ -2,7 +2,7 @@
+ source: tui/src/resume_picker.rs
+ expression: snapshot
+ ---
+-  ☁️  Fix resume picker timestamps
++  ☁️ Fix resume picker timestamps
+   42s ago       ⌁ no cwd                          no branch
+ 
+ › ● Investigate lazy pagination cap                                             
 diff --git a/codex-rs/utils/cargo-bin/Cargo.toml b/codex-rs/utils/cargo-bin/Cargo.toml
 index a56e575830..d7788d79c0 100644
 --- a/codex-rs/utils/cargo-bin/Cargo.toml

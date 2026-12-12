@@ -12,7 +12,7 @@
 MXC applies these restrictions to the sandboxed command. An unrestricted host process can still move protected
 paths while the command runs.
 
-- Applies to: upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`. The
+- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`. The
   patch changes only `codex-rs/mxc-sandbox/src/policy.rs` and `policy_tests.rs`, which no earlier queue entry changes,
   so it applies after any prefix of the queue. See the [patch queue](../../../README.md) for its current position.
 
@@ -42,10 +42,16 @@ cargo test -p codex-mxc-sandbox
 ```
 
 On the pinned `mxc-sdk` revision `b21120168d70befe12356411423266bfef168446` on a hosted `windows-11-arm` runner (run
-`44324069858`), the new tests with the unpatched `policy.rs` pass 19 and fail 6 (three updated existing expectations
+`44324069858`), the new tests with `policy.rs` from upstream's version on our build server pass 19 and fail 6 (three updated existing expectations
 and three new tests), and with this patch all 26 pass. The same session drove the product launcher through 1,059
 sandboxed operations. Without the patch, the operations disagreed with the expected results, including successful
 renames of ancestors of protected paths. With the patch, no operation differed from its expected result. The other
 platforms' unit tests, including the Unix-only broken-link case, have not been run. This receipt covers the pinned
 SDK and the earlier tested source composition on Windows 11 ARM64. Native x64 and full Codex launch verification
 remain open.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `guard-protected-ancestors.patch`: RED PROVEN (compile level). With the patch's production change removed and its tests kept, the mxc-sandbox tests fail to compile on upstream's version on our build server (run 48483126478: unresolved `partition_guarded_directory` and `PolicyError::EnumerateGuardedDirectory`); with the patch all 27 mxc-sandbox tests pass (run 48483129874).

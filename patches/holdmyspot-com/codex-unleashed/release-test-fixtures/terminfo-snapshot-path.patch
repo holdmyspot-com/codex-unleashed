@@ -1,5 +1,5 @@
-From 72de4283ce8da72f5d19fb36eb7d7ac8ac7077ea Mon Sep 17 00:00:00 2001
-From: Codex <codex@openai.com>
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Tue, 1 Dec 2026 02:29:25 -0500
 Subject: [PATCH] Use a deterministic temporary path in the terminfo snapshot
 
@@ -8,10 +8,10 @@ Subject: [PATCH] Use a deterministic temporary path in the terminfo snapshot
  1 file changed, 23 insertions(+), 15 deletions(-)
 
 diff --git a/codex-rs/cli/src/doctor.rs b/codex-rs/cli/src/doctor.rs
-index 22f4b83f06..087233b4ec 100644
+index 16b1e1f..34baddc 100644
 --- a/codex-rs/cli/src/doctor.rs
 +++ b/codex-rs/cli/src/doctor.rs
-@@ -4645,21 +4645,29 @@ mod tests {
+@@ -4609,21 +4609,29 @@ mod tests {
              check.issues[0].remedy.as_deref(),
              Some("check that $TERMINFO points to a readable directory")
          );

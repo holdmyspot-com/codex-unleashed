@@ -20,7 +20,7 @@ instead of hanging.
  1 file changed, 86 insertions(+), 28 deletions(-)
 
 diff --git a/codex-rs/core/tests/suite/unified_exec.rs b/codex-rs/core/tests/suite/unified_exec.rs
-index 63bc31722f..c16357b332 100644
+index 6ba85e7..4495bed 100644
 --- a/codex-rs/core/tests/suite/unified_exec.rs
 +++ b/codex-rs/core/tests/suite/unified_exec.rs
 @@ -46,8 +46,10 @@ use core_test_support::responses::ev_assistant_message;

@@ -1,7 +1,7 @@
 # Background subagent completion
 
 - Issue: [holdmyspot-com/codex-unleashed#35](https://github.com/holdmyspot-com/codex-unleashed/issues/35)
-- Applies to: upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`.
+- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`.
 - Prerequisites: the release queue through `issue-34776/avoid-slow-agent-switching-and-resume.patch`, which registers a neighboring feature in the shared configuration schema.
 - Upstream status: upstream's `wake_on_agent_messages` feature (under development, default off) wakes only a root thread and keeps child completion mail queue-only. It does not preserve mail across an interrupted task start or defer goal continuation to running children, so this series builds on upstream's mailbox reservation instead of enabling that feature.
 
@@ -60,3 +60,11 @@ just fmt-check
 ```
 
 The core checks interrupt and replace automatic parent turns before task registration and expect every unobserved child result and unrelated input to stay queued. They also expect completed and failed children to resume an idle parent, results during a user turn to arrive at an input boundary, and queue-only delivery when the feature is disabled. The scenario snapshots include the spawn guidance. The app-server checks drive public JSON-RPC turns: the parent answers prompts while its child runs, its goal stays active, and the child's completion resumes it. The schema checks expect the configuration schema to list the feature and the precomputed exports to include the mailbox wake policy.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `0001-preserve-interrupted-mailbox-work.patch`: RED PROVEN (compile level: the new tests do not compile without the production change). The mailbox-wake and mailbox-retention tests do not compile without the production change and pass with it (runs 48482790227, 48495538344).
+- `0002-resume-parent-on-subagent-completion.patch`: RED PROVEN (compile level: the new tests do not compile without the production change). The background-subagent tests fail to compile without the feature flag and pass 32/32 with it (run 48495538344).
+- `0003-defer-goal-continuation-to-live-children.patch`: RED PROVEN (compile level: the new tests do not compile without the production change). The deferral test fails to compile without `has_running_background_subagents` and passes with it (run 48495538344). Not isolated from `0002-resume-parent-on-subagent-completion.patch`.

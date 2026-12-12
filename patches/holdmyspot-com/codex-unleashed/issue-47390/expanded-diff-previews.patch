@@ -29,7 +29,7 @@ existing disclosure, and detailed and raw modes are unchanged.
  13 files changed, 228 insertions(+), 2 deletions(-)
 
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
-index 69962b96cb..354378235c 100644
+index ab0614b8ff..bfea9e87c1 100644
 --- a/codex-rs/config/src/config_toml.rs
 +++ b/codex-rs/config/src/config_toml.rs
 @@ -176,6 +176,8 @@ pub struct RolloutTraceToml {
@@ -42,10 +42,10 @@ index 69962b96cb..354378235c 100644
  
  /// Base config deserialized from ~/.codex/config.toml.
 diff --git a/codex-rs/config/src/types_tests.rs b/codex-rs/config/src/types_tests.rs
-index e844413670..2864d44901 100644
+index 4905ea4542..baa3702cc8 100644
 --- a/codex-rs/config/src/types_tests.rs
 +++ b/codex-rs/config/src/types_tests.rs
-@@ -215,3 +215,15 @@ fn rendering_preferences_default_individually_and_ignore_animation_switch() {
+@@ -214,3 +214,15 @@ fn rendering_preferences_default_individually_and_ignore_animation_switch() {
          );
      }
  }
@@ -62,10 +62,10 @@ index e844413670..2864d44901 100644
 +    );
 +}
 diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
-index 39432025f0..b72fee2123 100644
+index f7334d4c93..dec8e7c24d 100644
 --- a/codex-rs/core/config.schema.json
 +++ b/codex-rs/core/config.schema.json
-@@ -725,6 +725,12 @@
+@@ -733,6 +733,12 @@
      "CodexUnleashedToml": {
        "additionalProperties": false,
        "description": "Project settings for Codex Unleashed features.",
@@ -78,7 +78,7 @@ index 39432025f0..b72fee2123 100644
        "type": "object"
      },
      "ComputerUseConfigToml": {
-@@ -1489,6 +1495,9 @@
+@@ -1521,6 +1527,9 @@
              "unified_image_budget": {
                "type": "boolean"
              },
@@ -88,7 +88,7 @@ index 39432025f0..b72fee2123 100644
              "untrusted_as_tool_output": {
                "type": "boolean"
              },
-@@ -8789,6 +8798,9 @@
+@@ -9007,6 +9016,9 @@
          "unified_image_budget": {
            "type": "boolean"
          },
@@ -99,10 +99,10 @@ index 39432025f0..b72fee2123 100644
            "type": "boolean"
          },
 diff --git a/codex-rs/core/src/config/config_loader_tests.rs b/codex-rs/core/src/config/config_loader_tests.rs
-index 634b773d48..ec7bd5df5b 100644
+index 2aa21e5184..8c65c11ba3 100644
 --- a/codex-rs/core/src/config/config_loader_tests.rs
 +++ b/codex-rs/core/src/config/config_loader_tests.rs
-@@ -4173,6 +4173,66 @@ wire_api = "responses"
+@@ -4238,6 +4238,66 @@ wire_api = "responses"
      Ok(())
  }
  
@@ -170,10 +170,10 @@ index 634b773d48..ec7bd5df5b 100644
  async fn strict_config_rejects_unknown_codex_unleashed_settings() {
      for (contents, expected) in [
 diff --git a/codex-rs/core/src/config/config_tests.rs b/codex-rs/core/src/config/config_tests.rs
-index 96b86fce61..bf227ce113 100644
+index 4aa7fab9be..fdec42199b 100644
 --- a/codex-rs/core/src/config/config_tests.rs
 +++ b/codex-rs/core/src/config/config_tests.rs
-@@ -1567,6 +1567,29 @@ fn test_tui_vim_mode_default_true() {
+@@ -1572,6 +1572,29 @@ fn test_tui_vim_mode_default_true() {
      );
  }
  
@@ -204,10 +204,10 @@ index 96b86fce61..bf227ce113 100644
  async fn runtime_config_uses_tui_raw_output_mode() {
      let toml = r#"
 diff --git a/codex-rs/core/src/config/mod.rs b/codex-rs/core/src/config/mod.rs
-index 1006e07ec0..7c0a80659a 100644
+index 85647daf79..2ac843c108 100644
 --- a/codex-rs/core/src/config/mod.rs
 +++ b/codex-rs/core/src/config/mod.rs
-@@ -864,6 +864,9 @@ pub struct Config {
+@@ -885,6 +885,9 @@ pub struct Config {
      /// Mouse wheel speed multiplier for transcript scrolling; defaults to one row per event.
      pub tui_mouse_scroll_speed: Option<f64>,
  
@@ -217,7 +217,7 @@ index 1006e07ec0..7c0a80659a 100644
      /// Override the terminal default for copying transcript, footer, and composer selections.
      pub tui_copy_on_select: codex_config::types::CopyOnSelect,
  
-@@ -4932,6 +4935,12 @@ impl Config {
+@@ -5093,6 +5096,12 @@ impl Config {
                  .is_none_or(|tui| tui.fullscreen_transcript),
              tui_sidebar_width_percent: cfg.tui.as_ref().and_then(|tui| tui.sidebar_width_percent),
              tui_mouse_scroll_speed: cfg.tui.as_ref().and_then(|tui| tui.mouse_scroll_speed),
@@ -231,10 +231,10 @@ index 1006e07ec0..7c0a80659a 100644
                  .tui
                  .as_ref()
 diff --git a/codex-rs/features/src/lib.rs b/codex-rs/features/src/lib.rs
-index 9cd34596a7..f9a9481129 100644
+index 69554bf7c6..0b36228477 100644
 --- a/codex-rs/features/src/lib.rs
 +++ b/codex-rs/features/src/lib.rs
-@@ -98,6 +98,8 @@ impl Stage {
+@@ -102,6 +102,8 @@ impl Stage {
  /// Unique features toggled via configuration.
  #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
  pub enum Feature {
@@ -243,7 +243,7 @@ index 9cd34596a7..f9a9481129 100644
      /// Preview consumer five-hour and weekly allowance history.
      AnalyticsPlanHistory,
      /// Discover model catalogs for OpenAI API-key authentication.
-@@ -1137,6 +1139,12 @@ pub struct FeatureSpec {
+@@ -1211,6 +1213,12 @@ pub struct FeatureSpec {
  }
  
  pub const FEATURES: &[FeatureSpec] = &[
@@ -257,10 +257,10 @@ index 9cd34596a7..f9a9481129 100644
          id: Feature::AnalyticsPlanHistory,
          key: "analytics_plan_history",
 diff --git a/codex-rs/thread-manager-sample/src/main.rs b/codex-rs/thread-manager-sample/src/main.rs
-index afe4fb0236..6509d9bb94 100644
+index eb92e73572..dcafd548c5 100644
 --- a/codex-rs/thread-manager-sample/src/main.rs
 +++ b/codex-rs/thread-manager-sample/src/main.rs
-@@ -296,6 +296,7 @@ async fn new_config(
+@@ -298,6 +298,7 @@ async fn new_config(
          notify: None,
          tui_notifications: TuiNotificationSettings::default(),
          animations: true,
@@ -269,10 +269,10 @@ index afe4fb0236..6509d9bb94 100644
          tui_rendering: Default::default(),
          show_tooltips: true,
 diff --git a/codex-rs/tui/src/app/owned_transcript.rs b/codex-rs/tui/src/app/owned_transcript.rs
-index 9aeaa9845a..dcba2af4bd 100644
+index 88453e3d13..2f7253046e 100644
 --- a/codex-rs/tui/src/app/owned_transcript.rs
 +++ b/codex-rs/tui/src/app/owned_transcript.rs
-@@ -205,6 +205,11 @@ impl App {
+@@ -233,6 +233,11 @@ impl App {
      }
  
      pub(super) fn sync_owned_transcript(&mut self, width: u16) -> bool {
@@ -284,8 +284,8 @@ index 9aeaa9845a..dcba2af4bd 100644
          let chat_widget = &self.chat_widget;
          let transcript_width = chat_widget.history_wrap_width(width);
          let view = &mut self.transcript_view;
-@@ -215,6 +220,7 @@ impl App {
-             .copy_on_select(&codex_terminal_detection::terminal_info());
+@@ -240,6 +245,7 @@ impl App {
+         view.copy_on_select = self.local_settings.copy_on_select();
          view.copy_on_select_clear_selection =
              self.local_settings.tui.copy_on_select_clear_selection;
 +        view.set_expanded_diff_previews(expanded_diff_previews);
@@ -293,10 +293,10 @@ index 9aeaa9845a..dcba2af4bd 100644
          view.set_presentation(view.is_detailed(), chat_widget.history_render_mode());
          let active = chat_widget.active_activity_cell();
 diff --git a/codex-rs/tui/src/app/owned_transcript_tests.rs b/codex-rs/tui/src/app/owned_transcript_tests.rs
-index 6b76d69a08..93f8f00023 100644
+index 68394ba95d..2b9eda2e21 100644
 --- a/codex-rs/tui/src/app/owned_transcript_tests.rs
 +++ b/codex-rs/tui/src/app/owned_transcript_tests.rs
-@@ -77,6 +77,71 @@ pub(in crate::app) fn buffer_text(buffer: &Buffer) -> String {
+@@ -78,6 +78,71 @@ pub(in crate::app) fn buffer_text(buffer: &Buffer) -> String {
          .join("\n")
  }
  
@@ -369,10 +369,10 @@ index 6b76d69a08..93f8f00023 100644
  async fn external_writer_escape_returns_to_command_center_without_editing() -> Result<()> {
      for (detailed, scrolled, offline) in [
 diff --git a/codex-rs/tui/src/transcript_view.rs b/codex-rs/tui/src/transcript_view.rs
-index 7deb51df66..f511851f4e 100644
+index fb65a76fff..7944d6e441 100644
 --- a/codex-rs/tui/src/transcript_view.rs
 +++ b/codex-rs/tui/src/transcript_view.rs
-@@ -123,6 +123,7 @@ pub(crate) struct TranscriptView {
+@@ -136,6 +136,7 @@ pub(crate) struct TranscriptView {
      search: Search,
      detailed: bool,
      mode: HistoryRenderMode,
@@ -380,7 +380,7 @@ index 7deb51df66..f511851f4e 100644
      pub(crate) history: TranscriptHistoryState,
      highlight: Option<usize>,
      saved_position: Option<Position>,
-@@ -167,6 +168,7 @@ impl Default for TranscriptView {
+@@ -183,6 +184,7 @@ impl Default for TranscriptView {
              search: Search::default(),
              detailed: false,
              mode: HistoryRenderMode::Rich,
@@ -388,7 +388,7 @@ index 7deb51df66..f511851f4e 100644
              history: TranscriptHistoryState::Idle,
              highlight: None,
              saved_position: None,
-@@ -617,6 +619,18 @@ impl TranscriptView {
+@@ -689,6 +691,18 @@ impl TranscriptView {
          self.mode = mode;
      }
  
@@ -405,13 +405,13 @@ index 7deb51df66..f511851f4e 100644
 +    }
 +
      pub(crate) fn has_active_interaction(&self) -> bool {
-         self.select_mode.is_some()
+         self.is_select_mode()
              || self.selection.is_some()
 diff --git a/codex-rs/tui/src/transcript_view/layout.rs b/codex-rs/tui/src/transcript_view/layout.rs
-index 4966c4cda1..0e5e150987 100644
+index 51ef0b2096..7c779d7a06 100644
 --- a/codex-rs/tui/src/transcript_view/layout.rs
 +++ b/codex-rs/tui/src/transcript_view/layout.rs
-@@ -65,7 +65,9 @@ fn cell_content_layout(
+@@ -68,7 +68,9 @@ fn cell_content_layout(
      presentation: CellPresentation,
      shortcut: Option<ShortcutHint>,
  ) -> TextLayout {
@@ -422,15 +422,15 @@ index 4966c4cda1..0e5e150987 100644
          activity_layout(
              ActivityTranscriptLines {
                  activity: if presentation.expanded {
-@@ -144,6 +146,7 @@ pub(super) struct CellPresentation {
-     turn_tip_space: bool,
+@@ -155,6 +157,7 @@ pub(super) struct CellPresentation {
      expanded: bool,
+     bidi_layout: bool,
      disclosure: bool,
 +    expanded_patch_diff: bool,
      detailed: bool,
      image_protocol: Option<crate::pets::ImageProtocol>,
  }
-@@ -156,7 +159,14 @@ impl TranscriptView {
+@@ -167,7 +170,14 @@ impl TranscriptView {
          mode: HistoryRenderMode,
      ) -> CellPresentation {
          let ids = cell.activity_ids();
@@ -446,7 +446,7 @@ index 4966c4cda1..0e5e150987 100644
          let manually_expanded = self.disclosure.is_expanded(&ids);
          let reveal_image = ids.is_empty() || manually_expanded || self.detailed;
          if manually_expanded {
-@@ -169,6 +179,7 @@ impl TranscriptView {
+@@ -181,6 +191,7 @@ impl TranscriptView {
              turn_tip_space: false,
              expanded: disclosure && (full_content || manually_expanded),
              disclosure,
@@ -455,10 +455,10 @@ index 4966c4cda1..0e5e150987 100644
              image_protocol: self
                  .image_protocol
 diff --git a/codex-rs/tui/src/transcript_view/layout_tests.rs b/codex-rs/tui/src/transcript_view/layout_tests.rs
-index 6f9f0d4e7d..d84e8afc7b 100644
+index 655009d84f..fdc610edb3 100644
 --- a/codex-rs/tui/src/transcript_view/layout_tests.rs
 +++ b/codex-rs/tui/src/transcript_view/layout_tests.rs
-@@ -52,6 +52,7 @@ fn layouts_refresh_for_width_animation_and_mutable_frames() {
+@@ -53,6 +53,7 @@ fn layouts_refresh_for_width_animation_and_mutable_frames() {
                      turn_tip_space: false,
                      expanded: false,
                      disclosure: false,
@@ -466,7 +466,7 @@ index 6f9f0d4e7d..d84e8afc7b 100644
                      detailed: false,
                      image_protocol: None,
                  },
-@@ -111,6 +112,7 @@ fn recent_entries_are_reused_and_old_entries_are_evicted() {
+@@ -125,6 +126,7 @@ fn recent_entries_are_reused_and_old_entries_are_evicted() {
                  turn_tip_space: false,
                  expanded: false,
                  disclosure: false,
@@ -474,7 +474,7 @@ index 6f9f0d4e7d..d84e8afc7b 100644
                  detailed: false,
                  image_protocol: None,
              },
-@@ -134,6 +136,7 @@ fn recent_entries_are_reused_and_old_entries_are_evicted() {
+@@ -150,6 +152,7 @@ fn recent_entries_are_reused_and_old_entries_are_evicted() {
                  turn_tip_space: false,
                  expanded: false,
                  disclosure: false,

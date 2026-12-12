@@ -1,6 +1,6 @@
 # Collapsed tool activity
 
-- Applies to: upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`.
+- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`.
 - Prerequisites: [base-configuration/codex-unleashed-configuration.patch](../base-configuration/codex-unleashed-configuration.patch), then [issue-47390/expanded-diff-previews.patch](../issue-47390/expanded-diff-previews.patch).
 
 ## Intent
@@ -121,3 +121,9 @@ the declared base with its documented prerequisites applied.
 
 This is a downstream presentation feature. The patch uses upstream's
 full-screen transcript and tool-disclosure controls.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `collapsed-tool-activity.patch`: RED PROVEN (compile level: the new tests do not compile without the production change). The new tests fail to compile without the production change and pass 13/13 with it (run 48495639620).

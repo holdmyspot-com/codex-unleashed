@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
-Date: Wed, 2 Dec 2026 12:45:04 -0500
+Date: Wed, 9 Dec 2026 14:43:44 -0500
 Subject: [PATCH] Give the TUI PTY tests ten minutes for a session to become
  ready
 
@@ -8,48 +8,46 @@ The PTY tests in tui-all-test wait for screen text that appears only once
 the session is ready, such as the model name in the header or the slash
 command popup, and fail after 30 seconds. When tui-all-test ran next to the
 tui-unit-tests shards on a 4-CPU Intel macOS runner, up to 13 of its tests
-stayed on the welcome screen for those 30 seconds, and the mode-picker test
-has needed 46 seconds to show its thread ID on a loaded ARM64 runner.
+stayed on the welcome screen for those 30 seconds.
 
 Each wait still returns as soon as its text appears; its bound is now 600
 seconds, over three times the slowest passing readiness time seen (182 s
 across 580 waits on loaded Intel runners), and only stops a session that
-never becomes ready. The mode-picker thread wait and
-the reconnect test's per-step waits use the same bound, and the TUI
-integration tests get Bazel's eternal timeout so the suite is not stopped while
-a slow session starts.
+never becomes ready. The reconnect test's per-step waits use the same
+bound, and the TUI integration tests get Bazel's eternal timeout so the
+suite is not stopped while a slow session starts.
 
-The gateway test also pasted the API key again every 250 ms until the screen
-showed it, because startup drops input that arrives early. On a loaded runner
-the redraw took longer than that, so the key was typed several times and the
-gateway received a corrupted bearer token. Once the key is displayed the test
-now knows the field accepts input, so it deletes every pasted copy, waits for
-the empty field and pastes the key once. The save wait gets its own bound
-instead of the time left over from the paste wait.
+The gateway test also pasted the API key again every 250 ms until the
+screen showed it, because startup drops input that arrives after its first
+draw and before it drains the terminal. On a loaded runner the redraw took
+longer than that, so the key was typed several times and the gateway
+received a corrupted bearer token. The test now sends Enter on the empty
+field until the field shows its empty-key error, which proves it accepts
+input and changes nothing when repeated, then pastes the key once and waits
+for it. The save wait gets its own bound.
 ---
  codex-rs/tui/BUILD.bazel                      |  3 +++
  codex-rs/tui/tests/suite/focus_palette.rs     |  8 ++++++--
- codex-rs/tui/tests/suite/provider_defaults.rs | 19 ++++++++++++++++---
+ codex-rs/tui/tests/suite/provider_defaults.rs | 17 ++++++++++++-----
  codex-rs/tui/tests/suite/reconnect.rs         |  3 ++-
- .../tui/tests/suite/tui_mode_picker_tests.rs  |  2 +-
- 5 files changed, 28 insertions(+), 7 deletions(-)
+ 4 files changed, 23 insertions(+), 8 deletions(-)
 
 diff --git a/codex-rs/tui/BUILD.bazel b/codex-rs/tui/BUILD.bazel
-index d061d83345..f47f2740f1 100644
+index 5729ce5..abf4374 100644
 --- a/codex-rs/tui/BUILD.bazel
 +++ b/codex-rs/tui/BUILD.bazel
-@@ -12,6 +12,9 @@ codex_rust_crate(
+@@ -14,6 +14,9 @@ codex_rust_crate(
          "//codex-rs/rmcp-client:test_stdio_server",
      ],
      integration_compile_data_extra = ["src/test_backend.rs"],
 +    # The PTY tests wait up to ten minutes for a session on a loaded runner and the passing suite
 +    # took up to eleven there, so it gets the one-hour timeout, not the default five minutes.
 +    integration_test_timeout = "eternal",
+     linux_python_tests = ["tui-all-test"],
      rustc_flags_extra = MACOS_WEBRTC_RUSTC_LINK_FLAGS,
      test_data_extra = glob([
-         "src/**/*.rs",
 diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
-index 173424cf0a..946fa6393f 100644
+index d1074a8..1a90801 100644
 --- a/codex-rs/tui/tests/suite/focus_palette.rs
 +++ b/codex-rs/tui/tests/suite/focus_palette.rs
 @@ -17,8 +17,12 @@ use anyhow::ensure;
@@ -68,7 +66,7 @@ index 173424cf0a..946fa6393f 100644
  const FOCUS_PROBE_INPUT: &str = "focus-palette-24527";
  
 diff --git a/codex-rs/tui/tests/suite/provider_defaults.rs b/codex-rs/tui/tests/suite/provider_defaults.rs
-index c6bdd34d0c..56a9e3e055 100644
+index 92c4eea..56fd591 100644
 --- a/codex-rs/tui/tests/suite/provider_defaults.rs
 +++ b/codex-rs/tui/tests/suite/provider_defaults.rs
 @@ -1,6 +1,7 @@
@@ -79,40 +77,36 @@ index c6bdd34d0c..56a9e3e055 100644
  use super::focus_palette::write_test_config_with_bundled_models;
  use anyhow::Context;
  use anyhow::Result;
-@@ -181,16 +182,28 @@ requires_openai_auth = true
+@@ -180,16 +181,22 @@ requires_openai_auth = true
      terminal.wait_for_screen("Office gateway")?;
      terminal.write_input(b"\x1b[H\r")?;
      terminal.wait_for_screen("Paste or type your API key")?;
 -    let deadline = std::time::Instant::now() + Duration::from_secs(/*secs*/ 30);
 -    while !terminal.screen_contains("focus-palette-test") {
-+    // Startup drops input that arrives before it finishes, so the paste is repeated until the key
-+    // is displayed. A repeat can be written before the redraw of the first paste, which would type
-+    // the key twice, so once the field is known to accept input it is emptied and filled once.
-+    let key = "focus-palette-test";
-+    let paste = format!("\x1b[200~{key}\x1b[201~");
++    // Startup drains input after its first draw and drops a paste that arrives before it ends.
++    // Enter on the empty field shows an error once the field accepts input, and repeating it
++    // changes nothing, so send it until the error shows, then paste the key once.
 +    let deadline = std::time::Instant::now() + STARTUP_TIMEOUT;
-+    let mut pastes = 0;
-+    while !terminal.screen_contains(key) {
++    while !terminal.screen_contains("API key cannot be empty") {
          ensure!(
              std::time::Instant::now() < deadline,
-             "API key input was not displayed: {}",
+-            "API key input was not displayed: {}",
++            "API key field did not accept input: {}",
              terminal.screen_contents()
          );
 -        terminal.write_input(b"\x1b[200~focus-palette-test\x1b[201~")?;
-+        terminal.write_input(paste.as_bytes())?;
-+        pastes += 1;
-         terminal.read_output(Duration::from_millis(/*millis*/ 250))?;
+-        terminal.read_output(Duration::from_millis(/*millis*/ 250))?;
++        terminal.write_input(b"\r")?;
++        terminal.read_output(Duration::from_millis(/*millis*/ 50))?;
      }
-+    terminal.write_input(&vec![0x7f; pastes * key.len()])?;
-+    terminal.wait_for_screen("│Paste or type your API key")?;
-+    terminal.write_input(paste.as_bytes())?;
-+    terminal.wait_for_screen(key)?;
++    terminal.write_input(b"\x1b[200~focus-palette-test\x1b[201~")?;
++    terminal.wait_for_screen("focus-palette-test")?;
 +    let deadline = std::time::Instant::now() + STARTUP_TIMEOUT;
      while !auth.is_file() && terminal.screen_contains("Paste or type your API key") {
          ensure!(
              std::time::Instant::now() < deadline,
 diff --git a/codex-rs/tui/tests/suite/reconnect.rs b/codex-rs/tui/tests/suite/reconnect.rs
-index 920689c224..e2904c855e 100644
+index 920689c..e2904c8 100644
 --- a/codex-rs/tui/tests/suite/reconnect.rs
 +++ b/codex-rs/tui/tests/suite/reconnect.rs
 @@ -1,6 +1,7 @@
@@ -132,19 +126,6 @@ index 920689c224..e2904c855e 100644
          while !terminal.screen_contains(expected) && Instant::now() < deadline {
              terminal.read_output(Duration::from_millis(/*millis*/ 20))?;
          }
-diff --git a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs b/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
-index 94075b7327..88945a613d 100644
---- a/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
-+++ b/codex-rs/tui/tests/suite/tui_mode_picker_tests.rs
-@@ -20,7 +20,7 @@ fn tui_mode_picker_applies_only_after_restart() -> Result<()> {
-         let mut terminal = PtyCodex::start(&root, home, &[])?;
-         terminal.wait_for_startup()?;
-         // The header precedes session setup; wait for the thread ID before sending commands.
--        let deadline = Instant::now() + Duration::from_secs(/*secs*/ 60);
-+        let deadline = Instant::now() + STARTUP_TIMEOUT;
-         loop {
-             terminal.read_output(Duration::from_millis(/*millis*/ 50))?;
-             terminal.answer_startup_queries()?;
 -- 
 2.43.0
 

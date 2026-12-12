@@ -6,31 +6,31 @@ Subject: [PATCH] Preserve mailbox work across interrupted task starts
 Interrupting or replacing an automatic parent turn before its task registers no longer drops mail the turn had taken. Unobserved child results and unrelated input return to the session queue, and an interrupt keeps background results from waking the parent again.
 ---
  codex-rs/core/src/agent_communication.rs      |   5 +
- codex-rs/core/src/codex_thread.rs             |   1 +
  codex-rs/core/src/session/handlers.rs         |   4 +-
- codex-rs/core/src/session/input_queue.rs      | 142 ++++++++--
+ codex-rs/core/src/session/inject.rs           |   1 +
+ codex-rs/core/src/session/input_queue.rs      | 148 +++++++++--
  .../src/session/mailbox_retention_tests.rs    |  65 +++++
  .../core/src/session/sampling_interrupt.rs    |   6 +-
  codex-rs/core/src/session/turn_input.rs       |   3 +
  codex-rs/core/src/state/turn.rs               |   3 +
- codex-rs/core/src/tasks/mailbox_wake_tests.rs | 244 ++++++++++++++++++
- codex-rs/core/src/tasks/mod.rs                | 114 ++++++--
+ codex-rs/core/src/tasks/mailbox_wake_tests.rs | 248 ++++++++++++++++++
+ codex-rs/core/src/tasks/mod.rs                | 115 ++++++--
  codex-rs/core/src/tasks/mod_tests.rs          |   3 +
  codex-rs/protocol/src/lib.rs                  |   2 +
  codex-rs/protocol/src/mailbox_wake.rs         |  19 ++
  codex-rs/protocol/src/mailbox_wake_tests.rs   |  45 ++++
  codex-rs/protocol/src/protocol.rs             |   9 +
- 15 files changed, 617 insertions(+), 48 deletions(-)
+ 15 files changed, 629 insertions(+), 47 deletions(-)
  create mode 100644 codex-rs/core/src/session/mailbox_retention_tests.rs
  create mode 100644 codex-rs/core/src/tasks/mailbox_wake_tests.rs
  create mode 100644 codex-rs/protocol/src/mailbox_wake.rs
  create mode 100644 codex-rs/protocol/src/mailbox_wake_tests.rs
 
 diff --git a/codex-rs/core/src/agent_communication.rs b/codex-rs/core/src/agent_communication.rs
-index ebcd23cfe5..083ae7072f 100644
+index 2bcbdb88ad..d927fdc539 100644
 --- a/codex-rs/core/src/agent_communication.rs
 +++ b/codex-rs/core/src/agent_communication.rs
-@@ -153,6 +153,11 @@ impl PendingAgentMessage {
+@@ -169,6 +169,11 @@ impl PendingAgentMessage {
      pub(crate) fn consumed(&self, recipient: ThreadId) -> Option<ResultWrite> {
          self.delivery.as_ref()?.consumed(recipient)
      }
@@ -42,24 +42,12 @@ index ebcd23cfe5..083ae7072f 100644
  }
  
  /// Only a confirmed append releases a terminal result. Dropping this receipt
-diff --git a/codex-rs/core/src/codex_thread.rs b/codex-rs/core/src/codex_thread.rs
-index 4b8e0b3c31..e7fbddeab8 100644
---- a/codex-rs/core/src/codex_thread.rs
-+++ b/codex-rs/core/src/codex_thread.rs
-@@ -1176,6 +1176,7 @@ impl CodexThread {
-                         internal_chat_message_metadata_passthrough:
-                             internal_chat_message_metadata_passthrough.clone(),
-                         trigger_turn: false,
-+                        wake_policy: codex_protocol::MailboxWakePolicy::Always,
-                     })
-                 })
-                 .collect::<Option<Vec<_>>>()
 diff --git a/codex-rs/core/src/session/handlers.rs b/codex-rs/core/src/session/handlers.rs
-index 4487e071ac..114b8bddea 100644
+index 7ddcba6dce..f4ba692130 100644
 --- a/codex-rs/core/src/session/handlers.rs
 +++ b/codex-rs/core/src/session/handlers.rs
-@@ -62,7 +62,9 @@ use tracing::info;
- use tracing::warn;
+@@ -162,7 +162,9 @@ impl PendingDeclines {
+ }
  
  pub async fn interrupt(sess: &Arc<Session>) {
 -    sess.interrupt_task(sess.active_turn.lock().await).await;
@@ -69,12 +57,24 @@ index 4487e071ac..114b8bddea 100644
  }
  
  pub async fn clean_background_terminals(sess: &Arc<Session>) {
+diff --git a/codex-rs/core/src/session/inject.rs b/codex-rs/core/src/session/inject.rs
+index 3ca95f3a1f..3cf5ae8e91 100644
+--- a/codex-rs/core/src/session/inject.rs
++++ b/codex-rs/core/src/session/inject.rs
+@@ -50,6 +50,7 @@ pub(crate) fn plaintext_agent_messages<'a>(
+                 internal_chat_message_metadata_passthrough:
+                     internal_chat_message_metadata_passthrough.clone(),
+                 trigger_turn: false,
++                wake_policy: codex_protocol::MailboxWakePolicy::Always,
+             })
+         })
+         .collect()
 diff --git a/codex-rs/core/src/session/input_queue.rs b/codex-rs/core/src/session/input_queue.rs
-index 3e76288c90..a1c1c11dbe 100644
+index bf7d16ff9d..8033bcf5f6 100644
 --- a/codex-rs/core/src/session/input_queue.rs
 +++ b/codex-rs/core/src/session/input_queue.rs
-@@ -144,6 +144,11 @@ pub(crate) struct PendingMailboxCommunication {
-     _diagnostics_guard: GaugeGuard,
+@@ -185,6 +185,11 @@ impl PendingMailboxCommunication {
+     }
  }
  
 +enum PendingInputDisposition {
@@ -85,20 +85,25 @@ index 3e76288c90..a1c1c11dbe 100644
  impl InputQueue {
      pub(crate) fn new() -> Self {
          let (activity_tx, _) = watch::channel(InputQueueActivity::Mailbox);
-@@ -272,6 +277,27 @@ impl InputQueue {
+@@ -349,6 +354,32 @@ impl InputQueue {
          pending.drain(..).collect()
      }
  
++    /// Cancels the wakes that an interrupt must not honor and returns whether the
++    /// pending work may still start a turn. Work that holds no interruptible wake,
++    /// such as recorded mail outside this queue, is never cancelled.
 +    pub(crate) async fn suppress_interrupted_wakeups(&self) -> bool {
 +        let mut mails = self.mailbox_pending_mails.lock().await;
++        let mut suppressed = false;
 +        for mail in mails.iter_mut() {
 +            if mail.communication.wake_policy
 +                == codex_protocol::MailboxWakePolicy::UnlessInterrupted
 +            {
 +                mail.communication.clear_trigger_turn();
++                suppressed = true;
 +            }
 +        }
-+        mails.iter().any(|mail| mail.communication.trigger_turn)
++        !suppressed || mails.iter().any(|mail| mail.communication.trigger_turn)
 +    }
 +
 +    /// Returns whether queued mail holds a wake that an interrupt must cancel.
@@ -113,7 +118,7 @@ index 3e76288c90..a1c1c11dbe 100644
      pub(crate) async fn pending_wake_options(&self) -> Option<TurnStartOptions> {
          let mut mails = self.mailbox_pending_mails.lock().await;
          self.read_mailbox(&mut mails);
-@@ -361,36 +387,86 @@ impl InputQueue {
+@@ -441,35 +472,88 @@ impl InputQueue {
          })))
      }
  
@@ -150,7 +155,7 @@ index 3e76288c90..a1c1c11dbe 100644
 -        let results: Vec<_> = pending_input
 -            .items
 -            .into_iter()
--            .filter_map(|input| match input {
+-            .filter_map(|entry| match entry.input {
 -                TurnInput::InterAgentCommunication(message) if message.is_terminal_result() => {
 -                    Some(message)
 +        let (results, start_options, _discarded) = {
@@ -164,8 +169,8 @@ index 3e76288c90..a1c1c11dbe 100644
 +            }
 +            let mut results = Vec::new();
 +            let mut discarded = Vec::new();
-+            for input in pending.items {
-+                match input {
++            for entry in pending.items {
++                match entry.input {
 +                    // A terminal result still in the queue has no writer yet. Keep it available
 +                    // to the next turn or to the source writer during a graceful drain.
 +                    TurnInput::InterAgentCommunication(mut communication)
@@ -182,7 +187,10 @@ index 3e76288c90..a1c1c11dbe 100644
 +                        results.push(communication);
 +                    }
 +                    input if matches!(disposition, PendingInputDisposition::Preserve) => {
-+                        turn_state.pending_input.items.push(input);
++                        turn_state.pending_input.items.push(InputQueueEntry {
++                            input,
++                            additional_context: entry.additional_context,
++                        });
 +                    }
 +                    input => discarded.push(input),
                  }
@@ -192,11 +200,10 @@ index 3e76288c90..a1c1c11dbe 100644
 -        if !results.is_empty() {
 -            let mut pending = self.mailbox_pending_mails.lock().await;
 -            for communication in results.into_iter().rev() {
--                pending.push_front(PendingMailboxCommunication {
+-                pending.push_front(PendingMailboxCommunication::new(
 -                    communication,
--                    start_options: TurnStartOptions::default(),
--                    _diagnostics_guard: PENDING_MAILBOX_MESSAGES.track(),
--                });
+-                    TurnStartOptions::default(),
+-                ));
              }
 +            let start_options = if matches!(disposition, PendingInputDisposition::Preserve) {
 +                turn_state
@@ -214,26 +221,25 @@ index 3e76288c90..a1c1c11dbe 100644
 +        // Retained mail was taken from the front of the queue, so it precedes later arrivals.
 +        let mut pending = self.mailbox_pending_mails.lock().await;
 +        for communication in results.into_iter().rev() {
-+            pending.push_front(PendingMailboxCommunication {
++            pending.push_front(PendingMailboxCommunication::new(
 +                communication,
-+                start_options: start_options.clone(),
-+                _diagnostics_guard: PENDING_MAILBOX_MESSAGES.track(),
-+            });
++                start_options.clone(),
++            ));
 +        }
 +        drop(pending);
 +        self.activity_tx.send_replace(InputQueueActivity::Mailbox);
      }
  
      pub(crate) async fn defer_mailbox_delivery_to_next_turn(
-@@ -551,6 +627,18 @@ impl TurnInputQueue {
+@@ -629,6 +713,18 @@ impl TurnInputQueue {
          self.items.is_empty()
      }
  
 +    /// Returns whether this input holds mail whose wake an interrupt must cancel.
 +    pub(crate) fn has_interruptible_wake(&self) -> bool {
-+        self.items.iter().any(|input| {
++        self.items.iter().any(|entry| {
 +            matches!(
-+                input,
++                &entry.input,
 +                TurnInput::InterAgentCommunication(communication)
 +                    if communication.wake_policy
 +                        == codex_protocol::MailboxWakePolicy::UnlessInterrupted
@@ -244,7 +250,7 @@ index 3e76288c90..a1c1c11dbe 100644
      fn pending_activity(&self) -> Option<InputQueueActivity> {
          if self.notified_activity == Some(InputQueueActivity::Steer) {
              return self.notified_activity;
-@@ -564,6 +652,10 @@ impl TurnInputQueue {
+@@ -642,6 +738,10 @@ impl TurnInputQueue {
      }
  }
  
@@ -257,7 +263,7 @@ index 3e76288c90..a1c1c11dbe 100644
      use super::*;
 diff --git a/codex-rs/core/src/session/mailbox_retention_tests.rs b/codex-rs/core/src/session/mailbox_retention_tests.rs
 new file mode 100644
-index 0000000000..096906366e
+index 0000000000..c14960ffe1
 --- /dev/null
 +++ b/codex-rs/core/src/session/mailbox_retention_tests.rs
 @@ -0,0 +1,65 @@
@@ -313,7 +319,7 @@ index 0000000000..096906366e
 +        .await
 +        .pending_input
 +        .items
-+        .push(TurnInput::InterAgentCommunication(mail.clone().into()));
++        .push(TurnInput::InterAgentCommunication(mail.clone().into()).into());
 +
 +    queue.clear_pending(&active).await;
 +    let (retained, _) = queue.drain_mailbox_input_items().await;
@@ -327,7 +333,7 @@ index 0000000000..096906366e
 +    assert!(queue.drain_mailbox_input_items().await.0.is_empty());
 +}
 diff --git a/codex-rs/core/src/session/sampling_interrupt.rs b/codex-rs/core/src/session/sampling_interrupt.rs
-index 261edaabb4..f54333c850 100644
+index 199f6bb699..5032884e1a 100644
 --- a/codex-rs/core/src/session/sampling_interrupt.rs
 +++ b/codex-rs/core/src/session/sampling_interrupt.rs
 @@ -75,6 +75,10 @@ impl SamplingInterrupt {
@@ -338,10 +344,10 @@ index 261edaabb4..f54333c850 100644
 +        clippy::await_holding_invalid_type,
 +        reason = "the admission guard moves into the abort, which records the cause before releasing it"
 +    )]
-     pub(super) async fn request(session: &Arc<Session>) {
-         let action = {
-             let active = session.active_turn.lock().await;
-@@ -98,7 +102,7 @@ impl SamplingInterrupt {
+     pub(super) async fn request(
+         session: &Arc<Session>,
+         slot_reply: Option<tokio::sync::oneshot::Sender<Arc<super::worker_stop::WorkerSlots>>>,
+@@ -104,7 +108,7 @@ impl SamplingInterrupt {
                  )
              } else {
                  // Claim the hard abort under the same lock that admits a sampling attempt.
@@ -351,34 +357,34 @@ index 261edaabb4..f54333c850 100644
          };
          match action {
 diff --git a/codex-rs/core/src/session/turn_input.rs b/codex-rs/core/src/session/turn_input.rs
-index ab79e36053..1c5d2cab39 100644
+index e342ce344a..1ab98300b9 100644
 --- a/codex-rs/core/src/session/turn_input.rs
 +++ b/codex-rs/core/src/session/turn_input.rs
-@@ -897,6 +897,9 @@ impl Session {
+@@ -927,6 +927,9 @@ impl Session {
          if active_turn.is_some() || self.turn_starts_closed() {
              return None;
          }
 +        if self.is_interrupted() && !self.input_queue.suppress_interrupted_wakeups().await {
 +            return None;
 +        }
-         let has_trigger_turn = self.input_queue.has_trigger_turn_mailbox_items().await;
-         if !has_trigger_turn
-             && !self.has_outstanding_durable_sleep()
+         if !self.input_queue.has_pending_mailbox_items().await {
+             let mut state = self.state.lock().await;
+             // An intervening turn may already have sampled the durable injection.
 diff --git a/codex-rs/core/src/state/turn.rs b/codex-rs/core/src/state/turn.rs
-index dc7d916b25..e4e92d9042 100644
+index 7bc06b2a21..66823d82d4 100644
 --- a/codex-rs/core/src/state/turn.rs
 +++ b/codex-rs/core/src/state/turn.rs
 @@ -13,6 +13,7 @@ use tokio_util::task::task_tracker::TaskTrackerToken;
  
  use codex_diagnostics::GaugeGuard;
- use codex_protocol::dynamic_tools::DynamicToolResponse;
+ use codex_protocol::dynamic_tools::DynamicToolCallResult;
 +use codex_protocol::protocol::TurnAbortReason;
  use codex_protocol::request_permissions::RequestPermissionProfile;
  use codex_protocol::request_permissions::RequestPermissionsResponse;
- use codex_protocol::request_user_input::RequestUserInputResponse;
-@@ -113,6 +114,8 @@ pub(crate) struct TurnState {
+ use codex_rmcp_client::ElicitationResponse;
+@@ -131,6 +132,8 @@ pub(crate) struct TurnState {
      pending_elicitations: HashMap<(String, RequestId), oneshot::Sender<ElicitationResponse>>,
-     pending_dynamic_tools: HashMap<String, oneshot::Sender<DynamicToolResponse>>,
+     pending_dynamic_tools: HashMap<String, oneshot::Sender<DynamicToolCallResult>>,
      pub(crate) pending_input: TurnInputQueue,
 +    pub(crate) task_start_abort_reason: Option<TurnAbortReason>,
 +    pub(crate) reserved_mailbox_start_options: Option<codex_protocol::turn_input::TurnStartOptions>,
@@ -387,10 +393,11 @@ index dc7d916b25..e4e92d9042 100644
      pub(crate) has_memory_citation: bool,
 diff --git a/codex-rs/core/src/tasks/mailbox_wake_tests.rs b/codex-rs/core/src/tasks/mailbox_wake_tests.rs
 new file mode 100644
-index 0000000000..9ec4165a2a
+index 0000000000..05cb070577
 --- /dev/null
 +++ b/codex-rs/core/src/tasks/mailbox_wake_tests.rs
-@@ -0,0 +1,244 @@
+@@ -0,0 +1,248 @@
++use crate::session::InputQueueEntry;
 +use crate::session::TurnInput;
 +use crate::session::tests::make_session_and_context_with_auth_and_config_and_rx;
 +use codex_extension_api::ExtensionRegistryBuilder;
@@ -460,7 +467,10 @@ index 0000000000..9ec4165a2a
 +            .input_queue
 +            .take_pending_input_for_turn_state(turn_state.as_ref())
 +            .await,
-+        vec![pending.clone(), pending]
++        vec![
++            InputQueueEntry::from(pending.clone()),
++            InputQueueEntry::from(pending)
++        ]
 +    );
 +    let (results, _) = session.input_queue.drain_mailbox_input_items().await;
 +    let [TurnInput::InterAgentCommunication(result)] = results.as_slice() else {
@@ -636,10 +646,18 @@ index 0000000000..9ec4165a2a
 +    );
 +}
 diff --git a/codex-rs/core/src/tasks/mod.rs b/codex-rs/core/src/tasks/mod.rs
-index 70348c858c..9cd5218519 100644
+index bf5b44e41e..bd6c2b4622 100644
 --- a/codex-rs/core/src/tasks/mod.rs
 +++ b/codex-rs/core/src/tasks/mod.rs
-@@ -309,16 +309,34 @@ impl Session {
+@@ -44,6 +44,7 @@ use crate::session::turn_context::TurnContext;
+ use crate::state::ActiveTurn;
+ use crate::state::RunningTask;
+ use crate::state::TaskKind;
++use crate::state::TurnState;
+ use crate::turn_diff_tracker::TurnDiffTracker;
+ use crate::turn_milestones::TurnMilestoneWatches;
+ use codex_analytics::IncompleteReason;
+@@ -309,16 +310,34 @@ impl Session {
          self.start_task(turn_context, input, task).await
      }
  
@@ -673,10 +691,10 @@ index 70348c858c..9cd5218519 100644
 +                    .is_some_and(|turn| Arc::ptr_eq(&turn.turn_state, expected))
 +            })
 +        };
-         // Replace the cache; in-flight acquisitions retain their previous Arc.
-         self.services
-             .thread_extension_data
-@@ -365,6 +383,15 @@ impl Session {
+         self.activate_plugin_selection(&turn_context).await;
+         // Inherited or recovered roots are applied before task start. Otherwise this
+         // task owns its turn, including background work. Later mail cannot change it.
+@@ -353,6 +372,15 @@ impl Session {
                      reason: NotSubmittedReason::ServerDraining,
                  };
              }
@@ -690,9 +708,9 @@ index 70348c858c..9cd5218519 100644
 +                };
 +            }
              let turn = active.get_or_insert_with(ActiveTurn::default);
-             debug_assert!(turn.task.is_none());
-             turn.turn_id = Some(turn_context.sub_id.clone());
-@@ -400,6 +427,9 @@ impl Session {
+             if turn.turn_id.is_some() || turn.task.is_some() || turn.finishing.is_some() {
+                 return TurnInputSubmission::NotSubmitted {
+@@ -393,6 +421,9 @@ impl Session {
              .as_mut()
              .filter(|turn| Arc::ptr_eq(&turn.turn_state, &turn_state))
          else {
@@ -702,7 +720,7 @@ index 70348c858c..9cd5218519 100644
              return TurnInputSubmission::NotSubmitted {
                  reason: NotSubmittedReason::Superseded,
              };
-@@ -623,6 +653,8 @@ impl Session {
+@@ -617,6 +648,8 @@ impl Session {
          let wake_options = self.input_queue.pending_wake_options().await;
          let triggered = wake_options.is_some();
          let start_options = wake_options.unwrap_or(previous_options);
@@ -711,7 +729,7 @@ index 70348c858c..9cd5218519 100644
          let options = NewTurnContextOptions {
              direct_only_tool_namespaces: start_options.direct_only_tool_namespaces,
              final_output_json_schema: start_options.final_output_json_schema,
-@@ -661,28 +693,42 @@ impl Session {
+@@ -652,28 +685,42 @@ impl Session {
              );
          self.maybe_emit_model_warnings_for_turn(turn_context.as_ref())
              .await;
@@ -767,7 +785,7 @@ index 70348c858c..9cd5218519 100644
          let session = Arc::clone(self);
          async move {
              let had_active_turn = turn.is_some();
-@@ -696,7 +742,9 @@ impl Session {
+@@ -687,7 +734,9 @@ impl Session {
      }
  
      pub async fn abort_all_tasks(self: &Arc<Self>, reason: TurnAbortReason) {
@@ -778,7 +796,7 @@ index 70348c858c..9cd5218519 100644
          self.abort_taken_tasks(active, reason).await;
      }
  
-@@ -721,6 +769,10 @@ impl Session {
+@@ -713,6 +762,10 @@ impl Session {
              }
              if aborted_turn {
                  active_turn_to_clear = Some(active_turn);
@@ -789,7 +807,7 @@ index 70348c858c..9cd5218519 100644
              }
          }
  
-@@ -729,6 +781,9 @@ impl Session {
+@@ -721,6 +774,9 @@ impl Session {
              // in-flight approval wait can surface as a model-visible rejection before TurnAborted.
              self.input_queue.clear_pending(&active_turn).await;
          }
@@ -799,7 +817,7 @@ index 70348c858c..9cd5218519 100644
          if reason == TurnAbortReason::Interrupted && aborted_turn {
              self.maybe_start_turn_for_pending_work().await;
          }
-@@ -1141,21 +1196,38 @@ impl Session {
+@@ -1152,21 +1208,38 @@ impl Session {
          }
      }
  
@@ -844,10 +862,10 @@ index 70348c858c..9cd5218519 100644
          }
          active.take()
 diff --git a/codex-rs/core/src/tasks/mod_tests.rs b/codex-rs/core/src/tasks/mod_tests.rs
-index 0cd3a163bd..88608b61c8 100644
+index bfae5c87a7..1ddeeacc56 100644
 --- a/codex-rs/core/src/tasks/mod_tests.rs
 +++ b/codex-rs/core/src/tasks/mod_tests.rs
-@@ -838,3 +838,6 @@ async fn turn_critical_path_metrics_count_each_capture_once() {
+@@ -985,3 +985,6 @@ async fn turn_critical_path_metrics_count_each_capture_once() {
          }
      }
  }
@@ -855,21 +873,21 @@ index 0cd3a163bd..88608b61c8 100644
 +#[path = "mailbox_wake_tests.rs"]
 +mod mailbox_wake_tests;
 diff --git a/codex-rs/protocol/src/lib.rs b/codex-rs/protocol/src/lib.rs
-index c4d2f9c11c..18b999e458 100644
+index f35c46ae1e..1189fa9b9d 100644
 --- a/codex-rs/protocol/src/lib.rs
 +++ b/codex-rs/protocol/src/lib.rs
-@@ -4,6 +4,7 @@ pub mod auth;
+@@ -3,6 +3,7 @@ mod agent_path;
+ pub mod auth;
  mod budget_units;
  mod context_window_id;
- mod item_id_generator;
 +mod mailbox_wake;
  mod request_country;
  pub use request_country::InvalidRequestCountry;
  pub use request_country::RequestCountry;
-@@ -19,6 +20,7 @@ pub use context_window_id::ContextWindowId;
- pub use item_id_generator::ItemIdGenerator;
- #[cfg(test)]
- use item_id_generator::uuid_v7_item_id_generator_for_test;
+@@ -15,6 +16,7 @@ mod tool_name;
+ pub use agent_path::AgentPath;
+ pub use budget_units::BudgetUnitsSum;
+ pub use context_window_id::ContextWindowId;
 +pub use mailbox_wake::MailboxWakePolicy;
  pub use permission_profile_intersection::PermissionIntersectionError;
  pub use permission_profile_intersection::intersect_effective_permission_profiles;
@@ -951,10 +969,10 @@ index 0000000000..4f294a2d2c
 +    assert!(serde_json::from_value::<InterAgentCommunication>(value).is_err());
 +}
 diff --git a/codex-rs/protocol/src/protocol.rs b/codex-rs/protocol/src/protocol.rs
-index 2172f6389b..a5eb3ad02e 100644
+index 4255f93e05..92568b00d1 100644
 --- a/codex-rs/protocol/src/protocol.rs
 +++ b/codex-rs/protocol/src/protocol.rs
-@@ -1031,6 +1031,8 @@ pub struct InterAgentCommunication {
+@@ -997,6 +997,8 @@ pub struct InterAgentCommunication {
      #[ts(optional)]
      pub internal_chat_message_metadata_passthrough: Option<InternalChatMessageMetadataPassthrough>,
      pub trigger_turn: bool,
@@ -963,7 +981,7 @@ index 2172f6389b..a5eb3ad02e 100644
  }
  
  impl InterAgentCommunication {
-@@ -1050,6 +1052,7 @@ impl InterAgentCommunication {
+@@ -1016,6 +1018,7 @@ impl InterAgentCommunication {
              encrypted_content: None,
              internal_chat_message_metadata_passthrough: None,
              trigger_turn,
@@ -971,7 +989,7 @@ index 2172f6389b..a5eb3ad02e 100644
          }
      }
  
-@@ -1069,6 +1072,7 @@ impl InterAgentCommunication {
+@@ -1035,6 +1038,7 @@ impl InterAgentCommunication {
              encrypted_content: Some(encrypted_content),
              internal_chat_message_metadata_passthrough: None,
              trigger_turn,
@@ -979,7 +997,7 @@ index 2172f6389b..a5eb3ad02e 100644
          }
      }
  
-@@ -4980,6 +4984,10 @@ pub struct CollabResumeEndEvent {
+@@ -5004,6 +5008,10 @@ pub struct CollabResumeEndEvent {
  #[path = "conversation_start_params_tests.rs"]
  mod conversation_start_params_tests;
  
@@ -990,7 +1008,7 @@ index 2172f6389b..a5eb3ad02e 100644
  #[cfg(test)]
  mod tests {
      use super::*;
-@@ -5192,6 +5200,7 @@ mod tests {
+@@ -5216,6 +5224,7 @@ mod tests {
              encrypted_content: None,
              internal_chat_message_metadata_passthrough: None,
              trigger_turn: true,

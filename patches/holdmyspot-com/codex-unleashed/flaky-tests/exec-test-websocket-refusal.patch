@@ -1,118 +1,62 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
-Date: Mon, 7 Dec 2026 10:00:00 -0500
-Subject: [PATCH] Skip the WebSocket retries of every exec test process that
- talks to a mock server
+Date: Wed, 9 Dec 2026 08:00:00 -0500
+Subject: [PATCH] Send the cyber access program exec test straight to HTTP
+ instead of retrying WebSocket
 
-`codex-exec` `suite::cyber_access_program::cyber_access_program_is_selected_per_turn` runs four `codex-exec` processes against one wiremock server from `start_mock_server`, which answers the Responses WebSocket upgrade with 404. A 404 is a retryable `UnexpectedStatus`, so each process retried the upgrade five times (`DEFAULT_STREAM_MAX_RETRIES`) with the 200 ms doubling backoff of `async_utils::backoff` (200, 400, 800, 1600 and 3200 ms, about 6.2 seconds with jitter) before `try_switch_fallback_transport` selected HTTP. Those sleeps do not depend on the machine, so the test spent about 25 seconds asleep and went past nextest's 30-second period on macOS runners, where process starts are slower, and past the 60-second ceiling on both tries on an Intel runner. A 426 selects the HTTP fallback at once, as `start_sse_server` documents.
-
-`TestCodexExecBuilder::cmd_with_server` now mounts the 426 refusal on the server the first time it is given that server, through the new `responses::refuse_websocket_upgrade`, which `start_sse_server` also uses. Every exec test that starts a process against a mock server loses the same six seconds per process. The registration runs on its own thread with a current-thread runtime, because `cmd_with_server` is not async and callers may sit on a current-thread test runtime; wiremock's `register` takes only a Tokio lock. The test file is unchanged.
+cyber_access_program_is_selected_per_turn runs four `codex-exec` processes
+against a wiremock server from `start_mock_server`, which answers the
+Responses WebSocket upgrade with 404. A 404 is a retryable error, so each
+process retried the upgrade five times with the 200 ms doubling backoff of
+`async_utils::backoff` (about 6.2 seconds with jitter) before it fell back to
+HTTP. Those sleeps do not shrink on a fast machine, so the test spent about 25
+seconds asleep and went past nextest's 30-second period on macOS runners. The
+test now uses `start_sse_server`, which refuses the upgrade with 426 so that
+each process selects HTTP at once, as the daybreak tests do.
 ---
- codex-rs/core/tests/common/responses.rs       | 10 ++++-
- codex-rs/core/tests/common/test_codex_exec.rs | 38 +++++++++++++++++++
- 2 files changed, 46 insertions(+), 2 deletions(-)
+ .../tests/suite/cyber_access_program_tests.rs | 22 ++++++++++++++++++-
+ 1 file changed, 21 insertions(+), 1 deletion(-)
 
-diff --git a/codex-rs/core/tests/common/responses.rs b/codex-rs/core/tests/common/responses.rs
-index 6dac409..d7f31bc 100644
---- a/codex-rs/core/tests/common/responses.rs
-+++ b/codex-rs/core/tests/common/responses.rs
-@@ -1278,13 +1278,19 @@ pub async fn start_mock_server() -> MockServer {
- /// A 404 on WebSocket upgrade triggers retries; 426 selects the HTTP fallback immediately.
- pub async fn start_sse_server() -> MockServer {
-     let server = start_mock_server().await;
-+    refuse_websocket_upgrade(&server).await;
-+    server
-+}
-+
-+/// Answers the Responses WebSocket upgrade with 426 so a client that only needs HTTP/SSE selects
-+/// the HTTP fallback at once instead of retrying the upgrade with backoff after a 404.
-+pub async fn refuse_websocket_upgrade(server: &MockServer) {
-     Mock::given(method("GET"))
-         .and(path_regex(".*/responses$"))
-         .and(header("upgrade", "websocket"))
-         .respond_with(ResponseTemplate::new(426))
--        .mount(&server)
-+        .mount(server)
-         .await;
--    server
+diff --git a/codex-rs/exec/tests/suite/cyber_access_program_tests.rs b/codex-rs/exec/tests/suite/cyber_access_program_tests.rs
+index f942da8..b445818 100644
+--- a/codex-rs/exec/tests/suite/cyber_access_program_tests.rs
++++ b/codex-rs/exec/tests/suite/cyber_access_program_tests.rs
+@@ -16,7 +16,9 @@ async fn cyber_access_program_is_selected_per_turn() -> anyhow::Result<()> {
+         test.home_path().join("config.toml"),
+         "[features]\napi_key_cyber_access_programs = true\napi_key_model_discovery = true\n",
+     )?;
+-    let server = responses::start_mock_server().await;
++    // The test runs four `codex-exec` processes. Refusing the WebSocket upgrade with 426 sends each
++    // one straight to HTTP instead of retrying the upgrade, which took seconds per process.
++    let server = responses::start_sse_server().await;
+     let response_mock = responses::mount_sse_sequence(
+         &server,
+         (0..4)
+@@ -79,6 +81,24 @@ async fn cyber_access_program_is_selected_per_turn() -> anyhow::Result<()> {
+             None,
+         ]
+     );
++    // A refused upgrade (426) is not retried, so each of the four processes makes one attempt; a
++    // 404 is retried several times by every process.
++    let upgrade_attempts = server
++        .received_requests()
++        .await
++        .expect("the mock server records requests")
++        .iter()
++        .filter(|request| {
++            request
++                .headers
++                .get("upgrade")
++                .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"websocket"))
++        })
++        .count();
++    assert!(
++        upgrade_attempts <= 4,
++        "{upgrade_attempts} WebSocket upgrade attempts from 4 processes"
++    );
+     Ok(())
  }
  
- /// Starts a lightweight WebSocket server for `/v1/responses` tests.
-diff --git a/codex-rs/core/tests/common/test_codex_exec.rs b/codex-rs/core/tests/common/test_codex_exec.rs
-index fabd342..5ebf941 100644
---- a/codex-rs/core/tests/common/test_codex_exec.rs
-+++ b/codex-rs/core/tests/common/test_codex_exec.rs
-@@ -1,11 +1,16 @@
-+use crate::responses::refuse_websocket_upgrade;
- use codex_login::CODEX_API_KEY_ENV_VAR;
-+use std::collections::HashSet;
- use std::path::Path;
-+use std::sync::Mutex;
- use tempfile::TempDir;
- use wiremock::MockServer;
- 
- pub struct TestCodexExecBuilder {
-     home: TempDir,
-     cwd: TempDir,
-+    /// Base URIs of the servers that already refuse the Responses WebSocket upgrade.
-+    http_only_servers: Mutex<HashSet<String>>,
- }
- 
- impl TestCodexExecBuilder {
-@@ -22,7 +27,15 @@ impl TestCodexExecBuilder {
-             .env(CODEX_API_KEY_ENV_VAR, "dummy");
-         cmd
-     }
-+    /// Returns a command that sends its Responses requests to `server`.
-+    ///
-+    /// A `codex-exec` process tries the Responses WebSocket first. A 404 on the upgrade, which is
-+    /// what a bare `MockServer` answers, makes it retry five times with exponential backoff (200,
-+    /// 400, 800, 1600 and 3200 ms) before it falls back to HTTP, so every process spent about six
-+    /// seconds asleep. A 426 selects the HTTP fallback at once, so the server refuses the upgrade
-+    /// with 426 before the first command runs against it.
-     pub fn cmd_with_server(&self, server: &MockServer) -> assert_cmd::Command {
-+        self.refuse_websocket_upgrade_once(server);
-         let mut cmd = self.cmd();
-         let base = format!("{}/v1", server.uri());
-         cmd.arg("-c")
-@@ -30,6 +43,30 @@ impl TestCodexExecBuilder {
-         cmd
-     }
- 
-+    fn refuse_websocket_upgrade_once(&self, server: &MockServer) {
-+        let newly_added = self
-+            .http_only_servers
-+            .lock()
-+            .expect("lock the HTTP-only server set")
-+            .insert(server.uri());
-+        if !newly_added {
-+            return;
-+        }
-+        // The caller may be an async test on a current-thread runtime, so the registration runs
-+        // on its own thread. Registering only takes a Tokio lock, which any runtime can wait on.
-+        std::thread::scope(|scope| {
-+            scope
-+                .spawn(|| {
-+                    tokio::runtime::Builder::new_current_thread()
-+                        .build()
-+                        .expect("build the runtime that registers the WebSocket refusal")
-+                        .block_on(refuse_websocket_upgrade(server));
-+                })
-+                .join()
-+                .expect("register the WebSocket refusal");
-+        });
-+    }
-+
-     pub fn cwd_path(&self) -> &Path {
-         self.cwd.path()
-     }
-@@ -46,5 +83,6 @@ pub fn test_codex_exec() -> TestCodexExecBuilder {
-     TestCodexExecBuilder {
-         home: TempDir::new().expect("create temp home"),
-         cwd: TempDir::new().expect("create temp cwd"),
-+        http_only_servers: Mutex::new(HashSet::new()),
-     }
- }
 -- 
 2.43.0
 

@@ -1,34 +1,54 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
-Date: Mon, 7 Dec 2026 11:00:00 -0500
-Subject: [PATCH] Give the CPU-bound image and rollout search tests more time
- on macOS x86_64
+Date: Wed, 9 Dec 2026 17:20:38 -0500
+Subject: [PATCH] Shrink the inputs of the image budget and compressed
+ search tests
 
-`codex-core` `image_preparation::tests::detail_policies_apply_the_expected_budgets` and `codex-rollout` `search::tests::compressed_search_preserves_error_handling` are CPU-bound in a debug build. On macOS x86_64 runners both took 30 to 60 seconds or more: in release rehearsal `47838232850` each ran into nextest's 60-second ceiling (a 1-minute period, terminated after one period) on every attempt, and in an earlier run both were reported slow (over 30 seconds) but finished under 60 seconds.
-
-A new nextest override for macOS x86_64 gives these two tests a 1-minute period with termination after 4 periods, as `macos-arm64-daemon-timeouts.patch` does for the ARM64 daemon tests. The test code is unchanged.
+On an Intel macOS runner under load, image_preparation::tests::detail_policies_apply_the_expected_budgets and search::tests::compressed_search_preserves_error_handling each timed out at 60 seconds in iteration 1 of 5, because a debug build is slow on large inputs. The image test's three High-detail cases now start from 1601x1601 images instead of 2048x2048, which still exceed the 2,500-patch budget and shrink to the same 1600x1600. The search test's query is 300,000 characters instead of 500,000; a measurement on that runner showed that 150,000 characters already exceed the regex size limit and 100,000 do not, and the time to fail compiling grows with the length.
 ---
- codex-rs/.config/nextest.toml | 7 +++++++
- 1 file changed, 7 insertions(+)
+ codex-rs/core/src/image_preparation_tests.rs | 6 +++---
+ codex-rs/rollout/src/search_tests.rs         | 2 +-
+ 2 files changed, 4 insertions(+), 4 deletions(-)
 
-diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
-index 5474af148e..ad5ae4cd23 100644
---- a/codex-rs/.config/nextest.toml
-+++ b/codex-rs/.config/nextest.toml
-@@ -198,6 +198,13 @@ platform = 'cfg(all(target_os = "macos", target_arch = "aarch64"))'
- filter = 'package(codex-cli) & binary(app_server_daemon)'
- slow-timeout = { period = "1m", terminate-after = 4 }
+diff --git a/codex-rs/core/src/image_preparation_tests.rs b/codex-rs/core/src/image_preparation_tests.rs
+index aa30e1e..a50a0c9 100644
+--- a/codex-rs/core/src/image_preparation_tests.rs
++++ b/codex-rs/core/src/image_preparation_tests.rs
+@@ -241,7 +241,7 @@ async fn detail_policies_apply_the_expected_budgets() {
+         (
+             Some(ImageDetail::High),
+             ImageDetailSetting::High,
+-            (2048, 2048),
++            (1601, 1601),
+             (1600, 1600),
+         ),
+         (
+@@ -259,10 +259,10 @@ async fn detail_policies_apply_the_expected_budgets() {
+         (
+             Some(ImageDetail::Auto),
+             ImageDetailSetting::High,
+-            (2048, 2048),
++            (1601, 1601),
+             (1600, 1600),
+         ),
+-        (None, ImageDetailSetting::High, (2048, 2048), (1600, 1600)),
++        (None, ImageDetailSetting::High, (1601, 1601), (1600, 1600)),
+     ] {
+         let (image_url, _) = png_data_url(input_dimensions.0, input_dimensions.1);
+         let mut items = vec![ResponseItem::Message {
+diff --git a/codex-rs/rollout/src/search_tests.rs b/codex-rs/rollout/src/search_tests.rs
+index bf1f401..a310fb6 100644
+--- a/codex-rs/rollout/src/search_tests.rs
++++ b/codex-rs/rollout/src/search_tests.rs
+@@ -59,7 +59,7 @@ async fn compressed_search_preserves_error_handling() -> io::Result<()> {
+         scan_compressed_rollout_matches(root.path(), "needle", /*progress*/ None).await?,
+         expected
+     );
+-    let query = "a".repeat(500_000);
++    let query = "a".repeat(300_000);
  
-+[[profile.default.overrides]]
-+# These tests are CPU-bound in a debug build and take 30 to 60 seconds or more on macOS x86_64
-+# runners, so the default 60-second ceiling sometimes ends them.
-+platform = 'cfg(all(target_os = "macos", target_arch = "x86_64"))'
-+filter = '(package(codex-core) & test(detail_policies_apply_the_expected_budgets)) | (package(codex-rollout) & test(compressed_search_preserves_error_handling))'
-+slow-timeout = { period = "1m", terminate-after = 4 }
-+
- [[profile.default.overrides]]
- # These Windows-heavy tests spawn subprocesses, session files, or JSON-RPC
- # clients and have been the dominant source of 30s full-CI timeouts.
+     assert!(case_insensitive_literal_regex(&query).is_err());
+     assert_eq!(
 -- 
 2.43.0
 

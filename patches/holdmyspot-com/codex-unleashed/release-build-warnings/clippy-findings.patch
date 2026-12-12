@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Thu, 10 Dec 2026 11:24:32 -0500
+Subject: [PATCH] Return the budget enforcement result without a let binding
+
+Rust 1.99's clippy::let_and_return fires on the let that only names the value
+returned next, in core/src/rollout_budget.rs. The return type does not borrow
+the state guard, so the call itself can end the block.
+---
+ codex-rs/core/src/rollout_budget.rs | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/codex-rs/core/src/rollout_budget.rs b/codex-rs/core/src/rollout_budget.rs
+index 85469be..87f75b2 100644
+--- a/codex-rs/core/src/rollout_budget.rs
++++ b/codex-rs/core/src/rollout_budget.rs
+@@ -141,8 +141,7 @@ impl RolloutBudget {
+             return self.reject_overflow(&state, "totalBudgetUsed");
+         };
+         state.posted = posted;
+-        let enforcement = self.enforce_posted_limit(&state);
+-        enforcement
++        self.enforce_posted_limit(&state)
+     }
+ 
+     fn reject_overflow(&self, state: &RolloutBudgetState, field: &str) -> CodexResult<()> {

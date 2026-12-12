@@ -1,7 +1,7 @@
 # Avoid repeating Bash startup when replaying shell snapshots
 
 - Issue: [holdmyspot-com/codex-unleashed#47](https://github.com/holdmyspot-com/codex-unleashed/issues/47)
-- Applies to: upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`. No downstream prerequisites.
+- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`. No downstream prerequisites.
 
 ## Intent
 
@@ -19,3 +19,9 @@ just fmt-check
 ```
 
 All selected tests are expected to pass. The `blocked_descriptor_path` case fails for a separate reason (the bubblewrap `/dev/fd` mount) and is excluded here.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `bash-snapshot-replay-startup.patch`: RED PROVEN. On a GitHub-hosted Linux runner, upstream's version plus the queue before this patch fails `remote_sandbox`, `remote_tty_recovery` and `remote_pipe_recovery` without the production change (run 48482676466, red phase) and passes all 46 selected tests with it (same run, shard).

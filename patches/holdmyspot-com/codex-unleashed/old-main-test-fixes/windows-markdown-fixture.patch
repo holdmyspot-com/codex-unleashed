@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Thu, 10 Dec 2026 13:50:15 -0500
+Subject: Normalize Markdown fixture paths on Windows
+
+Backslashes before underscores are Markdown escapes: the Windows test
+temporary directory D:\a\_temp\tmp rendered as D:/a_temp/tmp, so the link
+destination did not resolve relative to the fixture directory. Use forward
+slashes for the link destination and keep the rendering assertion.
+
+Red: upstream's version on our build server (this queue without the patch)
+fails file_citation_after_local_link_soft_break_starts_a_new_line_snapshot on
+Windows x64 (https://github.com/holdmyspot-com/codex-unleashed/actions/runs/48585131153) and arm64 (https://github.com/holdmyspot-com/codex-unleashed/actions/runs/48585154481).
+Green: the same selection passes with the patch on both targets.
+---
+ codex-rs/tui/src/markdown_render/file_citations_tests.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/codex-rs/tui/src/markdown_render/file_citations_tests.rs b/codex-rs/tui/src/markdown_render/file_citations_tests.rs
+index a067fcb..c433897 100644
+--- a/codex-rs/tui/src/markdown_render/file_citations_tests.rs
++++ b/codex-rs/tui/src/markdown_render/file_citations_tests.rs
+@@ -237,7 +237,7 @@ fn file_citation_after_local_link_soft_break_starts_a_new_line_snapshot() {
+     let cwd = std::env::temp_dir();
+     let markdown = format!(
+         "[first](<{}>)\n:codex-file-citation{{path=\"second.txt\"}}",
+-        cwd.join("first.txt").display(),
++        cwd.join("first.txt").to_string_lossy().replace('\\', "/"),
+     );
+     let rendered = rendered_text(&markdown, Some(&cwd));
+ 

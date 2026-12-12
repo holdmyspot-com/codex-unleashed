@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 972bab777716f409bb718653ba61a31172255de8 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Fri, 4 Dec 2026 03:03:04 -0500
 Subject: [PATCH] Comment the anonymous external time provider argument in the
@@ -13,18 +13,15 @@ on it. Name the argument with `/*external_time_provider*/`.
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/codex-rs/app-server/src/message_processor.rs b/codex-rs/app-server/src/message_processor.rs
-index 0e9354b11c..357587f22c 100644
+index 8071e73..6a4687c 100644
 --- a/codex-rs/app-server/src/message_processor.rs
 +++ b/codex-rs/app-server/src/message_processor.rs
-@@ -420,7 +420,7 @@ impl MessageProcessor {
+@@ -422,7 +422,7 @@ impl MessageProcessor {
                      outgoing.clone(),
                      thread_state_manager.clone(),
                  )),
 -                None,
 +                /*external_time_provider*/ None,
-             );
-             match code_mode_session_provider {
-                 Some(provider) => manager.with_code_mode_session_provider(provider),
--- 
-2.43.0
-
+             )
+             .with_guardian_policy_loader(Arc::new(config_manager.clone()));
+             let manager = match rpc_transport {

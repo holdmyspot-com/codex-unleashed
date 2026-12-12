@@ -1,6 +1,6 @@
 # Codex Unleashed branding and build information
 
-- Applies to: upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`.
+- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`.
 - Prerequisites: the release queue through `issue-70/readable-commands.patch`. The CLI hunks share `MultitoolCli` with the earlier queue patches.
 - Upstream status: fork-specific; not proposed upstream.
 
@@ -78,3 +78,11 @@ python3 -m unittest discover -s scripts/install -p 'test_install_sh.py'
 pwsh -NoProfile -File scripts/install/test_install_ps1.ps1
 just test -p codex-app-server-daemon
 ```
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `add-branding-and-build-metadata.patch`: RED PROVEN. The build-info, user-agent and session-header tests fail without the production change and pass with it (runs 48482881648, 48482858295).
+- `warn-on-openai-app-server.patch`: RED PROVEN. unleashed_openai_server_warning_snapshot fails without the production change and passes with it (run 48494091885).
+- `daemon-public-releases.patch`: RED PROVEN. The daemon installer tests fail without the production change and pass with it on Linux (runs 48494118520) and Windows x64 (48482949700); the PowerShell installer test does the same on Windows (48483018271).

@@ -1,15 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Mon, 30 Nov 2026 21:52:03 -0500
 Subject: [PATCH] Isolate model and auth fixtures in provider tests
 
+
+Pass signed_out (false) from the job-control PTY test to PtyCodex::start_binary.
+---
+ .../tui/tests/suite/external_editor_tests.rs  |  9 ++++++-
+ codex-rs/tui/tests/suite/focus_palette.rs     | 26 ++++++++++++++++++-
+ codex-rs/tui/tests/suite/job_control_tests.rs |  1 +
+ codex-rs/tui/tests/suite/provider_defaults.rs | 22 +++++++++++++---
+ 4 files changed, 53 insertions(+), 5 deletions(-)
+
 diff --git a/codex-rs/tui/tests/suite/external_editor_tests.rs b/codex-rs/tui/tests/suite/external_editor_tests.rs
-index e2b01157e8..7184106589 100644
+index 2279f6b..0932787 100644
 --- a/codex-rs/tui/tests/suite/external_editor_tests.rs
 +++ b/codex-rs/tui/tests/suite/external_editor_tests.rs
-@@ -63,7 +63,14 @@ async fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
-             args.extend(["-c", "tui.fullscreen_transcript=false"]);
-         }
-         let codex = codex_utils_cargo_bin::cargo_bin("codex")?;
+@@ -53,7 +53,14 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
+         };
+         let codex = codex_utils_cargo_bin::cargo_bin("codex-tui")
+             .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
 -        let mut terminal = PtyCodex::start_binary(&codex, &repo_root, home, &args, Some(&editor))?;
 +        let mut terminal = PtyCodex::start_binary(
 +            &codex,
@@ -20,13 +30,13 @@ index e2b01157e8..7184106589 100644
 +            /*signed_out*/ false,
 +        )?;
          terminal.wait_for_startup()?;
-         terminal.wait_for_screen("GPT-5.6-Terra").with_context(|| {
-             format!("wait for editor case fullscreen={fullscreen} output={editor_output:?}")
+         terminal.wait_for_screen("GPT-5.6-Terra")?;
+         terminal.write_input(b"initial draft")?;
 diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
-index dbdf35ded4..173424cf0a 100644
+index 29ef8eb..d1074a8 100644
 --- a/codex-rs/tui/tests/suite/focus_palette.rs
 +++ b/codex-rs/tui/tests/suite/focus_palette.rs
-@@ -319,6 +319,20 @@ impl PtyCodex {
+@@ -414,6 +414,20 @@ impl PtyCodex {
              .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
          Self::start_binary(
              &codex, repo_root, codex_home, extra_args, /*editor*/ None,
@@ -47,7 +57,7 @@ index dbdf35ded4..173424cf0a 100644
          )
      }
  
-@@ -332,6 +346,7 @@ impl PtyCodex {
+@@ -427,6 +441,7 @@ impl PtyCodex {
              .context("build codex-cli and set CARGO_BIN_EXE_codex to its executable")?;
          Self::start_binary(
              &codex, repo_root, codex_home, extra_args, /*editor*/ None,
@@ -55,7 +65,7 @@ index dbdf35ded4..173424cf0a 100644
          )
      }
  
-@@ -341,6 +356,7 @@ impl PtyCodex {
+@@ -436,6 +451,7 @@ impl PtyCodex {
          codex_home: TempDir,
          extra_args: &[&str],
          editor: Option<&Path>,
@@ -63,7 +73,7 @@ index dbdf35ded4..173424cf0a 100644
      ) -> Result<Self> {
          let mut master_fd = -1;
          let mut slave_fd = -1;
-@@ -377,6 +393,15 @@ impl PtyCodex {
+@@ -472,6 +488,15 @@ impl PtyCodex {
          if let Some(editor) = editor {
              command.env("VISUAL", editor);
          }
@@ -79,7 +89,7 @@ index dbdf35ded4..173424cf0a 100644
          let child = command
              .args(extra_args)
              .arg("-C")
-@@ -391,7 +416,6 @@ impl PtyCodex {
+@@ -487,7 +512,6 @@ impl PtyCodex {
              // Exercise the fixture's login state even on hosts configured with workload identity.
              .env_remove(codex_protocol::shell_environment::OPENAI_FEDERATION_RULE_ID_ENV_VAR)
              .env_remove(codex_protocol::shell_environment::OPENAI_IDENTITY_TOKEN_FILE_ENV_VAR)
@@ -87,8 +97,20 @@ index dbdf35ded4..173424cf0a 100644
              .env("CODEX_HOME", codex_home.path())
              .stdin(stdin)
              .stdout(stdout)
+diff --git a/codex-rs/tui/tests/suite/job_control_tests.rs b/codex-rs/tui/tests/suite/job_control_tests.rs
+index fae0b1b..a467934 100644
+--- a/codex-rs/tui/tests/suite/job_control_tests.rs
++++ b/codex-rs/tui/tests/suite/job_control_tests.rs
+@@ -96,6 +96,7 @@ finally:
+             r#"tui.status_line=["thread-id","run-state"]"#,
+         ],
+         /*editor*/ None,
++        /*signed_out*/ false,
+     )?;
+     terminal.wait_for_startup()?;
+     // The /status palette can appear during startup. The separator only appears
 diff --git a/codex-rs/tui/tests/suite/provider_defaults.rs b/codex-rs/tui/tests/suite/provider_defaults.rs
-index 2411ad3a92..c6bdd34d0c 100644
+index eaa1d91..92c4eea 100644
 --- a/codex-rs/tui/tests/suite/provider_defaults.rs
 +++ b/codex-rs/tui/tests/suite/provider_defaults.rs
 @@ -1,7 +1,7 @@
@@ -130,7 +152,7 @@ index 2411ad3a92..c6bdd34d0c 100644
  forced_login_method = "api"
  cli_auth_credentials_store = "file"
  suppress_unstable_features_warning = true
-@@ -150,7 +157,7 @@ requires_openai_auth = true
+@@ -149,7 +156,7 @@ requires_openai_auth = true
  "#
          ),
      )?;
@@ -139,7 +161,7 @@ index 2411ad3a92..c6bdd34d0c 100644
          &cwd,
          home,
          &["--profile", "work", "--no-daemon", "verify the gateway"],
-@@ -175,6 +182,15 @@ requires_openai_auth = true
+@@ -174,6 +181,15 @@ requires_openai_auth = true
      terminal.write_input(b"\x1b[H\r")?;
      terminal.wait_for_screen("Paste or type your API key")?;
      let deadline = std::time::Instant::now() + Duration::from_secs(/*secs*/ 30);

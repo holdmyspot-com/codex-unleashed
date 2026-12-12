@@ -10,7 +10,7 @@ Subject: [PATCH] Allow selected MCP fixture process startup within its
  2 files changed, 13 insertions(+), 3 deletions(-)
 
 diff --git a/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs b/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
-index 13c983a..ab333a8 100644
+index 9e367c6..7e01839 100644
 --- a/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
 +++ b/codex-rs/app-server/tests/suite/v2/selected_capability_stack.rs
 @@ -29,6 +29,7 @@ use codex_protocol::protocol::PLUGINS_INSTRUCTIONS_OPEN_TAG;

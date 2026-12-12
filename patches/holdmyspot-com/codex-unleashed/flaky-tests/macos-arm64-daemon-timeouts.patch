@@ -10,12 +10,12 @@ On macOS ARM64 runners the codex-cli app_server_daemon tests start and restart a
  2 files changed, 9 insertions(+), 12 deletions(-)
 
 diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
-index 93a9353a28..46e926153b 100644
+index ac49a2d90c..80825c5cbc 100644
 --- a/codex-rs/.config/nextest.toml
 +++ b/codex-rs/.config/nextest.toml
-@@ -150,6 +150,13 @@ filter = '''
- '''
- slow-timeout = { period = "1m", terminate-after = 4 }
+@@ -111,6 +111,13 @@ platform = 'cfg(windows)'
+ filter = 'test(start_thread_uses_all_default_environments_from_codex_home)'
+ slow-timeout = { period = "1m", terminate-after = 2 }
  
 +[[profile.default.overrides]]
 +# Each daemon test starts and restarts a real app-server daemon. On macOS ARM64 runners these tests
@@ -28,7 +28,7 @@ index 93a9353a28..46e926153b 100644
  # These Windows-heavy tests spawn subprocesses, session files, or JSON-RPC
  # clients and have been the dominant source of 30s full-CI timeouts.
 diff --git a/codex-rs/cli/tests/app_server_daemon.rs b/codex-rs/cli/tests/app_server_daemon.rs
-index 4a1b4c3499..18634fdda8 100644
+index b8e31eaec9..3123ba1146 100644
 --- a/codex-rs/cli/tests/app_server_daemon.rs
 +++ b/codex-rs/cli/tests/app_server_daemon.rs
 @@ -65,12 +65,7 @@ fn managed_daemon_restarts_from_deleted_working_directory() -> Result<()> {
@@ -44,7 +44,7 @@ index 4a1b4c3499..18634fdda8 100644
          std::thread::sleep(Duration::from_millis(50));
      }
      Ok(())
-@@ -302,9 +297,9 @@ fn managed_identity_survives_locale_and_timezone_changes() -> Result<()> {
+@@ -305,9 +300,9 @@ fn managed_identity_survives_locale_and_timezone_changes() -> Result<()> {
                  .home
                  .path()
                  .join("app-server-daemon/app-server-updater.sock");
@@ -56,7 +56,7 @@ index 4a1b4c3499..18634fdda8 100644
                  std::thread::sleep(Duration::from_millis(50));
              }
              let mut legacy: Value = serde_json::from_slice(&original)?;
-@@ -386,16 +381,11 @@ fn managed_starts_ensure_one_updater_and_recover_a_missing_one() -> Result<()> {
+@@ -389,16 +384,11 @@ fn managed_starts_ensure_one_updater_and_recover_a_missing_one() -> Result<()> {
      assert_ne!(replacement_pid, updater_pid);
      if let Some(native) = native {
          legacy["processIdentity"] = native;

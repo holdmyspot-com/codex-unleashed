@@ -8,7 +8,7 @@ Subject: [PATCH] Signal the Windows stdio fixture when its test completes
  1 file changed, 41 insertions(+), 2 deletions(-)
 
 diff --git a/codex-rs/exec-server/src/client.rs b/codex-rs/exec-server/src/client.rs
-index 1ad75b28bc..7ad62b21c7 100644
+index 3a262f6..8af7681 100644
 --- a/codex-rs/exec-server/src/client.rs
 +++ b/codex-rs/exec-server/src/client.rs
 @@ -2400,15 +2400,54 @@ mod tests {

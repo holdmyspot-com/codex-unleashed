@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 3fcfab20c5a72f5ceb0c722a9c52be0c3fe46313 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Wed, 18 Nov 2026 11:13:17 -0500
 Subject: [PATCH] bugfix: stop MXC sandboxes from moving the ancestors of
@@ -9,18 +9,18 @@ that holds that path and so replace it. The launcher now grants such an ancestor
 other children writable, so the protected path stays where it is while its siblings remain writable. Unreadable
 ancestors are still left ungranted, and a protected path that does not exist yet does not guard its ancestors.
 ---
- codex-rs/mxc-sandbox/src/policy.rs       | 118 +++++++++-
+ codex-rs/mxc-sandbox/src/policy.rs       | 126 ++++++++++-
  codex-rs/mxc-sandbox/src/policy_tests.rs | 262 ++++++++++++++++++++++-
- 2 files changed, 370 insertions(+), 10 deletions(-)
+ 2 files changed, 378 insertions(+), 10 deletions(-)
 
 diff --git a/codex-rs/mxc-sandbox/src/policy.rs b/codex-rs/mxc-sandbox/src/policy.rs
-index 82ca625d20..483610f798 100644
+index ef16ed3..b302231 100644
 --- a/codex-rs/mxc-sandbox/src/policy.rs
 +++ b/codex-rs/mxc-sandbox/src/policy.rs
-@@ -65,6 +65,12 @@ pub enum PolicyError {
-         #[source]
-         source: std::io::Error,
+@@ -76,6 +76,12 @@ pub enum PolicyError {
      },
+     #[error("writable MXC volume {volume} is also denied through {denial}")]
+     ConflictingVolumeDenial { volume: PathBuf, denial: PathBuf },
 +    #[error("enumerate guarded MXC directory {path}: {source}")]
 +    EnumerateGuardedDirectory {
 +        path: PathBuf,
@@ -30,13 +30,13 @@ index 82ca625d20..483610f798 100644
      #[error(transparent)]
      Path(#[from] std::io::Error),
      #[error(transparent)]
-@@ -284,8 +290,22 @@ pub(super) fn build_request(
+@@ -312,8 +318,22 @@ pub(super) fn build_request(
+     // BaseContainer owns alias precedence for the emitted paths. Do not call
+     // MXC's object normalizer: its metadata preflight rejects usable SMB grants
      // and inaccessible deny paths before the native API can evaluate them.
-     // The hard-link and volume-root alias tradeoffs are intentional; see README.
-     // Read-only roots already grant recursive access; only expand writable roots.
--    let mut write = expand_volume_roots(write, &volume_roots)?;
+-    let mut write = expand_volume_roots(write, &volume_roots, &read, &deny)?;
 -    write.retain(|key, _| !carveouts.contains_key(key) && !deny.contains_key(key));
-+    let write = expand_volume_roots(write, &volume_roots)?;
++    let write = expand_volume_roots(write, &volume_roots, &read, &deny)?;
 +    let mut write = write
 +        .into_iter()
 +        .filter(|(key, _)| !carveouts.contains_key(key) && !deny.contains_key(key))
@@ -49,14 +49,14 @@ index 82ca625d20..483610f798 100644
 +        .chain(deny.iter())
 +        .map(|(key, path)| (key.clone(), path.clone()))
 +        .collect::<NativePaths>();
-+    let (guarded_write, guard_read) = guard_protected_ancestors(write, &protected)?;
++    let (guarded_write, guard_read) = guard_protected_ancestors(write, &protected, &read)?;
 +    write = guarded_write;
 +    read.extend(guard_read);
      // Resolve equal-path write overrides before reaching MXC so the native
      // API receives one effective access mode for each path identity.
      read.retain(|key, _| !write.contains_key(key) && !deny.contains_key(key));
-@@ -484,6 +504,100 @@ fn expand_volume_roots(
-     Ok(expanded)
+@@ -619,6 +639,108 @@ fn can_generate_link_grant(link: &Path, restricted: &[&Path], writable: &[&Path]
+     true
  }
  
 +/// Split every writable grant that is an ancestor of an existing protected object (a denied path or
@@ -68,10 +68,12 @@ index 82ca625d20..483610f798 100644
 +/// by a grant for every immediate child that is neither protected nor itself an ancestor of a
 +/// protected object. Existing files therefore keep exact grants, and ancestors stay unwritable.
 +/// A protected path that does not exist cannot be renamed, so it guards nothing; ancestors above
-+/// the writable grants are left ungranted.
++/// the writable grants are left ungranted. A writable grant that names the same directory as a
++/// protected or read-only path keeps its single grant, so that the restriction stays in force.
 +pub(super) fn guard_protected_ancestors(
 +    write: NativePaths,
 +    protected: &NativePaths,
++    readonly: &NativePaths,
 +) -> Result<(NativePaths, NativePaths), PolicyError> {
 +    let mut existing = HashSet::new();
 +    let mut ancestors = NativePaths::new();
@@ -91,10 +93,16 @@ index 82ca625d20..483610f798 100644
 +            );
 +        }
 +    }
++    let restricted_dirs: Vec<_> = directory_candidates(protected)
++        .chain(directory_candidates(readonly))
++        .collect();
 +    let mut guarded_write = NativePaths::new();
 +    let mut guards = NativePaths::new();
 +    for (key, path) in write {
-+        if ancestors.contains_key(&key) {
++        // BaseContainer applies the strictest grant to equivalent directories. A synthesized
++        // child is more specific, so it would override the restriction on an aliased grant.
++        let restricted_alias = !matches!(matching_directory(&path, &restricted_dirs), Ok(None));
++        if ancestors.contains_key(&key) && !restricted_alias {
 +            partition_guarded_directory(
 +                &path,
 +                key,
@@ -157,7 +165,7 @@ index 82ca625d20..483610f798 100644
      paths
          .into_iter()
 diff --git a/codex-rs/mxc-sandbox/src/policy_tests.rs b/codex-rs/mxc-sandbox/src/policy_tests.rs
-index 0fd8d550b3..ff94220f42 100644
+index 707cdba..df62334 100644
 --- a/codex-rs/mxc-sandbox/src/policy_tests.rs
 +++ b/codex-rs/mxc-sandbox/src/policy_tests.rs
 @@ -1,6 +1,7 @@
@@ -218,15 +226,15 @@ index 0fd8d550b3..ff94220f42 100644
              root.join(".agents").to_str().unwrap(),
              root.join(".aws").to_str().unwrap(),
              root.join(".codex").to_str().unwrap(),
-@@ -372,7 +375,6 @@ fn volume_expansion_skips_broken_links_and_preserves_other_grants() -> Result<()
+@@ -374,7 +377,6 @@ fn volume_expansion_skips_broken_links_and_preserves_other_grants() -> Result<()
          (request.readwrite_paths, request.denied_paths),
          (
              vec![
 -                root.to_str().unwrap().to_owned(),
                  alias.to_str().unwrap().to_owned(),
+                 hardlink.to_str().unwrap().to_owned(),
                  readable.to_str().unwrap().to_owned()
-             ],
-@@ -539,7 +541,19 @@ fn deny_globs_expand_files_and_directories_before_launch() -> Result<()> {
+@@ -644,7 +646,19 @@ fn deny_globs_expand_files_and_directories_before_launch() -> Result<()> {
          assert!(missing.parent().unwrap().is_dir());
          assert!(!missing.exists());
      }
@@ -247,7 +255,7 @@ index 0fd8d550b3..ff94220f42 100644
      let mut expected = [file, directory, missing];
      expected.sort();
      assert_eq!(
-@@ -993,3 +1007,235 @@ fn non_unicode_paths_fail_before_launch() -> Result<()> {
+@@ -1114,3 +1128,235 @@ fn non_unicode_paths_fail_before_launch() -> Result<()> {
      }
      Ok(())
  }
@@ -485,4 +493,4 @@ index 0fd8d550b3..ff94220f42 100644
 +}
 -- 
 2.43.0
-
++}

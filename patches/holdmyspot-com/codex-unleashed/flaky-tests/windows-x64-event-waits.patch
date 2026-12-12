@@ -1,48 +1,158 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
-Date: Wed, 2 Dec 2026 20:47:07 -0500
-Subject: [PATCH] Wait up to 60 seconds for each event of a turn on Windows
- x86_64 runners
+Date: Wed, 9 Dec 2026 16:45:01 -0500
+Subject: [PATCH] Wait up to 30 seconds for each event of a compaction hook
 
-core_test_support's wait_for_event_with_timeout already waits at least 30
-seconds for each next event of a turn on Windows ARM64 and Intel macOS
-runners and 10 seconds elsewhere. A loaded Windows x86_64 runner needs a
-longer wait: a hook script runs through cmd.exe and python3, and the launch
-can take longer than 10 seconds beside the workspace's other tests.
+A compaction hook runs a python3 process, which on a loaded Windows x64
+runner can leave more than 10 seconds between two events. The shared
+wait helper allows 10 seconds per event, so use an explicit 30 second
+bound at the hook waits only.
 
-compact_hooks_respect_matchers_and_post_runs_after_compaction took 10.9 to
-11.4 seconds and failed both tries with "timeout waiting for event" in the
-full x86_64 workspace run 46950277721, as did the first tries of two sibling
-compact tests that spawn processes. Under a loaded stress run of the compact
-tests it failed the same way, and the compact tests took 6 to 20 seconds, so
-up to 20 seconds can pass between two events. The wait is a fallback and is
-set to three times that.
-
-The wait still returns as soon as the event arrives. The bound only stops a
-turn that never produces its next event.
+Not reproduced: a 20-iteration stress run of the affected tests on a
+Windows x64 runner without this change passed 1860 of 1860. The bound
+rests on the earlier rehearsal failure only.
 ---
- codex-rs/core/tests/common/lib.rs | 8 ++++++--
- 1 file changed, 6 insertions(+), 2 deletions(-)
+ codex-rs/core/tests/suite/compact.rs      | 31 ++++++++++++-----
+ codex-rs/core/tests/suite/token_budget.rs | 41 +++++++++++++----------
+ 2 files changed, 46 insertions(+), 26 deletions(-)
 
-diff --git a/codex-rs/core/tests/common/lib.rs b/codex-rs/core/tests/common/lib.rs
-index 585d298865..6b056bd72b 100644
---- a/codex-rs/core/tests/common/lib.rs
-+++ b/codex-rs/core/tests/common/lib.rs
-@@ -416,8 +416,12 @@ where
-     loop {
-         // Allow a bit more time to accommodate async startup work (e.g. config IO, tool discovery).
-         // Loaded Windows ARM64 and macOS x86_64 CI runners can leave more than 10 seconds between
--        // two events of a turn while the rest of the workspace's tests run beside it.
--        let minimum_wait = if cfg!(any(
-+        // two events of a turn while the rest of the workspace's tests run beside it. On a loaded
-+        // Windows x86_64 runner a hook or command process can take that long to start, and a
-+        // stress run left up to 20 seconds between two events.
-+        let minimum_wait = if cfg!(all(windows, target_arch = "x86_64")) {
-+            Duration::from_secs(60)
-+        } else if cfg!(any(
-             all(windows, target_arch = "aarch64"),
-             all(target_os = "macos", target_arch = "x86_64")
-         )) {
+diff --git a/codex-rs/core/tests/suite/compact.rs b/codex-rs/core/tests/suite/compact.rs
+index d72ff03..d8eb68b 100644
+--- a/codex-rs/core/tests/suite/compact.rs
++++ b/codex-rs/core/tests/suite/compact.rs
+@@ -64,6 +64,7 @@ use core_test_support::test_codex::turn_permission_fields;
+ use core_test_support::test_path_buf;
+ use core_test_support::wait_for_event;
+ use core_test_support::wait_for_event_match;
++use core_test_support::wait_for_event_with_timeout;
+ use std::collections::BTreeMap;
+ use std::path::PathBuf;
+ 
+@@ -85,12 +86,16 @@ use serde_json::json;
+ use std::fs;
+ use std::path::Path;
+ use std::sync::Arc;
++use std::time::Duration;
+ use tempfile::TempDir;
+ use wiremock::MockServer;
+ // --- Test helpers -----------------------------------------------------------
+ 
+ pub(super) const FIRST_REPLY: &str = "FIRST_REPLY";
+ pub(super) const SUMMARY_TEXT: &str = "SUMMARY_ONLY_CONTEXT";
++// A compaction hook is a python3 process; starting one on a loaded Windows runner can leave more than the
++// default 10 seconds between two events of the turn.
++pub(super) const COMPACT_HOOK_EVENT_TIMEOUT: Duration = Duration::from_secs(30);
+ const THIRD_USER_MSG: &str = "next turn";
+ const AUTO_SUMMARY_TEXT: &str = "AUTO_SUMMARY";
+ const FIRST_AUTO_MSG: &str = "token limit start";
+@@ -835,15 +840,18 @@ async fn manual_pre_compact_block_decision_does_not_block_compaction() {
+ 
+     codex.submit(Op::Compact).await.expect("trigger compact");
+ 
+-    let completed = wait_for_event_match(&codex, |ev| match ev {
+-        EventMsg::HookCompleted(completed)
+-            if completed.run.event_name == HookEventName::PreCompact =>
+-        {
+-            Some(completed.clone())
+-        }
+-        _ => None,
+-    })
++    let completed = wait_for_event_with_timeout(
++        &codex,
++        |ev| {
++            matches!(ev, EventMsg::HookCompleted(completed)
++                if completed.run.event_name == HookEventName::PreCompact)
++        },
++        COMPACT_HOOK_EVENT_TIMEOUT,
++    )
+     .await;
++    let EventMsg::HookCompleted(completed) = completed else {
++        unreachable!()
++    };
+     assert_eq!(completed.run.status, HookRunStatus::Failed);
+     wait_for_event(&codex, |ev| matches!(ev, EventMsg::TurnComplete(_))).await;
+ 
+@@ -900,7 +908,12 @@ async fn compact_hooks_respect_matchers_and_post_runs_after_compaction() {
+     wait_for_event(&codex, |ev| matches!(ev, EventMsg::TurnComplete(_))).await;
+ 
+     codex.submit(Op::Compact).await.expect("trigger compact");
+-    wait_for_event(&codex, |ev| matches!(ev, EventMsg::TurnComplete(_))).await;
++    wait_for_event_with_timeout(
++        &codex,
++        |ev| matches!(ev, EventMsg::TurnComplete(_)),
++        COMPACT_HOOK_EVENT_TIMEOUT,
++    )
++    .await;
+ 
+     assert_eq!(request_log.requests().len(), 2);
+     assert!(
+diff --git a/codex-rs/core/tests/suite/token_budget.rs b/codex-rs/core/tests/suite/token_budget.rs
+index 818a128..cc540bd 100644
+--- a/codex-rs/core/tests/suite/token_budget.rs
++++ b/codex-rs/core/tests/suite/token_budget.rs
+@@ -1,3 +1,4 @@
++use super::compact::COMPACT_HOOK_EVENT_TIMEOUT;
+ use anyhow::Result;
+ use codex_config::types::McpServerConfig;
+ use codex_config::types::McpServerTransportConfig;
+@@ -54,7 +55,7 @@ use core_test_support::stdio_server_bin;
+ use core_test_support::test_codex::local;
+ use core_test_support::test_codex::test_codex;
+ use core_test_support::wait_for_event;
+-use core_test_support::wait_for_event_match;
++use core_test_support::wait_for_event_with_timeout;
+ use core_test_support::wait_for_mcp_server;
+ use pretty_assertions::assert_eq;
+ use serde_json::Value;
+@@ -1342,26 +1343,32 @@ async fn token_budget_compaction_runs_compact_hooks() -> Result<()> {
+ 
+     test.codex.submit(Op::Compact).await?;
+ 
+-    let pre_compact = wait_for_event_match(&test.codex, |event| match event {
+-        EventMsg::HookCompleted(completed)
+-            if completed.run.event_name == HookEventName::PreCompact =>
+-        {
+-            Some(completed.clone())
+-        }
+-        _ => None,
+-    })
++    let pre_compact = wait_for_event_with_timeout(
++        &test.codex,
++        |event| {
++            matches!(event, EventMsg::HookCompleted(completed)
++                if completed.run.event_name == HookEventName::PreCompact)
++        },
++        COMPACT_HOOK_EVENT_TIMEOUT,
++    )
+     .await;
++    let EventMsg::HookCompleted(pre_compact) = pre_compact else {
++        unreachable!()
++    };
+     assert_eq!(pre_compact.run.status, HookRunStatus::Completed);
+ 
+-    let post_compact = wait_for_event_match(&test.codex, |event| match event {
+-        EventMsg::HookCompleted(completed)
+-            if completed.run.event_name == HookEventName::PostCompact =>
+-        {
+-            Some(completed.clone())
+-        }
+-        _ => None,
+-    })
++    let post_compact = wait_for_event_with_timeout(
++        &test.codex,
++        |event| {
++            matches!(event, EventMsg::HookCompleted(completed)
++                if completed.run.event_name == HookEventName::PostCompact)
++        },
++        COMPACT_HOOK_EVENT_TIMEOUT,
++    )
+     .await;
++    let EventMsg::HookCompleted(post_compact) = post_compact else {
++        unreachable!()
++    };
+     assert_eq!(post_compact.run.status, HookRunStatus::Completed);
+     wait_for_event(&test.codex, |event| {
+         matches!(event, EventMsg::TurnComplete(_))
 -- 
 2.43.0
 

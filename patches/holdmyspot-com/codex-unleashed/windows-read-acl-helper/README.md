@@ -1,6 +1,6 @@
 # Start the background Windows read-ACL helper without inherited handles
 
-- Applies to: upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`. The
+- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`. The
   patch changes only `codex-rs/windows-sandbox-rs/src/setup_launch.rs`, `setup_launch_tests.rs` and
   `setup_provisioning.rs`, which no earlier queue entry changes, so it applies after any prefix of the queue. It is
   queue entry 88 and is listed last.
@@ -10,7 +10,7 @@
 On a Windows machine where the elevated sandbox has not granted its read ACLs yet, the first sandboxed
 `fs/writeFile` left `codex-exec-server --listen stdio` running after its stdin closed. The package smoke test
 `test_packaged_executor_initializes_and_enforces_sandbox[cli_root]` then timed out waiting 45 seconds for it to exit,
-on this queue and on unpatched upstream alike; a rerun in the same job passed.
+on this queue; a rerun in the same job passed.
 
 The exec-server runs the filesystem helper through the sandbox wrapper with piped standard I/O. The wrapper runs
 sandbox setup through `std::process::Command`, which lets the setup helper inherit every inheritable handle,
@@ -43,3 +43,9 @@ a Windows target on a fresh runner.
 `x86_64-pc-windows-gnullvm` from Linux, with the C build steps of `ring`, `aws-lc-sys` and `libz-sys` replaced by
 stubs, which a type check does not link. The tests and the package smoke workflow have not been run on Windows with
 this patch.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `inherit-no-handles.patch`: RED VIA NEW TEST (the patch's own test). With the spawn replaced by upstream's plain `std::process::Command` spawn, `isolated_child_does_not_keep_inheritable_pipe_open` fails (10 s timeout, run 48493912541); with the patch both of its tests pass (run 48483129874). The control swaps in upstream-style spawn code because the test calls the patch's function.

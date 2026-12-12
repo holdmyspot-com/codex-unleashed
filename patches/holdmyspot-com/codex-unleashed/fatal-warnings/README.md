@@ -1,6 +1,6 @@
 # Fatal rustc warnings in Codex crates
 
-- Applies to: upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`, after patches 1–21.
+- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`, after patches 1–21.
 - Prerequisites: none. The patch changes the workspace lint table, `.bazelrc`, the x86-64 musl C and C++ flags in `.github/scripts/install-musl-build-tools.sh`, and removes three unused imports from `codex-rs/app-server/tests/suite/v2/sleep.rs`.
 - Patches, in queue order:
   1. `deny-workspace-warnings.patch`: denies rustc lint warnings and linker messages in every workspace crate.
@@ -46,3 +46,9 @@ git am fixtures/unused-variable.patch && cargo build -p codex-utils-elapsed
 ```
 
 The first build passes. The second fails with `error: unused variable: `fatal_warning_fixture`` and the note ``-D unused-variables` implied by `-D warnings``; Cargo exits 101 (release run `42536065614`, x86_64 Linux). `python3 .github/scripts/verify_bazel_clippy_lints.py` and `python3 .github/scripts/verify_cargo_workspace_manifests.py` still pass.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `deny-workspace-warnings.patch`: RED PROVEN (local run on our machine). On the rust-v0.172.0 queue, `git am fixtures/unused-variable.patch && cargo build -p codex-utils-elapsed` fails with `error: unused variable` with this patch and builds with a warning without it.

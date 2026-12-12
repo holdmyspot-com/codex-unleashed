@@ -1,8 +1,8 @@
 # Dependency upgrades (CP7)
 
-- Applies to: upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`.
-- Prerequisites: every earlier patch in the queue, through `rust-toolchain/rust-1.99.patch` (patch 25). `advisory-fixes.patch` is queued last (patch 156) and requires the whole queue before it, because it edits lockfile entries that `transitive-updates.patch` last wrote.
-- Patches, in order: `compatible-updates.patch`, `latest-releases-1.patch`, `latest-releases-2.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`, then `advisory-fixes.patch` (queue position 156).
+- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`.
+- Prerequisites: every earlier patch in the queue, through `rust-toolchain/rust-1.99.patch` (patch 25). (On `rust-v0.174.0` `advisory-fixes.patch` is dropped, because upstream already contains its changes.)
+- Patches, in order: `compatible-updates.patch`, `latest-releases-1.patch`, `latest-releases-2.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`. `advisory-fixes.patch` is dropped on `rust-v0.174.0`; the description below applies to the earlier queues.
 
 ## Intent
 
@@ -13,6 +13,10 @@ Codex builds against the latest stable release of each direct dependency. A tran
 ### compatible-updates.patch
 
 Moves each direct dependency to its newest semver-compatible release with `cargo update -p <package>` per direct package, which changes 360 lockfile entries where a whole-lockfile `cargo update` changes 614. It also updates the tonic annotation version and regenerates `MODULE.bazel.lock`.
+
+It also moves `sqlx`, `sqlx-macros` and `sqlx-sqlite` from `=0.9.0` to `=0.9.1`, the crates.io release of 2026-11-18, and removes upstream's `[patch.crates-io]` git override of `sqlx-core` and `sqlx-sqlite` (transact-rs/sqlx rev `10462fa441`) with its `deny.toml` `allow-git` entry. Upstream `rust-v0.174.0` already pins `libsqlite3-sys 0.39.1` (RUSTSEC-2026-0459 fixed) through that override. sqlx 0.9.1 allows `libsqlite3-sys` `>=0.30.1,<0.41.0`, so the release replaces the override and the lockfile keeps `libsqlite3-sys 0.39.1`. `cargo tree -i libsqlite3-sys` shows 0.39.1, no `transact-rs` entry remains in `Cargo.lock`, and `cargo check -p codex-state` passes; `cargo deny` and `cargo audit` were not run, and no full build or test has run. The SQLite constructor deny list in `codex-rs/clippy.toml` was re-audited against 0.9.1 by diffing the 0.9.0 and 0.9.1 sources of `sqlx`, `sqlx-core`, `sqlx-sqlite`, `sqlx-macros` and `sqlx-macros-core` from the cargo registry: `Pool::connect*`, `PoolOptions::connect*`, `Connection::connect*`, `ConnectOptions::connect` and `MigrateDatabase::create_database` are unchanged (`pool/mod.rs` changes only doc comments), and the new public items are `SqliteConnectOptions::thread_stack_size`, `get_thread_stack_size`, `unrecognized_sql_files` and `UrlHost`, none of which creates a pool or a connection. `compatible-updates.patch` changes the comment to 'Audited against workspace sqlx 0.9.1'.
+
+The lock entry for `serde_json` goes to `1.0.157`, the release that fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 (both patched from 1.0.157) and RUSTSEC-2026-0659 (patched from 1.0.156), published 2026-12-06 and 2026-12-07. Upstream's `rust-v0.174.0` lock holds `serde_json 1.0.149`, which these advisories also cover, so the fix is a lock-only change that needs no `deny.toml` exception. The `serde_json_1.0.157` entry in `MODULE.bazel.lock` follows in `regenerated-outputs/regenerate-module-bazel-lock-3.patch`.
 
 ### latest-releases-1.patch and latest-releases-2.patch
 
@@ -25,7 +29,7 @@ Raises the direct requirements to their latest stable major releases under Rust 
 
   These migrations change generated schema and TypeScript output, not wire data. schemars keeps draft-07 output and the published 0.8 names for generic types, single-value enums and schema shapes that generated clients depend on. schemars 1 identifies schemas by type, so the hosted image-generation and web-search items get names apart from the extension's types. ts-rs 12's map types drop the optional `?` for non-enum keys.
 
-test-case 3.4 names each generated case `test_case_<n>_<name>`, where 3.3 named it `<name>`, keeping a leading underscore when the name began with one. The test IDs therefore change; the Java `compare-test-baseline` command matches IDs without that prefix, so baselines recorded on unpatched upstream still match.
+test-case 3.4 names each generated case `test_case_<n>_<name>`, where 3.3 named it `<name>`, keeping a leading underscore when the name began with one. The test IDs therefore change; the Java `compare-test-baseline` command matches IDs without that prefix, so baselines recorded on upstream's version on our build server still match.
 
 The upgrade moves 148 direct dependencies, which forces 177 transitive packages to new versions, adds 24 and removes 14. None of the 177 can return to its old version: each reverted alone fails cargo's resolver with a "required by package" constraint from an upgraded package.
 
@@ -88,7 +92,6 @@ Ignored, with a removal condition in `codex-rs/deny.toml` and `codex-rs/.cargo/a
 |---|---|---|
 | unicode-width | 0.2.2 | 0.2.3 counts the halfwidth sound marks U+FF9E and U+FF9F as one cell, where 0.2.2 counted zero. ratatui-core 0.1.2, its latest release, adds one cell for each of them to make up for 0.2.2, so under 0.2.3 it counts them twice and "ｶﾞ" takes three cells instead of two (11 TUI test failures). vt100 0.18.1 requires `^0.2.2`. The pin in `Cargo.toml` names the reason; drop it when ratatui stops compensating. |
 | rama-* (`codex-network-proxy`) | 0.3.0-alpha.4 | 0.4.0 removes `ProxyTarget`, `StreamForwardService` and `PeekStream` and redesigns the SOCKS5 server, URI, DNS, TLS configuration and extension APIs. The port is a separate work item after CP7 (owner decision). |
-| libsqlite3-sys | 0.37 | sqlx-sqlite 0.9.0, the latest, requires `<0.38`. sqlx `main` lifts the limit (transact-rs/sqlx#4502) but has not released it (#4516). Overriding it would need a copy of sqlx-sqlite, which patches never contain, so RUSTSEC-2026-0459 stays open until a release allows 0.39. |
 | sse-stream (`codex-rmcp-client`) | 0.2.6 | rmcp's streamable HTTP client takes sse-stream 0.2 types; every rmcp release through 3.9.0 requires `^0.2.4`. |
 | tokio-tungstenite, tungstenite | 0.28, 0.27 | Patched to upstream's `openai-oss-forks` releases, which add proxy and deflate support. |
 | keyring | 3.6 | keyring 4 moves the library to keyring-core and per-platform store crates. Its v1 shim drops the Linux keyutils layer of `linux-native-async-persistent` and has no mock credential, which about 50 test uses rely on. |
@@ -98,7 +101,7 @@ Ignored, with a removal condition in `codex-rs/deny.toml` and `codex-rs/.cargo/a
 
 - `RUSTSEC-2026-0385` (`ctutils`): resolved by `ctutils 0.4.8`.
 - A later audit against advisory-db `d9cb059f32` (2026-11-09) finds further open advisories in transitive dependencies; "CP8 reconciliation" in [restart-scope.md](../../../../docs/plans/restart-scope.md) lists them with their fixes.
-- These stay open on the queue's lockfile: `hickory-proto 0.25.2` (RUSTSEC-2026-0118 and -0119, through rama 0.3; the rama 0.4 port fixes it), `quick-xml 0.39.4` through plist and wayland-scanner (RUSTSEC-2026-0194 and -0195, which `deny.toml` excepts), `libz-sys 1.1.29` (RUSTSEC-2026-0418, which `deny.toml` excepts), `libsqlite3-sys 0.37` (RUSTSEC-2026-0459; see Held back) and crypto-bigint below. The `deny.toml` acceptances for RUSTSEC-2026-0459 and chrono's RUSTSEC-2026-0543 are not in the queue, so `cargo deny check` reports both until the owner accepts them again.
+- These stay open on the queue's lockfile: `hickory-proto 0.25.2` (RUSTSEC-2026-0118 and -0119, through rama 0.3; the rama 0.4 port fixes it), `quick-xml 0.39.4` through plist and wayland-scanner (RUSTSEC-2026-0194 and -0195, which `deny.toml` excepts), `libz-sys 1.1.29` (RUSTSEC-2026-0418, which `deny.toml` excepts) and crypto-bigint below. The `deny.toml` acceptance for chrono's RUSTSEC-2026-0543 is not in the queue, so `cargo deny check` reports it until the owner accepts it again.
 - `RUSTSEC-2026-0387` (`crypto-bigint 0.5.5`): open. Its only path is `elliptic-curve 0.13` → `p256 0.13`, which `age 0.12.1` (scrypt recipients only, so no P-256 arithmetic runs) and `aws-config 1.13.0` with `credentials-login` (which signs AWS login proofs with P-256) reach at their latest releases. aws-config 1.13.1 uses `p256 0.14`, so only `age` remains, and through it no P-256 arithmetic runs. It stays open, not suppressed, until `age` moves to `p256 0.14`.
 
 ## Verification
@@ -112,7 +115,7 @@ cargo nextest run --workspace
 cargo clippy --workspace --tests -- -D warnings
 ```
 
-The platform, macOS and Windows lint workflows and the Linux test workflow run on the full queue. On the Linux test run before the last fixes (`42692670763`, 23,184 tests), the only failures that remained beyond those fixes also fail on unpatched upstream:
+The platform, macOS and Windows lint workflows and the Linux test workflow run on the full queue. On the Linux test run before the last fixes (`42692670763`, 23,184 tests), the only failures that remained beyond those fixes also fail on upstream's version on our build server (run `42692670763`):
 - `host_roots::tests::repo_ancestry_without_project_marker_does_not_walk_parents`;
 - `root_metadata_symlinks_cannot_reopen_approved_denials`;
 - `sandbox_blocks_curl`;
@@ -120,7 +123,7 @@ The platform, macOS and Windows lint workflows and the Linux test workflow run o
 
 `sandbox_with_network_proxy_blocks_direct_loopback_access` timed out because the workflow's job-wide curl retry configuration retried the refused connection the test expects; the Linux test workflow no longer applies that configuration to the test steps, and focused run `42746049933` passes it.
 
-`local_compaction_retries_preserve_instructions_and_tool_metadata::metadata_enabled` runs close to its 60-second limit on unpatched upstream as well and times out on loaded runners (34-patch run `42712983966`). See [upstream-failure-comparison.md](../../../../docs/upstream-failure-comparison.md).
+`local_compaction_retries_preserve_instructions_and_tool_metadata::metadata_enabled` runs close to its 60-second limit on upstream's version on our build server as well and times out on loaded runners (34-patch run `42712983966`). See [upstream-failure-comparison.md](../../../../docs/upstream-failure-comparison.md).
 
 ## Rebase onto rust-v0.167.0
 
@@ -134,3 +137,14 @@ Every patch's `Cargo.lock` was regenerated with lockfile-only commands (`cargo u
 - `serde-saphyr.patch`: upstream's lockfile already reaches newer serde-saphyr, granit-parser and annotate-snippets releases.
 - `release-adaptations.patch`: the `web_search` `literature_search_and_open` and `thread_sample` `sample_inherits_parent_context` snapshots keep upstream's tool hashes, which need regenerating.
 - `transitive-updates.patch`: upstream openai/codex#59219 builds zstd-sys from Bazel's `@zstd` and deleted `patches/zstd-sys_windows_msvc_include_dirs.patch`, so that hunk is gone. The zruntime annotation uses `annotation_select`, the `rules_rs` 0.2.3 API, as upstream openai/codex#60507 did.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `compatible-updates.patch`: RED PROVEN for the serde_json lock entry. Red phase: the `cargo-deny` job of the repository checks fails on upstream's version plus the queue with `serde_json 1.0.154` at `codex-rs/Cargo.lock:1080` (RUSTSEC-2026-0649, -0650 and -0659) on our build server (run 48584826379, job 149288187883); the same job passes with `serde_json 1.0.157` (final run recorded in `CHANGELOG.md`). The rest of the patch is a dependency and lock bump; its generated outputs are covered by the stale-output check.
+- `latest-releases-1.patch`: EXEMPT. Dependency and lock bump; the generated outputs are covered by the stale-output check.
+- `latest-releases-2.patch`: EXEMPT. Generated output, covered by the stale-output check.
+- `serde-saphyr.patch`: RED RECORDED ON AN OLDER BASE (not re-run on rust-v0.174.0). serde_yaml 0.9.34 and serde_norway 0.9.42 fail the dependency lint leg with nine `dangerous_implicit_autorefs` errors under Rust 1.99 (run 42537177622, job 128903960450, upstream's version plus earlier queue patches on our build server). Not re-run on rust-v0.174.0: a queue without this patch does not apply because `release-adaptations.patch` edits the `Cargo.lock` lines it rewrites.
+- `release-adaptations.patch`: HAS RED (older base, not re-run). Failures 42759554553 and 42765976756 are recorded in this directory's README for the older base; not re-run on rust-v0.174.0.
+- `transitive-updates.patch`: EXEMPT. Bazel label adaptation to the dependency bumps; the Bazel failures it fixes are recorded in this directory's README.

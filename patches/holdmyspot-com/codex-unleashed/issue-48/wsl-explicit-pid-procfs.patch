@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Thu, 10 Dec 2026 10:47:01 -0500
+Subject: [PATCH] bugfix: keep the inherited procfs when WSL masks apply
+ with explicit PID namespace inheritance
+
+On WSL the interop and WSLg masks added a tmpfs over /proc whenever no fresh procfs was mounted. That also hid the procfs that inherit_pid_namespace binds on purpose, so a command that inherits the caller's PID namespace had no /proc. The tmpfs now applies only to the legacy no-procfs fallback; with explicit inheritance the user namespace already blocks the foreign root, cwd and fd links the mask protected against.
+---
+ codex-rs/linux-sandbox/src/bwrap.rs           |  7 ++++-
+ .../linux-sandbox/src/bwrap_wslg_tests.rs     | 28 +++++++++++++++++++
+ .../tests/suite/managed_proxy.rs              | 14 ++++++++--
+ 3 files changed, 46 insertions(+), 3 deletions(-)
+
+diff --git a/codex-rs/linux-sandbox/src/bwrap.rs b/codex-rs/linux-sandbox/src/bwrap.rs
+index 56ec97d..cf2f2e6 100644
+--- a/codex-rs/linux-sandbox/src/bwrap.rs
++++ b/codex-rs/linux-sandbox/src/bwrap.rs
+@@ -816,9 +816,14 @@ fn create_filesystem_args(
+             synthetic_roots.push(Path::new(WSL_INTEROP_DIR));
+         }
+     }
+-    if (options.mask_wsl_interop || options.mask_wslg_distro) && !options.mount_proc {
++    if (options.mask_wsl_interop || options.mask_wslg_distro)
++        && !options.mount_proc
++        && !options.inherit_pid_namespace
++    {
+         // Without a fresh procfs, the root bind retains the host procfs.
+         // Hide it so host process roots cannot restore the masked WSL views.
++        // Explicit PID inheritance keeps procfs; its user namespace still
++        // blocks foreign root, cwd and fd links.
+         bwrap_args.args.push("--tmpfs".to_string());
+         bwrap_args.args.push("/proc".to_string());
+         if restricted_reads {
+diff --git a/codex-rs/linux-sandbox/src/bwrap_wslg_tests.rs b/codex-rs/linux-sandbox/src/bwrap_wslg_tests.rs
+index f656ec7..21561e9 100644
+--- a/codex-rs/linux-sandbox/src/bwrap_wslg_tests.rs
++++ b/codex-rs/linux-sandbox/src/bwrap_wslg_tests.rs
+@@ -85,6 +85,34 @@ fn wslg_mask_follows_filesystem_grants_and_denials(root_access: FileSystemAccess
+     }
+ }
+ 
++#[test]
++fn wsl_masks_preserve_proc_only_with_explicit_pid_inheritance() {
++    for (mask_wsl_interop, mask_wslg_distro) in [(true, false), (false, true)] {
++        for inherit_pid_namespace in [false, true] {
++            let args = create_bwrap_command_args(
++                vec!["/bin/true".to_string()],
++                &FileSystemSandboxPolicy::read_only(),
++                Path::new("/"),
++                Path::new("/"),
++                BwrapOptions {
++                    mount_proc: false,
++                    inherit_pid_namespace,
++                    mask_wsl_interop,
++                    mask_wslg_distro,
++                    ..Default::default()
++                },
++            )
++            .expect("create bwrap args")
++            .args;
++
++            assert_eq!(
++                args.windows(2).any(|args| args == ["--tmpfs", "/proc"]),
++                !inherit_pid_namespace
++            );
++        }
++    }
++}
++
+ #[test]
+ fn wslg_mask_is_omitted_when_policy_already_hides_an_ancestor() {
+     for denied in ["/mnt", "/mnt/wslg", WSLG_DISTRO_ROOT] {
+diff --git a/codex-rs/linux-sandbox/tests/suite/managed_proxy.rs b/codex-rs/linux-sandbox/tests/suite/managed_proxy.rs
+index a3a945a..6567cae 100644
+--- a/codex-rs/linux-sandbox/tests/suite/managed_proxy.rs
++++ b/codex-rs/linux-sandbox/tests/suite/managed_proxy.rs
+@@ -389,6 +389,10 @@ if (printf changed > "$CODEX_TEST_PROTECTED_FILE") 2>/dev/null; then exit 1; fi
+ test "$(readlink /proc/self/ns/user)" != "$CODEX_TEST_USER_NAMESPACE"
+ test "$(readlink /proc/self/ns/ipc)" != "$CODEX_TEST_IPC_NAMESPACE"
+ test "$(readlink /proc/self/ns/net)" != "$CODEX_TEST_NET_NAMESPACE"
++test -e "/proc/$CODEX_TEST_CALLER_PID/status"
++for link in root cwd fd/0; do
++    if readlink "/proc/$CODEX_TEST_CALLER_PID/$link"; then exit 1; fi
++done
+ while read -r key value rest; do
+     case "$key" in
+         CapEff:) test "$value" = 0000000000000000 ;;
+@@ -402,8 +406,10 @@ printf 'consistent PIDs; restrictions preserved\n'
+     let legacy_probe = r#"
+ set -eu
+ printf 'command started\n'
+-IFS=' ' read -r proc_pid rest < /proc/self/stat
+-test "$$" != "$proc_pid"
++if test -e /proc/self/stat; then
++    IFS=' ' read -r proc_pid rest < /proc/self/stat
++    test "$$" != "$proc_pid"
++fi
+ printf 'legacy proc fallback\n'
+ "#;
+ 
+@@ -429,6 +435,10 @@ printf 'legacy proc fallback\n'
+             "CODEX_TEST_PID_NAMESPACE".to_string(),
+             pid_namespace.display().to_string(),
+         );
++        env.insert(
++            "CODEX_TEST_CALLER_PID".to_string(),
++            std::process::id().to_string(),
++        );
+         env.insert(
+             "CODEX_TEST_PROTECTED_FILE".to_string(),
+             protected_file.display().to_string(),
+-- 
+2.43.0
+

@@ -1,6 +1,6 @@
 # Rust toolchain
 
-- Applies to: upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`.
+- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`.
 - Prerequisites: the `fatal-warnings` and `release-build-warnings` patches (queued after `workspace-rustdoc.patch`).
 - Patches: `rust-1.99.patch`.
 
@@ -46,3 +46,9 @@ ARM macOS release run `42665564052` (CP7 queue) measured:
 - The `codex --version` walk reached the end of the stack (`_URC_END_OF_STACK`) through 11 frames, 9 of them in the binary. Two of those are functions whose FDE starts past 16 MB, which the unwinder finds by searching `__eh_frame`. So unwinding works through the functions that compact unwind can't encode.
 
 That run's report step failed only because the script then required `main`, and this walk ends at `_pthread_start`.
+
+## Red phase
+
+Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
+
+- `rust-1.99.patch`: HAS RED (older base, not re-run). macOS link failures on 1.95 (runs 42550713786, 42550711373) and a green run on 1.99 (42563009608); not re-run on rust-v0.174.0.

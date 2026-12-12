@@ -1,17 +1,45 @@
-From f5108354b189761ec7774c0ff9288b4ce7734ad3 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Tue, 1 Dec 2026 00:36:09 -0500
 Subject: [PATCH] Measure legacy capture latency from the cancellation request
 
 ---
- .../windows-sandbox-rs/src/unified_exec/tests.rs    | 13 ++++++-------
- 1 file changed, 6 insertions(+), 7 deletions(-)
+ .../src/unified_exec/tests.rs                 | 27 +++++++++++++------
+ 1 file changed, 19 insertions(+), 8 deletions(-)
 
 diff --git a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
-index b9b2711d3c..cefe3a7b86 100644
+index 2588fa9..d813764 100644
 --- a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
 +++ b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
-@@ -995,11 +995,10 @@ fn legacy_capture_cancellation_terminates_descendants_without_timeout() {
+@@ -948,6 +948,17 @@ fn legacy_workspace_write_delete_is_limited_to_writable_roots() {
+ 
+ #[test]
+ fn legacy_capture_cancellation_terminates_descendants_without_timeout() {
++    assert_legacy_capture_cancellation_terminates_descendants(Duration::ZERO);
++}
++
++#[test]
++fn legacy_capture_cancellation_latency_excludes_time_before_the_request() {
++    // The descendant reports readiness 11 seconds after capture starts, so the request comes later than
++    // the 10 second bound; only the capture's response to the request is measured against it.
++    assert_legacy_capture_cancellation_terminates_descendants(Duration::from_secs(11));
++}
++
++fn assert_legacy_capture_cancellation_terminates_descendants(request_delay: Duration) {
+     let Some(pwsh) = pwsh_path() else {
+         eprintln!("skipping cancellation regression test: PowerShell 7 is not installed");
+         return;
+@@ -961,7 +972,8 @@ fn legacy_capture_cancellation_terminates_descendants_without_timeout() {
+     let descendant_marker = cwd.join("descendant-survived");
+     let ready_marker = cwd.join("descendant-started");
+     let descendant_command = format!(
+-        "Set-Content -LiteralPath '{}' -Value $PID; Start-Sleep -Seconds 1; Set-Content -LiteralPath '{}' -Value survived",
++        "Start-Sleep -Milliseconds {}; Set-Content -LiteralPath '{}' -Value $PID; Start-Sleep -Seconds 1; Set-Content -LiteralPath '{}' -Value survived",
++        request_delay.as_millis(),
+         powershell_literal(&ready_marker),
+         powershell_literal(&descendant_marker),
+     );
+@@ -986,11 +998,10 @@ fn legacy_capture_cancellation_terminates_descendants_without_timeout() {
          };
          *descendant_process_for_cancellation
              .lock()
@@ -24,7 +52,7 @@ index b9b2711d3c..cefe3a7b86 100644
      let permission_profile = PermissionProfile::workspace_write();
      let result = run_windows_sandbox_capture(
          &permission_profile,
-@@ -1018,20 +1017,20 @@ fn legacy_capture_cancellation_terminates_descendants_without_timeout() {
+@@ -1009,20 +1020,20 @@ fn legacy_capture_cancellation_terminates_descendants_without_timeout() {
      )
      .expect("run legacy capture powershell with cancellation");
  

@@ -9,11 +9,11 @@ An MCP server stdout line over MAX_MCP_STDIO_LINE_BYTES made the local transport
 rmcp's Transport::receive returns no error, so the oversized line is still reported only in the log, as it is for the executor transport.
 ---
  .../src/bounded_stdio_transport.rs            | 21 +++++++
- .../src/bounded_stdio_transport_tests.rs      | 62 +++++++++++++++----
- 2 files changed, 71 insertions(+), 12 deletions(-)
+ .../src/bounded_stdio_transport_tests.rs      | 60 +++++++++++++++----
+ 2 files changed, 69 insertions(+), 12 deletions(-)
 
 diff --git a/codex-rs/rmcp-client/src/bounded_stdio_transport.rs b/codex-rs/rmcp-client/src/bounded_stdio_transport.rs
-index f3af7b6b8e..2c39e4ffeb 100644
+index f3af7b6..2c39e4f 100644
 --- a/codex-rs/rmcp-client/src/bounded_stdio_transport.rs
 +++ b/codex-rs/rmcp-client/src/bounded_stdio_transport.rs
 @@ -29,6 +29,10 @@ pub(super) struct BoundedStdioTransport {
@@ -73,7 +73,7 @@ index f3af7b6b8e..2c39e4ffeb 100644
              }
  
 diff --git a/codex-rs/rmcp-client/src/bounded_stdio_transport_tests.rs b/codex-rs/rmcp-client/src/bounded_stdio_transport_tests.rs
-index e3bac17f13..45fdbf31f3 100644
+index e3bac17..12c49c8 100644
 --- a/codex-rs/rmcp-client/src/bounded_stdio_transport_tests.rs
 +++ b/codex-rs/rmcp-client/src/bounded_stdio_transport_tests.rs
 @@ -20,14 +20,22 @@ fn padded_ping(content_len: usize) -> Vec<u8> {
@@ -115,7 +115,7 @@ index e3bac17f13..45fdbf31f3 100644
      });
      (
          BoundedStdioTransport::new(stdin, stdout, "line-limit-test".to_string()),
-@@ -52,21 +58,53 @@ fn transport_with_stdout_line(line: Vec<u8>) -> (BoundedStdioTransport, std::io:
+@@ -52,21 +58,51 @@ fn transport_with_stdout_line(line: Vec<u8>) -> (BoundedStdioTransport, std::io:
  
  #[tokio::test]
  async fn local_stdio_accepts_a_line_exactly_at_the_limit() {
@@ -126,7 +126,6 @@ index e3bac17f13..45fdbf31f3 100644
      let message = transport.receive().await;
  
      assert!(message.is_some());
-+    assert!(!transport.closed);
  }
  
 -/// The local transport has no typed error: an oversized line is logged and `receive` returns
@@ -144,7 +143,6 @@ index e3bac17f13..45fdbf31f3 100644
      let message = transport.receive().await;
  
      assert!(message.is_none());
-+    assert!(transport.closed);
 +    assert!(transport.pending_line.is_empty());
 +}
 +

@@ -7,25 +7,25 @@ Subject: [PATCH] Keep history replay and subagent switches responsive
  codex-rs/core/config.schema.json              |   6 +
  codex-rs/features/src/lib.rs                  |   8 +
  codex-rs/tui/src/app/reconnect.rs             |   4 +-
- codex-rs/tui/src/app/session_lifecycle.rs     |   4 +-
+ codex-rs/tui/src/app/session_lifecycle.rs     |   5 +-
  codex-rs/tui/src/app/tests.rs                 |   2 +-
  .../app/tests/pagination_completion_tests.rs  |  15 ++
  .../app/tests/session_lifecycle_requests.rs   | 213 ++++++++++++++++++
  .../src/app/tests/streaming_interleave_e2e.rs |   2 +-
  codex-rs/tui/src/app/thread_events.rs         |  29 ++-
- codex-rs/tui/src/app/thread_routing.rs        |  13 +-
+ codex-rs/tui/src/app/thread_routing.rs        |  14 +-
  codex-rs/tui/src/chatwidget/streaming.rs      |   6 +-
  .../src/chatwidget/tests/history_replay.rs    | 107 +++++++++
  codex-rs/tui/src/inline_visualization.rs      |  12 +
  .../tui/src/inline_visualization_tests.rs     |  59 +++++
  codex-rs/tui/src/thread_transcript.rs         |  14 +-
- 15 files changed, 484 insertions(+), 10 deletions(-)
+ 15 files changed, 486 insertions(+), 10 deletions(-)
 
 diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
-index fb4c3dd0c2..baa6a0213c 100644
+index c294dd3e5f..c0db380d41 100644
 --- a/codex-rs/core/config.schema.json
 +++ b/codex-rs/core/config.schema.json
-@@ -1513,6 +1513,9 @@
+@@ -1531,6 +1531,9 @@
              "unified_image_budget": {
                "type": "boolean"
              },
@@ -35,7 +35,7 @@ index fb4c3dd0c2..baa6a0213c 100644
              "unleashed_collapsed_tool_activity": {
                "type": "boolean"
              },
-@@ -8895,6 +8898,9 @@
+@@ -9023,6 +9026,9 @@
          "unified_image_budget": {
            "type": "boolean"
          },
@@ -46,10 +46,10 @@ index fb4c3dd0c2..baa6a0213c 100644
            "type": "boolean"
          },
 diff --git a/codex-rs/features/src/lib.rs b/codex-rs/features/src/lib.rs
-index bb4b3ff969..f90ee95e0b 100644
+index 17fb7b9ed0..0d17426f82 100644
 --- a/codex-rs/features/src/lib.rs
 +++ b/codex-rs/features/src/lib.rs
-@@ -140,6 +140,8 @@ pub enum Feature {
+@@ -144,6 +144,8 @@ pub enum Feature {
      TuiExtensionsStatusLine,
      /// Enable negotiated zstd compression for app-server WebSocket and UDS connections.
      AppServerWebSocketCompression,
@@ -58,7 +58,7 @@ index bb4b3ff969..f90ee95e0b 100644
  
      // Experimental
      /// Advertise enabled environment-backed tools and their shell parameters before the
-@@ -1213,6 +1215,12 @@ pub const FEATURES: &[FeatureSpec] = &[
+@@ -1277,6 +1279,12 @@ pub const FEATURES: &[FeatureSpec] = &[
          stage: Stage::UnderDevelopment,
          default_enabled: false,
      },
@@ -72,50 +72,51 @@ index bb4b3ff969..f90ee95e0b 100644
          id: Feature::TranscriptV2,
          key: "transcript_v2",
 diff --git a/codex-rs/tui/src/app/reconnect.rs b/codex-rs/tui/src/app/reconnect.rs
-index c31cf3bde2..9c3d7cfc6d 100644
+index fe3bc83971..91877ed965 100644
 --- a/codex-rs/tui/src/app/reconnect.rs
 +++ b/codex-rs/tui/src/app/reconnect.rs
-@@ -586,7 +586,9 @@ impl App {
+@@ -642,7 +642,9 @@ impl App {
              self.thread_event_channels.insert(id, channel);
          }
          if let Some(id) = displayed
--            && let Some((receiver, snapshot)) = self.activate_thread_for_replay(id).await
-+            && let Some((receiver, snapshot)) = self
+-            && let Some(snapshot) = self.activate_thread_for_replay(id).await
++            && let Some(snapshot) = self
 +                .activate_thread_for_replay(id, ThreadEventSnapshotMode::FullHistory)
 +                .await
          {
              self.active_thread_id = Some(id);
-             self.active_thread_rx = Some(receiver);
+             self.recap.seed_from_turns(&snapshot.turns, Instant::now());
 diff --git a/codex-rs/tui/src/app/session_lifecycle.rs b/codex-rs/tui/src/app/session_lifecycle.rs
-index f3c9709580..128ad203b3 100644
+index 9d09827b3c..88d0862408 100644
 --- a/codex-rs/tui/src/app/session_lifecycle.rs
 +++ b/codex-rs/tui/src/app/session_lifecycle.rs
-@@ -841,7 +841,9 @@ impl App {
+@@ -853,7 +853,10 @@ impl App {
          }
-         self.store_active_thread_receiver().await;
+         self.save_active_thread_state().await;
          self.active_thread_id = None;
--        let Some((receiver, mut snapshot)) = self.activate_thread_for_replay(thread_id).await
-+        let Some((receiver, mut snapshot)) = self
+-        let Some(mut snapshot) = self.activate_thread_for_replay(thread_id).await else {
++        let Some(mut snapshot) = self
 +            .activate_thread_for_replay(thread_id, ThreadEventSnapshotMode::AgentSwitch)
 +            .await
-         else {
-             self.add_agents_overview_error(format!("Agent thread {thread_id} is already active."));
-             if let Some(previous_thread_id) = previous_thread_id {
++        else {
+             self.add_agents_overview_error(format!(
+                 "Agent thread {thread_id} is no longer available."
+             ));
 diff --git a/codex-rs/tui/src/app/tests.rs b/codex-rs/tui/src/app/tests.rs
-index a472ff4e1a..7cf93f793f 100644
+index 84c5b7f32f..7cee104505 100644
 --- a/codex-rs/tui/src/app/tests.rs
 +++ b/codex-rs/tui/src/app/tests.rs
-@@ -1406,7 +1406,7 @@ async fn replay_thread_snapshot_renders_only_retained_agent_message_deltas() {
+@@ -1400,7 +1400,7 @@ async fn replay_thread_snapshot_renders_only_retained_agent_message_deltas() {
  
-     app.store_active_thread_receiver().await;
-     let (_receiver, snapshot) = app
+     app.save_active_thread_state().await;
+     let snapshot = app
 -        .activate_thread_for_replay(thread_id)
 +        .activate_thread_for_replay(thread_id, ThreadEventSnapshotMode::FullHistory)
          .await
          .expect("detached thread should reactivate for replay");
      app.replay_thread_snapshot(snapshot, /*resume_restored_queue*/ false);
 diff --git a/codex-rs/tui/src/app/tests/pagination_completion_tests.rs b/codex-rs/tui/src/app/tests/pagination_completion_tests.rs
-index bd5a0018c4..26bd2babe0 100644
+index 9bcf05018e..6f9ed0ffaa 100644
 --- a/codex-rs/tui/src/app/tests/pagination_completion_tests.rs
 +++ b/codex-rs/tui/src/app/tests/pagination_completion_tests.rs
 @@ -294,6 +294,21 @@ async fn beginning_navigation_holds_the_view_until_the_last_page_arrives() -> Re
@@ -141,10 +142,10 @@ index bd5a0018c4..26bd2babe0 100644
              Some(thread_id),
              &app.config.cwd,
 diff --git a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
-index 1621cdaa47..eb04df5300 100644
+index 8e4d14aa39..aeb34de1f0 100644
 --- a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
 +++ b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
-@@ -2505,6 +2505,219 @@ fn spawn_approved_task_tool_call(
+@@ -3749,6 +3749,219 @@ fn spawn_approved_task_tool_call(
      });
  }
  
@@ -365,20 +366,20 @@ index 1621cdaa47..eb04df5300 100644
  async fn external_transport_registers_dynamic_tools_and_finds_task_mentions() -> Result<()> {
      let (app, _codex_home) = make_history_test_app().await?;
 diff --git a/codex-rs/tui/src/app/tests/streaming_interleave_e2e.rs b/codex-rs/tui/src/app/tests/streaming_interleave_e2e.rs
-index 2b85e61a7e..4f49d1e792 100644
+index 94e5b73e9c..5a34530ce6 100644
 --- a/codex-rs/tui/src/app/tests/streaming_interleave_e2e.rs
 +++ b/codex-rs/tui/src/app/tests/streaming_interleave_e2e.rs
 @@ -221,7 +221,7 @@ async fn command_start_before_message_completion_does_not_duplicate_preamble() -
          if replay {
-             app.store_active_thread_receiver().await;
-             let (receiver, snapshot) = app
+             app.save_active_thread_state().await;
+             let snapshot = app
 -                .activate_thread_for_replay(thread_id)
 +                .activate_thread_for_replay(thread_id, ThreadEventSnapshotMode::FullHistory)
                  .await
                  .expect("thread should retain its buffered notifications");
-             app.active_thread_rx = Some(receiver);
+             app.render_thread_snapshot(
 diff --git a/codex-rs/tui/src/app/thread_events.rs b/codex-rs/tui/src/app/thread_events.rs
-index 2159cadd17..9b9387bc2e 100644
+index 96d417b740..5f8c8a5e18 100644
 --- a/codex-rs/tui/src/app/thread_events.rs
 +++ b/codex-rs/tui/src/app/thread_events.rs
 @@ -18,6 +18,12 @@ pub(super) struct ThreadEventSnapshot {
@@ -394,7 +395,7 @@ index 2159cadd17..9b9387bc2e 100644
  #[derive(Debug, Clone)]
  pub(super) enum ThreadBufferedEvent {
      Notification(Box<ServerNotification>),
-@@ -411,10 +417,31 @@ impl ThreadEventStore {
+@@ -422,10 +428,31 @@ impl ThreadEventStore {
      }
  
      pub(super) fn snapshot(&self) -> ThreadEventSnapshot {
@@ -428,39 +429,39 @@ index 2159cadd17..9b9387bc2e 100644
              // interactive prompts that are still pending, or answered approvals/input will reappear.
              events: self
 diff --git a/codex-rs/tui/src/app/thread_routing.rs b/codex-rs/tui/src/app/thread_routing.rs
-index a0320d7558..0f5e28b058 100644
+index 3870117c05..a14fcc1e5e 100644
 --- a/codex-rs/tui/src/app/thread_routing.rs
 +++ b/codex-rs/tui/src/app/thread_routing.rs
-@@ -192,12 +192,23 @@ impl App {
+@@ -216,11 +216,23 @@ impl App {
      pub(super) async fn activate_thread_for_replay(
          &mut self,
          thread_id: ThreadId,
 +        snapshot_mode: ThreadEventSnapshotMode,
-     ) -> Option<(mpsc::Receiver<ThreadBufferedEvent>, ThreadEventSnapshot)> {
+     ) -> Option<ThreadEventSnapshot> {
 +        let replay_latest_compacted_conversation = snapshot_mode
 +            == ThreadEventSnapshotMode::AgentSwitch
 +            && self
 +                .config
 +                .features
 +                .enabled(codex_features::Feature::UnleashedAgentFastSwitching);
-         let channel = self.thread_event_channels.get_mut(&thread_id)?;
-         let receiver = channel.receiver.take()?;
+         let channel = self.thread_event_channels.get(&thread_id)?;
          let mut store = channel.store.lock().await;
          store.active = true;
--        let snapshot = store.snapshot();
+-        Some(store.snapshot())
 +        let snapshot = if replay_latest_compacted_conversation {
 +            store.snapshot_for_agent_switch()
 +        } else {
 +            store.snapshot()
 +        };
-         Some((receiver, snapshot))
++        Some(snapshot)
      }
  
+     pub(super) async fn clear_active_thread(&mut self) {
 diff --git a/codex-rs/tui/src/chatwidget/streaming.rs b/codex-rs/tui/src/chatwidget/streaming.rs
-index 88451040f3..b279a6f0ad 100644
+index 15cbe04f11..133f0be095 100644
 --- a/codex-rs/tui/src/chatwidget/streaming.rs
 +++ b/codex-rs/tui/src/chatwidget/streaming.rs
-@@ -151,9 +151,10 @@ impl ChatWidget {
+@@ -149,9 +149,10 @@ impl ChatWidget {
              });
              if let Some(source) = source {
                  let inline_visualization_context = self.thread_id.and_then(|thread_id| {
@@ -472,7 +473,7 @@ index 88451040f3..b279a6f0ad 100644
                      )
                  });
                  self.note_stream_consolidation_queued();
-@@ -668,9 +669,10 @@ impl ChatWidget {
+@@ -673,9 +674,10 @@ impl ChatWidget {
                  self.bottom_pane.hide_status_indicator();
              }
              let context = self.thread_id.and_then(|thread_id| {
@@ -485,10 +486,10 @@ index 88451040f3..b279a6f0ad 100644
              });
              let mut cell = history_cell::AgentMarkdownCell::from_parsed_message(
 diff --git a/codex-rs/tui/src/chatwidget/tests/history_replay.rs b/codex-rs/tui/src/chatwidget/tests/history_replay.rs
-index 9f00ad7c63..e5e7a3e65f 100644
+index f0fb1c9b65..e97884a338 100644
 --- a/codex-rs/tui/src/chatwidget/tests/history_replay.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/history_replay.rs
-@@ -128,6 +128,113 @@ async fn resumed_initial_messages_render_history() {
+@@ -129,6 +129,113 @@ async fn resumed_initial_messages_render_history() {
      insta::assert_snapshot!("resumed_daybreak_banner", history);
  }
  

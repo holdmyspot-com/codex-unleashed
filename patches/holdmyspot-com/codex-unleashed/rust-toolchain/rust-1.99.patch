@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From db520277632e95abdf8247a0104b97f5041dade3 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Sun, 8 Nov 2026 22:07:55 -0500
 Subject: [PATCH] Pass Rust 1.99.1 macOS links and lints under fatal warnings
@@ -22,14 +22,14 @@ Since Rust 1.97, linker_messages warns by default but ignores -D warnings,
 so the workspace comment gives that as the reason for denying it.
 ---
  codex-rs/.cargo/config.toml      |   8 ++
- codex-rs/Cargo.lock              | 188 +++++++++++++++----------------
+ codex-rs/Cargo.lock              | 192 +++++++++++++++----------------
  codex-rs/Cargo.toml              |   2 +-
  codex-rs/scripts/apple-linker.sh |  25 ++++
- 4 files changed, 128 insertions(+), 95 deletions(-)
+ 4 files changed, 130 insertions(+), 97 deletions(-)
  create mode 100755 codex-rs/scripts/apple-linker.sh
 
 diff --git a/codex-rs/.cargo/config.toml b/codex-rs/.cargo/config.toml
-index 2de645c21e..91c41b6882 100644
+index 2de645c..91c41b6 100644
 --- a/codex-rs/.cargo/config.toml
 +++ b/codex-rs/.cargo/config.toml
 @@ -19,3 +19,11 @@ rustflags = ["-C", "link-arg=/STACK:8388608", "-C", "link-arg=/arm64hazardfree"]
@@ -45,10 +45,10 @@ index 2de645c21e..91c41b6882 100644
 +[target.x86_64-apple-darwin]
 +linker = "scripts/apple-linker.sh"
 diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
-index 8b8bad583a..7ec62b896e 100644
+index 3ebb924..e799658 100644
 --- a/codex-rs/Cargo.lock
 +++ b/codex-rs/Cargo.lock
-@@ -226,7 +226,7 @@ dependencies = [
+@@ -233,7 +233,7 @@ dependencies = [
   "ratatui-core",
   "simdutf8",
   "smallvec",
@@ -57,7 +57,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -402,7 +402,7 @@ dependencies = [
+@@ -409,7 +409,7 @@ dependencies = [
   "nom 7.1.3",
   "num-traits",
   "rusticata-macros",
@@ -66,7 +66,7 @@ index 8b8bad583a..7ec62b896e 100644
   "time",
  ]
  
-@@ -639,13 +639,13 @@ checksum = "8b75356056920673b02621b35afd0f7dda9306d03c79a30f5c56c44cf256e3de"
+@@ -646,13 +646,13 @@ checksum = "8b75356056920673b02621b35afd0f7dda9306d03c79a30f5c56c44cf256e3de"
  
  [[package]]
  name = "async-trait"
@@ -83,7 +83,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -1558,7 +1558,7 @@ dependencies = [
+@@ -1565,7 +1565,7 @@ dependencies = [
   "cached_proc_macro_types",
   "hashbrown 0.15.5",
   "once_cell",
@@ -92,7 +92,7 @@ index 8b8bad583a..7ec62b896e 100644
   "web-time",
  ]
  
-@@ -1895,7 +1895,7 @@ version = "0.3.0"
+@@ -1944,7 +1944,7 @@ version = "0.3.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
  dependencies = [
@@ -101,7 +101,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -1921,7 +1921,7 @@ dependencies = [
+@@ -1958,7 +1958,7 @@ dependencies = [
   "serde",
   "serde_json",
   "tempfile",
@@ -110,7 +110,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
  ]
  
-@@ -2083,7 +2083,7 @@ dependencies = [
+@@ -2121,7 +2121,7 @@ dependencies = [
   "serde",
   "serde_json",
   "tempfile",
@@ -119,7 +119,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tokio-test",
   "tokio-tungstenite",
-@@ -2199,7 +2199,7 @@ dependencies = [
+@@ -2239,7 +2239,7 @@ dependencies = [
   "tar",
   "tempfile",
   "test-case",
@@ -128,7 +128,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tikv-jemallocator",
   "time",
   "tokio",
-@@ -2245,7 +2245,7 @@ dependencies = [
+@@ -2284,7 +2284,7 @@ dependencies = [
   "serde",
   "serde_json",
   "tempfile",
@@ -137,7 +137,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tokio-tungstenite",
   "toml 0.9.11+spec-1.1.0",
-@@ -2312,7 +2312,7 @@ dependencies = [
+@@ -2353,7 +2353,7 @@ dependencies = [
   "similar",
   "strum_macros 0.28.0",
   "tempfile",
@@ -146,7 +146,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tracing",
   "ts-rs",
   "uuid",
-@@ -2408,7 +2408,7 @@ dependencies = [
+@@ -2472,7 +2472,7 @@ dependencies = [
   "pretty_assertions",
   "similar",
   "tempfile",
@@ -155,7 +155,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tree-sitter",
   "tree-sitter-bash",
-@@ -2477,7 +2477,7 @@ dependencies = [
+@@ -2541,7 +2541,7 @@ dependencies = [
   "rcgen",
   "rustls",
   "tempfile",
@@ -164,7 +164,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tokio-rustls",
   "url",
-@@ -2704,7 +2704,7 @@ dependencies = [
+@@ -2769,7 +2769,7 @@ dependencies = [
   "prost",
   "serde",
   "serde_json",
@@ -173,7 +173,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tokio-rustls",
   "tonic",
-@@ -2735,7 +2735,7 @@ dependencies = [
+@@ -2802,7 +2802,7 @@ dependencies = [
   "serde_json",
   "sha2 0.10.9",
   "tempfile",
@@ -182,7 +182,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tracing",
   "wiremock",
-@@ -2795,7 +2795,7 @@ dependencies = [
+@@ -2862,7 +2862,7 @@ dependencies = [
   "codex-http-client",
   "serde",
   "serde_json",
@@ -191,7 +191,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -2944,7 +2944,7 @@ dependencies = [
+@@ -3015,7 +3015,7 @@ dependencies = [
   "sha2 0.10.9",
   "tempfile",
   "test-case",
@@ -200,7 +200,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tokio-stream",
   "tokio-util",
-@@ -3001,7 +3001,7 @@ dependencies = [
+@@ -3072,7 +3072,7 @@ dependencies = [
   "codex-plugin",
   "codex-utils-path-uri",
   "serde_json",
@@ -209,7 +209,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tracing",
  ]
  
-@@ -3148,7 +3148,7 @@ dependencies = [
+@@ -3228,7 +3228,7 @@ dependencies = [
   "tempfile",
   "test-case",
   "test-log",
@@ -218,7 +218,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tokio-rustls",
   "tokio-tungstenite",
-@@ -3203,7 +3203,7 @@ dependencies = [
+@@ -3283,7 +3283,7 @@ dependencies = [
   "semver",
   "serde",
   "serde_json",
@@ -227,7 +227,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -3255,7 +3255,7 @@ dependencies = [
+@@ -3336,7 +3336,7 @@ dependencies = [
   "sha2 0.10.9",
   "tar",
   "tempfile",
@@ -236,7 +236,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "toml 0.9.11+spec-1.1.0",
   "tracing",
-@@ -3398,7 +3398,7 @@ dependencies = [
+@@ -3479,7 +3479,7 @@ dependencies = [
   "serial_test",
   "tempfile",
   "test-case",
@@ -245,16 +245,25 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tokio-tungstenite",
   "tokio-util",
-@@ -3504,7 +3504,7 @@ dependencies = [
+@@ -3585,7 +3585,7 @@ dependencies = [
   "shlex",
   "starlark",
   "tempfile",
 - "thiserror 2.0.18",
 + "thiserror 2.0.21",
   "tokio",
+ ]
+ 
+@@ -3598,7 +3598,7 @@ dependencies = [
+  "multimap",
+  "serde",
+  "shlex",
+- "thiserror 2.0.18",
++ "thiserror 2.0.21",
   "unicode-normalization",
  ]
-@@ -3705,7 +3705,7 @@ dependencies = [
+ 
+@@ -3800,7 +3800,7 @@ dependencies = [
   "serde",
   "similar",
   "tempfile",
@@ -263,7 +272,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "ts-rs",
   "walkdir",
-@@ -3822,7 +3822,7 @@ dependencies = [
+@@ -3922,7 +3922,7 @@ dependencies = [
   "serde_json",
   "tempfile",
   "test-case",
@@ -272,7 +281,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tracing",
   "uuid",
-@@ -3985,7 +3985,7 @@ dependencies = [
+@@ -4086,7 +4086,7 @@ dependencies = [
   "socket2 0.6.3",
   "system-configuration",
   "tempfile",
@@ -281,7 +290,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tokio-rustls",
   "tracing",
-@@ -4152,7 +4152,7 @@ dependencies = [
+@@ -4252,7 +4252,7 @@ dependencies = [
   "serial_test",
   "sha2 0.10.9",
   "tempfile",
@@ -290,7 +299,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tiny_http",
   "tokio",
   "tracing",
-@@ -4206,7 +4206,7 @@ dependencies = [
+@@ -4309,7 +4309,7 @@ dependencies = [
   "serde_json",
   "sha1 0.10.6",
   "tempfile",
@@ -299,7 +308,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tokio-util",
   "tracing",
-@@ -4241,7 +4241,7 @@ dependencies = [
+@@ -4346,7 +4346,7 @@ dependencies = [
   "pretty_assertions",
   "serde_json",
   "tempfile",
@@ -308,7 +317,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tokio-util",
   "tracing",
-@@ -4266,7 +4266,7 @@ dependencies = [
+@@ -4371,7 +4371,7 @@ dependencies = [
   "serde",
   "serde_json",
   "tempfile",
@@ -317,7 +326,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
  ]
  
-@@ -4514,7 +4514,7 @@ dependencies = [
+@@ -4626,7 +4626,7 @@ dependencies = [
   "serde",
   "serde_json",
   "tempfile",
@@ -326,8 +335,8 @@ index 8b8bad583a..7ec62b896e 100644
   "tracelogging",
   "windows-sys 0.61.2",
  ]
-@@ -4561,7 +4561,7 @@ dependencies = [
-  "serde_json",
+@@ -4684,7 +4684,7 @@ dependencies = [
+  "serde_with",
   "sha2 0.10.9",
   "tempfile",
 - "thiserror 2.0.18",
@@ -335,7 +344,7 @@ index 8b8bad583a..7ec62b896e 100644
   "time",
   "tokio",
   "tracing",
-@@ -4623,7 +4623,7 @@ dependencies = [
+@@ -4747,7 +4747,7 @@ dependencies = [
   "serde_json",
   "strum_macros 0.28.0",
   "tempfile",
@@ -344,7 +353,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tracing",
   "tracing-opentelemetry",
-@@ -4653,7 +4653,7 @@ dependencies = [
+@@ -4777,7 +4777,7 @@ dependencies = [
   "codex-utils-plugins",
   "pretty_assertions",
   "serde_json",
@@ -353,7 +362,16 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -4739,7 +4739,7 @@ dependencies = [
+@@ -4802,7 +4802,7 @@ dependencies = [
+  "serde",
+  "serde_json",
+  "tempfile",
+- "thiserror 2.0.18",
++ "thiserror 2.0.21",
+  "tokio",
+  "tracing",
+  "wiremock",
+@@ -4893,7 +4893,7 @@ dependencies = [
   "strum_macros 0.28.0",
   "sys-locale",
   "tempfile",
@@ -362,7 +380,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tracing",
   "ts-rs",
-@@ -4771,7 +4771,7 @@ dependencies = [
+@@ -4924,7 +4924,7 @@ dependencies = [
   "pretty_assertions",
   "serde_json",
   "tempfile",
@@ -371,7 +389,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tracing",
   "uuid",
-@@ -4868,7 +4868,7 @@ dependencies = [
+@@ -5021,7 +5021,7 @@ dependencies = [
   "sha2 0.10.9",
   "sse-stream",
   "tempfile",
@@ -380,7 +398,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tiny_http",
   "tokio",
   "tokio-util",
-@@ -4957,7 +4957,7 @@ dependencies = [
+@@ -5111,7 +5111,7 @@ dependencies = [
   "serde",
   "serde_json",
   "tempfile",
@@ -389,7 +407,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "url",
   "uuid",
-@@ -5050,7 +5050,7 @@ dependencies = [
+@@ -5204,7 +5204,7 @@ dependencies = [
   "serde",
   "serde_yaml",
   "shlex",
@@ -398,7 +416,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tracing",
  ]
  
-@@ -5202,7 +5202,7 @@ dependencies = [
+@@ -5396,7 +5396,7 @@ dependencies = [
   "sqlx",
   "sqlx-macros",
   "tempfile",
@@ -407,7 +425,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tracing",
   "uuid",
-@@ -5230,7 +5230,7 @@ dependencies = [
+@@ -5431,7 +5431,7 @@ dependencies = [
   "rmcp",
   "serde",
   "serde_json",
@@ -416,7 +434,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tracing",
   "urlencoding",
  ]
-@@ -5344,7 +5344,7 @@ dependencies = [
+@@ -5549,7 +5549,7 @@ dependencies = [
   "syntect",
   "tempfile",
   "textwrap 0.16.2",
@@ -425,7 +443,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tokio-stream",
   "tokio-tungstenite",
-@@ -5418,7 +5418,7 @@ dependencies = [
+@@ -5632,7 +5632,7 @@ dependencies = [
   "security-framework-sys",
   "sha2 0.10.9",
   "tempfile",
@@ -434,7 +452,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tracing",
  ]
  
-@@ -5453,7 +5453,7 @@ dependencies = [
+@@ -5667,7 +5667,7 @@ dependencies = [
   "codex-utils-string",
   "pretty_assertions",
   "symphonia",
@@ -443,7 +461,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tracing",
  ]
  
-@@ -5472,7 +5472,7 @@ version = "0.0.0"
+@@ -5697,7 +5697,7 @@ version = "0.0.0"
  dependencies = [
   "assert_cmd",
   "runfiles",
@@ -452,7 +470,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -5543,7 +5543,7 @@ dependencies = [
+@@ -5772,7 +5772,7 @@ dependencies = [
   "mime_guess",
   "moxcms",
   "png",
@@ -461,7 +479,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
  ]
  
-@@ -5565,7 +5565,7 @@ dependencies = [
+@@ -5794,7 +5794,7 @@ dependencies = [
   "schemars 0.8.22",
   "serde",
   "serde_json",
@@ -470,7 +488,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tracing",
  ]
  
-@@ -5610,7 +5610,7 @@ dependencies = [
+@@ -5839,7 +5839,7 @@ dependencies = [
   "schemars 0.8.22",
   "serde",
   "serde_json",
@@ -479,16 +497,7 @@ index 8b8bad583a..7ec62b896e 100644
   "ts-rs",
   "url",
   "urlencoding",
-@@ -5663,7 +5663,7 @@ name = "codex-utils-readiness"
- version = "0.0.0"
- dependencies = [
-  "assert_matches",
-- "thiserror 2.0.18",
-+ "thiserror 2.0.21",
-  "time",
-  "tokio",
- ]
-@@ -5891,7 +5891,7 @@ dependencies = [
+@@ -6105,7 +6105,7 @@ dependencies = [
   "serde_json",
   "spiffe",
   "tempfile",
@@ -497,7 +506,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tonic",
   "tonic-prost",
-@@ -6880,7 +6880,7 @@ version = "1.0.0"
+@@ -7095,7 +7095,7 @@ version = "1.0.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "10d60334b3b2e7c9d91ef8150abfb6fa4c1c39ebbcf4a81c2e346aad939fee3e"
  dependencies = [
@@ -506,7 +515,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -7804,7 +7804,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -8029,7 +8029,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "54f0d287c53ffd184d04d8677f590f4ac5379785529e5e08b1c8083acdd5c198"
  dependencies = [
   "memchr",
@@ -515,7 +524,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -8876,7 +8876,7 @@ dependencies = [
+@@ -9112,7 +9112,7 @@ dependencies = [
   "pastey",
   "pin-project-lite",
   "smallvec",
@@ -524,7 +533,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -9207,7 +9207,7 @@ dependencies = [
+@@ -9443,7 +9443,7 @@ dependencies = [
   "once_cell",
   "rand 0.9.3",
   "ring",
@@ -533,7 +542,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tinyvec",
   "tokio",
   "tracing",
-@@ -9227,7 +9227,7 @@ dependencies = [
+@@ -9463,7 +9463,7 @@ dependencies = [
   "once_cell",
   "rand 0.10.1",
   "ring",
@@ -542,7 +551,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tinyvec",
   "tracing",
   "url",
-@@ -9249,7 +9249,7 @@ dependencies = [
+@@ -9485,7 +9485,7 @@ dependencies = [
   "rand 0.9.3",
   "resolv-conf",
   "smallvec",
@@ -551,7 +560,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tracing",
  ]
-@@ -10155,7 +10155,7 @@ dependencies = [
+@@ -10407,7 +10407,7 @@ dependencies = [
   "jni-sys 0.4.1",
   "log",
   "simd_cesu8",
@@ -560,7 +569,7 @@ index 8b8bad583a..7ec62b896e 100644
   "walkdir",
   "windows-link",
  ]
-@@ -10250,7 +10250,7 @@ checksum = "bde5057d6143cc94e861d90f591b9303d6716c6b9602309150bd068853c10899"
+@@ -10502,7 +10502,7 @@ checksum = "bde5057d6143cc94e861d90f591b9303d6716c6b9602309150bd068853c10899"
  dependencies = [
   "hashbrown 0.16.1",
   "portable-atomic",
@@ -569,7 +578,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -10333,7 +10333,7 @@ checksum = "49fefd6652c57d68aaa32544a4c0e642929725bdc1fd929367cdeb673ab81088"
+@@ -10585,7 +10585,7 @@ checksum = "49fefd6652c57d68aaa32544a4c0e642929725bdc1fd929367cdeb673ab81088"
  dependencies = [
   "enumflags2",
   "libc",
@@ -578,7 +587,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -10840,7 +10840,7 @@ dependencies = [
+@@ -11099,7 +11099,7 @@ dependencies = [
   "serde_path_to_error",
   "sha2 0.11.0",
   "tempfile",
@@ -587,7 +596,16 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tracelogging",
   "unicode-general-category",
-@@ -11587,7 +11587,7 @@ dependencies = [
+@@ -11462,7 +11462,7 @@ dependencies = [
+  "serde",
+  "serde_json",
+  "serde_with",
+- "thiserror 2.0.18",
++ "thiserror 2.0.21",
+  "tokio",
+  "tracing",
+  "url",
+@@ -11874,7 +11874,7 @@ dependencies = [
   "futures-sink",
   "js-sys",
   "pin-project-lite",
@@ -596,7 +614,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tracing",
  ]
  
-@@ -11630,7 +11630,7 @@ dependencies = [
+@@ -11917,7 +11917,7 @@ dependencies = [
   "prost",
   "reqwest 0.12.28",
   "serde_json",
@@ -605,7 +623,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tonic",
   "tracing",
-@@ -11672,7 +11672,7 @@ dependencies = [
+@@ -11959,7 +11959,7 @@ dependencies = [
   "opentelemetry",
   "percent-encoding",
   "rand 0.9.3",
@@ -614,7 +632,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tokio-stream",
  ]
-@@ -12627,7 +12627,7 @@ dependencies = [
+@@ -12938,7 +12938,7 @@ dependencies = [
   "rustc-hash",
   "rustls",
   "socket2 0.6.3",
@@ -623,7 +641,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tracing",
   "web-time",
-@@ -12649,7 +12649,7 @@ dependencies = [
+@@ -12960,7 +12960,7 @@ dependencies = [
   "rustls",
   "rustls-pki-types",
   "slab",
@@ -632,7 +650,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tinyvec",
   "tracing",
   "web-time",
-@@ -13178,7 +13178,7 @@ dependencies = [
+@@ -13489,7 +13489,7 @@ dependencies = [
   "palette",
   "serde",
   "strum 0.28.0",
@@ -641,7 +659,7 @@ index 8b8bad583a..7ec62b896e 100644
   "unicode-segmentation",
   "unicode-truncate",
   "unicode-width 0.2.1",
-@@ -13330,7 +13330,7 @@ checksum = "a4e608c6638b9c18977b00b475ac1f28d14e84b27d8d42f70e0bf1e3dec127ac"
+@@ -13641,7 +13641,7 @@ checksum = "a4e608c6638b9c18977b00b475ac1f28d14e84b27d8d42f70e0bf1e3dec127ac"
  dependencies = [
   "getrandom 0.2.17",
   "libredox",
@@ -650,7 +668,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -13578,7 +13578,7 @@ dependencies = [
+@@ -13889,7 +13889,7 @@ dependencies = [
   "serde",
   "serde_json",
   "sse-stream",
@@ -659,7 +677,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tokio-stream",
   "tokio-util",
-@@ -13750,7 +13750,7 @@ dependencies = [
+@@ -14061,7 +14061,7 @@ dependencies = [
   "rand 0.10.1",
   "rtc-rtp",
   "rtc-shared",
@@ -668,7 +686,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -13789,7 +13789,7 @@ dependencies = [
+@@ -14100,7 +14100,7 @@ dependencies = [
   "rtc-shared",
   "rustc-hash",
   "slab",
@@ -677,7 +695,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -13820,7 +13820,7 @@ dependencies = [
+@@ -14131,7 +14131,7 @@ dependencies = [
   "sec1",
   "serde",
   "substring",
@@ -686,7 +704,7 @@ index 8b8bad583a..7ec62b896e 100644
   "url",
   "winapi",
  ]
-@@ -14417,7 +14417,7 @@ dependencies = [
+@@ -14738,7 +14738,7 @@ dependencies = [
   "rand 0.9.3",
   "serde",
   "serde_json",
@@ -695,7 +713,7 @@ index 8b8bad583a..7ec62b896e 100644
   "time",
   "url",
   "uuid",
-@@ -14805,7 +14805,7 @@ checksum = "0d585997b0ac10be3c5ee635f1bab02d512760d14b7c468801ac8a01d9ae5f1d"
+@@ -15126,7 +15126,7 @@ checksum = "0d585997b0ac10be3c5ee635f1bab02d512760d14b7c468801ac8a01d9ae5f1d"
  dependencies = [
   "num-bigint",
   "num-traits",
@@ -704,7 +722,7 @@ index 8b8bad583a..7ec62b896e 100644
   "time",
  ]
  
-@@ -14981,7 +14981,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -15302,7 +15302,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "539d8f20779006e7e078d8ac7f30a7d7d77fdbbf1f343e1d4416c22772850fbf"
  dependencies = [
   "hyper-util",
@@ -713,7 +731,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tokio",
   "tonic",
   "tower",
-@@ -15048,7 +15048,7 @@ dependencies = [
+@@ -15369,7 +15369,7 @@ dependencies = [
   "serde_json",
   "sha2 0.11.0",
   "smallvec",
@@ -722,7 +740,7 @@ index 8b8bad583a..7ec62b896e 100644
   "time",
   "tokio",
   "tokio-stream",
-@@ -15119,7 +15119,7 @@ dependencies = [
+@@ -15440,7 +15440,7 @@ dependencies = [
   "sha1 0.11.0",
   "sha2 0.11.0",
   "sqlx-core",
@@ -731,7 +749,7 @@ index 8b8bad583a..7ec62b896e 100644
   "time",
   "tracing",
   "uuid",
-@@ -15156,7 +15156,7 @@ dependencies = [
+@@ -15477,7 +15477,7 @@ dependencies = [
   "smallvec",
   "sqlx-core",
   "stringprep",
@@ -740,7 +758,7 @@ index 8b8bad583a..7ec62b896e 100644
   "time",
   "tracing",
   "uuid",
-@@ -15182,7 +15182,7 @@ dependencies = [
+@@ -15503,7 +15503,7 @@ dependencies = [
   "percent-encoding",
   "serde",
   "sqlx-core",
@@ -749,7 +767,7 @@ index 8b8bad583a..7ec62b896e 100644
   "time",
   "tracing",
   "url",
-@@ -15250,7 +15250,7 @@ dependencies = [
+@@ -15571,7 +15571,7 @@ dependencies = [
   "strong_hash",
   "strsim 0.10.0",
   "textwrap 0.11.0",
@@ -758,7 +776,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -15301,7 +15301,7 @@ dependencies = [
+@@ -15622,7 +15622,7 @@ dependencies = [
   "once_cell",
   "pagable",
   "starlark_map",
@@ -767,7 +785,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -15645,7 +15645,7 @@ dependencies = [
+@@ -15979,7 +15979,7 @@ dependencies = [
   "serde",
   "serde_derive",
   "serde_json",
@@ -776,7 +794,7 @@ index 8b8bad583a..7ec62b896e 100644
   "walkdir",
  ]
  
-@@ -15964,11 +15964,11 @@ dependencies = [
+@@ -16298,11 +16298,11 @@ dependencies = [
  
  [[package]]
  name = "thiserror"
@@ -791,7 +809,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -15984,13 +15984,13 @@ dependencies = [
+@@ -16318,13 +16318,13 @@ dependencies = [
  
  [[package]]
  name = "thiserror-impl"
@@ -808,7 +826,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -16510,7 +16510,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -16844,7 +16844,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "786d480bce6247ab75f005b14ae1624ad978d3029d9113f0a22fa1ac773faeaf"
  dependencies = [
   "crossbeam-channel",
@@ -817,7 +835,7 @@ index 8b8bad583a..7ec62b896e 100644
   "time",
   "tracing-subscriber",
  ]
-@@ -16699,7 +16699,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -17033,7 +17033,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "4994acea2522cd2b3b85c1d9529a55991e3ad5e25cdcd3de9d505972c4379424"
  dependencies = [
   "serde_json",
@@ -826,7 +844,7 @@ index 8b8bad583a..7ec62b896e 100644
   "ts-rs-macros",
   "uuid",
  ]
-@@ -16732,7 +16732,7 @@ dependencies = [
+@@ -17066,7 +17066,7 @@ dependencies = [
   "rustls",
   "rustls-pki-types",
   "sha1 0.10.6",
@@ -835,7 +853,7 @@ index 8b8bad583a..7ec62b896e 100644
   "utf-8",
  ]
  
-@@ -17517,7 +17517,7 @@ version = "0.3.0"
+@@ -17886,7 +17886,7 @@ version = "0.3.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "f9b0540e91e49de3817c314da0dd3bc518093ceacc6ea5327cb0e1eb073e5189"
  dependencies = [
@@ -844,7 +862,7 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
  [[package]]
-@@ -18168,7 +18168,7 @@ dependencies = [
+@@ -18547,7 +18547,7 @@ dependencies = [
   "log",
   "os_pipe",
   "rustix 1.1.4",
@@ -853,7 +871,7 @@ index 8b8bad583a..7ec62b896e 100644
   "tree_magic_mini",
   "wayland-backend",
   "wayland-client",
-@@ -18243,7 +18243,7 @@ dependencies = [
+@@ -18622,7 +18622,7 @@ dependencies = [
   "oid-registry 0.8.1",
   "ring",
   "rusticata-macros",
@@ -863,10 +881,10 @@ index 8b8bad583a..7ec62b896e 100644
  ]
  
 diff --git a/codex-rs/Cargo.toml b/codex-rs/Cargo.toml
-index baefbc2f5a..5d4de8d3e8 100644
+index 5b34360..f0bdc8c 100644
 --- a/codex-rs/Cargo.toml
 +++ b/codex-rs/Cargo.toml
-@@ -602,7 +602,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(codex_bazel)'] }
+@@ -624,7 +624,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(codex_bazel)'] }
  # Every workspace crate inherits these lints, so any rustc lint warning in Codex fails
  # its build. Dependencies keep Cargo's cap and are not affected.
  warnings = "deny"
@@ -877,7 +895,7 @@ index baefbc2f5a..5d4de8d3e8 100644
  [workspace.lints.clippy]
 diff --git a/codex-rs/scripts/apple-linker.sh b/codex-rs/scripts/apple-linker.sh
 new file mode 100755
-index 0000000000..b2360a4fa5
+index 0000000..b2360a4
 --- /dev/null
 +++ b/codex-rs/scripts/apple-linker.sh
 @@ -0,0 +1,25 @@
@@ -907,5 +925,5 @@ index 0000000000..b2360a4fa5
 +fi
 +exit "$status"
 -- 
-2.43.0
+2.56.1
 

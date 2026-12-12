@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Sat, 12 Dec 2026 08:16:18 -0500
+Subject: Compare the Kitty pet payload with the frame path
+
+The payload of a Kitty local-file pet image is the base64 of the frame's
+path. The test searched it for "cG5n", the base64 of the file's contents,
+which appears whenever the path puts "png" at a multiple of three bytes.
+That depends on the length of the temporary directory: the Windows test
+directory \\?\D:\a\_temp\tmp\.tmpXXXXXX\frame.png does, so the test failed
+there and passed on Linux and macOS by luck. Decode the payload and compare
+it with the canonical path, which also proves the file's contents are not
+sent inline.
+
+Red: upstream's version on our build server (this queue without the patch)
+fails pets::tests::kitty_local_file_pet_image_uses_file_reference_without_inline_payload
+on Windows x64 and arm64 (run 48741073093).
+---
+ codex-rs/tui/src/pets/mod.rs | 23 ++++++++++++++++++++---
+ 1 file changed, 20 insertions(+), 3 deletions(-)
+
+diff --git a/codex-rs/tui/src/pets/mod.rs b/codex-rs/tui/src/pets/mod.rs
+index 194034633e..232224feea 100644
+--- a/codex-rs/tui/src/pets/mod.rs
++++ b/codex-rs/tui/src/pets/mod.rs
+@@ -309,6 +309,8 @@ mod tests {
+     use std::io;
+     use std::path::PathBuf;
+ 
++    use base64::Engine as _;
++
+     use super::image_protocol::ImageProtocol;
+     use super::*;
+ 
+@@ -407,7 +409,7 @@ mod tests {
+         let frame = dir.path().join("frame.png");
+         std::fs::write(&frame, b"png").unwrap();
+         let request = AmbientPetDraw {
+-            frame,
++            frame: frame.clone(),
+             protocol: ImageProtocol::KittyLocalFile,
+             x: 2,
+             y: 3,
+@@ -425,8 +427,23 @@ mod tests {
+         let output = String::from_utf8(output).unwrap();
+         assert!(output.contains("a=d,d=I,i=49374,q=2;"));
+         assert!(output.contains("\x1b[4;3H"));
+-        assert!(output.contains("a=T,t=f,f=100,c=4,r=2,q=2,i=49374,C=1;"));
+-        assert!(!output.contains("cG5n"));
++        let command = "a=T,t=f,f=100,c=4,r=2,q=2,i=49374,C=1;";
++        assert!(output.contains(command));
++        // The payload is the base64 of the frame's path. Searching it for the base64 of the file's contents
++        // matches whenever the path puts "png" at a multiple of three bytes, which depends on the length of the
++        // temporary directory, so decode the payload and compare it with the path instead.
++        let payload = output
++            .split(command)
++            .nth(1)
++            .and_then(|rest| rest.split('\x1b').next())
++            .unwrap();
++        let referenced = base64::engine::general_purpose::STANDARD
++            .decode(payload)
++            .unwrap();
++        assert_eq!(
++            PathBuf::from(String::from_utf8(referenced).unwrap()),
++            frame.canonicalize().unwrap()
++        );
+         assert!(output.contains("\x1b8"));
+     }
+ 
+-- 
+2.43.0
+
