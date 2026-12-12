@@ -653,6 +653,25 @@ jobs:
           } | tee -a "$RUNNER_TEMP/baseline-macos-nextest-evidence/host.txt"
           test "$(sysctl -n kern.maxfilesperproc)" -ge 16384
 
+      # codex-config's host_name() canonicalizes the machine's hostname with getaddrinfo(AI_CANONNAME), and the
+      # exec-server runs it before it serves requests. The runner's hostname ends in ".local", which macOS sends to
+      # mDNS, and on the macos-15-intel image that lookup waits 5 seconds per attempt. The exec-server then starts
+      # too late for the 10-second event wait in the core and copy-file multi-environment tests. A hostname that
+      # /etc/hosts maps to the loopback address resolves at once and has no domain to canonicalize.
+      - name: Give the runner a hostname that resolves without mDNS
+        run: |
+          set -euo pipefail
+          name=ci-runner
+          echo "hostname before: $(hostname)"
+          sudo hostname "$name"
+          echo "127.0.0.1 $name" | sudo tee -a /etc/hosts >/dev/null
+          sudo dscacheutil -flushcache
+          start=$(date +%s)
+          python3 -c 'import socket,sys; socket.getaddrinfo(sys.argv[1], None, flags=socket.AI_CANONNAME)' "$(hostname)"
+          elapsed=$(( $(date +%s) - start ))
+          echo "hostname after: $(hostname); canonical lookup took ${elapsed}s" | tee -a "$RUNNER_TEMP/baseline-macos-nextest-evidence/host.txt"
+          test "$elapsed" -le 1
+
       # The shard only runs tests from the archive, so the smaller disk class suffices; the script still adds paging
       # capacity and sizes the test processes to this runner's memory.
       - name: Size the test run to this runner's memory and disk
