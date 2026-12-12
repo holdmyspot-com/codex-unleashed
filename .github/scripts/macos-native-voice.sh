@@ -41,6 +41,9 @@ oras_retry() {
 # Export the pkg-config and dynamic-loader paths of the prefix to the job's later steps, and check the libraries.
 export_environment() {
   local pkg_config_path="$prefix/lib/pkgconfig:$prefix/share/pkgconfig"
+  # voice-host's tests load the plugins from <runtime>/plugins on macOS, where upstream's staging step puts them. The recipe
+  # installs them in lib/gstreamer-1.0, so the prefix gets a link to that directory.
+  ln -sfn lib/gstreamer-1.0 "$prefix/plugins"
   PKG_CONFIG_PATH="$pkg_config_path" pkg-config --modversion gstreamer-1.0 gstreamer-app-1.0 gstreamer-audio-1.0
   {
     printf 'PKG_CONFIG_PATH=%s\n' "$pkg_config_path"
