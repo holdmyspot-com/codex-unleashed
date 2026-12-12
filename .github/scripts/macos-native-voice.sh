@@ -85,8 +85,9 @@ build_prefix() {
 provide() {
   : "${TARGET:?}" "${CARGO_CACHE_REPOSITORY:?}"
   command -v pkg-config > /dev/null 2>&1 || brew install pkgconf
-  local tag work started="$SECONDS" digest=""
+  local tag started="$SECONDS" digest=""
   tag="$(cache_tag)"
+  # The exit trap runs after this function returns, so the directory is a global that the trap can still read.
   work="$(mktemp -d "$RUNNER_TEMP/voice-native-cache.XXXXXX")"
   trap 'rm -rf -- "$work"' EXIT
   mkdir -p "$native" "$(dirname "$published")"
