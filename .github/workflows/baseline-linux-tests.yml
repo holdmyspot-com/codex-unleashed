@@ -15,6 +15,10 @@ on:
         description: Trace the selected failing remote shell cases after their untraced archive run
         type: boolean
         default: false
+      cargo_features:
+        description: Optional Cargo features for the archive, such as codex-v8-poc/sandbox, so a test sees the build configuration it asserts
+        type: string
+        default: ""
       filter:
         description: Optional nextest expression for an unmodified-source comparison
         type: string
@@ -438,11 +442,13 @@ jobs:
         working-directory: codex-rs
         env:
           BASELINE_TEST_PACKAGE: ${{ inputs.package }}
+          BASELINE_CARGO_FEATURES: ${{ inputs.cargo_features }}
           BASELINE_ARCHIVE_COMPARE: ${{ inputs.compare_upstream_image || inputs.trace_shell_startup }}
         run: |
           set -euo pipefail
           archive_args=(archive --target x86_64-unknown-linux-gnu --cargo-profile ci-test --archive-file "$RUNNER_TEMP/baseline-test-archive.tar.zst")
           for package in $BASELINE_TEST_PACKAGE; do archive_args+=(-p "$package"); done
+          if [[ -n "$BASELINE_CARGO_FEATURES" ]]; then archive_args+=(--features "$BASELINE_CARGO_FEATURES"); fi
           if [[ -n "$BASELINE_TEST_PACKAGE" && "$BASELINE_ARCHIVE_COMPARE" != true ]]; then
             # A package-limited archive would lack codex-rmcp-client's test servers, which the other packages' tests start.
             archive_args+=(-p codex-rmcp-client)
