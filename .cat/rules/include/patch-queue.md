@@ -91,6 +91,12 @@ hand, inspect the process, files and tool versions, and try a fix on the runner 
 another unattended run that only adds logging. A live runner answers each question in seconds; a rerun takes hours.
 Release the runner as soon as the cause is known.
 
+Do not write a patch before the cause is observed. A cause worked out by reading or computing is a hypothesis; confirm
+it on a live runner or in a run's own output (the actual path, value or error) first. When the cause is the runner or
+its build environment, fix the environment (the workflow, the runner setup or the tool versions) and leave the product
+and its tests unchanged. Patch the product or a test only when the observation shows that the code is wrong in any
+environment, and say so in the patch's README entry.
+
 ## Proving a queue with the least work
 
 Before running a workflow, write down the claim it must prove (for example "this hunk compiles on Windows arm64", "the
