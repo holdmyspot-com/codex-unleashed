@@ -65,6 +65,10 @@ on:
 permissions:
   contents: read
   packages: write # compiled-dependency cache in GHCR
+env:
+  # Upstream's nextest archive build sets this fixture key so the Statsig launch test runs instead of skipping.
+  CODEX_BUNDLED_STATSIG_CLIENT_KEY: client-launch-fixture
+
 jobs:
   # Builds everything the tests need once and hands it to the shard jobs, as upstream's rust-ci-full-nextest-platform.yml
   # does: the nextest archive, the patched source tree, the voice runtime and the helper executables. The red phase, the
