@@ -159,7 +159,7 @@ The release applies these patches in this order:
 145. [old-main-test-fixes/tui-kitty-pet-payload.patch](holdmyspot-com/codex-unleashed/old-main-test-fixes/tui-kitty-pet-payload.patch)
 146. [old-main-test-fixes/mcp-interaction-local-environment.patch](holdmyspot-com/codex-unleashed/old-main-test-fixes/mcp-interaction-local-environment.patch)
 
-These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0` or `rust-v0.172.0`:
+These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 
 - `issue-34776/defer-implicit-skill-index.patch` is dropped. Upstream #59280 builds the implicit skill index asynchronously, once per cached skill snapshot, from paths the loader already canonicalizes. Deferring it would need asynchronous lookups or retained environment access, and the patch's benefit was never measured.
 - `dependency-upgrades/advisory-fixes.patch` is dropped on `rust-v0.174.0`: upstream already contains its url, cookie, etherparse and curve25519 bumps and its `deny.toml` and `audit.toml` ignores, so the regenerated patch has no diff.
