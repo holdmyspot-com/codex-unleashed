@@ -31,3 +31,15 @@
   A temp directory on `C:` would avoid the `capability_discovery` failure, but `.github/scripts/run-windows-selected-test.sh`
   records that with the temporary files on the system drive 10 Windows ARM64 tests that start commands timed out on
   both tries (runs 46887839500 and 46887853101), so the entry stays baselined instead of moving the temp directory.
+- `linux-remote.json` (causes observed on a debug runner, shard 2 of run 49149262381):
+  - `bubblewrap is unavailable`: upstream's `scripts/test-remote-env.sh` runs `codex exec-server` as root in the container, and
+    the sandbox helper rejects the `bwrap` on `PATH` for root. The queue's workflow runs the exec-server as uid 1001.
+  - `No such file or directory` on process creation: local-environment commands change into `/tmp/codex-core-test-cwd-<id>`,
+    which existed only inside the container. The queue's workflow shares `/tmp` between host and container.
+  - With both applied, 17 failures of the filtered `network_approval | hooks_mcp | owner_network_policy` set drop to 2:
+    `remote_guardian_network_decisions_are_scoped_to_each_request_and_environment` (the turn completes with no approval
+    request, `network_approval.rs:3911`) and `owner_network_policy_follows_the_selected_remote_command` (panics in
+    `ResponseMock::single_request` with "expected 1 request, got 2", reproduced by hand in 5 s). The release test archive has no
+    line numbers and the tests emit no logs, so I could not tell which mock saw the second request. The cause of these two
+    is not found; they stay baselined. Upstream's own remote lane (`tests_linux_x64_remote`) has `startup_failure` on every
+    listed run, so no upstream result exists for them.
