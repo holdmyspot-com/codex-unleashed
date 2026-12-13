@@ -62,7 +62,7 @@ run_group() {
   set +e
   env "${wine_env[@]}" "${group_env[@]}" \
     "CARGO_BIN_EXE_codex-linux-sandbox=$helper" "CARGO_BIN_EXE_codex_linux_sandbox=$helper" \
-    cargo-nextest nextest run --target x86_64-unknown-linux-gnu --cargo-profile ci-test --no-fail-fast \
+    cargo-nextest nextest run --target x86_64-unknown-linux-gnu --cargo-profile ci-test --config 'profile.ci-test.package."*".opt-level=3' --no-fail-fast \
     --tool-config-file "keep-output:$keep_output" "$@" 2>&1 | tee "$evidence/nextest-$name.log"
   local status=${PIPESTATUS[0]}
   set -e
@@ -89,7 +89,7 @@ for release in current latest historical; do
 done
 
 # wine-exec-test-runner starts the Windows exec-server and runs the nextest command that the arguments file holds.
-printf '%s\n' --target x86_64-unknown-linux-gnu --cargo-profile ci-test --no-fail-fast \
+printf '%s\n' --target x86_64-unknown-linux-gnu --cargo-profile ci-test --config 'profile.ci-test.package."*".opt-level=3' --no-fail-fast \
   --tool-config-file "keep-output:$keep_output" \
   -E 'kind(test) & (package(codex-core) | package(codex-app-server))' > "$evidence/wine-exec-nextest-arguments.txt"
 touch "$evidence/marker-wine-exec"

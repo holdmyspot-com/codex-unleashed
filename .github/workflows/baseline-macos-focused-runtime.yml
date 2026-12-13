@@ -170,7 +170,7 @@ jobs:
             cargo --version
             cargo nextest --version
             printf 'profile=ci-test\ntarget=%s\n' "$TARGET"
-            printf 'cargo nextest run --target %s --cargo-profile ci-test -p codex-cli --test sandbox_tty --no-fail-fast --success-output immediate -E test(=sandbox_blocks_terminal_input_injection)\n' "$TARGET"
+            printf 'cargo nextest run --target %s --cargo-profile ci-test --config profile.ci-test.package."*".opt-level=3 -p codex-cli --test sandbox_tty --no-fail-fast --success-output immediate -E test(=sandbox_blocks_terminal_input_injection)\n' "$TARGET"
             printf '%s\n' "$RUNNER_OS" "$RUNNER_ARCH" "${ImageOS:-}" "${ImageVersion:-}"
             env | LC_ALL=C sort | grep -E '^(RUSTFLAGS|RUSTDOCFLAGS|RUSTC|RUSTC_WRAPPER|CARGO_INCREMENTAL|CARGO_PROFILE_[A-Z0-9_]+|CARGO_BUILD_RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CC|CXX|AR|CFLAGS|CXXFLAGS|SDKROOT|MACOSX_DEPLOYMENT_TARGET)='
             shasum -a 256 upstream/codex-rs/Cargo.lock upstream/codex-rs/rust-toolchain.toml upstream/codex-rs/Cargo.toml
@@ -222,7 +222,7 @@ jobs:
         run: |
           set -uo pipefail
           bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" \
-            cargo nextest run --target "$TARGET" --cargo-profile ci-test -p codex-cli --test sandbox_tty --no-fail-fast --success-output immediate -E 'test(=sandbox_blocks_terminal_input_injection)' 2>&1 | tee "$FOCUSED_RUNTIME/evidence/test.log"
+            cargo nextest run --target "$TARGET" --cargo-profile ci-test --config 'profile.ci-test.package."*".opt-level=3' -p codex-cli --test sandbox_tty --no-fail-fast --success-output immediate -E 'test(=sandbox_blocks_terminal_input_injection)' 2>&1 | tee "$FOCUSED_RUNTIME/evidence/test.log"
           result=${PIPESTATUS[0]}
           if [[ "$result" == 0 ]] && grep -Fq 'skipping terminal injection test: nested Seatbelt is unavailable' "$FOCUSED_RUNTIME/evidence/test.log"; then
             printf 'The test returned without exercising sandbox assertions; retain this as unaccepted.\n' >&2

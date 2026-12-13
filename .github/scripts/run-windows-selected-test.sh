@@ -60,7 +60,7 @@ archive_windows=$(cygpath -w "$archive")
 
 case "$mode" in
   archive)
-    build_args=(cargo nextest archive --target "$TARGET" --cargo-profile ci-test)
+    build_args=(cargo nextest archive --target "$TARGET" --cargo-profile ci-test --config 'profile.ci-test.package."*".opt-level=3')
     if [[ "$TEST_PACKAGE" == --workspace ]]; then
       # voice-host links GStreamer through pkg-config, which hosted Windows runners cannot provide; the
       # native voice runtime is covered by the release builds.

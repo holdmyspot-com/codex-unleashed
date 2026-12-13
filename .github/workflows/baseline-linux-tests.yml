@@ -344,7 +344,7 @@ jobs:
         with:
           restart-root: ${{ github.workspace }}/restart-metadata
           patches: ${{ inputs.patches }}
-          command-line: cargo nextest archive --target x86_64-unknown-linux-gnu --cargo-profile ci-test --features codex-v8-poc/sandbox ${{ inputs.package }}
+          command-line: cargo nextest archive --target x86_64-unknown-linux-gnu --cargo-profile ci-test --config profile.ci-test.package."*".opt-level=3 --features codex-v8-poc/sandbox ${{ inputs.package }}
 
       # Cargo's download state is cached apart from the compiled state: without it the build fetches every crate
       # and git dependency into an empty CARGO_HOME. Failures never fail the job.
@@ -441,7 +441,7 @@ jobs:
           BASELINE_ARCHIVE_COMPARE: ${{ inputs.compare_upstream_image || inputs.trace_shell_startup }}
         run: |
           set -euo pipefail
-          archive_args=(archive --target x86_64-unknown-linux-gnu --cargo-profile ci-test --archive-file "$RUNNER_TEMP/baseline-test-archive.tar.zst")
+          archive_args=(archive --target x86_64-unknown-linux-gnu --cargo-profile ci-test --config 'profile.ci-test.package."*".opt-level=3' --archive-file "$RUNNER_TEMP/baseline-test-archive.tar.zst")
           for package in $BASELINE_TEST_PACKAGE; do archive_args+=(-p "$package"); done
           # setup-rusty-v8 links the sandbox V8, and codex-v8-poc's tests assert that its sandbox feature matches the
           # linked V8, as upstream's Cargo smoke test passes --features sandbox for the sandbox archive. The feature
@@ -485,7 +485,7 @@ jobs:
           # Python SDK step it adds afterwards does not touch the precomputed exports.
           bash "$RUNNER_TEMP/run-memory-limited.sh" \
             env CODEX_APP_SERVER_SCHEMA_ROOT="$PWD/app-server-protocol/schema" CODEX_APP_SERVER_SCHEMA_EXPERIMENTAL=0 \
-            cargo-nextest nextest run --target x86_64-unknown-linux-gnu --cargo-profile ci-test \
+            cargo-nextest nextest run --target x86_64-unknown-linux-gnu --cargo-profile ci-test --config 'profile.ci-test.package."*".opt-level=3' \
             -p codex-app-server-protocol --lib --run-ignored only \
             -E 'test(=schema_fixtures_tests::write_schema_fixtures_from_env)'
           git -C .. add -A
@@ -540,7 +540,7 @@ jobs:
           fi
           if bash "$RUNNER_TEMP/run-memory-limited.sh" \
             env "CARGO_BIN_EXE_codex-linux-sandbox=$helper" "CARGO_BIN_EXE_codex_linux_sandbox=$helper" \
-            cargo-nextest nextest run --target x86_64-unknown-linux-gnu --cargo-profile ci-test \
+            cargo-nextest nextest run --target x86_64-unknown-linux-gnu --cargo-profile ci-test --config 'profile.ci-test.package."*".opt-level=3' \
             "${stress_args[@]}" "${package_args[@]}" \
             2>&1 | tee "$RUNNER_TEMP/baseline-test-evidence/red-nextest.log"; then
             red_status=0
