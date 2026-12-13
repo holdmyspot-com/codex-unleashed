@@ -28,3 +28,6 @@
   supplied, and the launch reports `Access is denied` on stderr. microsoft/mxc#1844 documents the redirect of `TEMP`
   and `TMP` into that private directory; #1730 discusses the per-command TEMP and a caller-supplied directory. I have
   not shown that a caller-supplied `TEMP` is meant to win. On Windows x86_64 the test returns early.
+  A temp directory on `C:` would avoid the `capability_discovery` failure, but `.github/scripts/run-windows-selected-test.sh`
+  records that with the temporary files on the system drive 10 Windows ARM64 tests that start commands timed out on
+  both tries (runs 46887839500 and 46887853101), so the entry stays baselined instead of moving the temp directory.
