@@ -17,3 +17,14 @@
   MXC is unavailable there, so it never exercises this.
 - `codex-v8-poc` `reads_typed_array_contents_with_the_compiled_binding_size` (Linux, macOS): the published
   rusty_v8 binding reports a byte length of 0.
+- `windows-aarch64.json`: `codex-exec-server::capability_discovery sandboxed_discovery_batches_roots_without_combining_different_permissions`.
+  Observed on a Windows arm64 runner: the test passes alone and with the whole binary when the temp directory is on
+  `C:`, and fails with `failed to scan capability root ...: Access is denied. (os error 5)` when `TEMP` and `TMP` are
+  on `D:\a\_temp\tmp`, which is where CI puts them (`RUNNER_TEMP=D:\a\_temp`). The sandbox denies the scan of roots
+  under the `D:` temp directory. Not yet separated from the volume-root grant behavior in microsoft/mxc#1995.
+- `windows-aarch64.json`: `codex-exec-server::exec_process windows_sandbox::tmpdir_uses_command_environment_over_rpc::mxc`.
+  Observed: it fails with temp on `C:` and on `D:`, so it does not depend on the drive. The child reports the
+  ProcessContainer's private `...\Packages\sandbox.{...}\AC\Temp` as `TEMP` instead of the temp directory the command
+  supplied, and the launch reports `Access is denied` on stderr. microsoft/mxc#1844 documents the redirect of `TEMP`
+  and `TMP` into that private directory; #1730 discusses the per-command TEMP and a caller-supplied directory. I have
+  not shown that a caller-supplied `TEMP` is meant to win. On Windows x86_64 the test returns early.
