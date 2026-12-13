@@ -51,8 +51,16 @@ on:
         description: "Space-separated test lanes: local (no remote environment) and remote (upstream's Docker exec-server). Empty runs both; snapshot, comparison and trace runs use local only"
         type: string
         default: ""
+      public_key:
+        description: Optional public SSH key for a client that connects after the remote test environment is ready and keeps the shard alive until its shell exits
+        type: string
+        default: ""
   workflow_call:
     inputs:
+      public_key:
+        description: Optional public SSH key for a client that connects after the remote test environment is ready and keeps the shard alive until its shell exits
+        type: string
+        default: ""
       patches:
         description: Space-separated repository paths of downstream patches to apply with git am, in order
         type: string
@@ -816,6 +824,32 @@ jobs:
             printf 'export CODEX_TEST_REMOTE_EXEC_SERVER_URL=%q\n' "${CODEX_TEST_REMOTE_EXEC_SERVER_URL}"
           } > "$RUNNER_TEMP/remote-test-env.sh"
           df -h / | tee -a "$RUNNER_TEMP/baseline-test-evidence/disk-after-remote-env.txt"
+      # A client that supplies a key connects here, before the tests run, and the shard stays alive through its
+      # remote shell, so a failure can be observed on this runner instead of inferred from logs.
+      - name: Stage the debug action
+        if: inputs.public_key != ''
+        run: |
+          set -euo pipefail
+          mkdir -p .github/actions
+          cp -r restart-metadata/.github/actions/debug-failed-runner .github/actions/debug-failed-runner
+      - name: Connect before the tests run
+        id: debug
+        if: always() && inputs.public_key != ''
+        uses: ./.github/actions/debug-failed-runner
+        with:
+          public-key: ${{ inputs.public_key }}
+      - name: Wait for authenticated client readiness
+        if: always() && steps.debug.outcome == 'success'
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS+600))
+          until [[ -f "$RUNNER_TEMP/client-ready" ]]; do
+            if (( SECONDS >= deadline )); then
+              printf 'The authenticated client did not publish readiness within ten minutes.\n' >&2
+              exit 1
+            fi
+            sleep 2
+          done
       # A full-suite shard runs its hash partition of every selected test and records its JUnit reports and statuses; the
       # results job judges the merged reports. Every other mode runs as the only shard.
       - name: Run the maintained nextest suite or focused comparison
@@ -1113,7 +1147,7 @@ jobs:
           done
           exit "$comparison_result"
       - name: Remove the remote test environment
-        if: ${{ always() && needs.archive.outputs.lane_remote == 'true' }}
+        if: ${{ always() && needs.archive.outputs.lane_remote == 'true' && inputs.public_key == '' }}
         env:
           REMOTE_ENV_CONTAINER: codex-remote-test-env-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
         run: |
