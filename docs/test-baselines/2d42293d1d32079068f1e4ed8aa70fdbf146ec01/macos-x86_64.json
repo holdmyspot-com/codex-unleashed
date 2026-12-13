@@ -1,0 +1,10 @@
+{
+  "failed": [
+    "codex-v8-poc tests::reads_typed_array_contents_with_the_compiled_binding_size"
+  ],
+  "platform": "macos-x86_64",
+  "runner": "nextest",
+  "tests_executed": 26058,
+  "timed_out": [],
+  "upstream_commit": "2d42293d1d32079068f1e4ed8aa70fdbf146ec01"
+}
