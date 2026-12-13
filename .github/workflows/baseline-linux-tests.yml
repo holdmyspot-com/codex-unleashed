@@ -813,6 +813,15 @@ jobs:
             "exec '$(command -v cargo)' \"\$@\"" > "$shim/cargo"
           chmod +x "$shim/cargo"
           original_path="$PATH"
+          # Tests that run a command in the local environment use the working directory the remote environment names,
+          # /tmp/codex-core-test-cwd-<id>. With a private container /tmp that directory exists only in the container, so the
+          # host's chdir fails with ENOENT ("Failed to create unified exec process: No such file or directory"). Sharing /tmp
+          # lets both sides see it. upstream's script has no hook for extra docker arguments, so a docker wrapper adds the mount.
+          real_docker="$(command -v docker)"
+          printf '%s\n' '#!/usr/bin/env bash' \
+            "if [[ \"\${1:-}\" == run ]]; then shift; exec '$real_docker' run -v /tmp:/tmp \"\$@\"; fi" \
+            "exec '$real_docker' \"\$@\"" > "$shim/docker"
+          chmod +x "$shim/docker"
           export CODEX_TEST_REMOTE_ENV_CONTAINER_NAME="codex-remote-test-env-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${SHARD}"
           export PATH="$shim:$PATH"
           source "${GITHUB_WORKSPACE}/scripts/test-remote-env.sh"
