@@ -824,6 +824,25 @@ jobs:
             printf 'export CODEX_TEST_REMOTE_EXEC_SERVER_URL=%q\n' "${CODEX_TEST_REMOTE_EXEC_SERVER_URL}"
           } > "$RUNNER_TEMP/remote-test-env.sh"
           df -h / | tee -a "$RUNNER_TEMP/baseline-test-evidence/disk-after-remote-env.txt"
+      # Upstream's script starts the exec-server as root. The sandbox helper refuses a PATH bwrap that the current
+      # user can modify, so as root every command that needs the system bubblewrap panics with "bubblewrap is
+      # unavailable" (no bundled copy sits next to the container's codex). Running the server as an unprivileged
+      # user keeps /usr/bin/bwrap host-protected, as on a real installation.
+      - name: Run the remote exec-server as an unprivileged user
+        if: needs.archive.outputs.lane_remote == 'true'
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          c="codex-remote-test-env-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${SHARD}"
+          docker exec "$c" sh -c 'useradd -m -u 1001 codex && chown -R codex /tmp/codex-remote-env && pkill -x codex || true'
+          sleep 2
+          docker exec -d "$c" su codex -c 'cd /tmp/codex-remote-env && nohup ./codex exec-server --listen ws://0.0.0.0:31987 > exec-server.stdout 2>&1'
+          for _ in $(seq 1 30); do
+            docker exec "$c" bash -c 'exec 3<>/dev/tcp/127.0.0.1/31987' 2>/dev/null && break
+            sleep 1
+          done
+          docker exec "$c" sh -c 'ps -o user,pid,cmd -C codex | cut -c1-100'
       # A client that supplies a key connects here, before the tests run, and the shard stays alive through its
       # remote shell, so a failure can be observed on this runner instead of inferred from logs.
       - name: Stage the debug action
