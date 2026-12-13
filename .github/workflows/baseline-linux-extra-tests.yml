@@ -17,6 +17,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Upstream's nextest archive build sets this fixture key so the Statsig launch test runs instead of skipping.
+  CODEX_BUNDLED_STATSIG_CLIENT_KEY: client-launch-fixture
+
 jobs:
   test:
     runs-on: ubuntu-24.04
