@@ -6,6 +6,7 @@
     "codex-app-server::all suite::v2::thread_goal_empty_responses::empty_goal_continuations_block_after_three_without_activity::interrupt",
     "codex-app-server::all suite::v2::turn_start::command_execution_notifications_include_trusted_plugin_id::completed",
     "codex-app-server::all suite::v2::turn_start::command_execution_notifications_include_trusted_plugin_id::launch_failure",
+    "codex-core::all suite::apply_patch_cli::apply_patch_turn_diff_tracks_local_and_remote_environment_paths",
     "codex-core::all suite::compact::foreground_compaction_only_installs_and_bills_after_its_post_hook",
     "codex-core::all suite::critical_path_runtime::standalone_user_shell_omits_uncaptured_path",
     "codex-core::all suite::deprecation_notice::legacy_zsh_config_starts_session_with_migration_notices",
