@@ -56,6 +56,13 @@ public final class AptInstallWithFallback
 		"^https?://[a-z0-9.-]*ubuntu\\.com/(ubuntu|ubuntu-ports)/?$");
 
 	/**
+	 * Matches the URIs line of a Microsoft package repository, which the retry does not need and which can fail on its
+	 * own.
+	 */
+	private static final Pattern MICROSOFT_URIS = Pattern.compile(
+		"^(URIs:\\s*https?://packages\\.microsoft\\.com/\\S*)\\s*$", Pattern.MULTILINE);
+
+	/**
 	 * Mirrors used when the image's Ubuntu archive hosts fail.
 	 */
 	private static final String UBUNTU_FALLBACK = "https://mirrors.edge.kernel.org/ubuntu/";
@@ -217,7 +224,36 @@ public final class AptInstallWithFallback
 				changed = true;
 			}
 		}
+		if (changed)
+		{
+			for (Path sourceFile : sourceFiles)
+			{
+				String original = Files.readString(sourceFile, StandardCharsets.UTF_8);
+				String updated = disableMicrosoftSources(original);
+				if (!updated.equals(original))
+					Files.writeString(sourceFile, updated, StandardCharsets.UTF_8);
+			}
+		}
 		return changed;
+	}
+
+	/**
+	 * Disables the Microsoft package repository stanzas of a deb822 source file, so that a failing repository that the
+	 * installation does not need cannot fail the retry's update.
+	 *
+	 * @param content the source file content
+	 * @return the content with {@code Enabled: no} after each Microsoft URIs line that does not already set it
+	 */
+	private static String disableMicrosoftSources(String content)
+	{
+		if (Pattern.compile("^Enabled:", Pattern.MULTILINE).matcher(content).find())
+			return content;
+		Matcher matcher = MICROSOFT_URIS.matcher(content);
+		StringBuffer result = new StringBuffer();
+		while (matcher.find())
+			matcher.appendReplacement(result, Matcher.quoteReplacement(matcher.group(1) + "\nEnabled: no"));
+		matcher.appendTail(result);
+		return result.toString();
 	}
 
 	/**
