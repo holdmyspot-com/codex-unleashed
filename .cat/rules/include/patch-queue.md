@@ -106,6 +106,27 @@ dependencies the profile shows to be hot. A longer nextest limit is allowed only
 slow because of load on the runner and not because of the code. Put it in our own nextest configuration for the named
 test, never in a patch to upstream's file, and record the measured time and the reason in the README.
 
+## Finding every failure up front
+
+Do not discover failures one run at a time. Before changing anything for a failing lane or platform, list all of its
+failing tests with the error text of each from the run's logs, group them by observed cause, and plan the fixes for all
+groups together. Fixing one group while the others stay unlisted hides the rest: the fixes interact, and the next full
+run then shows failures that your change caused or exposed.
+
+Prove an environment or workflow change on the whole set it can affect, never on a filter chosen to show that it works.
+That set is every test that failed before the change, plus every test that passed before it in the same lane. For a
+change to a lane's environment (a mount, a user, a container, a runner image) run the whole lane, on a live runner when
+one is open, and compare the failing-test list with the list from before the change. A fix that clears some failures
+and creates others is not a fix; record the net change in both directions.
+
+Flaky and load-dependent failures show in only some runs, so one run cannot list them. When the queue is frozen, dispatch
+the full-suite dry run two or three times at once on the same candidate and take the union of the failures; a test that
+fails in some runs and passes in others is the flaky set to diagnose. Read every test's failure in all runs before
+deciding which to fix.
+
+Take baselines from the final environment, after its fixes and measured settings are in, not from an earlier
+configuration: a baseline from a different build setting or lane environment makes the next run show new failures.
+
 ## Proving a queue with the least work
 
 Before running a workflow, write down the claim it must prove (for example "this hunk compiles on Windows arm64", "the
