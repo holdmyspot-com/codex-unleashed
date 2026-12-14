@@ -855,7 +855,7 @@ jobs:
         run: |
           set -euo pipefail
           c="codex-remote-test-env-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${SHARD}"
-          docker exec "$c" sh -c 'useradd -m -u 1001 codex && chown -R codex /tmp/codex-remote-env && pkill -x codex || true'
+          docker exec "$c" sh -c 'useradd -m -u 1001 -s /bin/bash codex && chown -R codex /tmp/codex-remote-env && pkill -x codex || true'
           sleep 2
           docker exec -d "$c" su codex -c 'cd /tmp/codex-remote-env && nohup ./codex exec-server --listen ws://0.0.0.0:31987 > exec-server.stdout 2>&1'
           for _ in $(seq 1 30); do
