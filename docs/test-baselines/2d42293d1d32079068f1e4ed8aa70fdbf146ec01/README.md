@@ -43,3 +43,11 @@
     line numbers and the tests emit no logs, so I could not tell which mock saw the second request. The cause of these two
     is not found; they stay baselined. Upstream's own remote lane (`tests_linux_x64_remote`) has `startup_failure` on every
     listed run, so no upstream result exists for them.
+  - Run 49187523969 (remote lane, 185 filtered tests, 178 passed) adds two more causes:
+    - The non-root exec-server user needs `/bin/bash` as its login shell, or the remote environment reports "only supports `sh`".
+      The tests also create their directories with `docker exec`, which runs as root, so the workflow's docker wrapper makes
+      `docker exec` run as uid 1001 during the test run (`bwrap: Can't mkdir ...: Permission denied` otherwise).
+    - `apply_patch_turn_diff_tracks_local_and_remote_environment_paths` creates the executor's working directory a second time on the
+      host with `tempdir_in` and expects separate `/tmp` filesystems. With `/tmp` shared it fails with `File exists (os error 17)` at
+      `/tmp/codex-core-test-cwd-<id>`. It is baselined because the shared `/tmp` that fixes the other tests conflicts with it; it
+      passed under the earlier private `/tmp`.
