@@ -51,3 +51,17 @@
       host with `tempdir_in` and expects separate `/tmp` filesystems. With `/tmp` shared it fails with `File exists (os error 17)` at
       `/tmp/codex-core-test-cwd-<id>`. It is baselined because the shared `/tmp` that fixes the other tests conflicts with it; it
       passed under the earlier private `/tmp`.
+  - Whole-lane comparison (all 23,285 tests of the remote lane, runs 49207610844 and 49365481762). With the non-root exec-server:
+    sharing `/tmp` leaves 31 failing tests and not sharing it leaves 49, so the queue's workflow shares `/tmp` and
+    `linux-remote.json` lists those 31. The earlier 127 entries came from the unpatched root run and no longer apply. Observed
+    error text of the 31, which is not a proven cause for each group:
+    - 6 tests that start a stdio MCP server fail with "executor stdio server requires an explicit cwd" (the `incremental_tools`
+      and `exec_tools` scenarios and `prediction_fork_keeps_inherited_tools`).
+    - 2 `exec_policy` tests report "No usable execution environment is available".
+    - 5 tests that start an HTTP MCP server or proxy (`rmcp_client`, `mcp_startup_refresh_http_proxy`, `responses_system_proxy`)
+      fail the handshake with the test's mock server. The container has its own network and upstream's script gives it no
+      route to the test process's `127.0.0.1`. This is the likely cause and was not tried with a host-network container.
+    - `apply_patch_turn_diff_tracks_local_and_remote_environment_paths` conflicts with the shared `/tmp`, as described above.
+    - The remaining tests (`network_approval`, `unified_exec` network denial, `remote_exec_materializes_target_roots_before_sandbox_selection`,
+      `deferred_executor_guardian…`, `copy_file_validates_endpoints`, `async_compaction_reuses_pending_work`) have an error text
+      but no cause. They stay baselined. Upstream's own remote lane never ran, so no upstream result exists for them.
