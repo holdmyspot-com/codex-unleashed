@@ -159,5 +159,13 @@ watch a long build or test step as it happens, dispatch it with a debug connecti
 output on the runner. When a workflow that a dry run calls has no such input, add one that passes through from the
 dry run's own inputs, so that the next dry run can be observed the same way.
 
+Wait on runs with `wait-until`, never with a loop of your own, and keep the number of requests to GitHub small. Poll a
+whole run with one check command: a single `gh api repos/<owner>/<repo>/actions/runs/<id>/jobs` call lists every job and
+its steps, so one check per interval covers all the jobs, and one check command can read several runs at once. Give
+`--interval` a value that matches how fast the state changes: 120 seconds or more for a build that takes about ninety
+minutes, and the default 30 seconds only for a short run. Do not poll a job's log while it runs (the log API answers 404
+until the job ends) and do not write `sleep` loops around a runner's log or a run's status; a `wait-until` check that
+reads the state and exits 0, 1 or 75 replaces them, and its deadline stops a wait that would otherwise never end.
+
 Judge a test run by its test results, never by job colors. Read each shard's nextest summary and the failing-test list,
 because a green job can hide failing tests, and name the run link and the counts when recording a pass.
