@@ -822,6 +822,16 @@ jobs:
             "if [[ \"\${1:-}\" == run ]]; then shift; exec '$real_docker' run -v /tmp:/tmp \"\$@\"; fi" \
             "exec '$real_docker' \"\$@\"" > "$shim/docker"
           chmod +x "$shim/docker"
+          # The remote lane's exec-server runs as uid 1001 (next step), but the tests prepare their directories with
+          # `docker exec`, which runs as root and leaves directories that the server cannot write into ("bwrap: Can't
+          # mkdir ...: Permission denied"). During the test run, a docker wrapper makes `docker exec` run as uid 1001
+          # unless the caller names a user. The setup steps do not use it, so useradd and chown still run as root.
+          exec_shim="$RUNNER_TEMP/docker-exec-user-shim"
+          mkdir -p "$exec_shim"
+          printf '%s\n' '#!/usr/bin/env bash' \
+            "if [[ \"\${1:-}\" == exec ]]; then shift; case \" \$* \" in *' -u '*|*' --user'*) exec '$real_docker' exec \"\$@\" ;; esac; exec '$real_docker' exec -u 1001:1001 \"\$@\"; fi" \
+            "exec '$real_docker' \"\$@\"" > "$exec_shim/docker"
+          chmod +x "$exec_shim/docker"
           export CODEX_TEST_REMOTE_ENV_CONTAINER_NAME="codex-remote-test-env-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${SHARD}"
           export PATH="$shim:$PATH"
           source "${GITHUB_WORKSPACE}/scripts/test-remote-env.sh"
@@ -831,6 +841,7 @@ jobs:
             printf 'export CODEX_TEST_REMOTE_ENV=%q\n' "${CODEX_TEST_REMOTE_ENV}"
             printf 'export CODEX_TEST_REMOTE_ENV_CONTAINER_NAME=%q\n' "${CODEX_TEST_REMOTE_ENV_CONTAINER_NAME}"
             printf 'export CODEX_TEST_REMOTE_EXEC_SERVER_URL=%q\n' "${CODEX_TEST_REMOTE_EXEC_SERVER_URL}"
+            printf 'export PATH=%s:%s\n' "$exec_shim" "\$PATH"
           } > "$RUNNER_TEMP/remote-test-env.sh"
           df -h / | tee -a "$RUNNER_TEMP/baseline-test-evidence/disk-after-remote-env.txt"
       # Upstream's script starts the exec-server as root. The sandbox helper refuses a PATH bwrap that the current
