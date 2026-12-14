@@ -21,4 +21,7 @@
 ## Red phase
 
 - The `job_tests.rs` change adds a forced assignment failure to the Windows background launch test and calls `spawn_running_background_with`, which does not exist at `rust-v0.174.0`, so the test does not build without the patch's `job.rs` change.
-- Stress proof on the patched queue: pending (see the run ids added below when the runs finish).
+- Stress proof on the patched queue: runs 49318745643, 49328109521 and 49328116207 (Windows arm64, 400 iterations
+  each under full CPU load, `websocket_disconnect_cancels_guardian_review_and_releases_thread`) each passed 400 of
+  400 iterations. The same stress runs without this patch hung in all three of three attempts, at iterations 30, 88
+  and 176 (runs 49312666230, 49312694501 and 49312722973).
