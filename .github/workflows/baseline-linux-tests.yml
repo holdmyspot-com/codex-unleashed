@@ -813,15 +813,11 @@ jobs:
             "exec '$(command -v cargo)' \"\$@\"" > "$shim/cargo"
           chmod +x "$shim/cargo"
           original_path="$PATH"
-          # Tests that run a command in the local environment use the working directory the remote environment names,
-          # /tmp/codex-core-test-cwd-<id>. With a private container /tmp that directory exists only in the container, so the
-          # host's chdir fails with ENOENT ("Failed to create unified exec process: No such file or directory"). Sharing /tmp
-          # lets both sides see it. upstream's script has no hook for extra docker arguments, so a docker wrapper adds the mount.
+          # The remote lane keeps the container's own /tmp. Sharing the host's /tmp (a bind mount) was tried and removed: tests
+          # that run a command in the local environment inside the remote working directory then find it, but a test that
+          # creates a local directory at the same path (apply_patch_turn_diff_tracks_local_and_remote_environment_paths)
+          # fails with "File exists", so the two sets of tests need opposite filesystems. Upstream's remote job never runs.
           real_docker="$(command -v docker)"
-          printf '%s\n' '#!/usr/bin/env bash' \
-            "if [[ \"\${1:-}\" == run ]]; then shift; exec '$real_docker' run -v /tmp:/tmp \"\$@\"; fi" \
-            "exec '$real_docker' \"\$@\"" > "$shim/docker"
-          chmod +x "$shim/docker"
           # The remote lane's exec-server runs as uid 1001 (next step), but the tests prepare their directories with
           # `docker exec`, which runs as root and leaves directories that the server cannot write into ("bwrap: Can't
           # mkdir ...: Permission denied"). During the test run, a docker wrapper makes `docker exec` run as uid 1001
