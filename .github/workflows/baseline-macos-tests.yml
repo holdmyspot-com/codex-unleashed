@@ -708,6 +708,23 @@ jobs:
             sleep 2
           done
 
+      # Several seatbelt tests run /usr/bin/python3 under the production Seatbelt policy. With a full Xcode selected, the
+      # python3 shim re-runs xcodebuild's license and first-launch check at every start, because the policy denies the
+      # write of the cache that records that the check passed. That check is about two seconds per start and denied
+      # mach-lookup retries made it far slower under load (traced with fs_usage and the unified log on a macos-15-intel
+      # runner: seatbelt_blocks_atomic_rename_exchange_and_destination_replacement took 23 s alone, and passed in 1.4 s
+      # with the Command Line Tools selected). The shards run prebuilt test archives, so they need no Xcode toolchain.
+      - name: Select the Command Line Tools for the shard's python3
+        run: |
+          set -euo pipefail
+          clt=/Library/Developer/CommandLineTools
+          if [[ -x "$clt/usr/bin/python3" ]]; then
+            sudo xcode-select -s "$clt"
+            xcode-select -p
+          else
+            printf 'The Command Line Tools are not installed; keeping %s.\n' "$(xcode-select -p)"
+          fi
+
       # Every HTTP client the product builds reloads the platform trust roots, and on macOS that reads the keychain's
       # trust settings over a thousand times per process, a delay of about two seconds at each codex-exec start (traced
       # with fs_usage on a macos-15-intel runner). SSL_CERT_FILE makes rustls-native-certs read the system bundle file
