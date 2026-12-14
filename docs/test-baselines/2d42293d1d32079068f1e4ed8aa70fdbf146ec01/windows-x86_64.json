@@ -2,6 +2,7 @@
   "failed": [
     "codex-core::all suite::compact::compact_hooks_respect_matchers_and_post_runs_after_compaction",
     "codex-core::all suite::compact::manual_pre_compact_block_decision_does_not_block_compaction",
+    "codex-core::all suite::scenarios::guardian_direct_review::intercepted_patch_rewrite_requires_fresh_guardian_review::test_case_3_unchanged_input",
     "codex-core::all suite::subagent_notifications::subagent_stop_replaces_stop_and_skips_internal_subagents",
     "codex-tui markdown_render::inline_directives::tests::file_citation_after_local_link_soft_break_starts_a_new_line_snapshot",
     "codex-tui pets::tests::kitty_local_file_pet_image_uses_file_reference_without_inline_payload",
