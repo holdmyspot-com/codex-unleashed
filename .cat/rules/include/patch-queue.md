@@ -159,7 +159,8 @@ watch a long build or test step as it happens, dispatch it with a debug connecti
 output on the runner. When a workflow that a dry run calls has no such input, add one that passes through from the
 dry run's own inputs, so that the next dry run can be observed the same way.
 
-Wait on runs with `wait-until`, never with a loop of your own, and keep the number of requests to GitHub small. Poll a
+Poll GitHub only through `wait-until`, never with a loop of your own, and never at an interval shorter than 30 seconds
+(its default); give `--interval` a longer value when the state changes slowly. Keep the number of requests small. Poll a
 whole run with one check command: a single `gh api repos/<owner>/<repo>/actions/runs/<id>/jobs` call lists every job and
 its steps, so one check per interval covers all the jobs, and one check command can read several runs at once. Give
 `--interval` a value that matches how fast the state changes: 120 seconds or more for a build that takes about ninety
