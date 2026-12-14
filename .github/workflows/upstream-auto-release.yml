@@ -51,6 +51,10 @@ on:
         description: Optional SSH public key for dry-run package workers; connect to each selected worker before packaging
         type: string
         default: ""
+      debug_public_key:
+        description: Dry runs only; optional SSH public key. Shard 1 of each Linux, Windows and macOS test job connects before its tests run, so a client can read the shard's output while the rest of the run continues; a shard that no client joins within ten minutes fails
+        type: string
+        default: ""
       cargo_fingerprint_log:
         description: Dry runs only; make the package build log why Cargo recompiles each crate (CARGO_LOG fingerprint=info)
         type: boolean
@@ -527,6 +531,7 @@ jobs:
       packages: write
     uses: ./.github/workflows/baseline-linux-tests.yml
     with:
+      public_key: ${{ inputs.dry_run && inputs.debug_public_key || '' }}
       patches: ${{ needs.detect.outputs.patches }}
       upstream_commit: ${{ needs.detect.outputs.upstream_commit }}
 
@@ -547,6 +552,7 @@ jobs:
         target: [x86_64-pc-windows-msvc, aarch64-pc-windows-msvc]
     uses: ./.github/workflows/baseline-windows-tests.yml
     with:
+      public_key: ${{ inputs.dry_run && inputs.debug_public_key || '' }}
       patches: ${{ needs.detect.outputs.patches }}
       upstream_commit: ${{ needs.detect.outputs.upstream_commit }}
       package: --workspace
@@ -565,6 +571,7 @@ jobs:
       packages: write
     uses: ./.github/workflows/baseline-macos-tests.yml
     with:
+      public_key: ${{ inputs.dry_run && inputs.debug_public_key || '' }}
       patches: ${{ needs.detect.outputs.patches }}
       upstream_commit: ${{ needs.detect.outputs.upstream_commit }}
       package: --workspace
