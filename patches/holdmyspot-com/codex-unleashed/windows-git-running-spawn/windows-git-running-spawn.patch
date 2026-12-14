@@ -1,0 +1,125 @@
+From a41d725eb2a63a0883187ac24aaad85da53fc371 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Mon, 14 Dec 2026 10:12:23 -0500
+Subject: [PATCH] git-utils: start Windows Git subprocesses without suspending
+ them
+
+Backport of openai/codex#66474 (c1e167d84c), which is not in rust-v0.174.0.
+
+`JobObject::spawn_background` starts the child suspended, assigns it to a job object and resumes it. When the parent exits between the spawn and the resume, the child stays suspended for good and keeps every inheritable handle of its parent, including the write ends of the parent's stdout and stderr pipes. The codex-app-server test that kills its app-server while a guardian review is spawning `git` then never sees end of file on the app-server's stderr, so its runtime cannot shut down and nextest ends it at 60 seconds.
+
+`spawn_running_background` starts the child running without a console window and then attempts job assignment, keeping the child running when containment is unavailable. `git_process` uses it. `job_tests.rs` forces the assignment to fail and checks that the original child is returned and completes.
+---
+ codex-rs/git-utils/src/git_process.rs   |  2 +-
+ codex-rs/utils/pty/src/win/job.rs       | 23 +++++++++++++++++
+ codex-rs/utils/pty/src/win/job_tests.rs | 34 +++++++++++++++++++------
+ 3 files changed, 50 insertions(+), 9 deletions(-)
+
+diff --git a/codex-rs/git-utils/src/git_process.rs b/codex-rs/git-utils/src/git_process.rs
+index 80c3d18599..3e7be524e2 100644
+--- a/codex-rs/git-utils/src/git_process.rs
++++ b/codex-rs/git-utils/src/git_process.rs
+@@ -41,7 +41,7 @@ fn spawn_git_command(command: &mut Command) -> Option<(Child, KillGitProcessTree
+         .stderr(Stdio::piped());
+ 
+     #[cfg(windows)]
+-    let (child, job) = JobObject::spawn_background(command).ok()?;
++    let (child, job) = JobObject::spawn_running_background(command).ok()?;
+     #[cfg(not(windows))]
+     let child = command.spawn().ok()?;
+ 
+diff --git a/codex-rs/utils/pty/src/win/job.rs b/codex-rs/utils/pty/src/win/job.rs
+index c6b803651d..75243ae9e6 100644
+--- a/codex-rs/utils/pty/src/win/job.rs
++++ b/codex-rs/utils/pty/src/win/job.rs
+@@ -196,6 +196,29 @@ impl JobObject {
+         }
+     }
+ 
++    /// Starts a running background process and immediately attempts job assignment.
++    /// Unlike a suspended launch, a parent crash cannot strand it suspended.
++    pub fn spawn_running_background(command: &mut Command) -> io::Result<(Child, Option<Self>)> {
++        Self::spawn_running_background_with(command, Self::assign_process)
++    }
++
++    fn spawn_running_background_with(
++        command: &mut Command,
++        assign: impl FnOnce(&Self, RawHandle) -> io::Result<()>,
++    ) -> io::Result<(Child, Option<Self>)> {
++        let job = Self::create().ok();
++        let child = command
++            .creation_flags(CREATE_NO_WINDOW)
++            .kill_on_drop(true)
++            .spawn()?;
++        let job = job.filter(|job| {
++            child
++                .raw_handle()
++                .is_some_and(|handle| assign(job, handle).is_ok())
++        });
++        Ok((child, job))
++    }
++
+     /// Starts a console-free background process, falling back when containment is unavailable.
+     /// The returned job owns the contained process tree when assignment succeeds.
+     pub fn spawn_background(command: &mut Command) -> io::Result<(Child, Option<Self>)> {
+diff --git a/codex-rs/utils/pty/src/win/job_tests.rs b/codex-rs/utils/pty/src/win/job_tests.rs
+index 3d430d363c..bb941c7f55 100644
+--- a/codex-rs/utils/pty/src/win/job_tests.rs
++++ b/codex-rs/utils/pty/src/win/job_tests.rs
+@@ -58,6 +58,17 @@ async fn background_launches_keep_consoles_hidden_when_containment_fails() -> an
+         .env(PHASE, "hold");
+     let mut holder = full_job.spawn_contained(&mut holder_command)?;
+ 
++    let probe = || {
++        let mut command = Command::new(&executable);
++        command
++            .args(["--exact", TEST_NAME, "--nocapture"])
++            .env(PHASE, "probe")
++            .stdin(Stdio::null())
++            .stdout(Stdio::piped())
++            .stderr(Stdio::piped());
++        command
++    };
++
+     for (case, job, expected_containment) in [
+         (
+             "creation failure",
+@@ -67,14 +78,7 @@ async fn background_launches_keep_consoles_hidden_when_containment_fails() -> an
+         ("assignment failure", Ok(full_job), false),
+         ("contained", JobObject::create(), true),
+     ] {
+-        let mut command = Command::new(&executable);
+-        command
+-            .args(["--exact", TEST_NAME, "--nocapture"])
+-            .env(PHASE, "probe")
+-            .stdin(Stdio::null())
+-            .stdout(Stdio::piped())
+-            .stderr(Stdio::piped());
+-        let (child, job) = JobObject::spawn_background_with_job(&mut command, job)?;
++        let (child, job) = JobObject::spawn_background_with_job(&mut probe(), job)?;
+         assert_eq!(job.is_some(), expected_containment, "{case}");
+         let output =
+             tokio::time::timeout(Duration::from_secs(/*secs*/ 10), child.wait_with_output())
+@@ -83,5 +87,19 @@ async fn background_launches_keep_consoles_hidden_when_containment_fails() -> an
+         assert!(String::from_utf8_lossy(&output.stdout).contains("background probe completed"));
+     }
+     tokio::time::timeout(Duration::from_secs(/*secs*/ 10), holder.wait()).await??;
++
++    // A running child may have already done work. Assignment failure must return that same child.
++    let mut attempted_pid = 0;
++    let (child, job) = JobObject::spawn_running_background_with(&mut probe(), |_, handle| {
++        // SAFETY: the child owns this live process handle throughout the assignment attempt.
++        attempted_pid = unsafe { winapi::um::processthreadsapi::GetProcessId(handle.cast()) };
++        Err(io::Error::other("forced assignment failure"))
++    })?;
++    assert!(job.is_none());
++    assert_eq!(child.id(), Some(attempted_pid));
++    let output =
++        tokio::time::timeout(Duration::from_secs(/*secs*/ 10), child.wait_with_output()).await??;
++    assert!(output.status.success(), "{output:?}");
++    assert!(String::from_utf8_lossy(&output.stdout).contains("background probe completed"));
+     Ok(())
+ }
+-- 
+2.43.0
+
