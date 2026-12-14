@@ -595,7 +595,7 @@ jobs:
       # A Cargo selection's red phase runs in the archive job, which builds; a script selection needs no build.
       - name: Connect before the tests run
         id: debug
-        if: always() && inputs.public_key != ''
+        if: always() && inputs.public_key != '' && format('{0}', matrix.shard) == '1'
         uses: ./.github/actions/debug-failed-runner
         with:
           public-key: ${{ inputs.public_key }}

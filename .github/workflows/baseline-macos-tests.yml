@@ -684,14 +684,14 @@ jobs:
         run: bash restart-metadata/.github/scripts/fit-build-resources.sh apply check "${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE}"
 
       - name: Stage the debug action
-        if: inputs.public_key != ''
+        if: inputs.public_key != '' && format('{0}', matrix.shard) == '1'
         run: |
           set -euo pipefail
           mkdir -p .github/actions
           cp -r restart-metadata/.github/actions/debug-failed-runner .github/actions/debug-failed-runner
       - name: Connect before the tests run
         id: debug
-        if: always() && inputs.public_key != ''
+        if: always() && inputs.public_key != '' && format('{0}', matrix.shard) == '1'
         uses: ./.github/actions/debug-failed-runner
         with:
           public-key: ${{ inputs.public_key }}
