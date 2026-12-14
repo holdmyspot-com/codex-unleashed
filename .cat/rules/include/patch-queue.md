@@ -149,5 +149,15 @@ release), dispatched on a candidate branch that holds the frozen queue. It appli
 nextest suites on all platforms, the lints and the release build) and publishes nothing, so do not also run the baseline
 suites separately for the same claim. Run the baseline suites alone only to prove a narrower claim during iteration.
 
+Do not wait for a long run to finish before working on its failures. While a dry run or any other multi-hour run is in
+progress, poll the jobs and their steps (`gh api .../actions/runs/<id>/jobs`) from a background wait and start
+diagnosing each failure as soon as its job fails: a job's log is available the moment that job completes, long before
+the run does, and a failing shard usually finishes first. Read the failure, group it by cause, and start the live-runner
+investigation or the targeted fix run for it in parallel with the rest of the dry run, instead of collecting failures
+until the end. A job's log is not readable while the job runs (the log API answers 404 until the job completes), so to
+watch a long build or test step as it happens, dispatch it with a debug connection (`public_key`) and read the step's
+output on the runner. When a workflow that a dry run calls has no such input, add one that passes through from the
+dry run's own inputs, so that the next dry run can be observed the same way.
+
 Judge a test run by its test results, never by job colors. Read each shard's nextest summary and the failing-test list,
 because a green job can hide failing tests, and name the run link and the counts when recording a pass.
