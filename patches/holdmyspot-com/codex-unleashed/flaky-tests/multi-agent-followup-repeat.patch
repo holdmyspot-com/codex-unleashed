@@ -1,0 +1,41 @@
+From 77778a4b8b863b16bb6b352261b899f64e12171b Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Tue, 15 Dec 2026 03:52:26 -0500
+Subject: [PATCH] Answer every request that follows the multi-agent follow-up
+ call
+
+The child's final-answer mail can wake the parent for a second sampling request during the same turn. The one-shot mock for the follow-up call was already spent, so the server answered 404 and the turn failed. The mock now answers every request that contains the call.
+---
+ codex-rs/app-server/tests/suite/v2/turn_start.rs | 16 ++++++++++------
+ 1 file changed, 10 insertions(+), 6 deletions(-)
+
+diff --git a/codex-rs/app-server/tests/suite/v2/turn_start.rs b/codex-rs/app-server/tests/suite/v2/turn_start.rs
+index e1a8c7a..6d5857c 100644
+--- a/codex-rs/app-server/tests/suite/v2/turn_start.rs
++++ b/codex-rs/app-server/tests/suite/v2/turn_start.rs
+@@ -5155,12 +5155,16 @@ async fn direct_input_to_multi_agent_v2_subagent_is_rejected(
+         ]),
+     )
+     .await;
+-    let _followup_done = responses::mount_sse_once_match(
+-        &server,
+-        |req: &wiremock::Request| body_contains(req, "followup-child"),
+-        responses::sse(vec![responses::ev_completed("resp-followup-done")]),
+-    )
+-    .await;
++    // The child's final-answer mail can wake the parent again during this turn, so every request that
++    // follows the call is answered, not only the first.
++    Mock::given(method("POST"))
++        .and(wiremock::matchers::path_regex(".*/responses$"))
++        .and(|req: &wiremock::Request| body_contains(req, "followup-child"))
++        .respond_with(responses::sse_response(responses::sse(vec![
++            responses::ev_completed("resp-followup-done"),
++        ])))
++        .mount(&server)
++        .await;
+     let completion = mcp
+         .start_turn_and_wait_for_completion(TurnStartParams {
+             thread_id: thread.id.clone(),
+-- 
+2.43.0
+
