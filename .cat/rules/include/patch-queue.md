@@ -159,6 +159,16 @@ watch a long build or test step as it happens, dispatch it with a debug connecti
 output on the runner. When a workflow that a dry run calls has no such input, add one that passes through from the
 dry run's own inputs, so that the next dry run can be observed the same way.
 
+Include the debug connection in every dispatch of a dry run, rehearsal, package run or any other run that takes more
+than a few minutes, before the run starts: pass `debug_public_key` (gates) and `package_public_key` (package builds)
+with a fresh key kept under `.cat/temp/`. A run's inputs are fixed at dispatch, and a rerun of failed jobs reuses
+them, so a run dispatched without the key can never be watched, and neither can its reruns. Do not dispatch without the
+key and plan to add it later, and do not describe a run as monitored when only a completion wait is polling it. A
+`wait-until` check reports state, and the jobs API lists each step's status, but neither shows what a running step is
+doing. Before saying a run is progressing, name the step it is in and how a client can read that step's output now; if
+the run has no debug connection, say so and say that it cannot be read until the job ends. Release the connection when
+the run ends: send `EXIT`, shred the key and cancel any runner still held.
+
 Poll GitHub only through `wait-until`, never with a loop of your own, and never at an interval shorter than 30 seconds
 (its default); give `--interval` a longer value when the state changes slowly. Keep the number of requests small. Poll a
 whole run with one check command: a single `gh api repos/<owner>/<repo>/actions/runs/<id>/jobs` call lists every job and
