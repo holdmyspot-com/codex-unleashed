@@ -65,14 +65,3 @@
     - The remaining tests (`network_approval`, `unified_exec` network denial, `remote_exec_materializes_target_roots_before_sandbox_selection`,
       `deferred_executor_guardian…`, `copy_file_validates_endpoints`, `async_compaction_reuses_pending_work`) have an error text
       but no cause. They stay baselined. Upstream's own remote lane never ran, so no upstream result exists for them.
-- `macos-x86_64.json` also lists the two cases of `direct_input_to_multi_agent_v2_subagent_is_rejected`. Observed on a live runner
-  (run 49346463642): with four busy CPU processes the test fails in about 28 % of iterations (34 of 120) without a nextest retry,
-  at `turn_start.rs:5178`: the parent thread's `/v1/responses` request after the child's turn gets `404 Not Found` from the mock
-  server, meaning none of its mounted matchers accepted the request. The stress run 49233280723 reproduces it on the build
-  without the queue's patches. With `tcpdump` on the loopback interface it did not fail in 100 iterations, so the request body
-  was never captured. The cause is not found.
-- `windows-x86_64.json` also lists `intercepted_patch_rewrite_requires_fresh_guardian_review::test_case_3_unchanged_input`. The mock for
-  the `gpt-5.6-luna` score model expects 1 to 2 requests and in some runs receives a third, from a new classifier thread that
-  scores the same action again (runs 49344852189, 49207610844; the build without the queue's patches fails the same way on
-  arm64, run 49170275794). It passes in isolation and fails under the load of a full `codex-core` run. The product code that
-  starts a second observation of the same action was not read to the end, so the cause is not found.
