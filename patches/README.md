@@ -160,6 +160,7 @@ The release applies these patches in this order:
 146. [windows-git-running-spawn/windows-git-running-spawn.patch](holdmyspot-com/codex-unleashed/windows-git-running-spawn/windows-git-running-spawn.patch)
 147. [flaky-tests/guardian-direct-review-teardown.patch](holdmyspot-com/codex-unleashed/flaky-tests/guardian-direct-review-teardown.patch)
 148. [flaky-tests/guardian-direct-review-seed-review.patch](holdmyspot-com/codex-unleashed/flaky-tests/guardian-direct-review-seed-review.patch)
+149. [flaky-tests/multi-agent-followup-repeat.patch](holdmyspot-com/codex-unleashed/flaky-tests/multi-agent-followup-repeat.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 
