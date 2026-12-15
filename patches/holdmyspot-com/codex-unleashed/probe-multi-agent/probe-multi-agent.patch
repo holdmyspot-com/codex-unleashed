@@ -1,19 +1,18 @@
-From 003107630e4188d3e082ba9b30af94f157a089cc Mon Sep 17 00:00:00 2001
+From c436be3cbc4d62ed09608d7ce18b12d640f35367 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Tue, 15 Dec 2026 01:27:36 -0500
 Subject: [PATCH] probe: list every request the mock server received when the
  follow-up turn does not complete
 
-Diagnostic only, never merged: it shows which request got the 404 in the multi-agent follow-up test.
 ---
- codex-rs/app-server/tests/suite/v2/turn_start.rs | 15 +++++++++++++++
- 1 file changed, 15 insertions(+)
+ .../app-server/tests/suite/v2/turn_start.rs   | 28 +++++++++++++++++++
+ 1 file changed, 28 insertions(+)
 
 diff --git a/codex-rs/app-server/tests/suite/v2/turn_start.rs b/codex-rs/app-server/tests/suite/v2/turn_start.rs
-index e1a8c7a..9eb6c8e 100644
+index e1a8c7a..ba5c929 100644
 --- a/codex-rs/app-server/tests/suite/v2/turn_start.rs
 +++ b/codex-rs/app-server/tests/suite/v2/turn_start.rs
-@@ -5171,6 +5171,21 @@ async fn direct_input_to_multi_agent_v2_subagent_is_rejected(
+@@ -5171,6 +5171,34 @@ async fn direct_input_to_multi_agent_v2_subagent_is_rejected(
              ..Default::default()
          })
          .await?;
@@ -21,8 +20,21 @@ index e1a8c7a..9eb6c8e 100644
 +        let received = server.received_requests().await.unwrap_or_default();
 +        for (index, request) in received.iter().enumerate() {
 +            let body = String::from_utf8_lossy(&request.body);
++            let tail = serde_json::from_slice::<serde_json::Value>(&request.body)
++                .ok()
++                .and_then(|value| value["input"].as_array().cloned())
++                .map(|items| {
++                    items
++                        .iter()
++                        .rev()
++                        .take(3)
++                        .map(|item| item.to_string().chars().take(140).collect::<String>())
++                        .collect::<Vec<_>>()
++                        .join(" || ")
++                })
++                .unwrap_or_default();
 +            eprintln!(
-+                "MULTI-AGENT-PROBE request {index} path={} len={} has_resume={} has_mail={} has_followup={} head={}",
++                "MULTI-AGENT-PROBE request {index} path={} len={} has_resume={} has_mail={} has_followup={} head={} tail={tail}",
 +                request.url.path(),
 +                body.len(),
 +                body.contains("Resume the child."),
