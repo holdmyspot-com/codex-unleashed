@@ -552,7 +552,7 @@ jobs:
     needs: [detect, patch-check]
     # !cancelled() and the explicit patch-check result keep a live run's gates from being skipped: they descend from
     # draft-status, which a live run skips, and an implicit success() treats any skipped ancestor as a failure.
-    if: ${{ !cancelled() && !inputs.skip_gates && !inputs.skip_macos && needs.patch-check.result == 'success' }}
+    if: ${{ !cancelled() && !inputs.skip_gates && needs.patch-check.result == 'success' }}
     # The called workflow restores and saves compiled state in GHCR and downloads earlier archives.
     permissions:
       actions: read
