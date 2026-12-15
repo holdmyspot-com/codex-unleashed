@@ -1,0 +1,40 @@
+From 003107630e4188d3e082ba9b30af94f157a089cc Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Tue, 15 Dec 2026 01:27:36 -0500
+Subject: [PATCH] probe: list every request the mock server received when the
+ follow-up turn does not complete
+
+Diagnostic only, never merged: it shows which request got the 404 in the multi-agent follow-up test.
+---
+ codex-rs/app-server/tests/suite/v2/turn_start.rs | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/codex-rs/app-server/tests/suite/v2/turn_start.rs b/codex-rs/app-server/tests/suite/v2/turn_start.rs
+index e1a8c7a..9eb6c8e 100644
+--- a/codex-rs/app-server/tests/suite/v2/turn_start.rs
++++ b/codex-rs/app-server/tests/suite/v2/turn_start.rs
+@@ -5171,6 +5171,21 @@ async fn direct_input_to_multi_agent_v2_subagent_is_rejected(
+             ..Default::default()
+         })
+         .await?;
++    if completion.turn.status != TurnStatus::Completed {
++        let received = server.received_requests().await.unwrap_or_default();
++        for (index, request) in received.iter().enumerate() {
++            let body = String::from_utf8_lossy(&request.body);
++            eprintln!(
++                "MULTI-AGENT-PROBE request {index} path={} len={} has_resume={} has_mail={} has_followup={} head={}",
++                request.url.path(),
++                body.len(),
++                body.contains("Resume the child."),
++                body.contains(AGENT_MAIL),
++                body.contains("followup-child"),
++                body.chars().take(160).collect::<String>().replace('\n', " "),
++            );
++        }
++    }
+     assert_eq!(completion.turn.status, TurnStatus::Completed);
+     timeout(
+         DEFAULT_READ_TIMEOUT,
+-- 
+2.43.0
+

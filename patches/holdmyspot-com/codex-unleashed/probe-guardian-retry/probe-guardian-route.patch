@@ -1,0 +1,57 @@
+From 3fd9bd7353f3d4a4ab13683b2b705ddbbc0cf27c Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Tue, 15 Dec 2026 01:15:32 -0500
+Subject: [PATCH] probe: print the approval route, the cached-score readiness
+ and the unexpected review text
+
+Diagnostic only, never merged: it shows why the unchanged-input case gets a review without a retry reason.
+---
+ .../tests/suite/scenarios_guardian_direct_review.rs    |  3 ++-
+ codex-rs/ext/guardian-v2/src/async_scorer/approval.rs  | 10 ++++++++++
+ 2 files changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
+index f36ac60..f9d9559 100644
+--- a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
++++ b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
+@@ -665,7 +665,8 @@ if payload["tool_input"]["command"] != "echo score-seed":
+                 .filter_map(|part| part["text"].as_str())
+                 .collect::<String>();
+             assert!(
+-                review_text.contains("Retry reason:\ncommand failed; retry without sandbox?\n\n")
++                review_text.contains("Retry reason:\ncommand failed; retry without sandbox?\n\n"),
++                "GUARDIAN-PROBE review_text_without_retry_reason={review_text}"
+             );
+         }
+         assert_eq!(
+diff --git a/codex-rs/ext/guardian-v2/src/async_scorer/approval.rs b/codex-rs/ext/guardian-v2/src/async_scorer/approval.rs
+index 0914550..3406f98 100644
+--- a/codex-rs/ext/guardian-v2/src/async_scorer/approval.rs
++++ b/codex-rs/ext/guardian-v2/src/async_scorer/approval.rs
+@@ -159,6 +159,11 @@ impl GuardianApprovalReviewer {
+                 }
+             }
+         };
++        eprintln!(
++            "GUARDIAN-PROBE approval_route unix_ms={} call_id={} reason={:?} adaptive={} serving={:?}",
++            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()),
++            input.tool_call_id, reason, adaptive, input.serving_assessment,
++        );
+         tracing::debug!(
+             decision_source = "synchronous_assessment",
+             ?reason,
+@@ -252,6 +257,11 @@ async fn cached_evidence(
+     let history = thread.conversation_history_snapshot().await;
+     let permitted = constrained_live_policy(thread, store, policy).await;
+     let cached = cache.progress.inspect(input.tool_call_id);
++    eprintln!(
++        "GUARDIAN-PROBE cached_evidence unix_ms={} call_id={} action_risk_ready={} oversized={}",
++        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()),
++        input.tool_call_id, cached.action_risk.is_some(), cached.oversized,
++    );
+     if let Some(metrics) = metrics {
+         metrics.counter(
+             "codex.guardian_v2.score_readiness",
+-- 
+2.43.0
+
