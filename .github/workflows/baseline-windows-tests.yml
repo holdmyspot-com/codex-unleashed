@@ -12,6 +12,10 @@ name: Stable upstream Windows tests
 on:
   workflow_dispatch:
     inputs:
+      public_key:
+        description: Optional public SSH key for a client that connects before the tests run and keeps the shard alive until its shell exits
+        type: string
+        default: ""
       patches:
         description: Space-separated repository paths of downstream patches to apply with git am, in order
         type: string
@@ -52,6 +56,10 @@ on:
 
   workflow_call:
     inputs:
+      public_key:
+        description: Optional public SSH key for a client that connects before the tests run and keeps the shard alive until its shell exits
+        type: string
+        default: ""
       patches:
         description: Space-separated repository paths of downstream patches to apply with git am, in order
         type: string
@@ -585,6 +593,25 @@ jobs:
         run: bash .github/scripts/fit-build-resources.sh apply check "${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE}"
 
       # A Cargo selection's red phase runs in the archive job, which builds; a script selection needs no build.
+      - name: Connect before the tests run
+        id: debug
+        if: always() && inputs.public_key != '' && format('{0}', matrix.shard) == '1'
+        uses: ./.github/actions/debug-failed-runner
+        with:
+          public-key: ${{ inputs.public_key }}
+      - name: Wait for authenticated client readiness
+        if: always() && steps.debug.outcome == 'success'
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS+600))
+          until [[ -f "$RUNNER_TEMP/client-ready" ]]; do
+            if (( SECONDS >= deadline )); then
+              printf 'The authenticated client did not publish readiness within ten minutes.\n' >&2
+              exit 1
+            fi
+            sleep 2
+          done
+
       - name: Require the script to fail without the production changes
         if: inputs.red_restore != '' && inputs.script != ''
         run: |

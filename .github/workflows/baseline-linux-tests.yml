@@ -55,10 +55,6 @@ on:
         description: Optional public SSH key for a client that connects after the remote test environment is ready and keeps the shard alive until its shell exits
         type: string
         default: ""
-      remote_nonroot:
-        description: Run the remote exec-server as an unprivileged user inside its container
-        type: boolean
-        default: false
   workflow_call:
     inputs:
       public_key:
@@ -817,6 +813,25 @@ jobs:
             "exec '$(command -v cargo)' \"\$@\"" > "$shim/cargo"
           chmod +x "$shim/cargo"
           original_path="$PATH"
+          # Tests that run a command in the local environment use the working directory the remote environment names,
+          # /tmp/codex-core-test-cwd-<id>. With a private container /tmp that directory exists only in the container, so the
+          # host's chdir fails with ENOENT ("Failed to create unified exec process: No such file or directory"). Sharing /tmp
+          # lets both sides see it. upstream's script has no hook for extra docker arguments, so a docker wrapper adds the mount.
+          real_docker="$(command -v docker)"
+          printf '%s\n' '#!/usr/bin/env bash' \
+            "if [[ \"\${1:-}\" == run ]]; then shift; exec '$real_docker' run -v /tmp:/tmp \"\$@\"; fi" \
+            "exec '$real_docker' \"\$@\"" > "$shim/docker"
+          chmod +x "$shim/docker"
+          # The remote lane's exec-server runs as uid 1001 (next step), but the tests prepare their directories with
+          # `docker exec`, which runs as root and leaves directories that the server cannot write into ("bwrap: Can't
+          # mkdir ...: Permission denied"). During the test run, a docker wrapper makes `docker exec` run as uid 1001
+          # unless the caller names a user. The setup steps do not use it, so useradd and chown still run as root.
+          exec_shim="$RUNNER_TEMP/docker-exec-user-shim"
+          mkdir -p "$exec_shim"
+          printf '%s\n' '#!/usr/bin/env bash' \
+            "if [[ \"\${1:-}\" == exec ]]; then shift; case \" \$* \" in *' -u '*|*' --user'*) exec '$real_docker' exec \"\$@\" ;; esac; exec '$real_docker' exec -u 1001:1001 \"\$@\"; fi" \
+            "exec '$real_docker' \"\$@\"" > "$exec_shim/docker"
+          chmod +x "$exec_shim/docker"
           export CODEX_TEST_REMOTE_ENV_CONTAINER_NAME="codex-remote-test-env-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${SHARD}"
           export PATH="$shim:$PATH"
           source "${GITHUB_WORKSPACE}/scripts/test-remote-env.sh"
@@ -826,16 +841,21 @@ jobs:
             printf 'export CODEX_TEST_REMOTE_ENV=%q\n' "${CODEX_TEST_REMOTE_ENV}"
             printf 'export CODEX_TEST_REMOTE_ENV_CONTAINER_NAME=%q\n' "${CODEX_TEST_REMOTE_ENV_CONTAINER_NAME}"
             printf 'export CODEX_TEST_REMOTE_EXEC_SERVER_URL=%q\n' "${CODEX_TEST_REMOTE_EXEC_SERVER_URL}"
+            printf 'export PATH=%s:%s\n' "$exec_shim" "\$PATH"
           } > "$RUNNER_TEMP/remote-test-env.sh"
           df -h / | tee -a "$RUNNER_TEMP/baseline-test-evidence/disk-after-remote-env.txt"
+      # Upstream's script starts the exec-server as root. The sandbox helper refuses a PATH bwrap that the current
+      # user can modify, so as root every command that needs the system bubblewrap panics with "bubblewrap is
+      # unavailable" (no bundled copy sits next to the container's codex). Running the server as an unprivileged
+      # user keeps /usr/bin/bwrap host-protected, as on a real installation.
       - name: Run the remote exec-server as an unprivileged user
-        if: needs.archive.outputs.lane_remote == 'true' && inputs.remote_nonroot
+        if: needs.archive.outputs.lane_remote == 'true'
         env:
           SHARD: ${{ matrix.shard }}
         run: |
           set -euo pipefail
           c="codex-remote-test-env-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${SHARD}"
-          docker exec "$c" sh -c 'useradd -m -u 1001 codex && chown -R codex /tmp/codex-remote-env && pkill -x codex || true'
+          docker exec "$c" sh -c 'useradd -m -u 1001 -s /bin/bash codex && chown -R codex /tmp/codex-remote-env && pkill -x codex || true'
           sleep 2
           docker exec -d "$c" su codex -c 'cd /tmp/codex-remote-env && nohup ./codex exec-server --listen ws://0.0.0.0:31987 > exec-server.stdout 2>&1'
           for _ in $(seq 1 30); do
@@ -846,14 +866,14 @@ jobs:
       # A client that supplies a key connects here, before the tests run, and the shard stays alive through its
       # remote shell, so a failure can be observed on this runner instead of inferred from logs.
       - name: Stage the debug action
-        if: inputs.public_key != ''
+        if: inputs.public_key != '' && format('{0}', matrix.shard) == '1'
         run: |
           set -euo pipefail
           mkdir -p .github/actions
           cp -r restart-metadata/.github/actions/debug-failed-runner .github/actions/debug-failed-runner
       - name: Connect before the tests run
         id: debug
-        if: always() && inputs.public_key != ''
+        if: always() && inputs.public_key != '' && format('{0}', matrix.shard) == '1'
         uses: ./.github/actions/debug-failed-runner
         with:
           public-key: ${{ inputs.public_key }}

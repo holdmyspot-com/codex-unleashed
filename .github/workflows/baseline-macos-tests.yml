@@ -11,6 +11,10 @@ name: Stable upstream macOS tests
 on:
   workflow_dispatch:
     inputs:
+      public_key:
+        description: Optional public SSH key for a client that connects before the tests run and keeps the shard alive until its shell exits
+        type: string
+        default: ""
       archive_run_id:
         description: Optional earlier run whose test archives to reuse instead of building them; its patches and upstream commit must match
         type: string
@@ -41,6 +45,10 @@ on:
         default: ""
   workflow_call:
     inputs:
+      public_key:
+        description: Optional public SSH key for a client that connects before the tests run and keeps the shard alive until its shell exits
+        type: string
+        default: ""
       patches:
         description: Space-separated repository paths of downstream patches to apply with git am, in order
         type: string
@@ -674,6 +682,48 @@ jobs:
       # capacity and sizes the test processes to this runner's memory.
       - name: Size the test run to this runner's memory and disk
         run: bash restart-metadata/.github/scripts/fit-build-resources.sh apply check "${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE}"
+
+      - name: Stage the debug action
+        if: inputs.public_key != '' && format('{0}', matrix.shard) == '1'
+        run: |
+          set -euo pipefail
+          mkdir -p .github/actions
+          cp -r restart-metadata/.github/actions/debug-failed-runner .github/actions/debug-failed-runner
+      - name: Connect before the tests run
+        id: debug
+        if: always() && inputs.public_key != '' && format('{0}', matrix.shard) == '1'
+        uses: ./.github/actions/debug-failed-runner
+        with:
+          public-key: ${{ inputs.public_key }}
+      - name: Wait for authenticated client readiness
+        if: always() && steps.debug.outcome == 'success'
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS+600))
+          until [[ -f "$RUNNER_TEMP/client-ready" ]]; do
+            if (( SECONDS >= deadline )); then
+              printf 'The authenticated client did not publish readiness within ten minutes.\n' >&2
+              exit 1
+            fi
+            sleep 2
+          done
+
+      # Several seatbelt tests run /usr/bin/python3 under the production Seatbelt policy. With a full Xcode selected, the
+      # python3 shim re-runs xcodebuild's license and first-launch check at every start, because the policy denies the
+      # write of the cache that records that the check passed. That check is about two seconds per start and denied
+      # mach-lookup retries made it far slower under load (traced with fs_usage and the unified log on a macos-15-intel
+      # runner: seatbelt_blocks_atomic_rename_exchange_and_destination_replacement took 23 s alone, and passed in 1.4 s
+      # with the Command Line Tools selected). The shards run prebuilt test archives, so they need no Xcode toolchain.
+      - name: Select the Command Line Tools for the shard's python3
+        run: |
+          set -euo pipefail
+          clt=/Library/Developer/CommandLineTools
+          if [[ -x "$clt/usr/bin/python3" ]]; then
+            sudo xcode-select -s "$clt"
+            xcode-select -p
+          else
+            printf 'The Command Line Tools are not installed; keeping %s.\n' "$(xcode-select -p)"
+          fi
 
       # Every HTTP client the product builds reloads the platform trust roots, and on macOS that reads the keychain's
       # trust settings over a thousand times per process, a delay of about two seconds at each codex-exec start (traced

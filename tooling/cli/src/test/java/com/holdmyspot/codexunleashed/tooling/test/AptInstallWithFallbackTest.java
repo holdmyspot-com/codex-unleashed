@@ -122,8 +122,10 @@ public final class AptInstallWithFallbackTest
 			requireThat(changedSources, "ubuntuSources").contains(
 				"Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg");
 			requireThat(changedSources, "ubuntuSources").doesNotContain("mirror+file:");
+			// The retry must not fail again on a third-party repository that is down: the Microsoft source is disabled
+			// and its other fields are kept.
 			requireThat(Files.readString(aptDirectory.resolve("sources.list.d/microsoft.sources")), "microsoftSources").
-				isEqualTo(microsoftSources);
+				isEqualTo(microsoftSources.replace("/prod\n", "/prod\nEnabled: no\n"));
 			requireThat(diagnostics.toString(StandardCharsets.UTF_8), "diagnostics").contains(
 				"apt-get failed with exit code 100; retrying from https://mirrors.edge.kernel.org/ubuntu/");
 			requireThat(results.isEmpty(), "unconsumedResults").isTrue();
