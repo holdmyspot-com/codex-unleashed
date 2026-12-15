@@ -141,6 +141,7 @@ test('draft rehearsal requires the strict gates and selects all six package targ
     DRY_RUN: 'true',
     DRAFT_REHEARSAL: 'true',
     SKIP_GATES: 'false',
+    SKIP_MACOS: 'false',
     PACKAGE_TARGETS: 'x86_64-unknown-linux-musl',
     PACKAGE_DRY_RUN: 'true',
     PACKAGE_FINAL_OUTPUT_CACHE: 'false',
@@ -155,7 +156,7 @@ test('draft rehearsal requires the strict gates and selects all six package targ
   const [live, matrix] = readFileSync(output, 'utf8').trim().split('\n');
   assert.equal(live, 'live=true');
   assert.equal(JSON.parse(matrix.slice('package_matrix='.length)).length, 6);
-  for (const overrides of [{ DRY_RUN: 'false' }, { SKIP_GATES: 'true' }, { PACKAGE_FINAL_OUTPUT_CACHE: 'true' }]) {
+  for (const overrides of [{ DRY_RUN: 'false' }, { SKIP_GATES: 'true' }, { SKIP_MACOS: 'true' }, { PACKAGE_FINAL_OUTPUT_CACHE: 'true' }]) {
     assert.equal(run(overrides).status, 1, JSON.stringify(overrides));
   }
 });
