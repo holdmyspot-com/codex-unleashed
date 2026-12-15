@@ -81,6 +81,10 @@ on:
 
   workflow_call:
     inputs:
+      exclude_macos:
+        description: Leave out the macOS targets (publication-free dry runs only)
+        type: boolean
+        default: false
       patches:
         description: Space-separated repository paths of downstream patches to apply with git am, in order
         type: string
@@ -143,6 +147,7 @@ jobs:
           VERIFY_CLI_UNITS: ${{ inputs.verify_cli_units }}
           SELECTED_BUNDLE: ${{ inputs.bundle }}
           CONTINUATION: ${{ inputs.continuation }}
+          EXCLUDE_MACOS: ${{ inputs.exclude_macos }}
         run: |
           if ! [[ "$CONTINUATION" =~ ^[0-9]+$ ]]; then
             printf 'continuation must be a whole number.\n' >&2
@@ -180,8 +185,9 @@ jobs:
           # codex-app-server) and "app-server". A package selection builds once, as the primary bundle. An entry with a
           # build-runner compiles there and runs its native smoke tests on its runner in the smoke job.
           value="$(jq -ce --argjson cache "$CACHE_ENABLED" --arg target "$SELECTED_TARGET" --arg packages "$SELECTED_PACKAGES" \
-            --arg bundle "$SELECTED_BUNDLE" '
-            (if $cache then map(select(."baseline-verified" == true)) else . end)
+            --arg bundle "$SELECTED_BUNDLE" --argjson nomac "${EXCLUDE_MACOS:-false}" '
+            (if $nomac then map(select(.target | endswith("-apple-darwin") | not)) else . end)
+            | (if $cache then map(select(."baseline-verified" == true)) else . end)
             | (if $target == "all" then . else map(select(.target == $target)) end)
             | if length == 0 then error("Selected target is not enabled for this build mode") else . end
             | [.[] | . as $entry

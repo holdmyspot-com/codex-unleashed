@@ -39,6 +39,10 @@ on:
         description: Optional space-separated targets for a dry-run package build, such as x86_64-unknown-linux-musl; empty builds all six
         type: string
         default: ""
+      skip_macos:
+        description: Dry runs only (not draft rehearsals); leave out every macOS target, gate and package while GitHub's macOS runner problem stands
+        type: boolean
+        default: false
       skip_gates:
         description: Dry runs only; skip the gate workflows, for rehearsing the package build alone
         type: boolean
@@ -186,6 +190,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           DRAFT_REHEARSAL: ${{ inputs.draft_rehearsal }}
           SKIP_GATES: ${{ inputs.skip_gates }}
+          SKIP_MACOS: ${{ inputs.skip_macos }}
           PACKAGE_TARGETS: ${{ inputs.package_targets }}
           PACKAGE_DRY_RUN: ${{ inputs.package_dry_run }}
           PACKAGE_FINAL_OUTPUT_CACHE: ${{ inputs.package_final_output_cache }}
@@ -203,12 +208,19 @@ jobs:
             printf '::error::skip_gates is allowed only in publication-free dry runs\n'
             exit 1
           fi
+          if [[ "$live" == true && "$SKIP_MACOS" == true ]]; then
+            printf '::error::skip_macos is allowed only in publication-free dry runs, because a release needs all six targets\n'
+            exit 1
+          fi
           all='[{"runner":"ubuntu-24.04","target":"x86_64-unknown-linux-musl"},
             {"runner":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-musl"},
             {"runner":"macos-15","target":"aarch64-apple-darwin"},
             {"runner":"macos-15-intel","target":"x86_64-apple-darwin"},
             {"runner":"windows-2025","target":"x86_64-pc-windows-msvc"},
             {"runner":"windows-11-arm","target":"aarch64-pc-windows-msvc"}]'
+          if [[ "$SKIP_MACOS" == true ]]; then
+            all="$(jq -c 'map(select(.target | endswith("-apple-darwin") | not))' <<< "$all")"
+          fi
           # Only a dry run may narrow the targets; a live release always builds all six.
           if [[ "$live" == false && -n "$PACKAGE_TARGETS" ]]; then
             matrix="$(jq -c --arg targets "$PACKAGE_TARGETS" '($targets | split(" ") | map(select(. != ""))) as $wanted
@@ -496,7 +508,7 @@ jobs:
     needs: [detect, patch-check]
     # !cancelled() and the explicit patch-check result keep a live run's gates from being skipped: they descend from
     # draft-status, which a live run skips, and an implicit success() treats any skipped ancestor as a failure.
-    if: ${{ !cancelled() && !inputs.skip_gates && needs.patch-check.result == 'success' }}
+    if: ${{ !cancelled() && !inputs.skip_gates && !inputs.skip_macos && needs.patch-check.result == 'success' }}
     uses: ./.github/workflows/baseline-macos-lints.yml
     permissions:
       contents: read
@@ -540,7 +552,7 @@ jobs:
     needs: [detect, patch-check]
     # !cancelled() and the explicit patch-check result keep a live run's gates from being skipped: they descend from
     # draft-status, which a live run skips, and an implicit success() treats any skipped ancestor as a failure.
-    if: ${{ !cancelled() && !inputs.skip_gates && needs.patch-check.result == 'success' }}
+    if: ${{ !cancelled() && !inputs.skip_gates && !inputs.skip_macos && needs.patch-check.result == 'success' }}
     # The called workflow restores and saves compiled state in GHCR and downloads earlier archives.
     permissions:
       actions: read
@@ -563,7 +575,7 @@ jobs:
     needs: [detect, patch-check]
     # !cancelled() and the explicit patch-check result keep a live run's gates from being skipped: they descend from
     # draft-status, which a live run skips, and an implicit success() treats any skipped ancestor as a failure.
-    if: ${{ !cancelled() && !inputs.skip_gates && needs.patch-check.result == 'success' }}
+    if: ${{ !cancelled() && !inputs.skip_gates && !inputs.skip_macos && needs.patch-check.result == 'success' }}
     # The called workflow restores and saves compiled state in GHCR and downloads earlier archives.
     permissions:
       actions: read
@@ -593,6 +605,7 @@ jobs:
       upstream_commit: ${{ needs.detect.outputs.upstream_commit }}
       cache: true
       prune: false
+      exclude_macos: ${{ inputs.skip_macos }}
 
   report:
     name: Gate report
@@ -616,15 +629,17 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           SKIP_GATES: ${{ inputs.skip_gates }}
+          SKIP_MACOS: ${{ inputs.skip_macos }}
           DRAFT_REHEARSAL: ${{ inputs.draft_rehearsal }}
           UPSTREAM_TAG: ${{ needs.detect.outputs.upstream_tag }}
           LOG_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           # skip_gates (dry runs only, enforced in detect) deliberately skips the gate workflows.
-          failing="$(jq -r --arg skip "$SKIP_GATES" --arg draft "$DRAFT_REHEARSAL" '
+          failing="$(jq -r --arg skip "$SKIP_GATES" --arg draft "$DRAFT_REHEARSAL" --arg nomac "$SKIP_MACOS" '
             to_entries | map(select(.key != "detect" and .value.result != "success"
               and (($skip == "true" and .value.result == "skipped") | not)
+              and (($nomac == "true" and (.key == "macos-lints" or .key == "macos-nextest") and .value.result == "skipped") | not)
               and (($draft != "true" and .key == "draft-status" and .value.result == "skipped") | not)) | "\(.key) (\(.value.result))") | join(", ")' <<< "$NEEDS")"
           if [[ -n "$failing" ]]; then
             bash "$CODEX_TOOLING" upstream-auto-release summary --upstream-tag "$UPSTREAM_TAG" \
@@ -1170,6 +1185,7 @@ jobs:
           # The Windows image no longer ships unzip, which taiki-e/install-action calls to unpack just.
           shim="$RUNNER_TEMP/unzip-shim"
           mkdir -p "$shim"
+          # shellcheck disable=SC2016 # the shim's own text must stay unexpanded
           printf '%s\n' '#!/usr/bin/env bash' 'exec /c/Windows/System32/tar.exe -xf "${@: -1}"' > "$shim/unzip"
           chmod +x "$shim/unzip"
           cygpath -w "$shim" >> "$GITHUB_PATH"

@@ -20,6 +20,10 @@ powershell -ExecutionPolicy ByPass -c "irm https://github.com/holdmyspot-com/cod
 
 To install a specific release, replace `latest/download` with `download/<tag>`, for example `https://github.com/holdmyspot-com/codex-unleashed/releases/download/rust-v0.167.0%2B1/install.sh`. Each release's notes link its upstream release and applied patches.
 
+## macOS builds are temporarily disabled
+
+Until GitHub resolves its macOS runner problem ([community discussion 211885](https://github.com/orgs/community/discussions/211885#discussioncomment-20363545)), this project's continuous-integration runs leave out the Intel (`x86_64-apple-darwin`) and Apple silicon (`aarch64-apple-darwin`) builds, tests and packages. Releases still list macOS, but no new macOS build is verified until the problem is fixed. A release needs all six targets, so publishing waits for macOS to return. We revisit this in January 2027.
+
 ## Releases
 
 Releases are named `<upstream version>+<build>` and tagged `rust-v<upstream version>+<build>`. The [automatic release workflow](.github/workflows/upstream-auto-release.yml) detects each new stable upstream release, applies the patch queue, runs the lint, test and release-build gates, and publishes only when all of them pass.
