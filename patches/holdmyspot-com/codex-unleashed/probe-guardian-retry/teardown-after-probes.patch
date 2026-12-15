@@ -1,0 +1,37 @@
+From 8f090d961285a035016b1353c76b31bc1cfe5d51 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Tue, 15 Dec 2026 02:59:50 -0500
+Subject: [PATCH] Check the guardian direct review mocks before closing the
+ held score stream
+
+---
+ .../core/tests/suite/scenarios_guardian_direct_review.rs    | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
+index f9d9559..cf43dee 100644
+--- a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
++++ b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
+@@ -678,6 +678,9 @@ if payload["tool_input"]["command"] != "echo score-seed":
+         eprintln!("GUARDIAN-PROBE test shutdown_begin unix_ms={}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()));
+         test.codex.shutdown_and_wait().await?;
+         eprintln!("GUARDIAN-PROBE test codex_shutdown_done unix_ms={}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()));
++        // Closing the held score stream makes the scorer retry against the Responses server, so verify the
++        // request counts before it closes.
++        drop(server);
+         classifier.shutdown().await;
+         eprintln!("GUARDIAN-PROBE test classifier_shutdown_done unix_ms={}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()));
+         reviewer.shutdown().await;
+@@ -745,6 +748,9 @@ if payload["tool_input"]["command"] != "echo score-seed":
+         })
+     );
+     test.codex.shutdown_and_wait().await?;
++    // Closing the held score stream makes the scorer retry against the Responses server, so verify the
++    // request counts before it closes.
++    drop(server);
+     classifier.shutdown().await;
+     reviewer.shutdown().await;
+     Ok(())
+-- 
+2.43.0
+
