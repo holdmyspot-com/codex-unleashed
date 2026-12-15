@@ -1,0 +1,40 @@
+From c9cc0fefc6c670810613f30cf4ff53a89c20b9f5 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Tue, 15 Dec 2026 02:26:04 -0500
+Subject: [PATCH] Check the guardian direct review mocks before closing the
+ held score stream
+
+Closing the held score stream makes the scorer retry its request against the Responses server. Under load the retry
+reached the server before the test dropped it, so the luna mock saw a third request and the drop-time check failed.
+Drop the server, which runs that check, before the classifier and reviewer shut down.
+---
+ .../core/tests/suite/scenarios_guardian_direct_review.rs    | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
+index 84872a2..4ebee62 100644
+--- a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
++++ b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
+@@ -674,6 +674,9 @@ if payload["tool_input"]["command"] != "echo score-seed":
+             "after\n"
+         );
+         test.codex.shutdown_and_wait().await?;
++        // Closing the held score stream makes the scorer retry against the Responses server, so verify the
++        // request counts before it closes.
++        drop(server);
+         classifier.shutdown().await;
+         reviewer.shutdown().await;
+         return Ok(());
+@@ -739,6 +742,9 @@ if payload["tool_input"]["command"] != "echo score-seed":
+         })
+     );
+     test.codex.shutdown_and_wait().await?;
++    // Closing the held score stream makes the scorer retry against the Responses server, so verify the
++    // request counts before it closes.
++    drop(server);
+     classifier.shutdown().await;
+     reviewer.shutdown().await;
+     Ok(())
+-- 
+2.43.0
+
