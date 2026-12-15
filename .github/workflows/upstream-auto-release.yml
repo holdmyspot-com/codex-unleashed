@@ -1162,6 +1162,18 @@ jobs:
         with:
           target: ${{ matrix.target }}
 
+      - name: Provide unzip for the tool installer (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The Windows image no longer ships unzip, which taiki-e/install-action calls to unpack just.
+          shim="$RUNNER_TEMP/unzip-shim"
+          mkdir -p "$shim"
+          printf '%s\n' '#!/usr/bin/env bash' 'exec /c/Windows/System32/tar.exe -xf "${@: -1}"' > "$shim/unzip"
+          chmod +x "$shim/unzip"
+          cygpath -w "$shim" >> "$GITHUB_PATH"
+
       - name: Prepare the upstream Bazel host for the selected target
         id: voice-bazel-host
         uses: ./.github/actions/prepare-bazel-ci
