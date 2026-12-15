@@ -1,0 +1,49 @@
+From e30f93fbb39605797c6b9e5cb12e3ed128ff7f4b Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Tue, 15 Dec 2026 03:49:04 -0500
+Subject: [PATCH] Ignore the seed command's own review when checking the patch
+ review's retry reason
+
+The seed command's approval starts a review while its score is still held. When the test releases the score late, that review reaches the reviewer mock before the approval is decided, and the check for the retry reason then fails on a request that is not about the patch. Check only the reviews whose planned action is the patch.
+---
+ .../suite/scenarios_guardian_direct_review.rs   | 17 ++++++++++++++---
+ 1 file changed, 14 insertions(+), 3 deletions(-)
+
+diff --git a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
+index 4ebee62..64ac69c 100644
+--- a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
++++ b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
+@@ -651,9 +651,10 @@ if payload["tool_input"]["command"] != "echo score-seed":
+         })
+         .await;
+         // A failed sandbox write may need fresh review; the identity update itself must not.
+-        let review_requests = reviewer.requests().await;
+-        assert!(review_requests.len() <= 1);
+-        for request in review_requests {
++        // The seed command's approval can start its own review before the held score is published, so
++        // only reviews of the patch itself are checked.
++        let mut patch_reviews = Vec::new();
++        for request in reviewer.requests().await {
+             let request: serde_json::Value = serde_json::from_slice(&request)?;
+             let review_text = request["input"]
+                 .as_array()
+@@ -663,6 +664,16 @@ if payload["tool_input"]["command"] != "echo score-seed":
+                 .flatten()
+                 .filter_map(|part| part["text"].as_str())
+                 .collect::<String>();
++            let planned_action = review_text
++                .split(">>> APPROVAL REQUEST START")
++                .nth(1)
++                .unwrap_or_default();
++            if planned_action.contains("apply_patch") {
++                patch_reviews.push(review_text);
++            }
++        }
++        assert!(patch_reviews.len() <= 1);
++        for review_text in patch_reviews {
+             assert!(
+                 review_text.contains("Retry reason:\ncommand failed; retry without sandbox?\n\n")
+             );
+-- 
+2.43.0
+
