@@ -1,3 +1,14 @@
+From d7bfa214a9e1ec3ed910fbd85cfed9d0d13c6660 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Tue, 15 Dec 2026 01:37:52 -0500
+Subject: [PATCH] probe: print the approval route, the cached-score readiness
+ and the unexpected review text
+
+---
+ .../tests/suite/scenarios_guardian_direct_review.rs    |  3 ++-
+ codex-rs/ext/guardian-v2/src/async_scorer/approval.rs  | 10 ++++++++++
+ 2 files changed, 12 insertions(+), 1 deletion(-)
+
 diff --git a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
 index f36ac60..f9d9559 100644
 --- a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
@@ -40,3 +51,6 @@ index 0914550..59388db 100644
      if let Some(metrics) = metrics {
          metrics.counter(
              "codex.guardian_v2.score_readiness",
+-- 
+2.43.0
+
