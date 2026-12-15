@@ -36,7 +36,10 @@ set -euo pipefail
 #   test: Linux 5120 (4 jobs with 3 GiB swap were OOM-killed in run 46186000214; 3 jobs with 8 GiB more finish),
 #     Windows 10240 (2 jobs exhausted a 19323 MiB commit limit in run 46199293172; 2 jobs finish with 8 GiB more
 #     paging), macOS 1792 (3 jobs on Apple Silicon finish with 27% of memory still available).
-#   check: Linux 3584, Windows 4096, macOS 1792 (every runner finishes clippy at its CPU count).
+#   check: Linux 3584, Windows 4096, macOS 1792 (every runner finishes clippy at its CPU count). Windows clippy of the
+#     test targets peaked at 15164 and 15608 MiB in run 49207610844, but four jobs committed 17277 MiB in run
+#     49379526217 and run-memory-limited.sh stopped them at the 17275 MiB cap, so Windows adds 8 GiB of paging for
+#     this class too and keeps four jobs.
 # The disk each class needs free before a cold build, in GiB, includes the cache transfer and archive:
 #   release 30 (one bundle's target grew to 9 GiB, and a job builds two bundles), test 90 on Linux, 60 on macOS and 70
 #   on Windows (its target held 54 GiB when it ran out of memory), check 20 (clippy and rustdoc grew the disk by 8 to
@@ -81,7 +84,7 @@ job_mib() {
 added_swap_mib() {
   case "$1:$2" in
     linux:release) echo 12288 ;;
-    linux:test|windows:release|windows:test) echo 8192 ;;
+    linux:test|windows:release|windows:test|windows:check) echo 8192 ;;
     *) echo 0 ;;
   esac
 }
