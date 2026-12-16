@@ -91,6 +91,14 @@ hand, inspect the process, files and tool versions, and try a fix on the runner 
 another unattended run that only adds logging. A live runner answers each question in seconds; a rerun takes hours.
 Release the runner as soon as the cause is known.
 
+Do not ask the user whether to follow these rules. Finding the cause of a failure, diagnosing it on a live runner, and
+dispatching the run that does so are already required, so start them at once and report what they show. Never offer
+"a baseline entry marked cause not found" as an alternative to diagnosing: a failure without a known cause is still
+open. Questions to the user are for decisions that these rules leave open, such as changing the release contract or
+accepting a cost that they do not already cover. Look for the cheapest run that observes the failure first, such as a
+workflow's `filter`, `lanes` and `stress_count` inputs, which run one test in a single shard, before concluding that
+only a full dry run can show it.
+
 Do not write a patch before the cause is observed. A cause worked out by reading or computing is a hypothesis; confirm
 it on a live runner or in a run's own output (the actual path, value or error) first. When the cause is the runner or
 its build environment, fix the environment (the workflow, the runner setup or the tool versions) and leave the product
