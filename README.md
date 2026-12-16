@@ -22,7 +22,9 @@ To install a specific release, replace `latest/download` with `download/<tag>`, 
 
 ## macOS builds are temporarily disabled
 
-Until GitHub resolves its macOS runner problem ([community discussion 211885](https://github.com/orgs/community/discussions/211885#discussioncomment-20363545)), this project's continuous-integration runs leave out the Intel (`x86_64-apple-darwin`) and Apple silicon (`aarch64-apple-darwin`) builds, tests and packages. Releases still list macOS, but no new macOS build is verified until the problem is fixed. A release needs all six targets, so publishing waits for macOS to return. We revisit this in January 2027.
+Until GitHub resolves its macOS runner problem ([community discussion 211885](https://github.com/orgs/community/discussions/211885#discussioncomment-20363545)), this project's continuous-integration runs leave out the Intel (`x86_64-apple-darwin`) and Apple silicon (`aarch64-apple-darwin`) builds, tests and packages. Releases still list macOS, but no new macOS build is verified until the problem is fixed. By default a release needs all six targets, so publishing waits for macOS to return. We revisit this in January 2027.
+
+The maintainer can instead run the release workflow with `release_targets` set to `linux-windows` (a scheduled run needs the `FOUR_TARGET_SCHEDULE` repository variable set to `true` as well). That release covers Linux and Windows on x64 and arm64 only. It has no macOS asset, and its notes say so. The one-line `install.sh` installer on macOS will not find a macOS package in such a release, so macOS users have no installable build from it until macOS builds return.
 
 ## Releases
 
