@@ -56,9 +56,12 @@ public final class VoiceReleaseWiringTest
 			requireThat(packageJob.isObject(), "packageJob").isTrue();
 			Map<String, JsonNode> detectionSteps = packageSteps(document.path("jobs").path("detect").path("steps"));
 			String matrixBody = requiredRun(detectionSteps, "mode").path("run").asText();
+			// The detect step builds the "all" matrix from the release matrix file, so the six targets are checked there.
+			requireThat(matrixBody, "preservedTargetMatrix").contains(".github/release-matrix.json");
+			String releaseMatrix = Files.readString(repository.resolve(".github/release-matrix.json"));
 			for (String target : List.of("x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl",
 				"aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"))
-				requireThat(matrixBody, "preservedTargetMatrix").contains(target);
+				requireThat(releaseMatrix, "releaseMatrix").contains(target);
 			Map<String, JsonNode> steps = packageSteps(packageJob.path("steps"));
 			JsonNode build = requiredRun(steps, "voice-build");
 			JsonNode archiveVerification = requiredRun(steps, "voice-final-verification");
