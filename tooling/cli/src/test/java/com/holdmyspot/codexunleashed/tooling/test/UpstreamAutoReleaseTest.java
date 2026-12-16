@@ -499,6 +499,92 @@ public final class UpstreamAutoReleaseTest
 		}
 	}
 
+	/**
+	 * The release target selection is saved in the immutable identity, restored with it, and refused when the
+	 * restoring run asks for a different selection.
+	 *
+	 * @throws IOException if the identity fixtures cannot be accessed
+	 */
+	@Test
+	public void identityRecordsTheReleaseTargets() throws IOException
+	{
+		Path root = Files.createTempDirectory("upstream-auto-release-targets-");
+		try
+		{
+			Path decision = Files.writeString(root.resolve("decision.txt"), "action=release\nreason=selected\n" +
+				"version=0.167.0\nbuild=1\ntag=rust-v0.167.0+1\nrelease_name=0.167.0+1\nupstream_tag=rust-v0.167.0\n");
+			String forkCommit = "a".repeat(40);
+			Path fourTarget = root.resolve("four.json");
+			Result saved = invoke("save-identity", "--decision-output", decision.toString(), "--run-id", "123",
+				"--fork-commit", forkCommit, "--upstream-commit", "b".repeat(40), "--identity", fourTarget.toString(),
+				"--release-targets", "linux-windows");
+			requireThat(saved.status, "save_status").isEqualTo(0);
+			requireThat(Files.readString(fourTarget), "saved_identity").contains("\"release_targets\":\"linux-windows\"");
+			Result restored = invoke("restore-identity", "--identity", fourTarget.toString(), "--run-id", "123",
+				"--fork-commit", forkCommit, "--release-targets", "linux-windows");
+			requireThat(restored.status, "restore_status").isEqualTo(0);
+			requireThat(restored.output, "restored_targets").contains("release_targets=linux-windows");
+			Result differentRequest = invoke("restore-identity", "--identity", fourTarget.toString(), "--run-id", "123",
+				"--fork-commit", forkCommit, "--release-targets", "all");
+			requireThat(differentRequest.status, "different_request_status").isEqualTo(1);
+			Result unspecified = invoke("restore-identity", "--identity", fourTarget.toString(), "--run-id", "123",
+				"--fork-commit", forkCommit);
+			requireThat(unspecified.output, "unspecified_request_targets").contains("release_targets=linux-windows");
+
+			Path everyTarget = root.resolve("all.json");
+			requireThat(invoke("save-identity", "--decision-output", decision.toString(), "--run-id", "123",
+				"--fork-commit", forkCommit, "--upstream-commit", "b".repeat(40), "--identity", everyTarget.toString()).status,
+				"default_save_status").isEqualTo(0);
+			requireThat(Files.readString(everyTarget), "default_identity").contains("\"release_targets\":\"all\"");
+			Result refused = invoke("restore-identity", "--identity", everyTarget.toString(), "--run-id", "123",
+				"--fork-commit", forkCommit, "--release-targets", "linux-windows");
+			requireThat(refused.status, "all_identity_refuses_four_targets").isEqualTo(1);
+
+			Result unknown = invoke("save-identity", "--decision-output", decision.toString(), "--run-id", "123",
+				"--fork-commit", forkCommit, "--upstream-commit", "b".repeat(40), "--identity",
+				root.resolve("unknown.json").toString(), "--release-targets", "linux");
+			requireThat(unknown.status, "unknown_selection_status").isNotEqualTo(0);
+			Path forged = Files.writeString(root.resolve("forged.json"),
+				Files.readString(fourTarget).replace("linux-windows", "linux"));
+			requireThat(invoke("restore-identity", "--identity", forged.toString(), "--run-id", "123",
+				"--fork-commit", forkCommit).status, "forged_selection_status").isNotEqualTo(0);
+		}
+		finally
+		{
+			deleteTree(root);
+		}
+	}
+
+	/**
+	 * The release notes of a release without macOS say so, and the notes of a full release do not.
+	 *
+	 * @throws IOException if the rendering fixtures cannot be accessed
+	 */
+	@Test
+	public void notesStateWhenMacosIsNotIncluded() throws IOException
+	{
+		Path root = Files.createTempDirectory("upstream-auto-release-notes-");
+		try
+		{
+			Path readme = Files.writeString(root.resolve("README.md"), "1. [one.patch](vendor/one.patch)\n");
+			String[] common = {"notes", "--version", "0.167.0", "--build", "2", "--upstream-tag", "rust-v0.167.0",
+				"--upstream-commit", "a".repeat(40), "--fork-commit", "b".repeat(40), "--readme", readme.toString()};
+			Result full = invoke(common);
+			requireThat(full.status, "full_notes_status").isEqualTo(0);
+			requireThat(full.output, "full_notes").doesNotContain("macOS is not included");
+			String[] four = java.util.Arrays.copyOf(common, common.length + 2);
+			four[common.length] = "--release-targets";
+			four[common.length + 1] = "linux-windows";
+			Result reduced = invoke(four);
+			requireThat(reduced.status, "four_target_notes_status").isEqualTo(0);
+			requireThat(reduced.output, "four_target_notes").contains("macOS is not included in this release");
+		}
+		finally
+		{
+			deleteTree(root);
+		}
+	}
+
 		/**
 		 * Patch listing, changelog notes, and failure summaries keep their workflow protocol bytes.
 		 *

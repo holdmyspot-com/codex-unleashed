@@ -367,6 +367,7 @@ public final class UpstreamAutoRelease
 		document.put("run_id", args.required("--run-id"));
 		document.put("fork_commit", args.required("--fork-commit"));
 		document.put("upstream_commit", args.optionalOrEmpty("--upstream-commit"));
+		document.put("release_targets", releaseTargets(args));
 		Map<String, Object> selected = new LinkedHashMap<>(decision);
 		selected.put("build", build);
 		document.put("decision", selected);
@@ -389,8 +390,35 @@ public final class UpstreamAutoRelease
 		JsonNode identity = readJsonObject(scope, args.path("--identity"));
 		Map<String, String> decision = validateIdentity(identity, args.required("--run-id"),
 			args.required("--fork-commit"));
+		String requested = args.optional("--release-targets");
+		if (requested != null && !requested.equals(decision.get("release_targets")))
+			throw new ReleaseFailure("This run requests release targets " + requested +
+				", but its release identity recorded " + decision.get("release_targets"));
 		writeFields(out, decision, List.of("action", "reason", "version", "build", "tag", "release_name",
-			"upstream_tag", "upstream_commit"));
+			"upstream_tag", "upstream_commit", "release_targets"));
+	}
+
+	/**
+	 * Returns the requested release target selection.
+	 *
+	 * @param args operation input
+	 * @return the value of {@code --release-targets}, or {@code all} when the option is absent
+	 * @throws InvocationException if the value names no supported selection
+	 */
+	private static String releaseTargets(Options args)
+	{
+		String requested = args.optional("--release-targets");
+		if (requested == null)
+			return ReleaseManifestSchema.ALL_TARGETS;
+		try
+		{
+			ReleaseManifestSchema.targets(requested);
+		}
+		catch (IllegalArgumentException e)
+		{
+			throw new InvocationException(e.getMessage());
+		}
+		return requested;
 	}
 
 	/**
@@ -403,8 +431,26 @@ public final class UpstreamAutoRelease
 	 */
 	private static Map<String, String> validateIdentity(JsonNode identity, String runId, String forkCommit)
 	{
-		requireFields(identity, Set.of("format_version", "run_id", "fork_commit", "upstream_commit", "decision"),
+		// An identity saved before release targets were recorded lacks the field and releases all of them.
+		Set<String> identityFields = new HashSet<>(Set.of("format_version", "run_id", "fork_commit", "upstream_commit",
+			"decision"));
+		if (identity.has("release_targets"))
+			identityFields.add("release_targets");
+		requireFields(identity, identityFields,
 			"Release identity has invalid fields; rerun failed jobs from the original attempt");
+		String releaseTargets = ReleaseManifestSchema.ALL_TARGETS;
+		if (identity.has("release_targets"))
+		{
+			releaseTargets = text(identity, "release_targets");
+			try
+			{
+				ReleaseManifestSchema.targets(Objects.requireNonNullElse(releaseTargets, ""));
+			}
+			catch (IllegalArgumentException e)
+			{
+				throw new InvocationException("Release identity has invalid release targets");
+			}
+		}
 		if (!identity.path("format_version").isIntegralNumber() || identity.path("format_version").intValue() != 1 ||
 			!runId.equals(text(identity, "run_id")) || !forkCommit.equals(text(identity, "fork_commit")))
 			throw new ReleaseFailure("Release identity does not belong to this run and fork commit");
@@ -432,7 +478,7 @@ public final class UpstreamAutoRelease
 		return Map.of("action", action, "reason", reason, "version", version,
 			"build", build,
 			"tag", upstreamTag + "+" + build, "release_name", version + "+" + build,
-			"upstream_tag", upstreamTag, "upstream_commit", upstreamCommit);
+			"upstream_tag", upstreamTag, "upstream_commit", upstreamCommit, "release_targets", releaseTargets);
 	}
 
 	/**
@@ -766,6 +812,11 @@ public final class UpstreamAutoRelease
 		String upstreamCommit = args.required("--upstream-commit");
 		String forkCommit = args.required("--fork-commit");
 		List<String> patches = patchQueue(Files.readString(args.path("--readme")));
+		String targets = releaseTargets(args);
+		String macosSection = "";
+		if (!ReleaseManifestSchema.targets(targets).stream().anyMatch(target -> target.endsWith("-apple-darwin")))
+			macosSection = "## macOS\n\nmacOS is not included in this release: it has no macOS package, so the " +
+				"one-line installer finds no macOS package until macOS builds return.\n\n";
 		String changes = null;
 		String changelog = args.optional("--changelog");
 		if (changelog != null)
@@ -795,10 +846,10 @@ public final class UpstreamAutoRelease
 			"The installers verify the digest before installing.%n%n" +
 			"`codex-symbols-<target>.tar.gz` holds the debug symbols stripped from that target's binaries, " +
 			"for symbolicating crash reports. It is listed in `SHA256SUMS` too.%n%n" +
-			"%s## Patches applied%n%nThe patch queue at [`%s`](https://github.com/holdmyspot-com/" +
+			"%s%s## Patches applied%n%nThe patch queue at [`%s`](https://github.com/holdmyspot-com/" +
 			"codex-unleashed/tree/%s/patches), in order:%n%n%s%n",
 			version, build, upstreamTag, upstreamTag, upstreamCommit, upstreamCommit, base, base, tag, base, tag,
-			changesSection,
+			macosSection, changesSection,
 			forkCommit.substring(0, Math.min(12, forkCommit.length())), forkCommit, patchLines);
 	}
 
@@ -1086,8 +1137,8 @@ public final class UpstreamAutoRelease
 				case "detect" -> Set.of("--upstream-releases", "--fork-releases", "--fork-tags", "--requested-tag",
 					"--draft-rehearsal");
 				case "save-identity" -> Set.of("--identity", "--run-id", "--fork-commit", "--decision-output",
-					"--upstream-commit");
-				case "restore-identity" -> Set.of("--identity", "--run-id", "--fork-commit");
+					"--upstream-commit", "--release-targets");
+				case "restore-identity" -> Set.of("--identity", "--run-id", "--fork-commit", "--release-targets");
 				case "publication" -> Set.of("--fork-releases", "--tag", "--fork-commit", "--upstream-tag",
 					"--upstream-commit", "--tag-commit", "--assets-directory", "--notes", "--draft-rehearsal");
 				case "patches" -> Set.of("--readme");
@@ -1095,7 +1146,7 @@ public final class UpstreamAutoRelease
 				case "resource-manifest-releases" -> Set.of("--manifest");
 				case "verify-resource-manifest" -> Set.of("--manifest", "--repository", "--tag", "--release");
 				case "notes" -> Set.of("--version", "--build", "--upstream-tag", "--upstream-commit",
-					"--fork-commit", "--readme", "--changelog");
+					"--fork-commit", "--readme", "--changelog", "--release-targets");
 				case "summary" -> Set.of("--upstream-tag", "--failing", "--log-url");
 				default -> Set.of();
 			};
@@ -1118,9 +1169,17 @@ public final class UpstreamAutoRelease
 				required.remove("--requested-tag");
 			}
 			if (arguments[0].equals("save-identity"))
+			{
 				required.remove("--upstream-commit");
+				required.remove("--release-targets");
+			}
+			if (arguments[0].equals("restore-identity"))
+				required.remove("--release-targets");
 			if (arguments[0].equals("notes"))
+			{
 				required.remove("--changelog");
+				required.remove("--release-targets");
+			}
 			if (arguments[0].equals("summary"))
 				required.remove("--log-url");
 		if (!values.keySet().containsAll(required))
