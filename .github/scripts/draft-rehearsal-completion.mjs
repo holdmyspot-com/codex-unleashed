@@ -46,9 +46,26 @@ export function draftTag(release) {
   return named ? `rust-v${named[1]}` : release.tag_name;
 }
 
+const ALL_TARGETS = 'all';
+const LINUX_WINDOWS_TARGETS = 'linux-windows';
+
+/**
+ * Returns the targets that a release target selection builds. `all` (also an absent selection) keeps every target of
+ * the release matrix; `linux-windows` drops the macOS ones.
+ */
+export function selectTargets(matrix, releaseTargets = ALL_TARGETS) {
+  const targets = matrix.map(entry => entry.target);
+  if (releaseTargets === ALL_TARGETS) return targets;
+  if (releaseTargets === LINUX_WINDOWS_TARGETS) return targets.filter(target => !target.endsWith('-apple-darwin'));
+  throw new Error(`Unsupported release targets: ${releaseTargets}`);
+}
+
+// A draft that was started before the selection was recorded was an all-target draft.
+const recordedTargets = record => record?.releaseTargets ?? ALL_TARGETS;
+
 function requestMatches(record, request) {
   return record?.head === request.head && record.upstreamTag === request.upstreamTag &&
-    record.upstreamSha === request.upstreamSha;
+    record.upstreamSha === request.upstreamSha && recordedTargets(record) === recordedTargets(request);
 }
 
 function assertDraftIdentity(release, start) {
@@ -60,7 +77,9 @@ function assertDraftIdentity(release, start) {
 }
 
 function verifyJobs(jobs, targets, finished = false) {
-  if (targets.length !== 6 || new Set(targets).size !== 6) throw new Error('Expected six native targets');
+  if (![4, 6].includes(targets.length) || new Set(targets).size !== targets.length) {
+    throw new Error('Expected four or six unique native targets');
+  }
   const required = [
     'Independently verify published assets and source',
     ...targets.map(target => `Installer and npm consumer - ${target}`)
@@ -198,12 +217,18 @@ export function github(repo) {
 
 function readRequest(environment) {
   const { GITHUB_REPOSITORY: repo, GITHUB_SHA: head, GITHUB_RUN_ID: runId,
-    UPSTREAM_TAG: upstreamTag, UPSTREAM_COMMIT: upstreamSha } = environment;
+    UPSTREAM_TAG: upstreamTag, UPSTREAM_COMMIT: upstreamSha, RELEASE_TARGETS: releaseTargets = ALL_TARGETS } = environment;
+  if (![ALL_TARGETS, LINUX_WINDOWS_TARGETS].includes(releaseTargets)) {
+    throw new Error('Invalid draft rehearsal release targets');
+  }
   if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(repo) || !SHA.test(head) ||
       !ID.test(runId) || !VERSION.test(upstreamTag) || !SHA.test(upstreamSha)) {
     throw new Error('Invalid draft rehearsal identity');
   }
-  return { repo, head, runId, upstreamTag, upstreamSha };
+  const request = { repo, head, runId, upstreamTag, upstreamSha };
+  // An all-target request keeps the record that earlier drafts carry.
+  if (releaseTargets !== ALL_TARGETS) request.releaseTargets = releaseTargets;
+  return request;
 }
 
 async function main([operation, arg], environment) {
@@ -218,7 +243,7 @@ async function main([operation, arg], environment) {
     return;
   }
   const matrix = JSON.parse(await readFile('.github/release-matrix.json', 'utf8'));
-  const targets = matrix.map(entry => entry.target);
+  const targets = selectTargets(matrix, identity.releaseTargets);
   const api = github(repo);
   if (operation === 'lookup') {
     const tag = await findCompletedDraft(identity, targets, api);

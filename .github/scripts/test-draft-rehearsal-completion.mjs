@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { completeDraft, draftTag, findCompletedDraft } from './draft-rehearsal-completion.mjs';
+import { completeDraft, draftTag, findCompletedDraft, selectTargets } from './draft-rehearsal-completion.mjs';
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const targets = [
@@ -115,4 +115,60 @@ test('a draft that the API reports as untagged is identified by its marker or na
   assert.equal(draftTag(release), tag);
   release.name = 'unrelated';
   assert.equal(draftTag(release), 'untagged-ed1d8647013d252baef4');
+});
+
+const windowsAndLinux = targets.filter(target => !target.endsWith('-apple-darwin'));
+
+function fourTargetFixture() {
+  const base = fixture();
+  base.request.releaseTargets = 'linux-windows';
+  base.rerun.releaseTargets = 'linux-windows';
+  const start = Buffer.from(JSON.stringify({ ...base.request, tag: base.tag })).toString('base64url');
+  base.release.body = `Original notes\n\n<!-- cp9-draft-started:${start} -->\n`;
+  base.jobs.splice(0, base.jobs.length, ...['Independently verify published assets and source',
+    ...windowsAndLinux.map(target => `Installer and npm consumer - ${target}`),
+    'Record draft rehearsal completion'].map(name => ({ name, conclusion: 'success' })));
+  return base;
+}
+
+test('selectTargets keeps every target for all and drops macOS for linux-windows', () => {
+  const matrix = targets.map(target => ({ target }));
+  assert.deepEqual(selectTargets(matrix, 'all'), targets);
+  assert.deepEqual(selectTargets(matrix, undefined), targets);
+  assert.deepEqual(selectTargets(matrix, 'linux-windows'), windowsAndLinux);
+  assert.equal(windowsAndLinux.length, 4);
+  assert.throws(() => selectTargets(matrix, 'linux'), /Unsupported release targets/);
+});
+
+test('a four-target rehearsal completes and no-ops on its four recorded jobs', async () => {
+  const { request, rerun, tag, completion, api } = fourTargetFixture();
+  await completeDraft(request, completion, windowsAndLinux, api);
+  assert.equal(await findCompletedDraft(rerun, windowsAndLinux, api), tag);
+});
+
+test('a four-target rehearsal lacking a native job is not complete', async () => {
+  const { request, completion, jobs, api } = fourTargetFixture();
+  jobs.splice(1, 1);
+  await assert.rejects(completeDraft(request, completion, windowsAndLinux, api), /lacks a successful job/);
+});
+
+test('only four or six unique targets are accepted', async () => {
+  const { request, completion, api } = fourTargetFixture();
+  await assert.rejects(completeDraft(request, completion, windowsAndLinux.slice(0, 3), api), /four or six/);
+  await assert.rejects(completeDraft(request, completion,
+    [...windowsAndLinux.slice(0, 3), windowsAndLinux[0]], api), /four or six/);
+});
+
+test('a draft rehearsed for one target selection does not no-op a request for another', async () => {
+  const { request, rerun, completion, api } = fourTargetFixture();
+  await completeDraft(request, completion, windowsAndLinux, api);
+  assert.equal(await findCompletedDraft({ ...rerun, releaseTargets: 'all' }, targets, api), null);
+  assert.equal(await findCompletedDraft({ ...rerun, releaseTargets: undefined }, targets, api), null);
+});
+
+test('a draft started before the selection was recorded counts as an all-target draft', async () => {
+  const { request, rerun, tag, completion, api } = fixture();
+  await completeDraft(request, completion, targets, api);
+  assert.equal(await findCompletedDraft({ ...rerun, releaseTargets: 'all' }, targets, api), tag);
+  assert.equal(await findCompletedDraft({ ...rerun, releaseTargets: 'linux-windows' }, windowsAndLinux, api), null);
 });
