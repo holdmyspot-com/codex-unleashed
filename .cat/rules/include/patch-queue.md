@@ -167,7 +167,13 @@ key and plan to add it later, and do not describe a run as monitored when only a
 `wait-until` check reports state, and the jobs API lists each step's status, but neither shows what a running step is
 doing. Before saying a run is progressing, name the step it is in and how a client can read that step's output now; if
 the run has no debug connection, say so and say that it cannot be read until the job ends. Release the connection when
-the run ends: send `EXIT`, shred the key and cancel any runner still held.
+the run, and every rerun of it, ends: send `EXIT`, shred the key and cancel any runner still held. Keep the private key
+until then, because a rerun of failed jobs reuses the original public key and waits for the same client.
+
+Joining a debug shard is not enough: the shard fails after ten minutes unless the client also creates
+`client-ready` in the job's evidence directory (`$RUNNER_TEMP/baseline-test-evidence` for the test jobs; confirm the
+path on the runner). Create it as soon as the session opens, and join every debug shard of the run (Linux, Windows x64,
+Windows arm64), because each one that no client readies fails its job and the run's gate.
 
 Poll GitHub only through `wait-until`, never with a loop of your own, and never at an interval shorter than 30 seconds
 (its default); give `--interval` a longer value when the state changes slowly. Keep the number of requests small. Poll a
