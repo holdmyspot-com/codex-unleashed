@@ -6,7 +6,9 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { assemble, platforms, npmVersion, validatePackages, validateVersionOutput, packageName } from './verify-local-npm.mjs';
+import {
+  assemble, platforms, npmVersion, selectPlatforms, validatePackages, validateVersionOutput, packageName
+} from './verify-local-npm.mjs';
 
 /** Supplies canonical metadata identities from upstream scripts/codex_package/layout.py's layout version 1. */
 function metadata() {
@@ -89,7 +91,7 @@ test('assembled launcher forwards arguments and exit status through the selected
 });
 
 /** Creates a local registry and npm fixture that installs a canonical package with the requested voice mutation. */
-async function createConsumerFixture(root, mutation = 'preserve') {
+async function createConsumerFixture(root, mutation = 'preserve', fixturePlatforms = platforms) {
   const packages = path.join(root, 'packages');
   const tools = path.join(root, 'tools');
   const npm = path.join(tools, 'npm-cli.mjs');
@@ -101,7 +103,7 @@ async function createConsumerFixture(root, mutation = 'preserve') {
   const [selectedTarget, selectedOperatingSystem, selectedCpu] = selected;
 
   await mkdir(packages);
-  for (const [target, operatingSystem] of platforms) {
+  for (const [target, operatingSystem] of fixturePlatforms) {
     const packageDirectory = path.join(packages, target);
     await mkdir(path.join(packageDirectory, 'bin'), { recursive: true });
     await mkdir(path.join(packageDirectory, 'codex-resources', 'voice'), { recursive: true });
@@ -290,6 +292,70 @@ test('verified voice bytes and the complete installed canonical package are hand
     const resultJson = JSON.parse(await readFile(path.join(root, 'evidence', 'result.json'), 'utf8'));
     assert.equal(resultJson.voice_resources, 'verified');
     assert.equal(JSON.stringify(resultJson).includes(root), false, 'result.json persisted an absolute fixture path');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+const fourPlatforms = platforms.filter(([, operatingSystem]) => operatingSystem !== 'darwin');
+
+test('a linux-windows selection keeps the four Linux and Windows platforms and all keeps every platform', () => {
+  assert.deepEqual(selectPlatforms('linux-windows'), fourPlatforms);
+  assert.equal(fourPlatforms.length, 4);
+  assert.deepEqual(selectPlatforms('all'), platforms);
+  assert.deepEqual(selectPlatforms(undefined), platforms);
+  assert.throws(() => selectPlatforms('linux'), /Unsupported release targets/);
+});
+
+test('four package identities validate for their selection and not as six', () => {
+  const four = fourPlatforms.map(([target, operatingSystem]) => ({
+    layoutVersion: 1, version: '0.167.0+41', target, variant: 'codex',
+    entrypoint: operatingSystem === 'win32' ? 'bin/codex.exe' : 'bin/codex'
+  }));
+  assert.equal(validatePackages(four, fourPlatforms), '0.167.0+41');
+  assert.throws(() => validatePackages(four), assert.AssertionError);
+  assert.throws(() => validatePackages(metadata(), fourPlatforms), assert.AssertionError);
+});
+
+test('a four-target selector lists no macOS optional dependency', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'npm-four-target-fixture-'));
+  try {
+    const sources = path.join(root, 'sources');
+    const staging = path.join(root, 'staging');
+    await mkdir(staging);
+    for (const [target] of fourPlatforms) await mkdir(path.join(sources, target, 'bin'), { recursive: true });
+    const legal = path.join(root, 'legal');
+    await mkdir(path.join(legal, 'docs'), { recursive: true });
+    await mkdir(path.join(legal, 'licenses'));
+    await writeFile(path.join(legal, 'LICENSE.md'), 'Fixture license');
+    for (const filename of ['LICENSE.html', 'terms.html', 'privacy.html']) {
+      await writeFile(path.join(legal, 'docs', filename), 'Fixture legal document');
+    }
+    const directories = await assemble(sources, staging, '0.167.0+41', 'http://127.0.0.1:4873', legal, fourPlatforms);
+    assert.equal(directories.length, 5);
+    const selector = JSON.parse(await readFile(path.join(directories.at(-1), 'package.json'), 'utf8'));
+    assert.deepEqual(Object.keys(selector.optionalDependencies).sort(), [
+      `${packageName}-linux-arm64`, `${packageName}-linux-x64`, `${packageName}-win32-arm64`, `${packageName}-win32-x64`]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('the verifier checks a four-target release with --release-targets linux-windows', async () => {
+  const selected = platforms.find(([, operatingSystem, cpu]) => operatingSystem === process.platform && cpu === process.arch);
+  if (!fourPlatforms.includes(selected)) return;
+  const root = await mkdtemp(path.join(tmpdir(), 'npm-four-target-consumer-'));
+  try {
+    const fixture = await createConsumerFixture(root, 'preserve', fourPlatforms);
+    const output = path.join(root, 'installed package');
+    const refused = runConsumerVerifier(fixture, root, ['--installed-package-output', output]);
+    assert.notEqual(refused.status, 0, 'six-target verification accepted four packages');
+    await rm(path.join(root, 'evidence'), { recursive: true, force: true });
+    const result = runConsumerVerifier(fixture, root,
+      ['--installed-package-output', output, '--release-targets', 'linux-windows']);
+    assert.equal(result.status, 0, result.stderr);
+    const resultJson = JSON.parse(await readFile(path.join(root, 'evidence', 'result.json'), 'utf8'));
+    assert.equal(resultJson.packages_published, 5);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

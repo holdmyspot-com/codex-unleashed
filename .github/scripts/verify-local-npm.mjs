@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Assembles the retained npm family from six extracted release packages, publishes to an owned loopback Verdaccio,
+ * Assembles the retained npm family from the extracted release packages of the selected release targets (six, or four
+ * with --release-targets linux-windows), publishes to an owned loopback Verdaccio,
  * installs in a fresh consumer and runs its CLI. Inputs are named options documented in docs/local-npm-verification.md.
  * Exits nonzero on invalid input or any failed publication, installation, identity or executable check. Removes owned
  * staging and registry storage even on failure; the caller owns the evidence directory and supplied package trees.
@@ -26,6 +27,15 @@ export const platforms = [
   ['x86_64-pc-windows-msvc', 'win32', 'x64'],
   ['aarch64-pc-windows-msvc', 'win32', 'arm64']
 ];
+/**
+ * The platforms of a release target selection: `all` (or no selection) keeps every platform; `linux-windows` drops the
+ * macOS ones, so the selector lists no darwin optional dependency.
+ */
+export function selectPlatforms(releaseTargets = 'all') {
+  if (releaseTargets === 'all') return platforms;
+  if (releaseTargets === 'linux-windows') return platforms.filter(([, operatingSystem]) => operatingSystem !== 'darwin');
+  throw new Error(`Unsupported release targets: ${releaseTargets}`);
+}
 /** The retained selector, without the excluded early-access family. */
 export const packageName = '@holdmyspot/codex-unleashed';
 /** Upstream's canonical native package metadata filename. */
@@ -47,12 +57,13 @@ export function npmVersion(version) {
   return version.replace('+', '-');
 }
 
-/** Validates all six canonical Codex package identities and returns their one common release version. */
-export function validatePackages(metadata) {
-  assert.equal(metadata.length, platforms.length, 'Exactly six package metadata records are required');
+/** Validates every selected canonical Codex package identity and returns their one common release version. */
+export function validatePackages(metadata, selectedPlatforms = platforms) {
+  assert.equal(metadata.length, selectedPlatforms.length,
+    `Exactly ${selectedPlatforms.length} package metadata records are required`);
   const version = metadata[0].version;
   npmVersion(version);
-  for (const [index, [target, operatingSystem]] of platforms.entries()) {
+  for (const [index, [target, operatingSystem]] of selectedPlatforms.entries()) {
     const entrypoint = operatingSystem === 'win32' ? 'bin/codex.exe' : 'bin/codex';
     assert.equal(metadata[index].layoutVersion, 1, `${target}: unsupported layoutVersion`);
     assert.equal(metadata[index].target, target, `${target}: wrong package target`);
@@ -183,11 +194,11 @@ async function writeManifest(directory, metadata) {
   await writeFile(path.join(directory, npmMetadataName), `${JSON.stringify(metadata, null, 2)}\n`);
 }
 
-/** Creates six native packages and one selector in the supplied fresh staging directory. */
-export async function assemble(packageRoot, staging, version, registry, legalRoot) {
+/** Creates one native package per selected platform and one selector in the supplied fresh staging directory. */
+export async function assemble(packageRoot, staging, version, registry, legalRoot, selectedPlatforms = platforms) {
   const dependencies = {};
   const directories = [];
-  for (const [target, operatingSystem, cpu] of platforms) {
+  for (const [target, operatingSystem, cpu] of selectedPlatforms) {
     const suffix = `${operatingSystem}-${cpu}`;
     const name = `${packageName}-${suffix}`;
     const directory = path.join(staging, suffix);
@@ -229,13 +240,14 @@ async function verify(options, env, host) {
   const releaseMatrix = JSON.parse(await readFile(path.join(repository, '.github', 'release-matrix.json'), 'utf8'));
   assert.deepEqual(new Set(platforms.map(([target]) => target)), new Set(releaseMatrix.map(entry => entry.target)),
     'npm platforms differ from the maintained release matrix');
+  const selectedPlatforms = selectPlatforms(options['release-targets']);
   const toolMetadata = JSON.parse(await readFile(path.join(path.resolve(options.tools), 'node_modules', 'verdaccio', npmMetadataName), 'utf8'));
   assert.equal(toolMetadata.version, verdaccioVersion, `Install Verdaccio ${verdaccioVersion} for this check`);
   const evidence = path.resolve(options['evidence-dir']);
-  const metadata = await Promise.all(platforms.map(async ([target]) =>
+  const metadata = await Promise.all(selectedPlatforms.map(async ([target]) =>
     JSON.parse(await readFile(path.join(packageRoot, target, nativeMetadataName), 'utf8'))));
-  const version = validatePackages(metadata);
-  const selected = platforms.find(([, operatingSystem, cpu]) => operatingSystem === host.platform && cpu === host.arch);
+  const version = validatePackages(metadata, selectedPlatforms);
+  const selected = selectedPlatforms.find(([, operatingSystem, cpu]) => operatingSystem === host.platform && cpu === host.arch);
   assert(selected, `Unsupported native consumer: ${host.platform}/${host.arch}`);
   await mkdir(evidence);
   const scratch = await mkdtemp(path.join(path.resolve(options['scratch-root']), 'local-npm-'));
@@ -271,7 +283,7 @@ async function verify(options, env, host) {
     const npmArgs = [npm, '--registry', registry, '--userconfig', npmrc, '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error'];
     const staging = path.join(scratch, 'packages');
     await mkdir(staging);
-    const directories = await assemble(packageRoot, staging, version, registry, repository);
+    const directories = await assemble(packageRoot, staging, version, registry, repository, selectedPlatforms);
     for (const [index, directory] of directories.entries()) {
       await run(host.node, [...npmArgs, 'publish', directory, '--tag', 'local-verification'], scratch, commandEnv,
         path.join(evidence, `publish-${index}.log`));
@@ -288,8 +300,8 @@ async function verify(options, env, host) {
     }
     const [target, operatingSystem, cpu] = selected;
     const nativeRoot = path.join(consumer, 'node_modules', `${packageName}-${operatingSystem}-${cpu}`, 'vendor', target);
-    const installedBinary = path.join(nativeRoot, metadata[platforms.indexOf(selected)].entrypoint);
-    const sourceBinary = path.join(packageRoot, target, metadata[platforms.indexOf(selected)].entrypoint);
+    const installedBinary = path.join(nativeRoot, metadata[selectedPlatforms.indexOf(selected)].entrypoint);
+    const sourceBinary = path.join(packageRoot, target, metadata[selectedPlatforms.indexOf(selected)].entrypoint);
     const sourceHash = await sha256(sourceBinary);
     assert.equal(await sha256(installedBinary), sourceHash, 'Installed executable differs from the selected release package');
     const consumerCommand = [...npmArgs, 'exec', '--offline', '--no', '--', 'codex'];
@@ -325,7 +337,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const { values } = parseArgs({ options: {
     'package-root': { type: 'string' }, tools: { type: 'string' }, 'npm-cli': { type: 'string' },
     'scratch-root': { type: 'string' }, 'evidence-dir': { type: 'string' },
-    'installed-package-output': { type: 'string' }
+    'installed-package-output': { type: 'string' }, 'release-targets': { type: 'string' }
   } });
   for (const name of ['package-root', 'tools', 'npm-cli', 'scratch-root', 'evidence-dir', 'installed-package-output']) {
     assert(values[name], `Missing required --${name}; see docs/local-npm-verification.md`);
