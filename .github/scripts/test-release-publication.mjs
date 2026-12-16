@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 /**
@@ -142,13 +143,16 @@ test('draft rehearsal requires the strict gates and selects all six package targ
     DRAFT_REHEARSAL: 'true',
     SKIP_GATES: 'false',
     SKIP_MACOS: 'false',
+    RELEASE_TARGETS: 'all',
+    FOUR_TARGET_SCHEDULE: '',
     PACKAGE_TARGETS: 'x86_64-unknown-linux-musl',
     PACKAGE_DRY_RUN: 'true',
     PACKAGE_FINAL_OUTPUT_CACHE: 'false',
     GITHUB_OUTPUT: output
   };
   const run = overrides => spawnSync('bash', ['--noprofile', '--norc', '-c', shell], {
-    encoding: 'utf8', env: { ...env, ...overrides }, timeout: 10000
+    encoding: 'utf8', env: { ...env, ...overrides }, timeout: 10000,
+    cwd: fileURLToPath(new URL('../..', import.meta.url))
   });
 
   const valid = run({});
@@ -159,4 +163,107 @@ test('draft rehearsal requires the strict gates and selects all six package targ
   for (const overrides of [{ DRY_RUN: 'false' }, { SKIP_GATES: 'true' }, { SKIP_MACOS: 'true' }, { PACKAGE_FINAL_OUTPUT_CACHE: 'true' }]) {
     assert.equal(run(overrides).status, 1, JSON.stringify(overrides));
   }
+});
+
+/**
+ * Runs the workflow's mode step shell with the given environment over this checkout's release matrix.
+ * Returns the shell result and the step outputs parsed by name.
+ */
+function runMode(context, overrides) {
+  const root = mkdtempSync(join(tmpdir(), 'release mode '));
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  const output = join(root, 'output');
+  writeFileSync(output, '');
+  const workflow = readFileSync(new URL('../workflows/upstream-auto-release.yml', import.meta.url), 'utf8');
+  const mode = workflow.split('      - id: mode\n');
+  assert.equal(mode.length, 2);
+  const shell = mode[1].split('        run: |\n')[1].split('\n      - name:')[0].replace(/^          /gm, '');
+  const env = {
+    ...process.env,
+    EVENT: 'workflow_dispatch',
+    DRY_RUN: 'false',
+    DRAFT_REHEARSAL: 'false',
+    SKIP_GATES: 'false',
+    SKIP_MACOS: 'false',
+    RELEASE_TARGETS: 'all',
+    FOUR_TARGET_SCHEDULE: '',
+    PACKAGE_TARGETS: '',
+    PACKAGE_DRY_RUN: 'false',
+    PACKAGE_FINAL_OUTPUT_CACHE: 'false',
+    GITHUB_OUTPUT: output
+  };
+  const result = spawnSync('bash', ['--noprofile', '--norc', '-c', shell], {
+    encoding: 'utf8', env: { ...env, ...overrides }, timeout: 10000,
+    cwd: fileURLToPath(new URL('../..', import.meta.url))
+  });
+  const outputs = {};
+  for (const line of readFileSync(output, 'utf8').split('\n')) {
+    const equals = line.indexOf('=');
+    if (equals > 0) outputs[line.slice(0, equals)] = line.slice(equals + 1);
+  }
+  return { result, outputs };
+}
+
+const FOUR_TARGETS = ['x86_64-unknown-linux-musl', 'aarch64-unknown-linux-musl', 'x86_64-pc-windows-msvc',
+  'aarch64-pc-windows-msvc'];
+
+test('a live run without the new opt-in builds the same six targets as before', context => {
+  const { result, outputs } = runMode(context, {});
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(outputs.package_matrix), [
+    { runner: 'ubuntu-24.04', target: 'x86_64-unknown-linux-musl' },
+    { runner: 'ubuntu-24.04-arm', target: 'aarch64-unknown-linux-musl' },
+    { runner: 'macos-15', target: 'aarch64-apple-darwin' },
+    { runner: 'macos-15-intel', target: 'x86_64-apple-darwin' },
+    { runner: 'windows-2025', target: 'x86_64-pc-windows-msvc' },
+    { runner: 'windows-11-arm', target: 'aarch64-pc-windows-msvc' }]);
+  assert.equal(outputs.release_targets, 'all');
+  assert.equal(outputs.exclude_macos, 'false');
+});
+
+test('a live dispatch that explicitly selects linux-windows builds the four targets and excludes macOS', context => {
+  for (const overrides of [{}, { DRY_RUN: 'true', DRAFT_REHEARSAL: 'true' }]) {
+    const { result, outputs } = runMode(context, { RELEASE_TARGETS: 'linux-windows', ...overrides });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(outputs.live, 'true');
+    assert.deepEqual(JSON.parse(outputs.package_matrix).map(entry => entry.target).sort(), [...FOUR_TARGETS].sort());
+    assert.equal(JSON.parse(outputs.same_host_package_matrix).length, 4);
+    assert.equal(outputs.release_targets, 'linux-windows');
+    assert.equal(outputs.exclude_macos, 'true');
+  }
+});
+
+test('skip_macos stays dry-run-only and release_targets does not weaken that', context => {
+  assert.equal(runMode(context, { SKIP_MACOS: 'true' }).result.status, 1);
+  assert.equal(runMode(context, { SKIP_MACOS: 'true', RELEASE_TARGETS: 'linux-windows' }).result.status, 1);
+  assert.equal(runMode(context, { SKIP_MACOS: 'true', DRY_RUN: 'true' }).result.status, 0);
+});
+
+test('an unknown release target selection is refused', context => {
+  assert.equal(runMode(context, { RELEASE_TARGETS: 'linux' }).result.status, 1);
+});
+
+test('a live four-target release refuses package_targets narrowing, and a dry run narrows within the selection', context => {
+  assert.equal(runMode(context, { RELEASE_TARGETS: 'linux-windows', PACKAGE_TARGETS: FOUR_TARGETS[0] }).result.status, 1);
+  const narrowed = runMode(context, { RELEASE_TARGETS: 'linux-windows', DRY_RUN: 'true', PACKAGE_TARGETS: FOUR_TARGETS[0] });
+  assert.equal(narrowed.result.status, 0, narrowed.result.stderr);
+  assert.equal(JSON.parse(narrowed.outputs.package_matrix).length, 1);
+  assert.equal(runMode(context, { RELEASE_TARGETS: 'linux-windows', DRY_RUN: 'true',
+    PACKAGE_TARGETS: 'aarch64-apple-darwin' }).result.status, 1);
+});
+
+test('a scheduled run is four-target only when the repository variable opts in', context => {
+  const plain = runMode(context, { EVENT: 'schedule', RELEASE_TARGETS: '', DRY_RUN: '' });
+  assert.equal(plain.result.status, 0, plain.result.stderr);
+  assert.equal(plain.outputs.release_targets, 'all');
+  assert.equal(JSON.parse(plain.outputs.package_matrix).length, 6);
+  assert.equal(runMode(context, { EVENT: 'schedule', RELEASE_TARGETS: 'linux-windows', DRY_RUN: '' }).result.status, 1);
+  assert.equal(runMode(context, { EVENT: 'schedule', RELEASE_TARGETS: 'linux-windows', DRY_RUN: '',
+    FOUR_TARGET_SCHEDULE: 'false' }).result.status, 1);
+  const opted = runMode(context, { EVENT: 'schedule', RELEASE_TARGETS: '', DRY_RUN: '', FOUR_TARGET_SCHEDULE: 'true' });
+  assert.equal(opted.result.status, 0, opted.result.stderr);
+  assert.equal(opted.outputs.release_targets, 'linux-windows');
+  assert.equal(JSON.parse(opted.outputs.package_matrix).length, 4);
+  assert.equal(runMode(context, { EVENT: 'schedule', RELEASE_TARGETS: 'linux-windows', DRY_RUN: '',
+    FOUR_TARGET_SCHEDULE: 'true' }).result.status, 0);
 });

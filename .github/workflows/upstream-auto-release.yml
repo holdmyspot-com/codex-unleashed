@@ -43,6 +43,13 @@ on:
         description: Dry runs only (not draft rehearsals); leave out every macOS target, gate and package while GitHub's macOS runner problem stands
         type: boolean
         default: false
+      release_targets:
+        description: Targets of the release; all is the six targets, linux-windows is the four Linux and Windows targets and leaves out macOS, in a live release or draft rehearsal too, and cannot be combined with package_targets in a live run
+        type: choice
+        options:
+          - all
+          - linux-windows
+        default: all
       skip_gates:
         description: Dry runs only; skip the gate workflows, for rehearsing the package build alone
         type: boolean
@@ -174,6 +181,8 @@ jobs:
       live: ${{ steps.mode.outputs.live }}
       package_matrix: ${{ steps.mode.outputs.package_matrix }}
       same_host_package_matrix: ${{ steps.mode.outputs.same_host_package_matrix }}
+      release_targets: ${{ steps.mode.outputs.release_targets }}
+      exclude_macos: ${{ steps.mode.outputs.exclude_macos }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -191,6 +200,8 @@ jobs:
           DRAFT_REHEARSAL: ${{ inputs.draft_rehearsal }}
           SKIP_GATES: ${{ inputs.skip_gates }}
           SKIP_MACOS: ${{ inputs.skip_macos }}
+          RELEASE_TARGETS: ${{ inputs.release_targets }}
+          FOUR_TARGET_SCHEDULE: ${{ vars.FOUR_TARGET_SCHEDULE }}
           PACKAGE_TARGETS: ${{ inputs.package_targets }}
           PACKAGE_DRY_RUN: ${{ inputs.package_dry_run }}
           PACKAGE_FINAL_OUTPUT_CACHE: ${{ inputs.package_final_output_cache }}
@@ -209,19 +220,40 @@ jobs:
             exit 1
           fi
           if [[ "$live" == true && "$SKIP_MACOS" == true ]]; then
-            printf '::error::skip_macos is allowed only in publication-free dry runs, because a release needs all six targets\n'
+            printf '::error::skip_macos is allowed only in publication-free dry runs; a live release that leaves out macOS selects release_targets=linux-windows\n'
             exit 1
           fi
-          all='[{"runner":"ubuntu-24.04","target":"x86_64-unknown-linux-musl"},
-            {"runner":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-musl"},
-            {"runner":"macos-15","target":"aarch64-apple-darwin"},
-            {"runner":"macos-15-intel","target":"x86_64-apple-darwin"},
-            {"runner":"windows-2025","target":"x86_64-pc-windows-msvc"},
-            {"runner":"windows-11-arm","target":"aarch64-pc-windows-msvc"}]'
-          if [[ "$SKIP_MACOS" == true ]]; then
+          # The release target selection is the one opt-in for a release without macOS. A dispatch names it in release_targets.
+          # A scheduled run has no inputs, so it takes the selection only from the repository variable FOUR_TARGET_SCHEDULE=true
+          # and refuses a scheduled linux-windows request that the variable does not back.
+          case "$RELEASE_TARGETS" in
+            ""|all|linux-windows) ;;
+            *)
+              printf '::error::release_targets must be all or linux-windows, not %s\n' "$RELEASE_TARGETS"
+              exit 1
+              ;;
+          esac
+          release_targets="${RELEASE_TARGETS:-all}"
+          if [[ "$EVENT" == schedule ]]; then
+            if [[ "$release_targets" == linux-windows && "$FOUR_TARGET_SCHEDULE" != true ]]; then
+              printf '::error::A scheduled run releases linux-windows only when the repository variable FOUR_TARGET_SCHEDULE is true\n'
+              exit 1
+            fi
+            release_targets=all
+            if [[ "$FOUR_TARGET_SCHEDULE" == true ]]; then release_targets=linux-windows; fi
+          fi
+          # The four-target selection and the macOS exclusion of a dry run both leave out the macOS targets and gates.
+          exclude_macos=false
+          if [[ "$SKIP_MACOS" == true || "$release_targets" == linux-windows ]]; then exclude_macos=true; fi
+          if [[ "$live" == true && "$release_targets" == linux-windows && -n "$PACKAGE_TARGETS" ]]; then
+            printf '::error::package_targets cannot narrow a live linux-windows release\n'
+            exit 1
+          fi
+          all="$(jq -c 'map({runner, target})' .github/release-matrix.json)"
+          if [[ "$exclude_macos" == true ]]; then
             all="$(jq -c 'map(select(.target | endswith("-apple-darwin") | not))' <<< "$all")"
           fi
-          # Only a dry run may narrow the targets; a live release always builds all six.
+          # Only a dry run may narrow the targets; a live release always builds every selected target.
           if [[ "$live" == false && -n "$PACKAGE_TARGETS" ]]; then
             matrix="$(jq -c --arg targets "$PACKAGE_TARGETS" '($targets | split(" ") | map(select(. != ""))) as $wanted
               | map(select(.target as $t | $wanted | index($t)))' <<< "$all")"
@@ -237,6 +269,7 @@ jobs:
             fi
           fi
           printf 'live=%s\npackage_matrix=%s\n' "$live" "$matrix" >> "$GITHUB_OUTPUT"
+          printf 'release_targets=%s\nexclude_macos=%s\n' "$release_targets" "$exclude_macos" >> "$GITHUB_OUTPUT"
           # Apple silicon compiles the Intel macOS executables and package-intel packages them, so the package job builds
           # only the targets that compile and package on one host.
           printf 'same_host_package_matrix=%s\n' \
