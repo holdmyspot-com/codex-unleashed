@@ -32,6 +32,10 @@ public final class ReleaseManifestSchema
 	public static final List<String> TARGETS = List.of("aarch64-apple-darwin", "aarch64-pc-windows-msvc",
 		"aarch64-unknown-linux-musl", "x86_64-apple-darwin", "x86_64-pc-windows-msvc",
 		"x86_64-unknown-linux-musl");
+	/** The release target selection that releases every supported target. */
+	public static final String ALL_TARGETS = "all";
+	/** The release target selection that releases the Linux and Windows targets and leaves out macOS. */
+	public static final String LINUX_WINDOWS_TARGETS = "linux-windows";
 	/** Bound on any untrusted configuration document. */
 	public static final int MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 	/** Maximum published inventory length. */
@@ -147,6 +151,56 @@ public final class ReleaseManifestSchema
 	{
 		require(value != null && value.isObject() && new HashSet<>(value.propertyNames()).equals(Set.of(names)),
 			"Invalid " + subject + " fields; expected " + String.join(", ", names));
+	}
+
+	/**
+	 * Returns the targets that a release target selection releases, in their persisted receipt order.
+	 *
+	 * @param releaseTargets {@link #ALL_TARGETS} or {@link #LINUX_WINDOWS_TARGETS}
+	 * @return the selected targets, all of them members of {@link #TARGETS}
+	 * @throws IllegalArgumentException if {@code releaseTargets} names no supported selection
+	 */
+	public static List<String> targets(String releaseTargets)
+	{
+		return switch (releaseTargets)
+		{
+			case ALL_TARGETS -> TARGETS;
+			case LINUX_WINDOWS_TARGETS -> TARGETS.stream().filter(target -> !target.endsWith("-apple-darwin")).toList();
+			default -> throw new IllegalArgumentException("Unsupported release targets: " + releaseTargets);
+		};
+	}
+
+	/**
+	 * Spells a target count in words, for diagnostics.
+	 *
+	 * @param count the number of targets, from the supported selections
+	 * @return the count in words
+	 */
+	public static String countWord(int count)
+	{
+		return switch (count)
+		{
+			case 4 -> "four";
+			case 6 -> "six";
+			default -> Integer.toString(count);
+		};
+	}
+
+	/**
+	 * Returns the release target selection that a manifest records.
+	 *
+	 * @param manifest a manifest whose fields are already checked
+	 * @return the recorded selection, or {@link #ALL_TARGETS} for a manifest that predates the field
+	 * @throws IllegalArgumentException if the field is present but is not a supported selection
+	 */
+	public static String releaseTargets(JsonNode manifest)
+	{
+		JsonNode recorded = manifest.get("release_targets");
+		if (recorded == null)
+			return ALL_TARGETS;
+		require(recorded.isString(), "Release targets must be text");
+		targets(recorded.asString());
+		return recorded.asString();
 	}
 
 	/**
@@ -396,33 +450,39 @@ public final class ReleaseManifestSchema
 	}
 
 	/**
-	 * Validates a six-target manifest before trusting any recorded identity.
+	 * Validates a manifest of the targets that it records before trusting any recorded identity.
 	 *
 	 * @param value candidate manifest
 	 */
 	public static void manifest(JsonNode value)
 	{
-		fields(value, "manifest", "format_version", "repository", "signer_workflow", "release", "upstream",
-			"fork_commit", "patches", "source", "receipts", "artifacts");
+		List<String> names = new ArrayList<>(List.of("format_version", "repository", "signer_workflow", "release",
+			"upstream", "fork_commit", "patches", "source", "receipts", "artifacts"));
+		if (value != null && value.isObject() && value.has("release_targets"))
+			names.add("release_targets");
+		fields(value, "manifest", names.toArray(String[]::new));
 		identity(value);
+		List<String> selected = targets(releaseTargets(value));
 		JsonNode receipts = value.path("receipts");
-		require(receipts.isArray() && receipts.size() == TARGETS.size(),
-			"Manifest must name exactly six unique target receipts");
-		for (int index = 0; index < TARGETS.size(); ++index)
-			require(text(receipts.path(index)).equals(receiptName(TARGETS.get(index))),
-				"Manifest must name exactly six unique target receipts");
+		String exactly = "Manifest must name exactly " + countWord(selected.size()) + " unique target receipts";
+		require(receipts.isArray() && receipts.size() == selected.size(), exactly);
+		for (int index = 0; index < selected.size(); ++index)
+			require(text(receipts.path(index)).equals(receiptName(selected.get(index))), exactly);
 		JsonNode artifacts = value.path("artifacts");
 		require(artifacts.isArray() && artifacts.size() <= MAX_ASSETS, "Invalid manifest asset inventory");
-		Set<String> names = new HashSet<>();
+		Set<String> inventoried = new HashSet<>();
 		for (JsonNode entry : artifacts)
 		{
 			artifact(entry);
-			require(names.add(text(entry.path("name"))), "Duplicate manifest asset name");
+			require(inventoried.add(text(entry.path("name"))), "Duplicate manifest asset name");
+			String target = text(entry.path("target"));
+			require(target.isEmpty() || selected.contains(target),
+				"Manifest asset " + text(entry.path("name")) + " is for a target outside the release targets");
 		}
 		Set<String> expected = new HashSet<>(Set.of("install.sh", "install.ps1"));
-		for (String target : TARGETS)
+		for (String target : selected)
 			expected.addAll(List.of(receiptName(target), packageName(target), symbolsName(target), proofName(target)));
-		require(names.containsAll(expected), "Manifest is missing a required target asset or installer");
+		require(inventoried.containsAll(expected), "Manifest is missing a required target asset or installer");
 	}
 
 	/**

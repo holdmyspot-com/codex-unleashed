@@ -183,6 +183,8 @@ public final class ReleaseManifest
 			Set<String> allowed = new HashSet<>(required);
 			if (command.equals("verify"))
 				allowed.add("verify-attestations");
+			if (command.equals("assemble") || command.equals("verify"))
+				allowed.add("release-targets");
 			String name = optionName(split[0], allowed);
 			if (command.equals("verify") && name.equals("verify-attestations"))
 			{
@@ -190,7 +192,7 @@ public final class ReleaseManifest
 				result.put(name, "true");
 				continue;
 			}
-			ReleaseManifestSchema.require(required.contains(name), "unrecognized argument: " + token);
+			ReleaseManifestSchema.require(allowed.contains(name), "unrecognized argument: " + token);
 			String value;
 			if (split.length == 2)
 				value = split[1];
@@ -407,7 +409,8 @@ public final class ReleaseManifest
 	}
 
 	/**
-	 * Assembles six agreeing native receipts and writes the final checksum inventory.
+	 * Assembles the agreeing native receipts of the selected release targets and writes the final checksum inventory.
+	 * Without {@code --release-targets} the selection is {@code all}.
 	 *
 	 * @param options parsed assembly options
 	 * @return completion message
@@ -417,6 +420,8 @@ public final class ReleaseManifest
 	{
 		Path assets = Path.of(options.get("assets"));
 		Path output = Path.of(options.get("output"));
+		String releaseTargets = options.getOrDefault("release-targets", ReleaseManifestSchema.ALL_TARGETS);
+		List<String> selected = ReleaseManifestSchema.targets(releaseTargets);
 		Map<Path, JsonNode> receipts = new LinkedHashMap<>();
 		Set<String> targets = new HashSet<>();
 		for (Path path : entries(Path.of(options.get("receipts"))))
@@ -431,8 +436,8 @@ public final class ReleaseManifest
 			receipts.put(path, receipt);
 			targets.add(text(receipt, "target"));
 		}
-		ReleaseManifestSchema.require(receipts.size() == ReleaseManifestSchema.TARGETS.size() &&
-			targets.equals(new HashSet<>(ReleaseManifestSchema.TARGETS)), "Exactly six unique target receipts are required");
+		ReleaseManifestSchema.require(receipts.size() == selected.size() && targets.equals(new HashSet<>(selected)),
+			"Exactly " + ReleaseManifestSchema.countWord(selected.size()) + " unique target receipts are required");
 		ObjectNode value = ReleaseManifestSchema.shared(scope, receipts.values().iterator().next());
 		List<JsonNode> artifacts = new ArrayList<>();
 		for (Map.Entry<Path, JsonNode> entry : receipts.entrySet())
@@ -450,8 +455,9 @@ public final class ReleaseManifest
 			ReleaseManifestSchema.require(names.add(text(entry, "name")), "Duplicate published asset name");
 		ReleaseManifestSchema.require(names.containsAll(Set.of("install.sh", "install.ps1")),
 			"Both installers are required");
+		value.put("release_targets", releaseTargets);
 		ArrayNode receiptNames = value.putArray("receipts");
-		for (String target : ReleaseManifestSchema.TARGETS)
+		for (String target : selected)
 			receiptNames.add(ReleaseManifestSchema.receiptName(target));
 		artifacts.sort(Comparator.comparing(entry -> text(entry, "name")));
 		value.putArray("artifacts").addAll(artifacts);
@@ -473,7 +479,8 @@ public final class ReleaseManifest
 			for (String name : new TreeSet<>(names))
 				writer.write(digest(assets.resolve(name)) + "  " + name + "\n");
 		}
-		return "Assembled six-target release manifest and SHA256SUMS";
+		return "Assembled " + ReleaseManifestSchema.countWord(selected.size()) +
+			"-target release manifest and SHA256SUMS";
 	}
 
 	/**
@@ -575,6 +582,14 @@ public final class ReleaseManifest
 		Path root = Path.of(options.get("release-dir"));
 		JsonNode value = ReleaseManifestSchema.read(scope, root.resolve(MANIFEST));
 		ReleaseManifestSchema.manifest(value);
+		String identityTargets = options.get("release-targets");
+		if (identityTargets != null)
+		{
+			ReleaseManifestSchema.targets(identityTargets);
+			String recorded = ReleaseManifestSchema.releaseTargets(value);
+			ReleaseManifestSchema.require(recorded.equals(identityTargets), "Manifest release targets " + recorded +
+				" differs from the identity's release targets " + identityTargets);
+		}
 		Set<String> names = new HashSet<>();
 		for (JsonNode entry : value.path("artifacts"))
 			names.add(text(entry, "name"));

@@ -65,6 +65,47 @@ public final class ReleaseReproductionSourceTest
 	}
 
 	/**
+	 * Rejects a reproduction target that the release did not build, before any authentication or source operation.
+	 *
+	 * @throws IOException if fixture creation fails
+	 */
+	@Test
+	public void targetOutsideReleaseTargetsStopsBeforeAuthentication() throws IOException
+	{
+		Path root = Files.createTempDirectory("reproduction-four-target-");
+		try (DefaultToolingScope scope = new DefaultToolingScope();
+			PrintStream diagnostics = new PrintStream(OutputStream.nullOutputStream(), false, StandardCharsets.UTF_8))
+		{
+			Path manifest = manifest(scope, root, ReleaseManifestSchema.LINUX_WINDOWS_TARGETS);
+			List<List<String>> calls = new ArrayList<>();
+			ReleaseReproductionSource source = new ReleaseReproductionSource(scope,
+				(command, directory, temporary, environment) ->
+				{
+					calls.add(List.copyOf(command));
+					return new SystemCommands.Result(0, "", "");
+				}, new ReleaseManifest.Environment(root, root, "host", Map.of()), diagnostics);
+			requireThat(source.authenticate(manifest, "aarch64-pc-windows-msvc").target(), "builtTarget").
+				isEqualTo("aarch64-pc-windows-msvc");
+			calls.clear();
+			boolean rejected = false;
+			try
+			{
+				source.authenticate(manifest, "aarch64-apple-darwin");
+			}
+			catch (IllegalArgumentException e)
+			{
+				rejected = e.getMessage().contains("not built by this release");
+			}
+			requireThat(rejected, "unbuiltTargetRejected").isTrue();
+			requireThat(calls, "callsBeforeRejection").isEmpty();
+		}
+		finally
+		{
+			PathUtils.deleteDirectory(root);
+		}
+	}
+
+	/**
 	 * Rejects failed authentication without requesting any Git source operation.
 	 *
 	 * @throws IOException if fixture creation fails
@@ -219,6 +260,20 @@ public final class ReleaseReproductionSourceTest
 	 */
 	private static Path manifest(DefaultToolingScope scope, Path root) throws IOException
 	{
+		return manifest(scope, root, ReleaseManifestSchema.ALL_TARGETS);
+	}
+
+	/**
+	 * Constructs a complete schema-valid manifest of one release target selection.
+	 *
+	 * @param scope          borrowed JSON services
+	 * @param root           owned tree root
+	 * @param releaseTargets the release target selection that the manifest records
+	 * @return the manifest path
+	 * @throws IOException if the manifest cannot be written
+	 */
+	private static Path manifest(DefaultToolingScope scope, Path root, String releaseTargets) throws IOException
+	{
 		ObjectNode value = scope.getJsonMapper().createObjectNode();
 		value.put("format_version", 1);
 		value.put("repository", ReleaseManifestSchema.REPOSITORY);
@@ -239,9 +294,11 @@ public final class ReleaseReproductionSourceTest
 		ObjectNode patch = value.putArray("patches").addObject();
 		patch.put("path", "patches/1.patch");
 		patch.put("sha256", "a".repeat(64));
+		if (!releaseTargets.equals(ReleaseManifestSchema.ALL_TARGETS))
+			value.put("release_targets", releaseTargets);
 		ArrayNode receipts = value.putArray("receipts");
 		ArrayNode artifacts = value.putArray("artifacts");
-		for (String target : ReleaseManifestSchema.TARGETS)
+		for (String target : ReleaseManifestSchema.targets(releaseTargets))
 		{
 			receipts.add(ReleaseManifestSchema.receiptName(target));
 			List<String> names = new ArrayList<>(List.of(ReleaseManifestSchema.receiptName(target),

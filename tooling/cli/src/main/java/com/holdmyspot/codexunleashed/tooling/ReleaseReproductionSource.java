@@ -91,7 +91,10 @@ public final class ReleaseReproductionSource
 	{
 		if (!ReleaseManifestSchema.TARGETS.contains(target))
 			throw new IllegalArgumentException("Unsupported reproduction target: " + target);
-		ReleaseManifestSchema.manifest(ReleaseManifestSchema.read(scope, manifest));
+		JsonNode candidate = ReleaseManifestSchema.read(scope, manifest);
+		ReleaseManifestSchema.manifest(candidate);
+		if (!ReleaseManifestSchema.targets(ReleaseManifestSchema.releaseTargets(candidate)).contains(target))
+			throw new IllegalArgumentException("Target " + target + " was not built by this release");
 		String before = Sha256.digest(manifest);
 		verifyCommand(List.of("authenticate", "--manifest", manifest.toString()));
 		if (!before.equals(Sha256.digest(manifest)))

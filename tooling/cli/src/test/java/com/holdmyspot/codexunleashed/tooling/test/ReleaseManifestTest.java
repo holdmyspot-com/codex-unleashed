@@ -474,6 +474,93 @@ public final class ReleaseManifestTest
 	}
 
 	/**
+	 * Names each scenario that assembles or consumes a four-target release.
+	 *
+	 * @return one scenario name per invocation
+	 */
+	@DataProvider(name = "fourTargetScenarios")
+	public Object[][] fourTargetScenarios()
+	{
+		return new Object[][]{{"valid"}, {"records_selection"}, {"missing_receipt"}, {"extra_macos_receipt"},
+			{"unknown_selection"}, {"verify_selection_mismatch"}, {"forged_selection"}, {"macos_artifact"},
+			{"all_manifest_without_selection"}};
+	}
+
+	/**
+	 * Exercises assembly and consumption of a release that has no macOS target.
+	 *
+	 * @param scenario named scenario
+	 * @throws IOException if test-owned fixture operations fail
+	 */
+	@Test(dataProvider = "fourTargetScenarios")
+	public void fourTargetRelease(String scenario) throws IOException
+	{
+		String selection = "linux-windows";
+		if (scenario.equals("extra_macos_receipt") || scenario.equals("all_manifest_without_selection"))
+			selection = ReleaseManifestSchema.ALL_TARGETS;
+		try (Fixture fixture = new Fixture(selection))
+		{
+			Path manifestPath = fixture.assets.resolve("release-manifest.json");
+			ObjectNode manifest = fixture.read(manifestPath);
+			switch (scenario)
+			{
+				case "valid" -> fixture.invoke(fixture.verifyArguments(false), 0, "Verified");
+				case "records_selection" ->
+				{
+					requireThat(manifest.path("release_targets").asString(), "releaseTargets").isEqualTo("linux-windows");
+					requireThat(manifest.path("receipts").size(), "receipts").isEqualTo(4);
+					requireThat(manifestPath.getParent().resolve("package-receipt-x86_64-apple-darwin.json").toFile().exists(),
+						"macosReceipt").isFalse();
+				}
+				case "missing_receipt" ->
+				{
+					Files.delete(fixture.assets.resolve(ReleaseManifestSchema.receiptName("aarch64-pc-windows-msvc")));
+					fixture.invoke(fixture.assemblyArguments(), 1, "Exactly four unique target receipts");
+				}
+				case "extra_macos_receipt" -> fixture.invoke(new String[]{"assemble", "--assets",
+					fixture.assets.toString(), "--receipts", fixture.assets.toString(), "--output",
+					manifestPath.toString(), "--release-targets", "linux-windows"}, 1,
+					"Exactly four unique target receipts");
+				case "unknown_selection" -> fixture.invoke(new String[]{"assemble", "--assets",
+					fixture.assets.toString(), "--receipts", fixture.assets.toString(), "--output",
+					manifestPath.toString(), "--release-targets", "linux"}, 1, "Unsupported release targets");
+				case "verify_selection_mismatch" ->
+				{
+					List<String> arguments = new ArrayList<>(List.of(fixture.verifyArguments(false)));
+					arguments.addAll(List.of("--release-targets", "all"));
+					fixture.invoke(arguments.toArray(String[]::new), 1, "differs from the identity's release targets");
+				}
+				case "forged_selection" ->
+				{
+					manifest.put("release_targets", "all");
+					ReleaseManifestSchema.write(fixture.scope, manifestPath, manifest);
+					fixture.invoke(new String[]{"authenticate", "--manifest", manifestPath.toString()}, 1,
+						"Manifest must name exactly six unique target receipts");
+				}
+				case "macos_artifact" ->
+				{
+					ArrayNode artifacts = (ArrayNode) manifest.path("artifacts");
+					ObjectNode extra = artifacts.get(0).deepCopy().asObject();
+					extra.put("name", ReleaseManifestSchema.packageName("x86_64-apple-darwin")).
+						put("target", "x86_64-apple-darwin").put("kind", "cli_archive");
+					artifacts.add(extra);
+					ReleaseManifestSchema.write(fixture.scope, manifestPath, manifest);
+					fixture.invoke(new String[]{"authenticate", "--manifest", manifestPath.toString()}, 1,
+						"outside the release targets");
+				}
+				case "all_manifest_without_selection" ->
+				{
+					manifest.remove("release_targets");
+					ReleaseManifestSchema.write(fixture.scope, manifestPath, manifest);
+					fixture.invoke(new String[]{"authenticate", "--manifest", manifestPath.toString()}, 0,
+						"Authenticated release manifest");
+				}
+				default -> throw new IllegalArgumentException(scenario);
+			}
+		}
+	}
+
+	/**
 	 * Consumes the actual producer's JSON through the accepted receipt boundary.
 	 *
 	 * @throws IOException if fixture production or receipt I/O fails
@@ -523,6 +610,8 @@ public final class ReleaseManifestTest
 		private final Path root;
 		/** Test-owned mapper and tooling services. */
 		private final DefaultToolingScope scope = new DefaultToolingScope();
+		/** The release target selection that the fixture assembles. */
+		private final String releaseTargets;
 		/** Package release directory. */
 		private final Path assets;
 		/** Pinned fork data, whose README is interpreted as data. */
@@ -549,6 +638,18 @@ public final class ReleaseManifestTest
 		 */
 		private Fixture() throws IOException
 		{
+			this(ReleaseManifestSchema.ALL_TARGETS);
+		}
+
+		/**
+		 * Creates one receipt per target of a release target selection and assembles the release for that selection.
+		 *
+		 * @param releaseTargets the release target selection to assemble, such as {@code linux-windows}
+		 * @throws IOException if fixture files cannot be created
+		 */
+		private Fixture(String releaseTargets) throws IOException
+		{
+			this.releaseTargets = releaseTargets;
 			root = Files.createTempDirectory("manifest-command-test-");
 			assets = Files.createDirectory(root.resolve("assets"));
 			patches = Files.createDirectory(root.resolve("fork"));
@@ -561,7 +662,7 @@ public final class ReleaseManifestTest
 			patchHash = Sha256.digest(patches.resolve("patches/1.patch")).substring(0, 40);
 			try
 			{
-				for (String target : ReleaseManifestSchema.TARGETS)
+				for (String target : ReleaseManifestSchema.targets(releaseTargets))
 				{
 					Path lane = Files.createDirectory(root.resolve(target));
 					String suffix = "";
@@ -585,7 +686,9 @@ public final class ReleaseManifestTest
 							Files.copy(file, assets.resolve(file.getFileName()));
 					}
 				}
-				invoke(assemblyArguments(), 0, "Assembled six-target release manifest and SHA256SUMS");
+				invoke(assemblyArguments(), 0, "Assembled " +
+					Map.of(4, "four", 6, "six").get(ReleaseManifestSchema.targets(releaseTargets).size()) +
+					"-target release manifest and SHA256SUMS");
 				commands.clear();
 			}
 			catch (IOException | RuntimeException | Error failure)
@@ -639,8 +742,11 @@ public final class ReleaseManifestTest
 		 */
 		private String[] assemblyArguments()
 		{
-			return new String[]{"assemble", "--assets", assets.toString(), "--receipts", assets.toString(),
-				"--output", assets.resolve("release-manifest.json").toString()};
+			List<String> result = new ArrayList<>(List.of("assemble", "--assets", assets.toString(), "--receipts",
+				assets.toString(), "--output", assets.resolve("release-manifest.json").toString()));
+			if (!releaseTargets.equals(ReleaseManifestSchema.ALL_TARGETS))
+				result.addAll(List.of("--release-targets", releaseTargets));
+			return result.toArray(String[]::new);
 		}
 
 		/**
