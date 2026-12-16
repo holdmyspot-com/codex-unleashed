@@ -171,7 +171,7 @@ the run, and every rerun of it, ends: send `EXIT`, shred the key and cancel any 
 until then, because a rerun of failed jobs reuses the original public key and waits for the same client.
 
 Joining a debug shard is not enough: the shard fails after ten minutes unless the client also creates
-`client-ready` in the job's evidence directory (`$RUNNER_TEMP/baseline-test-evidence` for the test jobs; confirm the
+`client-ready` in the job's `$RUNNER_TEMP` (the Linux, Windows and macOS test jobs wait for that file; confirm the
 path on the runner). Create it as soon as the session opens, and join every debug shard of the run (Linux, Windows x64,
 Windows arm64), because each one that no client readies fails its job and the run's gate.
 
