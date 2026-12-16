@@ -1,0 +1,28 @@
+From b9ac2f43fedc63adaf11cf6170fa0b6427ad27e5 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Wed, 16 Dec 2026 13:29:26 -0500
+Subject: [PATCH] Ignore the MXC case of the exec-server temp directory test
+ until Windows keeps the temp variables
+
+Inside the MXC container Windows replaces TEMP and TMP with the container's own package temp directory, so the command never sees the directory the launcher gave it and the test's assertion on %TEMP% fails. microsoft/mxc#2014 asks whether this is intended.
+---
+ codex-rs/exec-server/tests/exec_process/windows_sandbox.rs | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/exec-server/tests/exec_process/windows_sandbox.rs b/codex-rs/exec-server/tests/exec_process/windows_sandbox.rs
+index 30e60d17f3..1c4e524c23 100644
+--- a/codex-rs/exec-server/tests/exec_process/windows_sandbox.rs
++++ b/codex-rs/exec-server/tests/exec_process/windows_sandbox.rs
+@@ -143,7 +143,8 @@ async fn powershell_alias_falls_back_without_primary_runtime_over_rpc(
+     Ok(())
+ }
+ 
+-#[test_case::test_case(WindowsSandboxSelection::Mxc, codex_sandboxing::SandboxType::WindowsMxc, NetworkSandboxPolicy::Restricted; "mxc")]
++#[cfg_attr(windows, test_case::test_case(WindowsSandboxSelection::Mxc, codex_sandboxing::SandboxType::WindowsMxc, NetworkSandboxPolicy::Restricted => ignore["Windows replaces TEMP and TMP inside the MXC container, so the command never sees the temp directory it was given: https://github.com/microsoft/mxc/issues/2014"]; "mxc"))]
++#[cfg_attr(not(windows), test_case::test_case(WindowsSandboxSelection::Mxc, codex_sandboxing::SandboxType::WindowsMxc, NetworkSandboxPolicy::Restricted; "mxc"))]
+ #[test_case::test_case(WindowsSandboxSelection::Elevated, codex_sandboxing::SandboxType::WindowsRestrictedToken, NetworkSandboxPolicy::Restricted; "elevated")]
+ #[test_case::test_case(WindowsSandboxSelection::Elevated, codex_sandboxing::SandboxType::WindowsRestrictedToken, NetworkSandboxPolicy::Enabled; "elevated_with_managed_proxy")]
+ #[cfg_attr(not(windows), ignore = "requires a native Windows sandbox")]
+-- 
+2.43.0
+
