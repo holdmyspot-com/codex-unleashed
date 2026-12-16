@@ -3,7 +3,8 @@ name: Automatic upstream release
 # Publishes this fork's release for the newest stable upstream openai/codex release (rust-vX.Y.Z, not a draft or
 # prerelease), CP9 in plan.md. The pipeline is: detect, check that the patch queue applies, run every gate against the
 # pinned upstream commit with the queue applied, and only for a live run build the packages, publish the release,
-# verify the one-line installers on six fresh runners and then mark it latest.
+# verify the one-line installers on a fresh runner per selected target (six, or four with release_targets=linux-windows)
+# and then mark it latest.
 #
 # A dispatch with dry_run=true (the default) stops after the gates and publishes nothing: no tag, release, draft or
 # release asset. It builds no packages unless package_dry_run is set, which builds the selected targets' package archives
@@ -12,7 +13,7 @@ name: Automatic upstream release
 # build can be rehearsed alone on cheaper runners. Enabling the schedule below is the owner's step at acceptance.
 #
 # Gate coverage: Linux, Windows and macOS nextest suites (they test the Cargo-built binaries this fork ships; no Bazel
-# test job is a gate), lints on three platforms and the six-target release build.
+# test job is a gate), lints on three platforms and the release build of the selected targets.
 
 on:
   # schedule:
@@ -28,7 +29,7 @@ on:
         type: boolean
         default: true
       draft_rehearsal:
-        description: Stage and verify a GitHub draft on all six targets without publishing or marking it latest
+        description: Stage and verify a GitHub draft on every selected target (all six unless release_targets selects linux-windows) without publishing or marking it latest
         type: boolean
         default: false
       package_dry_run:
@@ -36,7 +37,7 @@ on:
         type: boolean
         default: false
       package_targets:
-        description: Optional space-separated targets for a dry-run package build, such as x86_64-unknown-linux-musl; empty builds all six
+        description: Optional space-separated targets for a dry-run package build, such as x86_64-unknown-linux-musl; empty builds every selected target
         type: string
         default: ""
       skip_macos:
@@ -268,8 +269,8 @@ jobs:
               exit 1
             fi
           fi
-          printf 'live=%s\npackage_matrix=%s\n' "$live" "$matrix" >> "$GITHUB_OUTPUT"
-          printf 'release_targets=%s\nexclude_macos=%s\n' "$release_targets" "$exclude_macos" >> "$GITHUB_OUTPUT"
+          printf 'live=%s\npackage_matrix=%s\nrelease_targets=%s\nexclude_macos=%s\n' "$live" "$matrix" \
+            "$release_targets" "$exclude_macos" >> "$GITHUB_OUTPUT"
           # Apple silicon compiles the Intel macOS executables and package-intel packages them, so the package job builds
           # only the targets that compile and package on one host.
           printf 'same_host_package_matrix=%s\n' \
@@ -287,12 +288,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_TAG: ${{ inputs.upstream_tag }}
           DRAFT_REHEARSAL: ${{ inputs.draft_rehearsal }}
+          RELEASE_TARGETS: ${{ steps.mode.outputs.release_targets }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            # The restored identity must have recorded the target selection that this rerun's inputs name.
             bash "$CODEX_TOOLING" upstream-auto-release restore-identity \
               --identity "$RUNNER_TEMP/release-identity/identity.json" --run-id "$GITHUB_RUN_ID" \
-              --fork-commit "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
+              --fork-commit "$GITHUB_SHA" --release-targets "$RELEASE_TARGETS" | tee -a "$GITHUB_OUTPUT"
             exit 0
           fi
           work="$RUNNER_TEMP/detect"
@@ -357,13 +360,14 @@ jobs:
         if: github.run_attempt == '1'
         env:
           UPSTREAM_COMMIT: ${{ steps.commit.outputs.upstream_commit }}
+          RELEASE_TARGETS: ${{ steps.mode.outputs.release_targets }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/release-identity"
           bash "$CODEX_TOOLING" upstream-auto-release save-identity \
             --identity "$RUNNER_TEMP/release-identity/identity.json" --run-id "$GITHUB_RUN_ID" \
             --fork-commit "$GITHUB_SHA" --upstream-commit "$UPSTREAM_COMMIT" \
-            --decision-output "$RUNNER_TEMP/detection-output"
+            --decision-output "$RUNNER_TEMP/detection-output" --release-targets "$RELEASE_TARGETS"
 
       - name: Retain the selection for same-run retries
         if: github.run_attempt == '1'
@@ -383,6 +387,7 @@ jobs:
           COMMIT: ${{ steps.commit.outputs.upstream_commit }}
           LIVE: ${{ steps.mode.outputs.live }}
           DRAFT_REHEARSAL: ${{ inputs.draft_rehearsal }}
+          RELEASE_TARGETS: ${{ steps.mode.outputs.release_targets }}
         run: |
           {
             printf "## Detection\n\n- Decision: **%s**: %s\n- Upstream release: \`%s\`\n" "$ACTION" "$REASON" "$UPSTREAM_TAG"
@@ -393,8 +398,8 @@ jobs:
               elif [[ "$LIVE" == true ]]; then
                 publication=live
               fi
-              printf -- "- Upstream commit: \`%s\`\n- Fork release tag: \`%s\`\n- Publishing: %s\n" "$COMMIT" "$TAG" \
-                "$publication"
+              printf -- "- Upstream commit: \`%s\`\n- Fork release tag: \`%s\`\n- Publishing: %s\n- Release targets: %s\n" \
+                "$COMMIT" "$TAG" "$publication" "$RELEASE_TARGETS"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -422,13 +427,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           UPSTREAM_TAG: ${{ needs.detect.outputs.upstream_tag }}
           UPSTREAM_COMMIT: ${{ needs.detect.outputs.upstream_commit }}
+          RELEASE_TARGETS: ${{ needs.detect.outputs.release_targets }}
+          PACKAGE_MATRIX: ${{ needs.detect.outputs.package_matrix }}
         run: |
           set -euo pipefail
           retained="$(node .github/scripts/draft-rehearsal-completion.mjs lookup)"
           if [[ -n "$retained" ]]; then
             printf 'action=noop\n' >> "$GITHUB_OUTPUT"
-            printf '## Draft rehearsal no-op\n\nVerified draft %s is retained with six successful native installs.\n' \
-              "$retained" >> "$GITHUB_STEP_SUMMARY"
+            printf '## Draft rehearsal no-op\n\nVerified draft %s is retained with %s successful native installs.\n' \
+              "$retained" "$(jq 'length' <<< "$PACKAGE_MATRIX")" >> "$GITHUB_STEP_SUMMARY"
           else
             printf 'action=release\n' >> "$GITHUB_OUTPUT"
           fi
@@ -541,7 +548,7 @@ jobs:
     needs: [detect, patch-check]
     # !cancelled() and the explicit patch-check result keep a live run's gates from being skipped: they descend from
     # draft-status, which a live run skips, and an implicit success() treats any skipped ancestor as a failure.
-    if: ${{ !cancelled() && !inputs.skip_gates && !inputs.skip_macos && needs.patch-check.result == 'success' }}
+    if: ${{ !cancelled() && !inputs.skip_gates && needs.detect.outputs.exclude_macos != 'true' && needs.patch-check.result == 'success' }}
     uses: ./.github/workflows/baseline-macos-lints.yml
     permissions:
       contents: read
@@ -608,7 +615,7 @@ jobs:
     needs: [detect, patch-check]
     # !cancelled() and the explicit patch-check result keep a live run's gates from being skipped: they descend from
     # draft-status, which a live run skips, and an implicit success() treats any skipped ancestor as a failure.
-    if: ${{ !cancelled() && !inputs.skip_gates && !inputs.skip_macos && needs.patch-check.result == 'success' }}
+    if: ${{ !cancelled() && !inputs.skip_gates && needs.detect.outputs.exclude_macos != 'true' && needs.patch-check.result == 'success' }}
     # The called workflow restores and saves compiled state in GHCR and downloads earlier archives.
     permissions:
       actions: read
@@ -622,7 +629,7 @@ jobs:
       package: --workspace
 
   release-builds:
-    name: Six-target release build and smoke checks
+    name: Release build and smoke checks for the selected targets
     needs: [detect, patch-check]
     # !cancelled() and the explicit patch-check result keep a live run's gates from being skipped: they descend from
     # draft-status, which a live run skips, and an implicit success() treats any skipped ancestor as a failure.
@@ -638,7 +645,7 @@ jobs:
       upstream_commit: ${{ needs.detect.outputs.upstream_commit }}
       cache: true
       prune: false
-      exclude_macos: ${{ inputs.skip_macos }}
+      exclude_macos: ${{ needs.detect.outputs.exclude_macos == 'true' }}
 
   report:
     name: Gate report
@@ -662,7 +669,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           SKIP_GATES: ${{ inputs.skip_gates }}
-          SKIP_MACOS: ${{ inputs.skip_macos }}
+          SKIP_MACOS: ${{ needs.detect.outputs.exclude_macos }}
           DRAFT_REHEARSAL: ${{ inputs.draft_rehearsal }}
           UPSTREAM_TAG: ${{ needs.detect.outputs.upstream_tag }}
           LOG_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -684,7 +691,7 @@ jobs:
           printf 'passed=true\n' >> "$GITHUB_OUTPUT"
           printf "## Gates passed\n\nEvery gate passed for \`%s\`.\n" "$UPSTREAM_TAG" >> "$GITHUB_STEP_SUMMARY"
 
-  # Publication and draft rehearsal both require the strict gates and six packages.
+  # Publication and draft rehearsal both require the strict gates and a package for every selected target.
 
   compile:
     name: Compile - x86_64-apple-darwin
@@ -2096,7 +2103,7 @@ jobs:
           cp "$RUNNER_TEMP/tooling-action/action.yml" restart-metadata/.github/actions/setup-tooling/
 
   package-intel:
-    # Shares the package job's name so run readers that select jobs by name see all six packages.
+    # Shares the package job's name so run readers that select jobs by name see every selected package.
     name: Package - x86_64-apple-darwin
     needs: [detect, patch-check, compile, voice-intel]
     # Packages the executables compiled on Apple silicon with the voice runtime built on Intel, then runs every check that
@@ -2541,7 +2548,9 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.detect.result == 'success' && needs.detect.outputs.live == 'true' &&
           needs.report.result == 'success' && needs.report.outputs.passed == 'true' &&
-          needs.package.result == 'success' && needs.package-intel.result == 'success' }}
+          needs.package.result == 'success' &&
+          (needs.package-intel.result == 'success' ||
+            (needs.detect.outputs.exclude_macos == 'true' && needs.package-intel.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     # One publisher per upstream version. A rerun of this job reuses the artifacts the package jobs built.
@@ -2582,19 +2591,24 @@ jobs:
           BUILD: ${{ needs.detect.outputs.build }}
           UPSTREAM_TAG: ${{ needs.detect.outputs.upstream_tag }}
           UPSTREAM_COMMIT: ${{ needs.detect.outputs.upstream_commit }}
+          RELEASE_TARGETS: ${{ needs.detect.outputs.release_targets }}
+          PACKAGE_MATRIX: ${{ needs.detect.outputs.package_matrix }}
         run: |
           set -euo pipefail
           assets="$RUNNER_TEMP/assets"
+          # A live run builds every selected target: six for all, four for linux-windows.
+          selected="$(jq 'length' <<< "$PACKAGE_MATRIX")"
           packages=("$assets"/codex-package-*.tar.gz)
-          test "${#packages[@]}" = 6 -a -f "${packages[0]}"
+          test "${#packages[@]}" = "$selected" -a -f "${packages[0]}"
           symbols=("$assets"/codex-symbols-*.tar.gz)
-          test "${#symbols[@]}" = 6 -a -f "${symbols[0]}"
+          test "${#symbols[@]}" = "$selected" -a -f "${symbols[0]}"
           test -f "$assets/install.sh" -a -f "$assets/install.ps1"
           bash "$CODEX_TOOLING" release-manifest assemble \
-            --receipts "$assets" --assets "$assets" --output "$assets/release-manifest.json"
+            --receipts "$assets" --assets "$assets" --output "$assets/release-manifest.json" \
+            --release-targets "$RELEASE_TARGETS"
           bash "$CODEX_TOOLING" upstream-auto-release notes --version "$VERSION" --build "$BUILD" \
             --upstream-tag "$UPSTREAM_TAG" --upstream-commit "$UPSTREAM_COMMIT" --fork-commit "$GITHUB_SHA" \
-            --readme patches/README.md --changelog CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+            --readme patches/README.md --changelog CHANGELOG.md --release-targets "$RELEASE_TARGETS" > "$RUNNER_TEMP/notes.md"
 
       - name: Reconcile the original publication request
         id: recheck
@@ -2646,6 +2660,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DRAFT_REHEARSAL: ${{ inputs.draft_rehearsal }}
+          RELEASE_TARGETS: ${{ needs.detect.outputs.release_targets }}
           UPSTREAM_TAG: ${{ needs.detect.outputs.upstream_tag }}
           UPSTREAM_COMMIT: ${{ needs.detect.outputs.upstream_commit }}
           TAG: ${{ needs.detect.outputs.tag }}
@@ -2717,19 +2732,16 @@ jobs:
     timeout-minutes: ${{ inputs.draft_rehearsal && 40 || 30 }}
     strategy:
       fail-fast: false
+      # The selected targets of this live run: all six, or the four of a linux-windows release.
       matrix:
-        include:
-          - {runner: ubuntu-24.04, target: x86_64-unknown-linux-musl}
-          - {runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl}
-          - {runner: macos-15, target: aarch64-apple-darwin}
-          - {runner: macos-15-intel, target: x86_64-apple-darwin}
-          - {runner: windows-2025, target: x86_64-pc-windows-msvc}
-          - {runner: windows-11-arm, target: aarch64-pc-windows-msvc}
+        include: ${{ fromJSON(needs.detect.outputs.package_matrix) }}
     env:
       RELEASE_BASE: https://github.com/${{ github.repository }}/releases/download
       TAG_URL: rust-v${{ needs.detect.outputs.version }}%2B${{ needs.publish.outputs.build }}
       CODEX_RELEASE: ${{ needs.detect.outputs.version }}+${{ needs.publish.outputs.build }}
       TARGET: ${{ matrix.target }}
+      RELEASE_TARGETS: ${{ needs.detect.outputs.release_targets }}
+      PACKAGE_MATRIX: ${{ needs.detect.outputs.package_matrix }}
       CODEX_NON_INTERACTIVE: "1"
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -2835,12 +2847,12 @@ jobs:
           while IFS= read -r target; do
             mkdir "$scratch/packages/$target"
             tar -xzf - -C "$scratch/packages/$target" < "$archive_root/codex-package-$target.tar.gz"
-          done < <(node -e 'for (const entry of JSON.parse(require("node:fs").readFileSync(".github/release-matrix.json", "utf8"))) console.log(entry.target)')
+          done < <(node -e 'for (const entry of JSON.parse(process.env.PACKAGE_MATRIX)) console.log(entry.target)')
           node .github/scripts/verify-local-npm.mjs \
             --package-root "$scratch/packages" --tools "$scratch/tools" \
             --npm-cli "$scratch/tools/node_modules/npm/bin/npm-cli.js" \
             --scratch-root "$scratch" --evidence-dir "$RUNNER_TEMP/npm-evidence" \
-            --installed-package-output "$scratch/installed-package"
+            --installed-package-output "$scratch/installed-package" --release-targets "$RELEASE_TARGETS"
 
       - name: Retain native npm consumer evidence
         if: always()
@@ -2991,7 +3003,7 @@ jobs:
       - name: Guard the runner against memory exhaustion
         uses: ./.github/actions/oom-guard
 
-      - name: Record the verified six-host draft
+      - name: Record the verified draft on every selected target
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.publish.outputs.tag }}
@@ -3000,11 +3012,13 @@ jobs:
           DRAFT_RELEASE_ID: ${{ needs.publish.outputs.draft_release_id }}
           DRAFT_MANIFEST_SHA: ${{ needs.publish.outputs.draft_manifest_sha256 }}
           DRAFT_SUMS_SHA: ${{ needs.publish.outputs.draft_sums_sha256 }}
+          RELEASE_TARGETS: ${{ needs.detect.outputs.release_targets }}
+          PACKAGE_MATRIX: ${{ needs.detect.outputs.package_matrix }}
         run: |
           set -euo pipefail
           node .github/scripts/draft-rehearsal-completion.mjs complete
-          printf '## Draft rehearsal complete\n\nDraft %s passed verification on all six targets.\n' \
-            "$TAG" >> "$GITHUB_STEP_SUMMARY"
+          printf '## Draft rehearsal complete\n\nDraft %s passed verification on all %s selected targets.\n' \
+            "$TAG" "$(jq 'length' <<< "$PACKAGE_MATRIX")" >> "$GITHUB_STEP_SUMMARY"
 
   mark-latest:
     name: Mark the release latest
@@ -3030,7 +3044,9 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.publish.outputs.tag }}
+          PACKAGE_MATRIX: ${{ needs.detect.outputs.package_matrix }}
         run: |
           set -euo pipefail
           gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --prerelease=false --latest
-          printf "## Published\n\nRelease \`%s\` is installed on six targets and marked latest.\n" "$TAG" >> "$GITHUB_STEP_SUMMARY"
+          printf "## Published\n\nRelease \`%s\` is installed on %s targets and marked latest.\n" "$TAG" \
+            "$(jq 'length' <<< "$PACKAGE_MATRIX")" >> "$GITHUB_STEP_SUMMARY"

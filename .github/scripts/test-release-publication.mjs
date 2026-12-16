@@ -267,3 +267,63 @@ test('a scheduled run is four-target only when the repository variable opts in',
   assert.equal(runMode(context, { EVENT: 'schedule', RELEASE_TARGETS: 'linux-windows', DRY_RUN: '',
     FOUR_TARGET_SCHEDULE: 'true' }).result.status, 0);
 });
+
+/**
+ * Executes the publish job's "Write checksums and notes" shell over a fixture asset directory and a recording tooling
+ * stub. Returns the shell result and the recorded tooling invocations, one line each.
+ */
+function runWriteAssets(context, releaseTargets, packageCount) {
+  const root = mkdtempSync(join(tmpdir(), 'release assets '));
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  const assets = join(root, 'assets');
+  mkdirSync(assets);
+  const matrix = JSON.parse(readFileSync(new URL('../release-matrix.json', import.meta.url), 'utf8'));
+  const targets = matrix.map(entry => entry.target)
+    .filter(target => releaseTargets === 'all' || !target.endsWith('-apple-darwin'));
+  const built = packageCount === undefined ? targets : matrix.map(entry => entry.target).slice(0, packageCount);
+  for (const target of built) {
+    writeFileSync(join(assets, `codex-package-${target}.tar.gz`), '');
+    writeFileSync(join(assets, `codex-symbols-${target}.tar.gz`), '');
+  }
+  writeFileSync(join(assets, 'install.sh'), '');
+  writeFileSync(join(assets, 'install.ps1'), '');
+  const log = join(root, 'tooling.log');
+  const tooling = join(root, 'tooling.sh');
+  writeFileSync(tooling, '#!/usr/bin/env bash\nprintf \'%s\\n\' "$*" >> "$TOOLING_LOG"\n');
+  const workflow = readFileSync(new URL('../workflows/upstream-auto-release.yml', import.meta.url), 'utf8');
+  const step = workflow.split('      - name: Write checksums and notes\n');
+  assert.equal(step.length, 2);
+  const shell = step[1].split('        run: |\n')[1].split('\n      - name:')[0].replace(/^          /gm, '');
+  const result = spawnSync('bash', ['--noprofile', '--norc', '-c', shell], {
+    encoding: 'utf8', timeout: 10000,
+    env: {
+      ...process.env, RUNNER_TEMP: root, CODEX_TOOLING: tooling, TOOLING_LOG: log, GITHUB_SHA: 'a'.repeat(40),
+      VERSION: '1.2.3', BUILD: '1', UPSTREAM_TAG: 'rust-v1.2.3', UPSTREAM_COMMIT: 'b'.repeat(40),
+      RELEASE_TARGETS: releaseTargets,
+      PACKAGE_MATRIX: JSON.stringify(matrix.filter(entry => targets.includes(entry.target)))
+    },
+    cwd: fileURLToPath(new URL('../..', import.meta.url))
+  });
+  let calls = [];
+  try { calls = readFileSync(log, 'utf8').trim().split('\n'); } catch { /* the shell stopped before calling the tooling */ }
+  return { result, calls };
+}
+
+test('the publish job accepts exactly the selected number of packages and passes the selection to the tooling', context => {
+  const all = runWriteAssets(context, 'all');
+  assert.equal(all.result.status, 0, all.result.stderr);
+  const four = runWriteAssets(context, 'linux-windows');
+  assert.equal(four.result.status, 0, four.result.stderr);
+  for (const [run, targets] of [[all, 'all'], [four, 'linux-windows']]) {
+    assert.equal(run.calls.length, 2);
+    assert(run.calls[0].startsWith('release-manifest assemble '), run.calls[0]);
+    assert(run.calls[0].endsWith(`--release-targets ${targets}`), run.calls[0]);
+    assert(run.calls[1].includes(`--release-targets ${targets}`), run.calls[1]);
+  }
+});
+
+test('the publish job refuses packages that differ from the selection', context => {
+  assert.notEqual(runWriteAssets(context, 'linux-windows', 6).result.status, 0);
+  assert.notEqual(runWriteAssets(context, 'all', 4).result.status, 0);
+  assert.notEqual(runWriteAssets(context, 'all', 5).result.status, 0);
+});
