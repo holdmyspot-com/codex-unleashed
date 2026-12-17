@@ -14,3 +14,17 @@ such as a smaller prefix that already answers the question, a run superseded by 
 branch or input you have abandoned, cancel it at once with `gh run cancel` and stop any background wait on it. Before
 dispatching, list the runs you still have in progress and cancel those that the new dispatch makes redundant. Name the
 runs you cancelled in the next report.
+
+Watch a running dry run or build through its debug session, and start on every problem when you notice it. The job
+logs are unavailable through the API until the job ends, so waiting for the run to finish delays each diagnosis by
+the whole build. Dispatch every long dry run, draft rehearsal and diagnostic run with the debug and package public keys, and keep a
+joiner running for every worker that waits for a client, so no worker times out waiting for the readiness file. Never
+give a debug key to a live release or a scheduled run: a production release workflow must not open a debug connection,
+and the release workflow must keep refusing the key inputs for a run that publishes. A
+joiner that stops, such as at the end of a session, makes those workers fail, so restart it before it can matter.
+While the run is going, read the job's step list from the API for the running step and its duration, and read the
+live output files on the worker (a build's stdout and stderr logs, the test output, the process list) through the
+session. When a step fails, a build stalls, or output shows an error, open the worker at once, diagnose the failure
+there, and begin the fix. Do not wait for the remaining jobs. A failed job's worker stays available through the
+session, so read the failing command's own logs there before the run ends. Keep the other jobs running when they still
+serve a decision.
