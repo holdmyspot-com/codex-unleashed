@@ -216,3 +216,16 @@ edits to more than a few of them only to keep their old behavior, stop and look 
 narrower trigger exists and the contract change is unavoidable, say why in the patch's README and keep the edits to
 upstream tests minimal. Review an existing patch the same way when a rebase or a failure shows that it forces edits
 across upstream tests.
+
+## Settle formatting, claims and competing settings before a run
+
+Run the formatter and the linter that CI uses (`cargo fmt`, `cargo clippy` with the same `-D warnings`, `ruff`) on a
+patch's files before committing it. Four commits in one port existed only to fix format or lint failures that CI found.
+
+Write a README verdict, a commit-message claim or a baseline entry after the run that proves it, never before. Claims
+written first had to be corrected against four red-phase runs and one issue message, and baseline entries were recorded
+and later removed once a patch fixed them.
+
+When a runner setting could reasonably go either way (a shared `/tmp`, a user, a login shell), run both variants in one
+dispatch and keep the one that fails less. One port added a shared `/tmp`, reverted it and added it again across three
+commits and three runs.
