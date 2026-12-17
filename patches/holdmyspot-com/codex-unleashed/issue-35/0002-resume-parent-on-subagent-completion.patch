@@ -13,25 +13,16 @@ A child's completion or failure now starts a turn on an idle parent, unless the 
  codex-rs/core/src/agent/control/completion.rs |  24 +-
  .../src/tools/handlers/multi_agents_tests.rs  |  12 +-
  codex-rs/core/src/tools/spec_plan.rs          |  18 +-
- codex-rs/core/tests/suite/abort_tasks.rs      |   5 +
- codex-rs/core/tests/suite/agent_execution.rs  |   8 +
- .../tests/suite/background_subagent_tests.rs  | 702 ++++++++++++++++++
- .../core/tests/suite/cyber_access_program.rs  |  10 +
- .../core/tests/suite/guardian_root_handoff.rs |   5 +
- .../suite/guardian_subagent_authorization.rs  |   4 +
- .../guardian_subagent_notification_tests.rs   |   5 +
- .../core/tests/suite/multi_agent_resume.rs    |   4 +
+ codex-rs/core/tests/common/test_codex.rs      |  11 +
+ .../tests/suite/background_subagent_tests.rs  | 710 ++++++++++++++++++
  codex-rs/core/tests/suite/scenarios.rs        |   6 +-
  .../suite/scenarios_agent_eviction_tests.rs   |   5 +
  .../suite/scenarios_agent_message_board.rs    |   5 +
  .../tests/suite/scenarios_compaction_tests.rs |   4 +
  .../tests/suite/scenarios_encrypted_hooks.rs  |   5 +
- .../scenarios_turn_input_agent_message.rs     |   4 +
- codex-rs/core/tests/suite/step_settings.rs    |   4 +
- .../tests/suite/subagent_notifications.rs     |   7 +
- .../core/tests/suite/subagent_service_tier.rs |   4 +
+ .../tests/suite/subagent_notifications.rs     |   2 +
  codex-rs/features/src/lib.rs                  |   8 +
- 26 files changed, 921 insertions(+), 37 deletions(-)
+ 17 files changed, 882 insertions(+), 37 deletions(-)
  create mode 100644 codex-rs/core/tests/suite/background_subagent_tests.rs
 
 diff --git a/codex-rs/app-server/tests/suite/v2/agent_message_board.rs b/codex-rs/app-server/tests/suite/v2/agent_message_board.rs
@@ -413,54 +404,41 @@ index 0705e45002..82d4bcfd1d 100644
                          },
                          spawn_agent_description.map(str::to_owned),
                      ),
-diff --git a/codex-rs/core/tests/suite/abort_tasks.rs b/codex-rs/core/tests/suite/abort_tasks.rs
-index 9665eaafad..01670f19d6 100644
---- a/codex-rs/core/tests/suite/abort_tasks.rs
-+++ b/codex-rs/core/tests/suite/abort_tasks.rs
-@@ -182,6 +182,11 @@ async fn start_active_tree(
+diff --git a/codex-rs/core/tests/common/test_codex.rs b/codex-rs/core/tests/common/test_codex.rs
+index 4cd0e760cc..bac3157d99 100644
+--- a/codex-rs/core/tests/common/test_codex.rs
++++ b/codex-rs/core/tests/common/test_codex.rs
+@@ -1108,6 +1108,11 @@ pub fn configure_scenario_catalog(config: &mut Config) {
+     .with_cloud_config_binding(stack.cloud_config_binding().cloned());
+     config.model_catalog = Some(bundled_models_response().expect("bundled model catalog"));
+     config.cloud_skill_enabled = false;
++    // The scenario snapshots record the background-subagent guidance in the spawn tools.
++    config
++        .features
++        .enable(Feature::UnleashedBackgroundSubagents)
++        .expect("scenario config should allow UnleashedBackgroundSubagents override");
+ }
+ 
+ fn ensure_test_model_catalog(config: &mut Config) -> Result<()> {
+@@ -1616,6 +1621,12 @@ pub fn test_codex() -> TestCodexBuilder {
                  .features
-                 .enable(Feature::MultiAgentV2)
-                 .expect("enable multi-agent v2 for the suspension test");
-+            // These cases hand results over through the suspension record, not a woken parent.
+                 .disable(Feature::ShellSnapshot)
+                 .expect("test config should allow ShellSnapshot override");
++            // A finished child resumes its idle parent and extends the spawn guidance, which
++            // upstream's fixtures neither script nor snapshot; tests of that behavior opt in.
 +            config
 +                .features
 +                .disable(Feature::UnleashedBackgroundSubagents)
-+                .expect("retain queue-only completion delivery");
-         });
-     if let Some(gate) = finishing {
-         let mut extensions = codex_extension_api::ExtensionRegistryBuilder::new();
-diff --git a/codex-rs/core/tests/suite/agent_execution.rs b/codex-rs/core/tests/suite/agent_execution.rs
-index c1b1bd2eb6..0180233c68 100644
---- a/codex-rs/core/tests/suite/agent_execution.rs
-+++ b/codex-rs/core/tests/suite/agent_execution.rs
-@@ -248,6 +248,10 @@ async fn child_turn_start_preserves_root_attribution() -> Result<()> {
-             };
-             config.features.enable(Feature::Collab).unwrap();
-             config.features.enable(Feature::MultiAgentV2).unwrap();
-+            config
-+                .features
-+                .disable(Feature::UnleashedBackgroundSubagents)
-+                .unwrap();
-         })
-         .build_with_auto_env(&server)
-         .await?;
-@@ -393,6 +397,10 @@ async fn v2_residency_reload_preserves_inherited_environment_and_tools(
-         .with_model("gpt-5.6-sol")
-         .with_exec_server_url("none")
-         .with_config(move |config| {
-+            config
-+                .features
-+                .disable(Feature::UnleashedBackgroundSubagents)
-+                .expect("residency fixture uses explicit parent turns");
-             for feature in [
-                 Feature::Collab,
-                 Feature::MultiAgentV2,
++                .expect("test config should allow UnleashedBackgroundSubagents override");
+         })],
+         auth: TestAuth::Cached(CodexAuth::from_api_key("dummy")),
+         analytics_events_client: None,
 diff --git a/codex-rs/core/tests/suite/background_subagent_tests.rs b/codex-rs/core/tests/suite/background_subagent_tests.rs
 new file mode 100644
-index 0000000000..9cdc27d87c
+index 0000000000..929a5aa327
 --- /dev/null
 +++ b/codex-rs/core/tests/suite/background_subagent_tests.rs
-@@ -0,0 +1,702 @@
+@@ -0,0 +1,710 @@
 +use super::*;
 +use codex_protocol::protocol::MultiAgentVersion;
 +use pretty_assertions::assert_eq;
@@ -491,6 +469,10 @@ index 0000000000..9cdc27d87c
 +                .features
 +                .enable(Feature::MultiAgentV2)
 +                .expect("enable MultiAgentV2");
++            config
++                .features
++                .enable(Feature::UnleashedBackgroundSubagents)
++                .expect("enable UnleashedBackgroundSubagents");
 +            config.model_provider.supports_websockets = false;
 +            config.model_provider.request_max_retries = Some(0);
 +            config.model_provider.stream_max_retries = Some(0);
@@ -670,11 +652,11 @@ index 0000000000..9cdc27d87c
 +                    .disable(Feature::MultiAgentV2)
 +                    .expect("disable MultiAgentV2");
 +            }
-+            if matches!(scenario, BackgroundScenario::AutoResumeDisabled) {
++            if !matches!(scenario, BackgroundScenario::AutoResumeDisabled) {
 +                config
 +                    .features
-+                    .disable(Feature::UnleashedBackgroundSubagents)
-+                    .expect("disable UnleashedBackgroundSubagents");
++                    .enable(Feature::UnleashedBackgroundSubagents)
++                    .expect("enable UnleashedBackgroundSubagents");
 +            }
 +            config.multi_agent_v2.tool_namespace = None;
 +        })
@@ -826,11 +808,11 @@ index 0000000000..9cdc27d87c
 +                .features
 +                .enable(Feature::MultiAgentV2)
 +                .expect("enable MultiAgentV2");
-+            if matches!(parent_state, BackgroundScenario::AutoResumeDisabled) {
++            if !matches!(parent_state, BackgroundScenario::AutoResumeDisabled) {
 +                config
 +                    .features
-+                    .disable(Feature::UnleashedBackgroundSubagents)
-+                    .expect("disable UnleashedBackgroundSubagents");
++                    .enable(Feature::UnleashedBackgroundSubagents)
++                    .expect("enable UnleashedBackgroundSubagents");
 +            }
 +            config.model_provider.supports_websockets = false;
 +            config.model_provider.request_max_retries = Some(0);
@@ -1005,6 +987,10 @@ index 0000000000..9cdc27d87c
 +                .features
 +                .enable(Feature::MultiAgentV2)
 +                .expect("enable MultiAgentV2");
++            config
++                .features
++                .enable(Feature::UnleashedBackgroundSubagents)
++                .expect("enable UnleashedBackgroundSubagents");
 +            config.model_provider.supports_websockets = false;
 +            config.model_provider.request_max_retries = Some(0);
 +            config.model_provider.stream_max_retries = Some(0);
@@ -1163,96 +1149,6 @@ index 0000000000..9cdc27d87c
 +    .await?;
 +    Ok(())
 +}
-diff --git a/codex-rs/core/tests/suite/cyber_access_program.rs b/codex-rs/core/tests/suite/cyber_access_program.rs
-index 4a76ba811d..b82fd5feb5 100644
---- a/codex-rs/core/tests/suite/cyber_access_program.rs
-+++ b/codex-rs/core/tests/suite/cyber_access_program.rs
-@@ -451,6 +451,10 @@ async fn cyber_access_program_is_inherited_by_child_turns() -> Result<()> {
-             .with_auth(CodexAuth::create_dummy_chatgpt_auth_for_testing())
-             .with_model(if is_v2 { "gpt-5.6-sol" } else { "gpt-5.1" })
-             .with_config(move |config| {
-+                config
-+                    .features
-+                    .disable(Feature::UnleashedBackgroundSubagents)
-+                    .expect("access-program fixture uses explicit user turns");
-                 config
-                     .features
-                     .enable(Feature::Collab)
-@@ -687,6 +691,12 @@ async fn saved_daybreak_rejection_records_child_input(
-             model.use_responses_lite = false;
-         })
-         .with_config(|config| {
-+            // A parent turn started by the child's completion would add a request after the
-+            // rejection point that this test counts.
-+            config
-+                .features
-+                .disable(Feature::UnleashedBackgroundSubagents)
-+                .expect("rejection fixture uses explicit user turns");
-             for feature in [
-                 Feature::Collab,
-                 Feature::MultiAgentV2,
-diff --git a/codex-rs/core/tests/suite/guardian_root_handoff.rs b/codex-rs/core/tests/suite/guardian_root_handoff.rs
-index af8c9440a7..8fee9e2a36 100644
---- a/codex-rs/core/tests/suite/guardian_root_handoff.rs
-+++ b/codex-rs/core/tests/suite/guardian_root_handoff.rs
-@@ -63,6 +63,11 @@ pub(crate) async fn handoff_scenario(native_history: bool) -> Result<Vec<Respons
-         })
-         .with_extensions(Arc::new(extensions.build()))
-         .with_config(move |config| {
-+            // Root-context handoff uses explicit turns rather than completion callbacks.
-+            config
-+                .features
-+                .disable(Feature::UnleashedBackgroundSubagents)
-+                .expect("disable automatic child completion");
-             for feature in [
-                 Feature::Collab,
-                 Feature::MultiAgentV2,
-diff --git a/codex-rs/core/tests/suite/guardian_subagent_authorization.rs b/codex-rs/core/tests/suite/guardian_subagent_authorization.rs
-index 19f5ffb808..723c83039c 100644
---- a/codex-rs/core/tests/suite/guardian_subagent_authorization.rs
-+++ b/codex-rs/core/tests/suite/guardian_subagent_authorization.rs
-@@ -738,6 +738,10 @@ async fn run_guardian_subagent_review(
-                 .expect("write messaging rewrite hook");
-         })
-         .with_config(move |config| {
-+            config
-+                .features
-+                .disable(Feature::UnleashedBackgroundSubagents)
-+                .expect("authorization fixture injects explicit parent history");
-             if block_post_hook {
-                 config.model_provider.name = "Local compaction test provider".to_owned();
-                 config
-diff --git a/codex-rs/core/tests/suite/guardian_subagent_notification_tests.rs b/codex-rs/core/tests/suite/guardian_subagent_notification_tests.rs
-index 38d93a128e..e46d3be064 100644
---- a/codex-rs/core/tests/suite/guardian_subagent_notification_tests.rs
-+++ b/codex-rs/core/tests/suite/guardian_subagent_notification_tests.rs
-@@ -89,6 +89,11 @@ async fn guardian_circuit_breaker_notifies_parent(action: CircuitBreakAction) ->
-                     .enable(feature)
-                     .expect("enable test feature");
-             }
-+            // The parent receives the notification only through its explicit prompt below.
-+            config
-+                .features
-+                .disable(Feature::UnleashedBackgroundSubagents)
-+                .expect("retain queue-only completion delivery");
-             config.permissions.approval_policy = Constrained::allow_any(AskForApproval::OnRequest);
-             config.approvals_reviewer = ApprovalsReviewer::AutoReview;
-             config.guardian_circuit_break_action = action;
-diff --git a/codex-rs/core/tests/suite/multi_agent_resume.rs b/codex-rs/core/tests/suite/multi_agent_resume.rs
-index 4e074544db..c9b090457b 100644
---- a/codex-rs/core/tests/suite/multi_agent_resume.rs
-+++ b/codex-rs/core/tests/suite/multi_agent_resume.rs
-@@ -146,6 +146,10 @@ fn configure_multi_agent_v2_with_role(
-     config: &mut codex_core::config::Config,
-     model_provider_base_url: &str,
- ) {
-+    config
-+        .features
-+        .disable(Feature::UnleashedBackgroundSubagents)
-+        .expect("resume fixture uses explicit parent turns");
-     config
-         .features
-         .enable(Feature::Collab)
 diff --git a/codex-rs/core/tests/suite/scenarios.rs b/codex-rs/core/tests/suite/scenarios.rs
 index 82c5a16fff..af587c10dd 100644
 --- a/codex-rs/core/tests/suite/scenarios.rs
@@ -1340,38 +1236,8 @@ index 5d4fbee029..99ed3c6187 100644
          let mut servers = config.mcp_servers.get().clone();
          servers.insert(
              "memory".to_string(),
-diff --git a/codex-rs/core/tests/suite/scenarios_turn_input_agent_message.rs b/codex-rs/core/tests/suite/scenarios_turn_input_agent_message.rs
-index f52ed44a43..d56c903106 100644
---- a/codex-rs/core/tests/suite/scenarios_turn_input_agent_message.rs
-+++ b/codex-rs/core/tests/suite/scenarios_turn_input_agent_message.rs
-@@ -106,6 +106,10 @@ async fn agent_followup_preserves_native_boundaries(
-                 .features
-                 .disable(Feature::WakeOnAgentMessages)
-                 .expect("disable queue-only message wakeups");
-+            config
-+                .features
-+                .disable(Feature::UnleashedBackgroundSubagents)
-+                .expect("disable parent turns started by child completion");
-             config
-                 .features
-                 .disable(Feature::DeferMailboxPreemption)
-diff --git a/codex-rs/core/tests/suite/step_settings.rs b/codex-rs/core/tests/suite/step_settings.rs
-index 95e941aa46..3101a0802a 100644
---- a/codex-rs/core/tests/suite/step_settings.rs
-+++ b/codex-rs/core/tests/suite/step_settings.rs
-@@ -2347,6 +2347,10 @@ async fn tool_messages_follow_mid_turn_model_changes() -> Result<()> {
-     .await;
-     let test = step_settings_test()
-         .with_config(move |config| {
-+            config
-+                .features
-+                .disable(Feature::UnleashedBackgroundSubagents)
-+                .expect("tool-message fixture compares configured model descriptions");
-             config
-                 .features
-                 .enable(Feature::MultiAgentV2)
 diff --git a/codex-rs/core/tests/suite/subagent_notifications.rs b/codex-rs/core/tests/suite/subagent_notifications.rs
-index 3ec8736dca..eac016e329 100644
+index 3ec8736dca..a2b73f2d33 100644
 --- a/codex-rs/core/tests/suite/subagent_notifications.rs
 +++ b/codex-rs/core/tests/suite/subagent_notifications.rs
 @@ -103,6 +103,8 @@ use super::direct_tool_metadata::tool_call_metadata;
@@ -1383,33 +1249,6 @@ index 3ec8736dca..eac016e329 100644
  #[path = "guardian_subagent_notification_tests.rs"]
  mod guardian_subagent_notification_tests;
  
-@@ -3104,6 +3106,11 @@ async fn multi_agent_v2_peer_followup_completion_notifies_initiating_turn(
-     let mut builder = test_codex()
-         .with_model("gpt-5.6-sol")
-         .with_config(|config| {
-+            // This fixture starts each parent turn explicitly to check composer metadata.
-+            config
-+                .features
-+                .disable(Feature::UnleashedBackgroundSubagents)
-+                .expect("retain queue-only completion delivery");
-             for feature in [Feature::Collab, Feature::MultiAgentV2] {
-                 config
-                     .features
-diff --git a/codex-rs/core/tests/suite/subagent_service_tier.rs b/codex-rs/core/tests/suite/subagent_service_tier.rs
-index cefa61fc36..e20bc3e65c 100644
---- a/codex-rs/core/tests/suite/subagent_service_tier.rs
-+++ b/codex-rs/core/tests/suite/subagent_service_tier.rs
-@@ -69,6 +69,10 @@ fn assert_request_service_tier(request: &ResponseMock, expected: Option<&str>) {
- }
- 
- fn configure_priority_role(config: &mut Config) {
-+    config
-+        .features
-+        .disable(Feature::UnleashedBackgroundSubagents)
-+        .expect("service-tier fixture counts explicit parent requests");
-     for feature in [Feature::Collab, Feature::MultiAgentV2] {
-         config
-             .features
 diff --git a/codex-rs/features/src/lib.rs b/codex-rs/features/src/lib.rs
 index 0d17426f82..22e58226e7 100644
 --- a/codex-rs/features/src/lib.rs

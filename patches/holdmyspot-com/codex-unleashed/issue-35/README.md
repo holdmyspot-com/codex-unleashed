@@ -39,7 +39,7 @@ None. This series adds no `[codex_unleashed]` property.
 ## Patch order
 
 1. `0001-preserve-interrupted-mailbox-work.patch` returns mail that an automatic parent turn had taken to the session queue when that turn is interrupted or replaced before its task registers, and keeps background results from waking an interrupted parent again.
-2. `0002-resume-parent-on-subagent-completion.patch` adds the feature flag. A child's completion or failure then starts a turn on an idle parent, and the spawn guidance tells the model it may finish its turn while delegated work runs. Fixtures that drive parent turns explicitly disable the feature, except the Guardian goal fixture, whose mock follows the user's message and answers wake turns.
+2. `0002-resume-parent-on-subagent-completion.patch` adds the feature flag. A child's completion or failure then starts a turn on an idle parent, and the spawn guidance tells the model it may finish its turn while delegated work runs. Upstream's core test builder `test_codex()` disables the feature, next to the `Apps` and `ShellSnapshot` defaults it already turns off, because upstream's fixtures script one request per turn and have no parent resume. Production keeps the feature on. The scenario catalog and the background-subagent tests enable it, since their snapshots and flows include the wake. Fixtures outside that builder that drive parent turns explicitly disable the feature, except the Guardian goal fixture, whose mock follows the user's message and answers wake turns.
 3. `0003-defer-goal-continuation-to-live-children.patch` keeps automatic goal continuation from starting a parent turn while a direct V2 child is running.
 
 ## Reproduction
