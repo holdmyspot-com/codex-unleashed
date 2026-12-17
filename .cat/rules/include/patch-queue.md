@@ -202,3 +202,17 @@ offers it), do not count their absence as a failure, and do not add macOS-only p
 the rule that Linux, Windows and macOS must all be proven: a release or merge needs Linux and Windows only while this
 rule stands. Revisit it in January 2027: check the discussion, then either re-enable macOS builds and remove this
 section, or record why it stays.
+
+## Scope a patch's behavior to the situation that needs it
+
+A feature flag is not scoping. A patch that is gated by a flag that is on by default still changes what every
+existing component sees, so each upstream test and caller that assumed the old behavior has to be edited to turn the
+flag off. Scope the behavior to the situation that needs it, so that components outside that situation never reach
+it: key it on something the new use case sets explicitly (a spawn mode, a request field, a caller identity), not on
+a global flag that every flow shares.
+
+Before writing a patch, list the existing tests and callers that exercise the code it changes. If the patch needs
+edits to more than a few of them only to keep their old behavior, stop and look for a narrower trigger. When no
+narrower trigger exists and the contract change is unavoidable, say why in the patch's README and keep the edits to
+upstream tests minimal. Review an existing patch the same way when a rebase or a failure shows that it forces edits
+across upstream tests.
