@@ -172,3 +172,16 @@ test('a draft started before the selection was recorded counts as an all-target 
   assert.equal(await findCompletedDraft({ ...rerun, releaseTargets: 'all' }, targets, api), tag);
   assert.equal(await findCompletedDraft({ ...rerun, releaseTargets: 'linux-windows' }, windowsAndLinux, api), null);
 });
+
+test('the completion job runs when its skipped macOS ancestors are left out of the selection', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const workflow = await readFile(new URL('../workflows/upstream-auto-release.yml', import.meta.url), 'utf8');
+  const job = workflow.split(/\n  complete-draft:\n/)[1]?.split(/\n  [a-z-]+:\n/)[0] ?? '';
+  const condition = /\n    if: (.*(?:\n      .*)*?)\n    runs-on:/.exec(job)?.[1] ?? '';
+  // A job without a status function is skipped whenever any ancestor is skipped, and the macOS jobs are skipped
+  // by a four-target selection, so the condition must test the results it needs explicitly.
+  assert.match(condition, /!cancelled\(\)/);
+  for (const need of ['publish', 'verify-release', 'verify-install']) {
+    assert.match(condition, new RegExp(`needs\\.${need}\\.result == 'success'`));
+  }
+});

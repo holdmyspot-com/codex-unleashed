@@ -2989,7 +2989,9 @@ jobs:
   complete-draft:
     name: Record draft rehearsal completion
     needs: [detect, publish, verify-release, verify-install]
-    if: inputs.draft_rehearsal && needs.publish.outputs.action == 'release'
+    # Explicit results instead of the implicit success(): a four-target selection skips the macOS jobs, and the
+    # implicit check treats any skipped ancestor as a failure, so the completion would never be recorded.
+    if: ${{ !cancelled() && inputs.draft_rehearsal && needs.publish.result == 'success' && needs.verify-release.result == 'success' && needs.verify-install.result == 'success' && needs.publish.outputs.action == 'release' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
