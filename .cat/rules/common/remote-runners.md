@@ -30,3 +30,28 @@ session, so read the failing command's own logs there before the run ends. Keep 
 serve a decision.
 
 Reuse the built test archive and dispatch the variants of one question together. When a question needs several runs of an unchanged tree (an observed run and a control run, or a repeat to see whether a failure recurs), build the test archive once and pass its run id as `archive_run_id` to every later run, so each takes about 25 minutes instead of 45 to 110, and dispatch all the variants in one step. Put a debug key in at most one of them; the others are the control. A holding debug joiner runs one script that creates the readiness file, starts the sampler and stays running until the tests end, because a second script after the first lets the runner's shell log the session out as idle.
+
+Check a dispatch before you send it, and check the world before you blame the code. A run that fails for a wrong input
+costs as much as one that tests something. Before every dispatch of a workflow:
+- build the patch list from `patches/README.md`, never by hand;
+- check each `package` name against `cargo metadata`, and confirm the selected tests do not need a binary from a
+  package you left out (a test that looks up `codex` needs `codex-cli`);
+- pass a debug key only with a joiner started for it, and never to a live or scheduled release;
+- use a fresh dispatch, not a rerun of failed jobs, when the earlier attempt did not produce the restart inputs the
+  rerun reads;
+- reuse the archive (`archive_run_id`) whenever the tree is unchanged.
+Put the checks in one script (`dispatch.sh` under the temp directory) and dispatch through it, so each dispatch gets
+them. When a run fails before any test ran, look for another workflow or job that ran in the same minutes before you
+read logs: a failure to reach github.com or another host (a `curl` or `git` connect error) is an outage, not a finding.
+Wait a few minutes and dispatch again, once.
+
+Prove on this machine whatever it can run, and send only the rest to CI. A Linux failure that reproduces here is faster
+to diagnose here, with the real binary and the debugger, than through any CI loop. Use CI for what only CI can show:
+Windows, the runner image, the full release workflows.
+
+Ask one run several questions. When two variants share a build (a red variant and a green variant of the same test),
+dispatch them as one run with several selections, or as dispatches that share an archive, so the build runs once.
+
+Keep the evidence of a failure that you cannot reproduce. When a step fails and its cause is not in the job log,
+make the workflow upload the build logs as an artifact on failure (after a probe run proves the change), so the next
+failure leaves its cause behind and does not need a debug connection.
