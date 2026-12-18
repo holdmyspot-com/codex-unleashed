@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Thu, 17 Dec 2026 21:59:26 -0500
+Subject: [PATCH] Run the interactive worktree owner test alone on Windows
+
+---
+ codex-rs/.config/nextest.toml | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
+index 59a1a4e88f..38f2ca8a60 100644
+--- a/codex-rs/.config/nextest.toml
++++ b/codex-rs/.config/nextest.toml
+@@ -22,6 +22,14 @@ filter = 'package(codex-cli) & binary(=app_server_daemon_package)'
+ slow-timeout = { period = "1m", terminate-after = 2 }
+ threads-required = "num-test-threads"
+ 
++[[profile.default.overrides]]
++# The test drives the interactive terminal through a pseudo-console: 25 seconds alone on a Windows x64 runner, 56 to
++# 60 seconds beside the other tests of a shard, where its 10-second rename step and the 60-second ceiling both fail.
++# It must not compete with other tests on the same runner.
++platform = 'cfg(windows)'
++filter = 'package(codex-cli) & binary(=worktree) & test(=interactive_worktree_start_and_fork_bind_owner_before_turn)'
++threads-required = "num-test-threads"
++
+ [profile.default.junit]
+ path = "junit.xml"
+ 
+-- 
+2.43.0
+
