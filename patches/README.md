@@ -163,6 +163,7 @@ The release applies these patches in this order:
 149. [flaky-tests/multi-agent-followup-repeat.patch](holdmyspot-com/codex-unleashed/flaky-tests/multi-agent-followup-repeat.patch)
 150. [mxc-temp-redirect/ignore-mxc-tmpdir-case.patch](holdmyspot-com/codex-unleashed/mxc-temp-redirect/ignore-mxc-tmpdir-case.patch)
 151. [release-test-fixtures/windows-worktree-owner-scheduling.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/windows-worktree-owner-scheduling.patch)
+152. [flaky-tests/scenario-request-order.patch](holdmyspot-com/codex-unleashed/flaky-tests/scenario-request-order.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 

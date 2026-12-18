@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Fri, 18 Dec 2026 02:28:10 -0500
+Subject: [PATCH] Make the child-completion scenario independent of the order
+ its requests arrive in
+
+The mock that answers the parent's request after the spawn records every request it is asked about before its matcher runs. When the child's first request arrives before the parent's second, that mock records both and single_request panics with 'expected 1 request, got 2'. Pick the parent's request from what the mock recorded.
+---
+ codex-rs/core/tests/suite/scenarios.rs | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/core/tests/suite/scenarios.rs b/codex-rs/core/tests/suite/scenarios.rs
+index af587c10dd..5b8ed2c7f4 100644
+--- a/codex-rs/core/tests/suite/scenarios.rs
++++ b/codex-rs/core/tests/suite/scenarios.rs
+@@ -2099,8 +2099,15 @@ async fn child_completion_wakes_parent_after_final_answer() -> Result<()> {
+     })
+     .await;
+     ThreadIdle::wait(&test.codex).await;
++    // The mock records every request it is asked about before its matcher runs, so the
++    // child's first request is recorded here whenever it arrives before the parent's.
++    let parent_finished_request = parent_finished
++        .requests()
++        .into_iter()
++        .find(|request| request.header("thread-id").as_deref() == Some(parent_id.as_str()))
++        .expect("the parent's request after the spawn");
+     assert_ne!(
+-        parent_finished.single_request().body_json()["client_metadata"]["turn_id"],
++        parent_finished_request.body_json()["client_metadata"]["turn_id"],
+         wake.single_request().body_json()["client_metadata"]["turn_id"],
+     );
+ 
+-- 
+2.43.0
+
