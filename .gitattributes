@@ -9,3 +9,6 @@
 *.py text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
+
+# The apt fallback tests compare deb822 fixtures byte for byte with LF line endings; a CRLF checkout fails them.
+/tooling/cli/src/test/resources/com/holdmyspot/codexunleashed/tooling/test/apt-fallback/** text eol=lf
