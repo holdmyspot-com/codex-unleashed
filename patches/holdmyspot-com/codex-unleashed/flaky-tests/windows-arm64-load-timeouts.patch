@@ -8,12 +8,15 @@ environment, and the shells run with the thread's login-shell setting, which
 makes PowerShell load the user profile. The hooks need no profile, so turn
 the setting off for these environments and let PowerShell start with
 -NoProfile, as remote_env_spawn_tests does.
+
+The test now proves it: the Windows hook also records its own command line,
+and the test asserts that line contains -NoProfile.
 ---
- codex-rs/ext/multi-env-copy-file/tests/suite/transfers.rs | 2 ++
- 1 file changed, 2 insertions(+)
+ .../ext/multi-env-copy-file/tests/suite/transfers.rs     | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
 
 diff --git a/codex-rs/ext/multi-env-copy-file/tests/suite/transfers.rs b/codex-rs/ext/multi-env-copy-file/tests/suite/transfers.rs
-index 519b27f4e1..dc50b780d8 100644
+index 519b27f4e1..45fa51147b 100644
 --- a/codex-rs/ext/multi-env-copy-file/tests/suite/transfers.rs
 +++ b/codex-rs/ext/multi-env-copy-file/tests/suite/transfers.rs
 @@ -347,6 +347,8 @@ async fn copy_hooks_follow_source_and_target(swap_endpoints: bool) -> Result<()>
@@ -25,6 +28,23 @@ index 519b27f4e1..dc50b780d8 100644
          config.permission_profile =
              PermissionProfileSnapshot::legacy(PermissionProfile::workspace_write_with(
                  &[],
--- 
-2.43.0
-
+@@ -361,7 +363,7 @@ async fn copy_hooks_follow_source_and_target(swap_endpoints: bool) -> Result<()>
+             let command = if cfg!(windows) {
+                 // The hook receives its event on the PowerShell pipeline.
+                 format!(
+-                    "Out-Null; Add-Content -Path {marker} -Value run -ErrorAction Stop; Write-Output '{output}'"
++                    "Out-Null; Add-Content -Path {marker}.cmdline -Value ([Environment]::CommandLine) -ErrorAction Stop; Add-Content -Path {marker} -Value run -ErrorAction Stop; Write-Output '{output}'"
+                 )
+             } else {
+                 format!("echo run >> {marker}; printf '%s' '{output}'")
+@@ -432,5 +434,10 @@ async fn copy_hooks_follow_source_and_target(swap_endpoints: bool) -> Result<()>
+             }
+         }
+     }
++    if cfg!(windows) {
++        // The hooks need no user profile: PowerShell must start with `-NoProfile`.
++        let command_line = fs::read_to_string(root.path().join("a").join("pre.cmdline"))?;
++        assert!(command_line.contains("-NoProfile"), "{command_line}");
++    }
+     Ok(())
+ }
