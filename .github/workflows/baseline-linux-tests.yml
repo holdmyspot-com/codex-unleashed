@@ -252,12 +252,17 @@ jobs:
       - name: Read upstream's pinned Rust toolchain
         id: upstream-rust
         shell: bash
-        run: printf 'channel=%s\n' "$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' codex-rs/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+        # The components are upstream's too. A test that runs `cargo metadata` makes rustup install any pinned component that is
+        # missing, and two such installs at once conflict, roll back and change the output the test compares.
+        run: |
+          printf 'channel=%s\n' "$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' codex-rs/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+          printf 'components=%s\n' "$(sed -n 's/^components = \[\(.*\)\].*/\1/p' codex-rs/rust-toolchain.toml | tr -d '"')" >> "$GITHUB_OUTPUT"
 
       - name: Set up upstream's Rust toolchain
         uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master
         with:
           toolchain: ${{ steps.upstream-rust.outputs.channel }}
+          components: ${{ steps.upstream-rust.outputs.components }}
           targets: x86_64-unknown-linux-gnu
 
       - name: Install upstream's nextest version
@@ -754,12 +759,17 @@ jobs:
       - name: Read upstream's pinned Rust toolchain
         id: upstream-rust
         shell: bash
-        run: printf 'channel=%s\n' "$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' codex-rs/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+        # The components are upstream's too. A test that runs `cargo metadata` makes rustup install any pinned component that is
+        # missing, and two such installs at once conflict, roll back and change the output the test compares.
+        run: |
+          printf 'channel=%s\n' "$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' codex-rs/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+          printf 'components=%s\n' "$(sed -n 's/^components = \[\(.*\)\].*/\1/p' codex-rs/rust-toolchain.toml | tr -d '"')" >> "$GITHUB_OUTPUT"
 
       - name: Set up upstream's Rust toolchain
         uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master
         with:
           toolchain: ${{ steps.upstream-rust.outputs.channel }}
+          components: ${{ steps.upstream-rust.outputs.components }}
           targets: x86_64-unknown-linux-gnu
 
       - name: Install upstream's nextest version
