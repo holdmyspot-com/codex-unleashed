@@ -28,3 +28,5 @@ session. When a step fails, a build stalls, or output shows an error, open the w
 there, and begin the fix. Do not wait for the remaining jobs. A failed job's worker stays available through the
 session, so read the failing command's own logs there before the run ends. Keep the other jobs running when they still
 serve a decision.
+
+Reuse the built test archive and dispatch the variants of one question together. When a question needs several runs of an unchanged tree (an observed run and a control run, or a repeat to see whether a failure recurs), build the test archive once and pass its run id as `archive_run_id` to every later run, so each takes about 25 minutes instead of 45 to 110, and dispatch all the variants in one step. Put a debug key in at most one of them; the others are the control. A holding debug joiner runs one script that creates the readiness file, starts the sampler and stays running until the tests end, because a second script after the first lets the runner's shell log the session out as idle.
