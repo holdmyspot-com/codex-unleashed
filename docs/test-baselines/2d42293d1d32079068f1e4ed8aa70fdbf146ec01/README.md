@@ -57,10 +57,18 @@
     error text of the 31, which is not a proven cause for each group:
     - 6 tests that start a stdio MCP server fail with "executor stdio server requires an explicit cwd" (the `incremental_tools`
       and `exec_tools` scenarios and `prediction_fork_keeps_inherited_tools`).
-    - 2 `exec_policy` tests report "No usable execution environment is available".
+    - 2 `exec_policy` tests report "No usable execution environment is available". Proven cause (local Docker reproduction of the
+      remote lane, 2026-12-19, same message and assertion lines): the tests build with `build_with_auto_env`, which in the remote lane
+      selects only the remote environment, and then submit each turn with `local_requests(cwd)`. A remote-only session has no local
+      environment, so `primary()` finds none and the tool call is refused. It is upstream's test setup, the same kind of cause as the
+      user-shell test below.
     - 5 tests that start an HTTP MCP server or proxy (`rmcp_client`, `mcp_startup_refresh_http_proxy`, `responses_system_proxy`)
       fail the handshake with the test's mock server. The container has its own network and upstream's script gives it no
-      route to the test process's `127.0.0.1`. This is the likely cause and was not tried with a host-network container.
+      route to the test process's `127.0.0.1`. Supported by a local run (2026-12-19): with the test process in a container that shares
+      the exec-server container's network, so both see one `127.0.0.1`, `local_mcp_startup_and_refresh_use_configured_http_client`,
+      `regular_responses_turn_honors_respect_system_proxy` and the three `rmcp_client` HTTP tests passed. They fail in the lane only
+      where the container cannot reach the host. `skill_mcp_dependency_oauth_uses_configured_http_client` still failed with a
+      different assertion (`mcp_startup_refresh_http_proxy.rs:270` and `:424`), so it has another cause that is not found yet.
     - `apply_patch_turn_diff_tracks_local_and_remote_environment_paths` conflicts with the shared `/tmp`, as described above.
     - `critical_path_runtime::standalone_user_shell_omits_uncaptured_path` has a proven cause (observed run 50442286606 and upstream's
       code). The remote lane builds the test with only the remote environment, and upstream's user shell (`tasks/user_shell.rs`) runs
