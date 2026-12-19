@@ -107,6 +107,23 @@
       (`bwrap: No permissions to create new namespace`; without `bwrap` installed it aborts with SIGABRT); with a privileged test container it
       moves to the remote environment ("failed to load AGENTS.md instructions for environment `remote`: Permission denied"), where the
       test's own profile denies the project roots. Which of these happens on the runner was not observed.
+    - Loopback topology (shown by running each test twice in the local Docker harness, once with the test process sharing the exec-server
+      container's network namespace and once on the Docker bridge reaching the exec-server by its container IP, as on the runner):
+      `compact::foreground_compaction_only_installs_and_bills_after_its_post_hook`, both
+      `hooks_plugin_policy_refresh::native_stop_hook_uses_plugin_policy_refreshed_during_turn` cases,
+      `scenarios::async_compaction_reuses_pending_work::test_case_1_auto_uses_pending_result`,
+      `mcp_startup_refresh_http_proxy::local_mcp_startup_and_refresh_use_configured_http_client` and
+      `responses_system_proxy::regular_responses_turn_honors_respect_system_proxy` pass with the shared namespace and fail on the bridge
+      (the hook tests: wiremock matched 0 or 2 of the 3 expected requests). These tests start a wiremock server in the test process and give
+      the MCP client (or proxy) its `127.0.0.1:<port>` URL; with the remote environment selected, the connection is made from the exec-server
+      container, whose `127.0.0.1` is not the host that runs the mock (`compact.rs:1808-1810` sets `url` to the hook server and
+      `environment_id` to `remote_aware_environment_id()`). This replaces the earlier NO_PROXY/CIDR guess for the two tests that were
+      grouped with it.
+    - Still open: `rmcp_client::streamable_http_tool_call_round_trip::test_case_1_plain`, `streamable_http_with_oauth_round_trip`,
+      `streamable_http_configured_auth_precedes_chatgpt_auth` fail with "MCP server ... failed to start: handshaking with MCP server failed:
+      Send message error Transport" in both topologies (their `headers_helper` siblings pass), and
+      `mcp_startup_refresh_http_proxy::skill_mcp_dependency_oauth_uses_configured_http_client` fails at `mcp_startup_refresh_http_proxy.rs:270`
+      and `:424` in both. Their cause is not found.
     - `apply_patch_turn_diff_tracks_local_and_remote_environment_paths` conflicts with the shared `/tmp`, as described above.
     - `critical_path_runtime::standalone_user_shell_omits_uncaptured_path` has a proven cause (observed run 50442286606 and upstream's
       code). The remote lane builds the test with only the remote environment, and upstream's user shell (`tasks/user_shell.rs`) runs
