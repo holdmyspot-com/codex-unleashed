@@ -57,6 +57,9 @@
     error text of the 31, which is not a proven cause for each group:
     - 6 tests that start a stdio MCP server fail with "executor stdio server requires an explicit cwd" (the `incremental_tools`
       and `exec_tools` scenarios and `prediction_fork_keeps_inherited_tools`).
+      Observed on the runner (run 50503897130, each test rerun by hand): the message is returned by
+      `ExecutorStdioServerLauncher::launch_server` (`rmcp-client/src/stdio_server_launcher.rs`) when the server command carries no
+      `cwd`, which is what these tests' `echo_service` configuration supplies. The local lane never reaches that launcher.
     - 2 `exec_policy` tests report "No usable execution environment is available". Proven cause (local Docker reproduction of the
       remote lane, 2026-12-19, same message and assertion lines): the tests build with `build_with_auto_env`, which in the remote lane
       selects only the remote environment, and then submit each turn with `local_requests(cwd)`. A remote-only session has no local
@@ -67,8 +70,13 @@
       route to the test process's `127.0.0.1`. Supported by a local run (2026-12-19): with the test process in a container that shares
       the exec-server container's network, so both see one `127.0.0.1`, `local_mcp_startup_and_refresh_use_configured_http_client`,
       `regular_responses_turn_honors_respect_system_proxy` and the three `rmcp_client` HTTP tests passed. They fail in the lane only
-      where the container cannot reach the host. `skill_mcp_dependency_oauth_uses_configured_http_client` still failed with a
-      different assertion (`mcp_startup_refresh_http_proxy.rs:270` and `:424`), so it has another cause that is not found yet.
+      where the container cannot reach the host. `skill_mcp_dependency_oauth_uses_configured_http_client` also failed locally on an assertion
+      (`mcp_startup_refresh_http_proxy.rs:270` and `:424`). On the runner, each of the two `mcp_startup_refresh_http_proxy` tests and
+      `regular_responses_turn_honors_respect_system_proxy` fails before reaching its assertion: the exec-server websocket to the
+      container (`ws://172.17.0.2:31987`) is sent to the test's own mock proxy ("Proxy connection failed: HTTP CONNECT response missing
+      status line"), although the test's `NO_PROXY` (`DEFAULT_NO_PROXY_VALUE`) lists `172.16.0.0/12`. The websocket dialer uses
+      tokio-tungstenite's default proxy resolution; that it does not apply the CIDR entry is the likely reason and was not checked.
+      The tests set a proxy environment in a subprocess, which a remote lane's container-IP exec-server URL does not survive.
     - `apply_patch_turn_diff_tracks_local_and_remote_environment_paths` conflicts with the shared `/tmp`, as described above.
     - `critical_path_runtime::standalone_user_shell_omits_uncaptured_path` has a proven cause (observed run 50442286606 and upstream's
       code). The remote lane builds the test with only the remote environment, and upstream's user shell (`tasks/user_shell.rs`) runs
