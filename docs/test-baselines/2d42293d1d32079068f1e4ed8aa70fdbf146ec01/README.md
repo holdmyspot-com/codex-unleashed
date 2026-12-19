@@ -97,6 +97,16 @@
       with only the remote environment selected. Same cause as `escalated_owner_network_terminal_requires_stdin_approval`: the remote
       environment reports `bash`, the requested `/bin/sh` is a different shell type, and `preparation.rs` rejects the call before any network
       approval is requested. Read from code plus the reproduced call chain; the tool output itself was not printed.
+    - `apply_patch_intercepted_exec_command_routes_to_selected_remote_environment` ends with "No such file or directory" when it reads the patched
+      file back from the remote. Its tool call is built with `"shell": "/bin/sh"` and `environment_id` remote (`remote_env.rs:4682`), so it has
+      the same shell-type cause: the remote reports `bash`, the call is rejected, `apply_patch` never runs. Printing the turn's completion shows
+      it ends with no error, as a rejected tool call does; the tool output itself was not printed.
+    - `remote_exec_materializes_target_roots_before_sandbox_selection` (wiremock matched 0 of 2) sends no model request at all. Printing the
+      turn's events in the local Docker harness shows the turn ending with an error from loading AGENTS.md before the first request. The
+      error depends on what the test container may do: with an unprivileged test container the local environment's fs sandbox helper fails
+      (`bwrap: No permissions to create new namespace`; without `bwrap` installed it aborts with SIGABRT); with a privileged test container it
+      moves to the remote environment ("failed to load AGENTS.md instructions for environment `remote`: Permission denied"), where the
+      test's own profile denies the project roots. Which of these happens on the runner was not observed.
     - `apply_patch_turn_diff_tracks_local_and_remote_environment_paths` conflicts with the shared `/tmp`, as described above.
     - `critical_path_runtime::standalone_user_shell_omits_uncaptured_path` has a proven cause (observed run 50442286606 and upstream's
       code). The remote lane builds the test with only the remote environment, and upstream's user shell (`tasks/user_shell.rs`) runs
