@@ -119,11 +119,18 @@
       container, whose `127.0.0.1` is not the host that runs the mock (`compact.rs:1808-1810` sets `url` to the hook server and
       `environment_id` to `remote_aware_environment_id()`). This replaces the earlier NO_PROXY/CIDR guess for the two tests that were
       grouped with it.
-    - Still open: `rmcp_client::streamable_http_tool_call_round_trip::test_case_1_plain`, `streamable_http_with_oauth_round_trip`,
-      `streamable_http_configured_auth_precedes_chatgpt_auth` fail with "MCP server ... failed to start: handshaking with MCP server failed:
-      Send message error Transport" in both topologies (their `headers_helper` siblings pass), and
-      `mcp_startup_refresh_http_proxy::skill_mcp_dependency_oauth_uses_configured_http_client` fails at `mcp_startup_refresh_http_proxy.rs:270`
-      and `:424` in both. Their cause is not found.
+    - `rmcp_client::streamable_http_tool_call_round_trip::test_case_1_plain`, `streamable_http_with_oauth_round_trip` and
+      `streamable_http_configured_auth_precedes_chatgpt_auth` fail in both topologies with "MCP server ... failed to start: handshaking with
+      MCP server failed: Send message error Transport". The full error, printed locally, ends "unexpected server response: HTTP 403:
+      Forbidden: Host header is not allowed". On the remote lane `start_remote_streamable_http_test_server` starts
+      `test_streamable_http_server` in the container bound to `0.0.0.0:<port>` and hands the client the URL `http://<container ip>:<port>/mcp`.
+      The server's allowed-hosts list (`rmcp-client/src/bin/test_streamable_http_server.rs:178-185`) holds the loopback defaults plus
+      `0.0.0.0:<port>`, the bind address, so the client's `Host: <container ip>:<port>` is rejected. Only the `plain` case runs there: the
+      three `headers_helper` cases return early when `is_remote_test_environment()` (they show as passing but do not run).
+    - Still open: `mcp_startup_refresh_http_proxy::skill_mcp_dependency_oauth_uses_configured_http_client`. The test re-runs itself as a
+      subprocess; the subprocess fails at line 424 because the global MCP config has no entry with the skill's OAuth callback port
+      (`None` where `Some(McpServerOAuthConfig { callback_port: Some(..), .. })` is expected), in both topologies. Why the dependency is not
+      installed is not found.
     - `apply_patch_turn_diff_tracks_local_and_remote_environment_paths` conflicts with the shared `/tmp`, as described above.
     - `critical_path_runtime::standalone_user_shell_omits_uncaptured_path` has a proven cause (observed run 50442286606 and upstream's
       code). The remote lane builds the test with only the remote environment, and upstream's user shell (`tasks/user_shell.rs`) runs
