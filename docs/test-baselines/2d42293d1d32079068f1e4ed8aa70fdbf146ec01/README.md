@@ -91,6 +91,12 @@
       `core/tests/common/responses.rs` adds the recording matcher before the `is_guardian_request` predicate, so the mock records every request
       that reaches it before the predicate rejects it; the test mounts the Guardian mock before the turn mock, so the parent's request reaches
       it first. The test only runs when a remote environment exists, so it never runs in the local lane.
+    - `remote_guardian_network_decisions_are_scoped_to_each_request_and_environment` fails with "expected network approval request before
+      completion" from `expect_network_approval` at `network_approval.rs:2676` (call chain reproduced locally with a backtrace): the
+      remote session-approval turn. That turn's tool call is built with `network_exec_args(&session_command)`, which adds `"shell": "/bin/sh"`,
+      with only the remote environment selected. Same cause as `escalated_owner_network_terminal_requires_stdin_approval`: the remote
+      environment reports `bash`, the requested `/bin/sh` is a different shell type, and `preparation.rs` rejects the call before any network
+      approval is requested. Read from code plus the reproduced call chain; the tool output itself was not printed.
     - `apply_patch_turn_diff_tracks_local_and_remote_environment_paths` conflicts with the shared `/tmp`, as described above.
     - `critical_path_runtime::standalone_user_shell_omits_uncaptured_path` has a proven cause (observed run 50442286606 and upstream's
       code). The remote lane builds the test with only the remote environment, and upstream's user shell (`tasks/user_shell.rs`) runs
