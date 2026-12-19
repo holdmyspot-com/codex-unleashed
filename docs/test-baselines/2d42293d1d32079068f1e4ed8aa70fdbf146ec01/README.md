@@ -62,6 +62,10 @@
       fail the handshake with the test's mock server. The container has its own network and upstream's script gives it no
       route to the test process's `127.0.0.1`. This is the likely cause and was not tried with a host-network container.
     - `apply_patch_turn_diff_tracks_local_and_remote_environment_paths` conflicts with the shared `/tmp`, as described above.
+    - `critical_path_runtime::standalone_user_shell_omits_uncaptured_path` has a proven cause (observed run 50442286606 and upstream's
+      code). The remote lane builds the test with only the remote environment, and upstream's user shell (`tasks/user_shell.rs`) runs
+      only in a local environment, so it emits "shell is unavailable in this session" and never `ExecCommandBegin`. The test times
+      out after 10 s waiting for it. It is upstream's local-only design (its sibling test asserts the same message), so it stays baselined.
     - The remaining tests (`network_approval`, `unified_exec` network denial, `remote_exec_materializes_target_roots_before_sandbox_selection`,
       `deferred_executor_guardian…`, `copy_file_validates_endpoints`, `async_compaction_reuses_pending_work`) have an error text
       but no cause. They stay baselined. Upstream's own remote lane never ran, so no upstream result exists for them.
