@@ -127,10 +127,13 @@
       The server's allowed-hosts list (`rmcp-client/src/bin/test_streamable_http_server.rs:178-185`) holds the loopback defaults plus
       `0.0.0.0:<port>`, the bind address, so the client's `Host: <container ip>:<port>` is rejected. Only the `plain` case runs there: the
       three `headers_helper` cases return early when `is_remote_test_environment()` (they show as passing but do not run).
-    - Still open: `mcp_startup_refresh_http_proxy::skill_mcp_dependency_oauth_uses_configured_http_client`. The test re-runs itself as a
-      subprocess; the subprocess fails at line 424 because the global MCP config has no entry with the skill's OAuth callback port
-      (`None` where `Some(McpServerOAuthConfig { callback_port: Some(..), .. })` is expected), in both topologies. Why the dependency is not
-      installed is not found.
+    - `mcp_startup_refresh_http_proxy::skill_mcp_dependency_oauth_uses_configured_http_client` (the test re-runs itself as a subprocess;
+      the subprocess fails at line 424 with no entry for the skill's server in the global MCP config). Printing from
+      `maybe_prompt_and_install_mcp_dependencies` in the local Docker harness shows `mentioned_skills=0, feature=true`, so no install is
+      attempted. The skill files are written in `with_workspace_setup`, which `test_codex.rs:861` hands `test_env.environment().get_filesystem()`
+      (the remote file system on the remote lane), while the test builds the session with `build_with_auto_env` and selects the local
+      environment for the turn (`local_selections`); skill discovery for the turn reads the local file system, where the skill does not exist.
+      Same family as the user-shell and `exec_policy` failures: a test written for a session with a local environment, built remote-only.
     - `apply_patch_turn_diff_tracks_local_and_remote_environment_paths` conflicts with the shared `/tmp`, as described above.
     - `critical_path_runtime::standalone_user_shell_omits_uncaptured_path` has a proven cause (observed run 50442286606 and upstream's
       code). The remote lane builds the test with only the remote environment, and upstream's user shell (`tasks/user_shell.rs`) runs
