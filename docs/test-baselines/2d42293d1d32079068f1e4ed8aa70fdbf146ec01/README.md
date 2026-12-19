@@ -77,6 +77,13 @@
       status line"), although the test's `NO_PROXY` (`DEFAULT_NO_PROXY_VALUE`) lists `172.16.0.0/12`. The websocket dialer uses
       tokio-tungstenite's default proxy resolution; that it does not apply the CIDR entry is the likely reason and was not checked.
       The tests set a proxy environment in a subprocess, which a remote lane's container-IP exec-server URL does not survive.
+    - `escalated_owner_network_terminal_requires_stdin_approval` (both cases) expects a `Command` and a `WriteStdin` approval and gets none
+      (`left` is `[]`, reproduced locally in the Docker harness with the same message). Cause, read from the code: the test builds its
+      arguments with `network_exec_args`, which adds `"shell": "/bin/sh"`, and targets the remote environment. In
+      `core/src/tools/handlers/unified_exec/preparation.rs` a remote environment accepts a requested shell only if its type equals the
+      shell type the exec-server reports; `/bin/sh` is `Sh` and the container's exec-server reports `bash`, so the call returns "environment
+      `remote` only supports `bash`" before any approval is requested. The passing remote tests use `network_probe_args`, which sets no shell.
+      Read from code, not yet shown by printing the tool output.
     - `apply_patch_turn_diff_tracks_local_and_remote_environment_paths` conflicts with the shared `/tmp`, as described above.
     - `critical_path_runtime::standalone_user_shell_omits_uncaptured_path` has a proven cause (observed run 50442286606 and upstream's
       code). The remote lane builds the test with only the remote environment, and upstream's user shell (`tasks/user_shell.rs`) runs
