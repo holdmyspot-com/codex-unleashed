@@ -1,0 +1,158 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Sat, 19 Dec 2026 18:38:21 -0500
+Subject: [PATCH] Retry the native voice build once when an archive download
+ fails
+
+Bazel prints "Error downloading [<url>]" when a repository fetch cannot reach its host. The Linux voice build in dry run
+49987999003 failed on both Linux targets this way, on the musl source archive (Connect timed out), before any compile, and
+passed on rerun. The release workflow never saves a Bazel repository cache, so every build downloads again.
+
+The producer now runs the build a second time when the first attempt's logs show a download failure, keeping the first
+attempt's logs as build-attempt-1.*.log. Any other failure, and a second failure, stops the build as before. The fixture
+test covers one download failure then success, two download failures, and a non-download failure that is not retried.
+---
+ .github/scripts/codex-voice-runtime.sh      | 31 +++++++++++++++++-
+ .github/scripts/test-codex-voice-runtime.sh | 35 ++++++++++++++++++---
+ 2 files changed, 60 insertions(+), 6 deletions(-)
+
+diff --git a/.github/scripts/codex-voice-runtime.sh b/.github/scripts/codex-voice-runtime.sh
+index 1b4533bc03..0dfc467065 100755
+--- a/.github/scripts/codex-voice-runtime.sh
++++ b/.github/scripts/codex-voice-runtime.sh
+@@ -175,6 +175,35 @@ run_logged() {
+   fi
+ }
+ 
++# Runs the native voice Bazel build, once more when its first attempt failed only because an external archive download failed.
++# Bazel prints "Error downloading [<url>]" to standard output when a repository fetch cannot reach its host, for example a
++# connect timeout while fetching the musl source archive. The cause is the network, not the sources, and the repository cache
++# is never saved, so every build downloads again. Any other failure, and a second failure, stops the build as before.
++# Arguments: evidence directory, then the Bazel wrapper command and arguments.
++# Side effects: keeps the first attempt's logs as build-attempt-1.stdout.log and build-attempt-1.stderr.log.
++# Exit status: 0 when a build attempt succeeds; otherwise exits after reporting its status and log location.
++run_build_retrying_download_failure() {
++  local evidence_root="$1"
++  local stdout_log="$evidence_root/build.stdout.log"
++  local stderr_log="$evidence_root/build.stderr.log"
++  local status
++  shift
++
++  if "$@" > "$stdout_log" 2> "$stderr_log"; then
++    return 0
++  else
++    status="$?"
++  fi
++  if grep -Fq -- 'Error downloading [' "$stdout_log" "$stderr_log"; then
++    mv -- "$stdout_log" "$evidence_root/build-attempt-1.stdout.log"
++    mv -- "$stderr_log" "$evidence_root/build-attempt-1.stderr.log"
++    printf 'native voice Bazel build failed with status %s on an external archive download; retrying once, first attempt logs are build-attempt-1.*.log\n' "$status" >&2
++    run_logged 'native voice Bazel build (retry after a download failure)' "$stdout_log" "$stderr_log" "$@"
++    return 0
++  fi
++  fail "native voice Bazel build failed with status $status; see $stdout_log and $stderr_log"
++}
++
+ # Builds identical Bazel configuration arguments for build and executable-provider queries.
+ # Arguments: command, runner OS, Windows repository, SystemRoot, and host architecture.
+ configure_bazel_arguments() {
+@@ -237,7 +266,7 @@ run_native_build() {
+   (
+     trap - EXIT
+     cd -- "$upstream_root"
+-    run_logged 'native voice Bazel build' "$evidence_root/build.stdout.log" "$evidence_root/build.stderr.log" "$BAZEL_WRAPPER" "${wrapper_args[@]}" -- "${bazel_args[@]}"
++    run_build_retrying_download_failure "$evidence_root" "$BAZEL_WRAPPER" "${wrapper_args[@]}" -- "${bazel_args[@]}"
+   )
+ }
+ 
+diff --git a/.github/scripts/test-codex-voice-runtime.sh b/.github/scripts/test-codex-voice-runtime.sh
+index 3fc311436c..763f2e26f6 100755
+--- a/.github/scripts/test-codex-voice-runtime.sh
++++ b/.github/scripts/test-codex-voice-runtime.sh
+@@ -250,6 +250,15 @@ if [[ "$command" == build ]]; then
+     printf 'build did not request runtime and both direct rust_test targets\n' >&2
+     exit 98
+   fi
++  if [[ -n "${FAKE_DOWNLOAD_FAILURES:-}" ]]; then
++    attempts="$(cat "$FAKE_BUILD_ARGUMENTS.attempts" 2>/dev/null || printf 0)"
++    attempts=$((attempts + 1))
++    printf '%s\n' "$attempts" > "$FAKE_BUILD_ARGUMENTS.attempts"
++    if ((attempts <= FAKE_DOWNLOAD_FAILURES)); then
++      printf 'ERROR: java.io.IOException: Error downloading [https://musl.libc.org/releases/musl-1.2.6.tar.gz] to /cache/musl.tar.gz: Connect timed out\n'
++      exit 1
++    fi
++  fi
+   if [[ -n "${FAKE_CHANGE_COMMIT_AFTER_BUILD:-}" ]]; then : > "$FAKE_GIT_CHANGE_MARKER"; fi
+   case "${FAKE_BAZEL_REWRITES:-}" in
+     lock) printf ' M MODULE.bazel.lock\n' > fake-git-status ;;
+@@ -440,7 +449,7 @@ check_target_mapping() {
+   fi
+   make_fixture "$name"
+   root="$FIXTURE_ROOT"
+-  rm -f -- "$TEST_ROOT/git-changed" "$TEST_ROOT/build-arguments.txt" "$TEST_ROOT/query-arguments.txt" "$TEST_ROOT/query-runner-arguments.txt"
++  rm -f -- "$TEST_ROOT/git-changed" "$TEST_ROOT/build-arguments.txt.attempts" "$TEST_ROOT/build-arguments.txt" "$TEST_ROOT/query-arguments.txt" "$TEST_ROOT/query-runner-arguments.txt"
+   if [[ "$runner_os" == Windows ]]; then
+     mkdir -p "$root/windows-tools/evidence" "$root/windows-tools/pkgconf-image" "$root/windows-tools/cygwin"
+     printf '{"target": "%s", "pkgconf_version": "3.0.6"}\n' "$target" > "$root/windows-tools/evidence/tools.json"
+@@ -568,7 +577,7 @@ check_failed_case() {
+ 
+   make_fixture "$name"
+   root="$FIXTURE_ROOT"
+-  rm -f -- "$TEST_ROOT/git-changed" "$TEST_ROOT/build-arguments.txt" "$TEST_ROOT/query-arguments.txt" "$TEST_ROOT/query-runner-arguments.txt"
++  rm -f -- "$TEST_ROOT/git-changed" "$TEST_ROOT/build-arguments.txt.attempts" "$TEST_ROOT/build-arguments.txt" "$TEST_ROOT/query-arguments.txt" "$TEST_ROOT/query-runner-arguments.txt"
+   if run_producer "$root" "$target" "$runner_os" "$machine" "$EXPECTED_COMMIT" "$result" "$@"; then
+     fail "$name unexpectedly succeeded"
+   fi
+@@ -598,7 +607,7 @@ check_preflight_failure() {
+ 
+   make_fixture "$name"
+   root="$FIXTURE_ROOT"
+-  rm -f -- "$TEST_ROOT/git-changed" "$TEST_ROOT/build-arguments.txt" "$TEST_ROOT/query-arguments.txt"
++  rm -f -- "$TEST_ROOT/git-changed" "$TEST_ROOT/build-arguments.txt.attempts" "$TEST_ROOT/build-arguments.txt" "$TEST_ROOT/query-arguments.txt"
+   if run_producer "$root" "$target" "$runner_os" "$machine" "$commit" "$result" "$@"; then
+     fail "$name unexpectedly succeeded"
+   fi
+@@ -626,7 +635,7 @@ check_windows_query_line_endings() {
+ 
+   make_fixture crlf-query-output
+   root="$FIXTURE_ROOT"
+-  rm -f -- "$TEST_ROOT/git-changed" "$TEST_ROOT/build-arguments.txt" "$TEST_ROOT/query-arguments.txt" "$TEST_ROOT/query-runner-arguments.txt"
++  rm -f -- "$TEST_ROOT/git-changed" "$TEST_ROOT/build-arguments.txt.attempts" "$TEST_ROOT/build-arguments.txt" "$TEST_ROOT/query-arguments.txt" "$TEST_ROOT/query-runner-arguments.txt"
+   run_producer "$root" x86_64-unknown-linux-musl Linux x86_64 "$EXPECTED_COMMIT" "$result" FAKE_QUERY_LINE_ENDING=crlf \
+     || fail 'producer rejected CRLF executable query output'
+   assert_file "$result/completed" 'completed result for CRLF query output'
+@@ -679,6 +688,22 @@ check_query_failure_case non-executable-provider-output non-executable
+ # The producer removes partial build, stage, seal, and post-build identity results while keeping logs.
+ check_failed_case changed-source-after x86_64-unknown-linux-musl Linux x86_64 FAKE_CHANGE_COMMIT_AFTER_BUILD=1
+ check_failed_case failed-build x86_64-unknown-linux-musl Linux x86_64 FAKE_BUILD_STATUS=31
++# A build that failed only on an archive download is retried once; two download failures, or any other failure, still stop it.
++check_failed_case failed-build-download-twice x86_64-unknown-linux-musl Linux x86_64 FAKE_DOWNLOAD_FAILURES=2
++assert_equal 2 "$(cat "$TEST_ROOT/build-arguments.txt.attempts")" 'attempts when the download failed twice'
++assert_file "$TEST_ROOT/failed-build-download-twice result/evidence/build-attempt-1.stdout.log" 'first attempt log kept after a repeated download failure'
++# One download failure followed by a success completes the build and keeps the first attempt's logs.
++make_fixture download-retry-succeeds
++rm -f -- "$TEST_ROOT/git-changed" "$TEST_ROOT/build-arguments.txt.attempts" "$TEST_ROOT/build-arguments.txt" "$TEST_ROOT/query-arguments.txt" "$TEST_ROOT/query-runner-arguments.txt"
++retry_result="$TEST_ROOT/download-retry-succeeds result"
++if run_producer "$FIXTURE_ROOT" x86_64-unknown-linux-musl Linux x86_64 "$EXPECTED_COMMIT" "$retry_result" FAKE_DOWNLOAD_FAILURES=1; then :; else
++  fail 'a build that failed once on a download did not succeed on its retry'
++fi
++assert_equal 2 "$(cat "$TEST_ROOT/build-arguments.txt.attempts")" 'attempts when the download failed once'
++assert_file "$retry_result/evidence/build-attempt-1.stdout.log" 'first attempt log kept after a retried download failure'
++assert_file "$retry_result/completed" 'completion marker after a retried download failure'
++check_failed_case failed-build-not-retried x86_64-unknown-linux-musl Linux x86_64 FAKE_BUILD_STATUS=31
++if [[ -e "$TEST_ROOT/build-arguments.txt.attempts" ]]; then fail 'a non-download build failure was counted as a download attempt'; fi
+ check_failed_case failed-stage x86_64-unknown-linux-musl Linux x86_64 FAKE_STAGE_STATUS=32
+ check_failed_case failed-seal x86_64-unknown-linux-musl Linux x86_64 FAKE_SEAL_STATUS=33
+ check_failed_case changed-helper-identity x86_64-unknown-linux-musl Linux x86_64 FAKE_HELPER_COMMIT="$CHANGED_COMMIT"
+@@ -724,7 +749,7 @@ check_windows_tools_metadata_failure() {
+ 
+   make_fixture "$name"
+   root="$FIXTURE_ROOT"
+-  rm -f -- "$TEST_ROOT/git-changed" "$TEST_ROOT/build-arguments.txt"
++  rm -f -- "$TEST_ROOT/git-changed" "$TEST_ROOT/build-arguments.txt.attempts" "$TEST_ROOT/build-arguments.txt"
+   tools_root="$root/windows-tools"
+   mkdir -p "$tools_root/evidence" "$tools_root/pkgconf-image" "$tools_root/cygwin"
+   printf '{"schemaVersion": 1, "target": "%s", "cygwinArchitecture": "x86_64"}\n' "$target" > "$tools_root/voice-tools.json"
+-- 
+2.43.0
+
