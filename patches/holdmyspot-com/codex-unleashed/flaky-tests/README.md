@@ -152,3 +152,16 @@ limit, is dropped by owner decision.
 Red phase: the single test is terminated at 60.0 seconds by nextest's default limit on Windows x64 and arm64 (runs 48703249051
 and 48703252906) and on upstream's version on our build server (control run 48624196916, arm64). With the matrix the 64 cases pass within the default
 limit on Windows x64 and arm64 (run 48716551008 and 48716554439, where the test is not among the failures).
+
+## Managed checkpoint thread idle
+
+`managed-checkpoint-thread-idle.patch` makes `managed_checkpoint_requires_fresh_human_decisions` wait for the thread to
+become idle after each command turn. The test's direct Guardian review runs right after the last turn's `TurnComplete`,
+which is sent before the thread clears its active turn, so `review_recorded_call` could answer `thread has an active turn`
+instead of `Managed command policy requires human approval.`. The patch registers the `ThreadIdle` contributor and calls
+`ThreadIdle::wait` after each `TurnComplete`, the way other sequential tests that need an idle thread do.
+
+Red phase, on the remote lane with four CPU-load processes: the test printed `InvalidRequest("thread has an active turn")`
+on the second iteration of one loop and the 17th of another (live runner of run 50661084676, one test run at a time). It
+failed at iteration 2 in unpatched run 50654749321 and at iteration 4 in patched run 50654738004 (30 repeats, no retries).
+With the patch, 80 of 80 iterations passed under the same load on the same runner.

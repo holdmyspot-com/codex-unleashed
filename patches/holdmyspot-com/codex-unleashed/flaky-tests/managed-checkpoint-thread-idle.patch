@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Sun, 20 Dec 2026 14:05:55 -0500
+Subject: [PATCH] test: wait for the thread to become idle before the managed
+ checkpoint test's direct review
+
+The test's direct Guardian review runs after the last command turn's TurnComplete. TurnComplete is sent before the
+thread clears its active turn, so under load the review was refused with "thread has an active turn" and the assertion
+that expects "Managed command policy requires human approval." failed. The test now registers the ThreadIdle
+contributor and waits for each turn's idle notification, as the other sequential tests that need an idle thread do.
+---
+ .../tests/suite/scenarios_managed_human_approval_tests.rs | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/core/tests/suite/scenarios_managed_human_approval_tests.rs b/codex-rs/core/tests/suite/scenarios_managed_human_approval_tests.rs
+index 57f1be3c16..a939fd736a 100644
+--- a/codex-rs/core/tests/suite/scenarios_managed_human_approval_tests.rs
++++ b/codex-rs/core/tests/suite/scenarios_managed_human_approval_tests.rs
+@@ -11,12 +11,14 @@ use super::*;
+ use anyhow::Context;
+ use codex_config::test_support::CloudConfigBundleFixture;
+ use codex_core::config::Constrained;
++use codex_extension_api::ExtensionRegistryBuilder;
+ use codex_protocol::config_types::ApprovalsReviewer;
+ use codex_protocol::models::PermissionProfile;
+ use codex_protocol::protocol::AskForApproval;
+ use codex_protocol::protocol::ReviewDecision;
+ #[cfg(not(target_os = "windows"))]
+ use core_test_support::hooks::trust_discovered_hooks;
++use core_test_support::ThreadIdle;
+ use core_test_support::responses::ev_function_call;
+ use core_test_support::responses::mount_sse_once;
+ #[cfg(not(target_os = "windows"))]
+@@ -27,7 +29,9 @@ async fn managed_checkpoint_requires_fresh_human_decisions() -> Result<()> {
+     skip_if_no_network!(Ok(()));
+     skip_if_wine_exec!(Ok(()), "command approval requires host-native paths");
+     let server = start_mock_server().await;
+-    let builder = test_codex();
++    let mut extensions = ExtensionRegistryBuilder::<codex_core::config::Config>::new();
++    extensions.thread_lifecycle_contributor(std::sync::Arc::new(ThreadIdle));
++    let builder = test_codex().with_extensions(std::sync::Arc::new(extensions.build()));
+     #[cfg(not(target_os = "windows"))]
+     let builder = builder.with_pre_build_hook(|home| {
+         install_allow_permission_request_hook(home).expect("allow permission request hook");
+@@ -129,6 +133,8 @@ justification = "A person must approve this command."
+             matches!(event, EventMsg::TurnComplete(_))
+         })
+         .await;
++        // TurnComplete precedes active-turn cleanup, and a direct review needs an idle thread.
++        ThreadIdle::wait(&test.codex).await;
+         let result = continuation.single_request();
+         let output = result
+             .function_call_output_text(&call_id)
