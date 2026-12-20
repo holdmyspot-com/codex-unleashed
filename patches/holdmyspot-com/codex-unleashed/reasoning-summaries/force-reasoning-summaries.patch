@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Sat, 19 Dec 2026 20:31:05 -0500
-Subject: [PATCH 3/3] feature: add force_reasoning_summaries to request
+Subject: [PATCH] feature: add force_reasoning_summaries to request
  model-provided reasoning summaries
 
 When enabled, an effective reasoning summary mode of none becomes auto if the
@@ -10,16 +10,17 @@ parameter. Any other mode is kept, and the setting is off when omitted, so
 stock requests and display are unchanged. When the provider or model lacks
 that support, the turn reports a warning and no summary is requested.
 ---
- codex-rs/config/src/config_toml.rs       |   6 +
- codex-rs/core/config.schema.json         |   4 +
- codex-rs/core/src/client.rs              |  61 +++++++-
- codex-rs/core/src/client_tests.rs        | 102 +++++++++++++
- codex-rs/core/src/config/config_tests.rs |  40 ++++++
- codex-rs/core/src/config/mod.rs          |   6 +
- codex-rs/core/src/session/session.rs     |   1 +
- codex-rs/core/src/session/turn.rs        |  18 +++
- codex-rs/core/tests/suite/client.rs      | 176 +++++++++++++++++++++++
- 9 files changed, 410 insertions(+), 4 deletions(-)
+ codex-rs/config/src/config_toml.rs         |   6 +
+ codex-rs/core/config.schema.json           |   4 +
+ codex-rs/core/src/client.rs                |  61 ++++++-
+ codex-rs/core/src/client_tests.rs          | 102 ++++++++++++
+ codex-rs/core/src/config/config_tests.rs   |  40 +++++
+ codex-rs/core/src/config/mod.rs            |   6 +
+ codex-rs/core/src/session/session.rs       |   1 +
+ codex-rs/core/src/session/turn.rs          |  18 +++
+ codex-rs/core/tests/suite/client.rs        | 176 +++++++++++++++++++++
+ codex-rs/thread-manager-sample/src/main.rs |   1 +
+ 10 files changed, 411 insertions(+), 4 deletions(-)
 
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
 index 5c141d5a38..3603766f0f 100644
@@ -594,6 +595,15 @@ index 203009cdd7..8409ab67a5 100644
  #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
  async fn includes_default_verbosity_in_request() -> anyhow::Result<()> {
      skip_if_no_network!(Ok(()));
--- 
-2.43.0
-
+diff --git a/codex-rs/thread-manager-sample/src/main.rs b/codex-rs/thread-manager-sample/src/main.rs
+index 64ddcd52dc..f4729a492b 100644
+--- a/codex-rs/thread-manager-sample/src/main.rs
++++ b/codex-rs/thread-manager-sample/src/main.rs
+@@ -375,6 +375,7 @@ async fn new_config(
+         model_reasoning_effort: None,
+         plan_mode_reasoning_effort: None,
+         model_reasoning_summary: None,
++        force_reasoning_summaries: false,
+         model_catalog: None,
+         model_verbosity: None,
+         chatgpt_base_url: auth_config

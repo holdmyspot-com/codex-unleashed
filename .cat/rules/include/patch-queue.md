@@ -229,3 +229,7 @@ and later removed once a patch fixed them.
 When a runner setting could reasonably go either way (a shared `/tmp`, a user, a login shell), run both variants in one
 dispatch and keep the one that fails less. One port added a shared `/tmp`, reverted it and added it again across three
 commits and three runs.
+
+When a patch adds a field to a struct, search the whole workspace for every place that builds that struct with an
+explicit field list and compile each of those crates before committing the patch. Checking only the crates that the
+patch edits missed such an initializer in a sample crate, and the rehearsal run failed on it after 40 minutes of CI.

@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Sat, 19 Dec 2026 19:56:56 -0500
-Subject: [PATCH 2/3] feat: add show_handoff_reports to request a readable
- report before each compaction
+Subject: [PATCH] feat: add show_handoff_reports to request a readable report
+ before each compaction
 
 When show_handoff_reports is true, a foreground compaction is preceded by
 one extra model request asking for a plain-text report of completed work,
@@ -21,7 +21,8 @@ which case no additional request is made.
  codex-rs/core/src/config/mod.rs               |   4 +
  .../tests/suite/compact_handoff_report.rs     | 284 ++++++++++++++++++
  codex-rs/core/tests/suite/mod.rs              |   1 +
- 9 files changed, 470 insertions(+)
+ codex-rs/thread-manager-sample/src/main.rs    |   1 +
+ 10 files changed, 471 insertions(+)
  create mode 100644 codex-rs/core/src/compact_handoff_report.rs
  create mode 100644 codex-rs/core/tests/suite/compact_handoff_report.rs
 
@@ -598,7 +599,15 @@ index d14bef1e22..c2d6b7a1b9 100644
  mod compact_remote;
  mod compact_resume_fork;
  mod context_annotations;
--- 
-2.43.0
-
-
+diff --git a/codex-rs/thread-manager-sample/src/main.rs b/codex-rs/thread-manager-sample/src/main.rs
+index 7c3eb113a3..64ddcd52dc 100644
+--- a/codex-rs/thread-manager-sample/src/main.rs
++++ b/codex-rs/thread-manager-sample/src/main.rs
+@@ -271,6 +271,7 @@ async fn new_config(
+         hide_agent_reasoning: false,
+         show_raw_agent_reasoning: false,
+         show_agent_messages: false,
++        show_handoff_reports: false,
+         base_instructions: None,
+         base_instructions_provenance: None,
+         developer_instructions: None,
