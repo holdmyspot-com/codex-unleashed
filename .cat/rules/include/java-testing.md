@@ -3,8 +3,6 @@
 ## Design Goals
 
 - Use the project's Java test framework and assertion API.
-- Keep every Java test eligible for the project's configured parallel execution; test isolation must come from owned
-	inputs and collaborators, not from reducing concurrency.
 
 ## Guidance
 
@@ -17,27 +15,12 @@ For an expected exception, use TestNG's `expectedExceptions` and, when relevant,
 regular expression matches the complete message, so wrap a substring in `.*`. For an accepting case, call the method
 directly; an unexpected exception fails the test.
 
-Declare only the narrowest checked exception each test or fixture helper can propagate. Never declare `throws Exception`
-or `throws Throwable`; inspect the invoked APIs and declare their concrete checked type, such as `IOException`.
-
 ### Isolation and Testability
 
 Do not replace JVM-global streams or read production environment state in a Java test. Test production logic by calling
 Java classes directly.
 
-Do not disable or narrow configured test parallelism for a class, method, group, suite, or invocation. In particular,
-do not use TestNG `singleThreaded = true` or any equivalent serial-execution annotation or configuration. When a test
-cannot run concurrently, identify the shared mutable dependency, move it behind an explicitly supplied collaborator or
-give each test an isolated instance, and test that owned boundary. A serial test can hide the interference without
-making the production or test design safe under the project's required execution model.
-
 Do not use `Thread.sleep()` in tests; trigger the required condition directly.
-
-Do not test our code by running a fake executable in place of a tool it invokes, such as a stub `make`, `java` or
-ORAS script. Have production code reach the tool through a method or interface that returns the result, such as a
-command runner or a method that returns generated script text, and have the test call that method or supply an
-in-process implementation. A script may still be an input to our own product, such as a compiler that our wrapper
-executes.
 
 Make every test double model only the collaborator behavior that the test claims to observe. For example, a test that
 checks an outgoing protocol request may supply request and response streams, but it must not invent process-tree,

@@ -15,4 +15,4 @@ whitespace-only input is semantically empty. Use `isEmpty()` only when whitespac
 constructed locally.
 
 Use an empty string rather than `null` when absence and emptiness have the same meaning. Use `null` only when it has a
-single distinct, documented meaning; do not return `null` to signal an error.
+single distinct, documented meaning.

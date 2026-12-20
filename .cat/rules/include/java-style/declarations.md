@@ -31,7 +31,6 @@
 - When choosing type or member visibility or removing unused methods, lazy load
 	`${CAT_PROJECT_ROOT}/.cat/rules/include/java-class-design.md`.
 - Use interface types for declarations unless concrete-only operations are required.
-- Use `Duration` for time values; do not pass timeouts as ambiguous numeric units.
 - In addition to what the bundled Java Optional rule permits, a record component, or a `final` field that a getter
 	returns as-is, may be declared `Optional`.
 - When the parameters of a method, constructor, or record do not fit on one line, put as many parameters on each line as

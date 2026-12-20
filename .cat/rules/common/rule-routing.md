@@ -11,10 +11,6 @@ agents: ["main", "subagents"]
 
 ## Guidance
 
-When changing an API, configuration entry, file format, data structure, command, or documented procedure, or writing
-documentation or a code comment that describes an earlier contract, lazy load
-`${CAT_PROJECT_ROOT}/.cat/rules/include/contract-maintenance.md`.
-
 When rebasing, editing, adding, or removing a downstream patch under `patches/`, lazy load
 `${CAT_PROJECT_ROOT}/.cat/rules/include/patch-queue.md`.
 
@@ -35,9 +31,6 @@ When creating or revising a Git commit message, lazy load `${CAT_PROJECT_ROOT}/.
 When defining, writing, parsing, reading, or processing JSON, JSONL, or YAML that this project owns, including Markdown
 frontmatter, or writing a key-value pair in project-owned Markdown, lazy load
 `${CAT_PROJECT_ROOT}/.cat/rules/include/data.md`.
-
-When writing code, a command, a hook, or a skill or rule instruction that passes an argument to a launcher, lazy
-load `${CAT_PROJECT_ROOT}/.cat/rules/include/jlink-launchers/launcher-arguments.md`.
 
 When defining, serializing, or documenting Codex-Unleashed-owned `config.toml` values, lazy load
 `${CAT_PROJECT_ROOT}/.cat/rules/include/codex-configuration-values.md`.

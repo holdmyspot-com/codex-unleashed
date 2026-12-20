@@ -45,10 +45,6 @@ them. When a run fails before any test ran, look for another workflow or job tha
 read logs: a failure to reach github.com or another host (a `curl` or `git` connect error) is an outage, not a finding.
 Wait a few minutes and dispatch again, once.
 
-Prove on this machine whatever it can run, and send only the rest to CI. A Linux failure that reproduces here is faster
-to diagnose here, with the real binary and the debugger, than through any CI loop. Use CI for what only CI can show:
-Windows, the runner image, the full release workflows.
-
 Ask one run several questions. When two variants share a build (a red variant and a green variant of the same test),
 dispatch them as one run with several selections, or as dispatches that share an archive, so the build runs once.
 

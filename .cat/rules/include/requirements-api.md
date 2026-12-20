@@ -8,9 +8,6 @@
 
 ## Guidance
 
-Before deciding whether a parameter requires validation, lazy load the bundled
-`${CAT_PLUGIN_ROOT}/rules/include/common/parameter-validation.md` rule.
-
 Use Requirements.java instead of handwritten validation when its validator expresses the needed constraint, unless the
 validator's message is inadequate for the person who reads the failure (see below).
 
@@ -102,9 +99,6 @@ requireThat(path, "path").isRegularFile();
 
 Do not add a redundant `isNotNull()` before a validator that already rejects null. Add it before `isEqualTo()` or
 `isNotEqualTo()` when null must be rejected explicitly.
-
-Fail fast for invalid required input. Throw a typed exception for operational failure rather than returning `null` or a
-silent fallback. Optional parameters may use documented defaults.
 
 Tests use `requireThat()` assertions rather than TestNG assertion helpers. Use typed validators such as
 `requireThat(path, "path").isRegularFile()` instead of validating a derived boolean.

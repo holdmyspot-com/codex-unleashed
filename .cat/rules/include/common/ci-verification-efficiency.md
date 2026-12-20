@@ -18,13 +18,6 @@ work further in the next change to that workflow. Keep each job's fixed cost,
 mainly compilation, small enough that splitting reduces the run's total time. A job whose work cannot be split, such as one compilation that produces
 the artifact every test job uses, may take longer; split every job that can be split.
 
-Before pushing a change that CI will verify, run locally every check that CI would run on it and that does not need
-a native build: the full test suite of each changed tooling module with the build profile and properties CI uses,
-each changed script's test, and the workflow and shell linters. Compiling is not a substitute for running the tests;
-a test fixture that the change invalidates fails only when its tests run. Run those checks in the environment CI gives them, not the local
-sandbox's: the same environment variables, such as `TMPDIR` and `JAVA_TOOL_OPTIONS`, the same working directory and the
-same network access. A test that passes only because of a local setting is not checked.
-
 Order each CI job so that its cheap, independent checks, such as script and tooling unit tests, run before its
 expensive build steps, or in a separate fast job that the expensive jobs depend on, so a defect they catch fails the
 run in minutes. A workflow with many expensive jobs starts with one preflight job that runs these checks once, and the
@@ -183,16 +176,6 @@ often enough that the test failed within that repeat count before the fix. Durin
 memory use and swap activity (for example `vm_stat` and `memory_pressure` on macOS, `vmstat` on Linux) and keep the
 samples as evidence, because swapping stalls threads much as CPU starvation does. Use synthetic load only as a
 separate diagnostic, and do not judge slowness under it as a product defect without reporting it as such.
-
-A change to the test environment that every test shares, such as TEMP, HOME, PATH, the working drive or test
-parallelism, is a fix for the whole suite, not for the failing test. Before making it, confirm its premise on each
-runner type it affects, for example the drive's file system or Dev Drive status, rather than generalizing from one
-runner. Keep paths in the shape the tests already use (same drive, no new separators or characters such as hyphens or
-spaces). While debugging, iterate with focused runs of the failing tests plus a sample of the tests most exposed to
-the change, such as those that create files, spawn processes or open pipes and sockets under a changed TEMP. Before
-relying on the change, compare one full-suite run on each affected platform, and only those platforms, with the
-baseline. Make that run test-only by reusing a compiled archive from an earlier run, or let a full run that is already
-scheduled, such as the next release rehearsal, serve as it.
 
 When a script decides between behaviours from a probe command, base the decision on what the probe reports, not on its
 exit status unless its documentation defines the status for that question, and check both outcomes on a real runner

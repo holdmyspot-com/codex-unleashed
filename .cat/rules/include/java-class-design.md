@@ -44,8 +44,7 @@ the most restrictive visibility that permits the required callers:
 | package-private | Only package peers need access |
 | `private` | Only this class needs access |
 
-`protected` is meaningless in a `final` class. Choose its replacement using the rules above. After reducing visibility,
-remove methods that have no remaining callers.
+`protected` is meaningless in a `final` class. Choose its replacement using the rules above.
 
 ### Declaration Types
 
