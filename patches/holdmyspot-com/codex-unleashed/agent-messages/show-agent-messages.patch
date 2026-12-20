@@ -495,7 +495,7 @@ index 3900fd23a6..7ae74873f1 100644
  async fn multi_agent_v2_can_disable_wait_agent() {
      let plan = probe(|turn| {
 diff --git a/codex-rs/core/tests/suite/agent_execution.rs b/codex-rs/core/tests/suite/agent_execution.rs
-index c1b1bd2eb6..614b35c545 100644
+index c1b1bd2eb6..4fae2c77ce 100644
 --- a/codex-rs/core/tests/suite/agent_execution.rs
 +++ b/codex-rs/core/tests/suite/agent_execution.rs
 @@ -64,19 +64,38 @@ async fn mount_root_collaboration_call(
@@ -547,7 +547,7 @@ index c1b1bd2eb6..614b35c545 100644
      .await
  }
  
-+/// Lists the end of each request body that the mock server received, to explain a missing request.
++/// Lists the function call outputs in each request body that the mock server received, to explain a missing request.
 +async fn received_request_summaries(server: &wiremock::MockServer) -> String {
 +    server
 +        .received_requests()
@@ -556,12 +556,12 @@ index c1b1bd2eb6..614b35c545 100644
 +        .iter()
 +        .map(|request| {
 +            let body = String::from_utf8_lossy(&request.body);
-+            let tail_start = body.chars().count().saturating_sub(900);
-+            format!(
-+                "{} ...{}",
-+                request.url.path(),
-+                body.chars().skip(tail_start).collect::<String>()
-+            )
++            let outputs = body
++                .match_indices("function_call_output")
++                .map(|(start, _)| body[start..].chars().take(500).collect::<String>())
++                .collect::<Vec<_>>()
++                .join(" | ");
++            format!("{} outputs: {outputs}", request.url.path())
 +        })
 +        .collect::<Vec<_>>()
 +        .join("\n")
