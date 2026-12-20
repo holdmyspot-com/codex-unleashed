@@ -1,0 +1,599 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Sat, 19 Dec 2026 20:31:05 -0500
+Subject: [PATCH 3/3] feature: add force_reasoning_summaries to request
+ model-provided reasoning summaries
+
+When enabled, an effective reasoning summary mode of none becomes auto if the
+selected provider and model support the Responses API reasoning.summary
+parameter. Any other mode is kept, and the setting is off when omitted, so
+stock requests and display are unchanged. When the provider or model lacks
+that support, the turn reports a warning and no summary is requested.
+---
+ codex-rs/config/src/config_toml.rs       |   6 +
+ codex-rs/core/config.schema.json         |   4 +
+ codex-rs/core/src/client.rs              |  61 +++++++-
+ codex-rs/core/src/client_tests.rs        | 102 +++++++++++++
+ codex-rs/core/src/config/config_tests.rs |  40 ++++++
+ codex-rs/core/src/config/mod.rs          |   6 +
+ codex-rs/core/src/session/session.rs     |   1 +
+ codex-rs/core/src/session/turn.rs        |  18 +++
+ codex-rs/core/tests/suite/client.rs      | 176 +++++++++++++++++++++++
+ 9 files changed, 410 insertions(+), 4 deletions(-)
+
+diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
+index 5c141d5a38..3603766f0f 100644
+--- a/codex-rs/config/src/config_toml.rs
++++ b/codex-rs/config/src/config_toml.rs
+@@ -439,6 +439,12 @@ pub struct ConfigToml {
+     pub model_reasoning_effort: Option<ReasoningEffort>,
+     pub plan_mode_reasoning_effort: Option<ReasoningEffort>,
+     pub model_reasoning_summary: Option<ReasoningSummary>,
++    /// When `true`, request model-provided reasoning summaries (`Auto`) whenever the
++    /// effective `model_reasoning_summary` is `none`, if the selected provider and model
++    /// support the Responses API `reasoning.summary` parameter. An existing summary mode is
++    /// kept. When the selected provider or model lacks that support, a warning is shown
++    /// and no summary is requested. Defaults to `false`.
++    pub force_reasoning_summaries: Option<bool>,
+     /// Optional verbosity control for GPT-5 models (Responses API `text.verbosity`).
+     pub model_verbosity: Option<Verbosity>,
+ 
+diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
+index 243aa79cd3..9e4b7b56b9 100644
+--- a/codex-rs/core/config.schema.json
++++ b/codex-rs/core/config.schema.json
+@@ -9148,6 +9148,10 @@
+       ],
+       "description": "Optional URI-based file opener. If set, citations to files in the model\noutput will be hyperlinked using the specified URI scheme."
+     },
++    "force_reasoning_summaries": {
++      "description": "When `true`, request model-provided reasoning summaries (`Auto`) whenever the\neffective `model_reasoning_summary` is `none`, if the selected provider and model\nsupport the Responses API `reasoning.summary` parameter. An existing summary mode is\nkept. When the selected provider or model lacks that support, a warning is shown\nand no summary is requested. Defaults to `false`.",
++      "type": "boolean"
++    },
+     "forced_chatgpt_workspace_id": {
+       "allOf": [
+         {
+diff --git a/codex-rs/core/src/client.rs b/codex-rs/core/src/client.rs
+index c41c4290db..21aaac1705 100644
+--- a/codex-rs/core/src/client.rs
++++ b/codex-rs/core/src/client.rs
+@@ -361,6 +361,8 @@ pub(crate) struct QuoteGuardianReplies;
+ #[derive(Debug, Clone)]
+ pub struct ModelClient {
+     quote_guardian_replies: bool,
++    /// The `force_reasoning_summaries` setting; see [`select_reasoning_summary`].
++    force_reasoning_summaries: bool,
+     usage_attribution_policy: UsageAttributionPolicy,
+     state: Arc<ModelClientState>,
+     agent_identity_policy: AgentIdentityAuthPolicy,
+@@ -643,6 +645,37 @@ pub(crate) struct RealtimeWebrtcCallStart {
+     pub(crate) sideband_http_client_factory: HttpClientFactory,
+ }
+ 
++/// The `reasoning.summary` choice for one request.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub(crate) struct ReasoningSummarySelection {
++    /// Value for the request's `reasoning.summary`; `None` omits the parameter.
++    pub(crate) request_summary: Option<ReasoningSummaryConfig>,
++    /// `force_reasoning_summaries` is on and the effective mode is `None`, but the provider or
++    /// model does not support the parameter, so no summary can be requested.
++    pub(crate) forced_but_unsupported: bool,
++}
++
++/// Applies the stock rule (send the parameter only when the provider and model support it and
++/// the mode is not `None`) and, when `force` is set, upgrades an effective `None` to `Auto`.
++fn select_reasoning_summary(
++    force: bool,
++    summary: ReasoningSummaryConfig,
++    provider_supports: bool,
++    model_supports: bool,
++) -> ReasoningSummarySelection {
++    let supported = provider_supports && model_supports;
++    let wants_forced = force && summary == ReasoningSummaryConfig::None;
++    let summary = if wants_forced && supported {
++        ReasoningSummaryConfig::Auto
++    } else {
++        summary
++    };
++    ReasoningSummarySelection {
++        request_summary: (supported && summary != ReasoningSummaryConfig::None).then_some(summary),
++        forced_but_unsupported: wants_forced && !supported,
++    }
++}
++
+ impl ModelClient {
+     #[allow(clippy::too_many_arguments)]
+     /// Creates a new session-scoped `ModelClient`.
+@@ -690,6 +723,7 @@ impl ModelClient {
+             && !memory_consolidation;
+         Self {
+             quote_guardian_replies: false,
++            force_reasoning_summaries: false,
+             state: Arc::new(ModelClientState {
+                 thread_id,
+                 context_ids,
+@@ -730,6 +764,12 @@ impl ModelClient {
+         }
+     }
+ 
++    /// Enables the `force_reasoning_summaries` setting for requests built by this client.
++    pub(crate) fn with_force_reasoning_summaries(mut self, enabled: bool) -> Self {
++        self.force_reasoning_summaries = enabled;
++        self
++    }
++
+     pub(crate) fn with_executed_tool_calls(mut self, recorder: ExecutedToolCalls) -> Self {
+         self.executed_tool_calls = Some(recorder);
+         self
+@@ -1230,6 +1270,20 @@ impl ModelClient {
+         request_telemetry
+     }
+ 
++    /// Resolves the `reasoning.summary` request value for `summary`, the effective stock mode.
++    pub(crate) fn reasoning_summary_selection(
++        &self,
++        model_info: &ModelInfo,
++        summary: ReasoningSummaryConfig,
++    ) -> ReasoningSummarySelection {
++        select_reasoning_summary(
++            self.force_reasoning_summaries,
++            summary,
++            self.state.provider.capabilities().reasoning_summaries,
++            model_info.supports_reasoning_summary_parameter,
++        )
++    }
++
+     fn build_reasoning(
+         &self,
+         model_info: &ModelInfo,
+@@ -1240,10 +1294,9 @@ impl ModelClient {
+             effort: effort
+                 .or_else(|| model_info.default_reasoning_level.clone())
+                 .map(|effort| model_info.resolve_reasoning_effort(effort)),
+-            summary: (self.state.provider.capabilities().reasoning_summaries
+-                && model_info.supports_reasoning_summary_parameter
+-                && summary != ReasoningSummaryConfig::None)
+-                .then_some(summary),
++            summary: self
++                .reasoning_summary_selection(model_info, summary)
++                .request_summary,
+             // When Responses Lite is disabled, omit context so Responses uses the default,
+             // which is currently `current_turn`.
+             context: model_info
+diff --git a/codex-rs/core/src/client_tests.rs b/codex-rs/core/src/client_tests.rs
+index 5482af72f8..3d239a49b7 100644
+--- a/codex-rs/core/src/client_tests.rs
++++ b/codex-rs/core/src/client_tests.rs
+@@ -6,6 +6,7 @@ use super::ModelClient;
+ use super::NonIncrementalReason;
+ use super::PendingUnauthorizedRetry;
+ use super::Prompt;
++use super::ReasoningSummarySelection;
+ use super::UnauthorizedRecoveryExecution;
+ use super::X_CODEX_INSTALLATION_ID_HEADER;
+ use super::X_CODEX_PARENT_THREAD_ID_HEADER;
+@@ -13,6 +14,7 @@ use super::X_CODEX_TURN_METADATA_HEADER;
+ use super::X_CODEX_WINDOW_ID_HEADER;
+ use super::X_OPENAI_SUBAGENT_HEADER;
+ use super::sampling_result_destination;
++use super::select_reasoning_summary;
+ use crate::AttestationContext;
+ use crate::AttestationProvider;
+ use crate::GenerateAttestationFuture;
+@@ -2981,3 +2983,103 @@ async fn inference_tools_changes_follow_full_specs_across_turns() {
+         );
+     }
+ }
++
++#[test]
++fn reasoning_summary_selection_without_force_is_stock() {
++    use codex_protocol::config_types::ReasoningSummary as Summary;
++    for (summary, provider, model, expected) in [
++        (Summary::None, true, true, None),
++        (Summary::Auto, true, true, Some(Summary::Auto)),
++        (Summary::Concise, true, true, Some(Summary::Concise)),
++        (Summary::Auto, false, true, None),
++        (Summary::Auto, true, false, None),
++    ] {
++        let selection = select_reasoning_summary(/*force*/ false, summary, provider, model);
++        assert_eq!(
++            selection,
++            ReasoningSummarySelection {
++                request_summary: expected,
++                forced_but_unsupported: false,
++            },
++            "{summary:?} provider={provider} model={model}",
++        );
++    }
++}
++
++#[test]
++fn reasoning_summary_selection_with_force_upgrades_only_none() {
++    use codex_protocol::config_types::ReasoningSummary as Summary;
++    for (summary, provider, model, expected, unsupported) in [
++        (Summary::None, true, true, Some(Summary::Auto), false),
++        (Summary::Auto, true, true, Some(Summary::Auto), false),
++        (
++            Summary::Detailed,
++            true,
++            true,
++            Some(Summary::Detailed),
++            false,
++        ),
++        // Unsupported provider or model: nothing is requested and only a forced `None` is reported.
++        (Summary::None, false, true, None, true),
++        (Summary::None, true, false, None, true),
++        (Summary::None, false, false, None, true),
++        (Summary::Concise, false, true, None, false),
++        (Summary::Auto, true, false, None, false),
++    ] {
++        let selection = select_reasoning_summary(/*force*/ true, summary, provider, model);
++        assert_eq!(
++            selection,
++            ReasoningSummarySelection {
++                request_summary: expected,
++                forced_but_unsupported: unsupported,
++            },
++            "{summary:?} provider={provider} model={model}",
++        );
++    }
++}
++
++#[test]
++fn forced_reasoning_summary_follows_the_model_of_each_request() -> anyhow::Result<()> {
++    use codex_protocol::config_types::ReasoningSummary as Summary;
++    let client = test_model_client(SessionSource::Cli).with_force_reasoning_summaries(true);
++    let supported = test_model_info();
++    let mut unsupported = test_model_info();
++    unsupported.supports_reasoning_summary_parameter = false;
++    assert_eq!(
++        client
++            .reasoning_summary_selection(&supported, Summary::None)
++            .request_summary,
++        Some(Summary::Auto)
++    );
++    let switched = client.reasoning_summary_selection(&unsupported, Summary::None);
++    assert_eq!(switched.request_summary, None);
++    assert!(switched.forced_but_unsupported);
++    assert_eq!(
++        client
++            .reasoning_summary_selection(&supported, Summary::None)
++            .request_summary,
++        Some(Summary::Auto)
++    );
++    // The built request carries the same decision.
++    let responses_metadata = test_responses_metadata_for_client(
++        &client,
++        /*turn_id*/ None,
++        format!("{}:0", client.state.thread_id),
++        /*parent_thread_id*/ None,
++        TestCodexResponsesRequestKind::Turn,
++    );
++    for (model, expected) in [(&supported, Some("auto")), (&unsupported, None)] {
++        let request = client.build_responses_request(
++            &Prompt::default(),
++            model,
++            /*effort*/ None,
++            Summary::None,
++            /*service_tier*/ None,
++            &responses_metadata,
++            /*include_internal*/ false,
++        )?;
++        let body = serde_json::to_value(&request)?;
++        assert_eq!(body["reasoning"]["summary"].as_str(), expected);
++    }
++    Ok(())
++}
+diff --git a/codex-rs/core/src/config/config_tests.rs b/codex-rs/core/src/config/config_tests.rs
+index 5a94acbd7e..851b619c0a 100644
+--- a/codex-rs/core/src/config/config_tests.rs
++++ b/codex-rs/core/src/config/config_tests.rs
+@@ -86,6 +86,7 @@ use codex_models_manager::bundled_models_response;
+ use codex_network_proxy::NetworkMode;
+ use codex_prompts::ResolvedMessage;
+ use codex_protocol::config_types::ModelProviderAuthInfo;
++use codex_protocol::config_types::ReasoningSummary;
+ use codex_protocol::config_types::SERVICE_TIER_DEFAULT_REQUEST_VALUE;
+ use codex_protocol::config_types::ServiceTier;
+ use codex_protocol::models::ActivePermissionProfile;
+@@ -236,6 +237,45 @@ async fn load_config_normalizes_relative_cwd_override() -> std::io::Result<()> {
+     Ok(())
+ }
+ 
++#[tokio::test]
++async fn force_reasoning_summaries_defaults_off_and_is_independent_of_display_settings()
++-> std::io::Result<()> {
++    let load = |cfg: ConfigToml| async {
++        let codex_home = tempdir()?;
++        Config::load_from_base_config_with_overrides(
++            cfg,
++            ConfigOverrides::default(),
++            codex_home.abs(),
++        )
++        .await
++    };
++    let defaults = load(ConfigToml::default()).await?;
++    assert!(!defaults.force_reasoning_summaries);
++
++    let forced = load(ConfigToml {
++        force_reasoning_summaries: Some(true),
++        ..Default::default()
++    })
++    .await?;
++    assert!(forced.force_reasoning_summaries);
++    assert_eq!(forced.model_reasoning_summary, None);
++    assert_eq!(
++        forced.show_raw_agent_reasoning,
++        defaults.show_raw_agent_reasoning
++    );
++    assert_eq!(forced.hide_agent_reasoning, defaults.hide_agent_reasoning);
++
++    let display_only = load(ConfigToml {
++        show_raw_agent_reasoning: Some(true),
++        hide_agent_reasoning: Some(true),
++        model_reasoning_summary: Some(ReasoningSummary::Auto),
++        ..Default::default()
++    })
++    .await?;
++    assert!(!display_only.force_reasoning_summaries);
++    Ok(())
++}
++
+ #[tokio::test]
+ async fn load_config_applies_optional_mcp_startup_grace() -> std::io::Result<()> {
+     let codex_home = tempdir()?;
+diff --git a/codex-rs/core/src/config/mod.rs b/codex-rs/core/src/config/mod.rs
+index c0a7259d5a..d5231ffffc 100644
+--- a/codex-rs/core/src/config/mod.rs
++++ b/codex-rs/core/src/config/mod.rs
+@@ -1133,6 +1133,11 @@ pub struct Config {
+     /// using the Responses API. When unset, the model catalog default is used.
+     pub model_reasoning_summary: Option<ReasoningSummary>,
+ 
++    /// When `true`, select `Auto` reasoning summaries when the effective summary mode is
++    /// `None`, provided the provider and model support the `reasoning.summary` parameter.
++    /// Defaults to `false`.
++    pub force_reasoning_summaries: bool,
++
+     /// Optional full model catalog loaded from `model_catalog_json`.
+     /// When set, this replaces the bundled catalog for the current process.
+     pub model_catalog: Option<ModelsResponse>,
+@@ -5001,6 +5006,7 @@ impl Config {
+             model_reasoning_effort: cfg.model_reasoning_effort,
+             plan_mode_reasoning_effort: cfg.plan_mode_reasoning_effort,
+             model_reasoning_summary: cfg.model_reasoning_summary,
++            force_reasoning_summaries: cfg.force_reasoning_summaries.unwrap_or(false),
+             model_catalog,
+             model_verbosity: cfg.model_verbosity,
+             chatgpt_base_url_is_explicit,
+diff --git a/codex-rs/core/src/session/session.rs b/codex-rs/core/src/session/session.rs
+index 83797c6be1..00fab95b66 100644
+--- a/codex-rs/core/src/session/session.rs
++++ b/codex-rs/core/src/session/session.rs
+@@ -1938,6 +1938,7 @@ impl Session {
+                     .get::<crate::client::QuoteGuardianReplies>()
+                     .is_some(),
+             )
++            .with_force_reasoning_summaries(config.force_reasoning_summaries)
+             .with_budget_policy(budget_policy.clone())
+             .with_executed_tool_calls(executed_tool_calls.clone())
+             .with_restored_history(matches!(
+diff --git a/codex-rs/core/src/session/turn.rs b/codex-rs/core/src/session/turn.rs
+index 5fd0f02a38..318e9c9e52 100644
+--- a/codex-rs/core/src/session/turn.rs
++++ b/codex-rs/core/src/session/turn.rs
+@@ -267,6 +267,24 @@ pub(crate) async fn run_turn(
+ 
+     let mut client_session =
+         prewarmed_client_session.unwrap_or_else(|| sess.services.model_client.new_session());
++    if sess
++        .services
++        .model_client
++        .reasoning_summary_selection(&model_info, turn_context.reasoning_summary())
++        .forced_but_unsupported
++    {
++        sess.send_event(
++            turn_context.as_ref(),
++            EventMsg::Warning(WarningEvent {
++                message: format!(
++                    "`force_reasoning_summaries` is enabled, but the selected provider or model `{}` \
++                     does not support reasoning summaries, so none will be requested.",
++                    model_info.slug
++                ),
++            }),
++        )
++        .await;
++    }
+     let reads_host_roster = sess.host_roster_reader(&turn_context).is_some();
+     // TODO(ccunningham): Pre-turn compaction runs before context updates and the
+     // new user message are recorded. Estimate pending incoming items (context
+diff --git a/codex-rs/core/tests/suite/client.rs b/codex-rs/core/tests/suite/client.rs
+index 203009cdd7..8409ab67a5 100644
+--- a/codex-rs/core/tests/suite/client.rs
++++ b/codex-rs/core/tests/suite/client.rs
+@@ -3363,6 +3363,182 @@ async fn reasoning_summary_none_overrides_model_catalog_default() -> anyhow::Res
+     Ok(())
+ }
+ 
++/// What one turn sent as `reasoning.summary` and what the user saw.
++struct ForcedSummaryRun {
++    request_summary: Option<String>,
++    warnings: Vec<String>,
++    displayed_summaries: Vec<String>,
++}
++
++/// Runs one turn against the mock provider with the given summary settings.
++async fn run_turn_with_summary_settings(
++    force: Option<bool>,
++    configured: Option<ReasoningSummary>,
++    catalog_default: ReasoningSummary,
++    model_supports_parameter: bool,
++) -> anyhow::Result<ForcedSummaryRun> {
++    let server = MockServer::start().await;
++    let resp_mock = mount_sse_once(
++        &server,
++        sse(vec![
++            ev_response_created("resp1"),
++            ev_reasoning_item("rs1", &["model-provided summary"], &[]),
++            ev_completed("resp1"),
++        ]),
++    )
++    .await;
++    let mut model_catalog = bundled_models_response().expect("bundled models.json should parse");
++    let model = model_catalog
++        .models
++        .iter_mut()
++        .find(|model| model.slug == "gpt-5.5")
++        .expect("gpt-5.5 exists in bundled models.json");
++    model.default_reasoning_summary = catalog_default;
++    model.supports_reasoning_summary_parameter = model_supports_parameter;
++    let TestCodex { codex, .. } = test_codex()
++        .with_model("gpt-5.5")
++        .with_config(move |config| {
++            config.model_catalog = Some(model_catalog);
++            config.model_reasoning_summary = configured;
++            if let Some(force) = force {
++                config.force_reasoning_summaries = force;
++            }
++        })
++        .build(&server)
++        .await?;
++    codex
++        .start_or_steer_turn(TurnInputRequest::user_input(vec![UserInput::Text {
++            text: "hello".into(),
++            text_elements: Vec::new(),
++        }]))
++        .await?;
++    let mut warnings = Vec::new();
++    let mut displayed_summaries = Vec::new();
++    wait_for_event(&codex, |event| {
++        match event {
++            EventMsg::Warning(warning) => warnings.push(warning.message.clone()),
++            EventMsg::AgentReasoning(reasoning) => displayed_summaries.push(reasoning.text.clone()),
++            EventMsg::Error(error) => panic!("unexpected turn error: {}", error.message),
++            _ => {}
++        }
++        matches!(event, EventMsg::TurnComplete(_))
++    })
++    .await;
++    let request_summary = resp_mock.single_request().body_json()["reasoning"]
++        .get("summary")
++        .and_then(|value| value.as_str())
++        .map(str::to_string);
++    Ok(ForcedSummaryRun {
++        request_summary,
++        warnings,
++        displayed_summaries,
++    })
++}
++
++#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++async fn force_reasoning_summaries_omitted_or_disabled_keeps_stock_none() -> anyhow::Result<()> {
++    skip_if_no_network!(Ok(()));
++    for force in [None, Some(false)] {
++        let run = run_turn_with_summary_settings(
++            force,
++            Some(ReasoningSummary::None),
++            ReasoningSummary::None,
++            /*model_supports_parameter*/ true,
++        )
++        .await?;
++        pretty_assertions::assert_eq!(run.request_summary, None, "force={force:?}");
++        pretty_assertions::assert_eq!(run.warnings, Vec::<String>::new(), "force={force:?}");
++    }
++    Ok(())
++}
++
++#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++async fn force_reasoning_summaries_omitted_or_disabled_keeps_stock_auto() -> anyhow::Result<()> {
++    skip_if_no_network!(Ok(()));
++    for force in [None, Some(false)] {
++        let run = run_turn_with_summary_settings(
++            force,
++            /*configured*/ None,
++            ReasoningSummary::Auto,
++            /*model_supports_parameter*/ true,
++        )
++        .await?;
++        pretty_assertions::assert_eq!(run.request_summary.as_deref(), Some("auto"));
++        pretty_assertions::assert_eq!(run.warnings, Vec::<String>::new());
++    }
++    Ok(())
++}
++
++#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++async fn force_reasoning_summaries_selects_auto_for_effective_none_and_displays_summary()
++-> anyhow::Result<()> {
++    skip_if_no_network!(Ok(()));
++    // Explicit `none` and a catalog default of `none` are both an effective stock `None`.
++    for configured in [Some(ReasoningSummary::None), None] {
++        let run = run_turn_with_summary_settings(
++            Some(true),
++            configured,
++            ReasoningSummary::None,
++            /*model_supports_parameter*/ true,
++        )
++        .await?;
++        pretty_assertions::assert_eq!(run.request_summary.as_deref(), Some("auto"));
++        pretty_assertions::assert_eq!(run.warnings, Vec::<String>::new());
++        pretty_assertions::assert_eq!(
++            run.displayed_summaries,
++            vec!["model-provided summary".to_string()]
++        );
++    }
++    Ok(())
++}
++
++#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++async fn force_reasoning_summaries_preserves_existing_summary_mode() -> anyhow::Result<()> {
++    skip_if_no_network!(Ok(()));
++    let run = run_turn_with_summary_settings(
++        Some(true),
++        Some(ReasoningSummary::Detailed),
++        ReasoningSummary::None,
++        /*model_supports_parameter*/ true,
++    )
++    .await?;
++    pretty_assertions::assert_eq!(run.request_summary.as_deref(), Some("detailed"));
++    Ok(())
++}
++
++#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++async fn force_reasoning_summaries_warns_and_omits_parameter_for_unsupported_model()
++-> anyhow::Result<()> {
++    skip_if_no_network!(Ok(()));
++    let run = run_turn_with_summary_settings(
++        Some(true),
++        Some(ReasoningSummary::None),
++        ReasoningSummary::None,
++        /*model_supports_parameter*/ false,
++    )
++    .await?;
++    pretty_assertions::assert_eq!(run.request_summary, None);
++    pretty_assertions::assert_eq!(run.warnings.len(), 1, "{:?}", run.warnings);
++    assert!(
++        run.warnings[0].contains("force_reasoning_summaries")
++            && run.warnings[0].contains("gpt-5.5"),
++        "{:?}",
++        run.warnings
++    );
++
++    // A stock summary mode that the model cannot honor is not a forced selection: no warning.
++    let run = run_turn_with_summary_settings(
++        Some(true),
++        Some(ReasoningSummary::Detailed),
++        ReasoningSummary::None,
++        /*model_supports_parameter*/ false,
++    )
++    .await?;
++    pretty_assertions::assert_eq!(run.request_summary, None);
++    pretty_assertions::assert_eq!(run.warnings, Vec::<String>::new());
++    Ok(())
++}
++
+ #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+ async fn includes_default_verbosity_in_request() -> anyhow::Result<()> {
+     skip_if_no_network!(Ok(()));
+-- 
+2.43.0
+

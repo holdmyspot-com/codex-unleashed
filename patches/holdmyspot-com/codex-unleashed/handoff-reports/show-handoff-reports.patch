@@ -1,0 +1,604 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Sat, 19 Dec 2026 19:56:56 -0500
+Subject: [PATCH 2/3] feat: add show_handoff_reports to request a readable
+ report before each compaction
+
+When show_handoff_reports is true, a foreground compaction is preceded by
+one extra model request asking for a plain-text report of completed work,
+decisions, evidence and remaining work. The report is published as an
+ordinary agent message, so it is displayed and persisted in the rollout.
+It is not recorded in model history and is not part of the compaction
+request or its encrypted checkpoint. The setting defaults to false, in
+which case no additional request is made.
+---
+ codex-rs/config/src/config_toml.rs            |   6 +
+ codex-rs/core/config.schema.json              |   4 +
+ codex-rs/core/src/compact.rs                  |   5 +
+ codex-rs/core/src/compact_handoff_report.rs   | 123 ++++++++
+ codex-rs/core/src/compact_remote_v2.rs        |   6 +
+ codex-rs/core/src/config/config_tests.rs      |  37 +++
+ codex-rs/core/src/config/mod.rs               |   4 +
+ .../tests/suite/compact_handoff_report.rs     | 284 ++++++++++++++++++
+ codex-rs/core/tests/suite/mod.rs              |   1 +
+ 9 files changed, 470 insertions(+)
+ create mode 100644 codex-rs/core/src/compact_handoff_report.rs
+ create mode 100644 codex-rs/core/tests/suite/compact_handoff_report.rs
+
+diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
+index 3656e4ff93..5c141d5a38 100644
+--- a/codex-rs/config/src/config_toml.rs
++++ b/codex-rs/config/src/config_toml.rs
+@@ -429,6 +429,12 @@ pub struct ConfigToml {
+     /// plaintext, and each new message is shown with its sender, recipient and text.
+     /// Previously encrypted messages are not decrypted. Defaults to `false`.
+     pub show_agent_messages: Option<bool>,
++    /// When set to `true`, each compaction is preceded by an ordinary, readable report that the
++    /// agent writes about completed work, decisions, evidence, and remaining work. The report is
++    /// shown in the transcript and stays in the rollout; it is separate from the compaction
++    /// state. When omitted or `false`, compaction makes no additional report request.
++    /// Defaults to `false`.
++    pub show_handoff_reports: Option<bool>,
+ 
+     pub model_reasoning_effort: Option<ReasoningEffort>,
+     pub plan_mode_reasoning_effort: Option<ReasoningEffort>,
+diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
+index 3a5bb8da18..243aa79cd3 100644
+--- a/codex-rs/core/config.schema.json
++++ b/codex-rs/core/config.schema.json
+@@ -9556,6 +9556,10 @@
+       "description": "When set to `true`, MultiAgentV2 messages between agents are requested and delivered as\nplaintext, and each new message is shown with its sender, recipient and text.\nPreviously encrypted messages are not decrypted. Defaults to `false`.",
+       "type": "boolean"
+     },
++    "show_handoff_reports": {
++      "description": "When set to `true`, each compaction is preceded by an ordinary, readable report that the\nagent writes about completed work, decisions, evidence, and remaining work. The report is\nshown in the transcript and stays in the rollout; it is separate from the compaction\nstate. When omitted or `false`, compaction makes no additional report request.\nDefaults to `false`.",
++      "type": "boolean"
++    },
+     "show_raw_agent_reasoning": {
+       "description": "When set to `true`, `AgentReasoningRawContentEvent` events will be shown in the UI/output.\nDefaults to `false`.",
+       "type": "boolean"
+diff --git a/codex-rs/core/src/compact.rs b/codex-rs/core/src/compact.rs
+index eb04dc2570..042e6ae4c1 100644
+--- a/codex-rs/core/src/compact.rs
++++ b/codex-rs/core/src/compact.rs
+@@ -68,6 +68,9 @@ pub use codex_prompts::SUMMARIZATION_PROMPT;
+ pub use codex_prompts::SUMMARY_PREFIX;
+ const COMPACT_USER_MESSAGE_MAX_TOKENS: usize = 20_000;
+ 
++#[path = "compact_handoff_report.rs"]
++pub(crate) mod handoff_report;
++
+ /// Thread-local policy that preserves inherited context without changing model or skill budgets.
+ /// Insert into `StartThreadOptions::thread_extension_init` to disable automatic compaction.
+ pub struct AutoCompactionDisabled;
+@@ -282,6 +285,8 @@ async fn run_compact_task_inner_impl(
+         sess.emit_turn_item_started(&turn_context, &compaction_item)
+             .await;
+     }
++    handoff_report::write_handoff_report_if_enabled(&sess, &step_context, compaction_metadata)
++        .await;
+     let (initial_input_for_turn, _) =
+         ResolvedUserInput::into_message(&input, LocalImagePreparation::Process);
+ 
+diff --git a/codex-rs/core/src/compact_handoff_report.rs b/codex-rs/core/src/compact_handoff_report.rs
+new file mode 100644
+index 0000000000..8ef6a478b0
+--- /dev/null
++++ b/codex-rs/core/src/compact_handoff_report.rs
+@@ -0,0 +1,123 @@
++//! Writes the optional readable handoff report that precedes a foreground compaction.
++//!
++//! The report is an ordinary agent message. It is requested with its own model call, so the
++//! compaction request, its summary, and any encrypted checkpoint are the same with or without it.
++
++use std::sync::Arc;
++
++use codex_analytics::CompactionPhase;
++use codex_protocol::items::AgentMessageContent;
++use codex_protocol::items::AgentMessageItem;
++use codex_protocol::items::TurnItem;
++use codex_user_input::LocalImagePreparation;
++use codex_user_input::ResolvedUserInput;
++use tracing::warn;
++
++use super::drain_to_completed;
++use crate::Prompt;
++use crate::client::ModelClientSession;
++use crate::context::BaseInstructionsFragment;
++use crate::responses_metadata::CompactionTurnMetadata;
++use crate::session::session::Session;
++use crate::session::step_context::StepContext;
++use crate::session::turn::get_last_assistant_message_from_turn;
++use codex_protocol::models::BaseInstructions;
++
++/// Asks for a report that a reader can use without access to the earlier conversation.
++pub(crate) const HANDOFF_REPORT_PROMPT: &str = "Write a plain-text handoff report for the work in this conversation. \
++Describe the work that is complete, the decisions that were made and why, the evidence that \
++supports each claim of completion (commands run, results observed, files changed), and the \
++work that remains. Write for a reader who has not seen the conversation. Do not call tools.";
++
++/// Requests and publishes a readable handoff report when `show_handoff_reports` is enabled.
++///
++/// A failed request is logged and skipped: the compaction that follows must not depend on it.
++pub(crate) async fn write_handoff_report_if_enabled(
++    sess: &Arc<Session>,
++    step_context: &Arc<StepContext>,
++    compaction_metadata: CompactionTurnMetadata,
++) {
++    let turn_context = &step_context.turn;
++    if !turn_context.config.show_handoff_reports {
++        return;
++    }
++    match request_report(sess, step_context, compaction_metadata).await {
++        Ok(Some(report)) => {
++            let item = TurnItem::AgentMessage(AgentMessageItem {
++                moderation: None,
++                id: uuid::Uuid::new_v4().to_string(),
++                content: vec![AgentMessageContent::Text { text: report }],
++                phase: None,
++                memory_citation: None,
++                delivery: None,
++                questions: None,
++            });
++            sess.emit_turn_item_started(turn_context, &item).await;
++            sess.emit_turn_item_completed(turn_context, item).await;
++        }
++        Ok(None) => warn!("handoff report request returned no assistant message"),
++        Err(err) => warn!("handoff report request failed: {err}"),
++    }
++}
++
++async fn request_report(
++    sess: &Arc<Session>,
++    step_context: &Arc<StepContext>,
++    compaction_metadata: CompactionTurnMetadata,
++) -> codex_protocol::error::Result<Option<String>> {
++    let turn_context = &step_context.turn;
++    let (prompt_message, _) = ResolvedUserInput::into_message(
++        &[ResolvedUserInput::text(HANDOFF_REPORT_PROMPT.to_string())],
++        LocalImagePreparation::Process,
++    );
++    let mut history = sess.clone_history().await;
++    history.record_items(
++        &[prompt_message.into()],
++        turn_context.model_info().truncation_policy.into(),
++    );
++    let turn_input = history
++        .for_prompt(
++            &turn_context.model_info().input_modalities,
++            sess.services.image_store.as_ref(),
++        )
++        .await;
++    let base_instructions = if turn_input
++        .iter()
++        .any(|item| BaseInstructionsFragment::text_from_item(item).is_some())
++    {
++        BaseInstructions {
++            text: String::new(),
++            provenance: None,
++        }
++    } else {
++        sess.get_prompt_base_instructions().await
++    };
++    let prompt = Prompt {
++        input: turn_input,
++        base_instructions,
++        prompt_cache_ttl: turn_context.prompt_cache_ttl,
++        cyber_access_program: turn_context.cyber_access_program,
++        ..Default::default()
++    };
++    let mut request = crate::hook_runtime::sampling::SamplingRequest::new(
++        codex_hooks::SamplingKind::ForegroundCompaction,
++    );
++    let mut client_session: ModelClientSession = sess.services.model_client.new_session();
++    let responses_metadata = sess
++        .compaction_responses_metadata(step_context, compaction_metadata)
++        .await;
++    // The post-turn phase leaves the response out of the model-visible history: the report is
++    // published as an item, not as conversation state.
++    let response = drain_to_completed(
++        &mut request,
++        sess,
++        step_context,
++        &mut client_session,
++        &responses_metadata,
++        &Arc::new(prompt),
++        CompactionPhase::PostTurn,
++    )
++    .await?;
++    Ok(get_last_assistant_message_from_turn(response.output.iter())
++        .filter(|report| !report.trim().is_empty()))
++}
+diff --git a/codex-rs/core/src/compact_remote_v2.rs b/codex-rs/core/src/compact_remote_v2.rs
+index a76b1d0f81..f7b521f5f8 100644
+--- a/codex-rs/core/src/compact_remote_v2.rs
++++ b/codex-rs/core/src/compact_remote_v2.rs
+@@ -226,6 +226,12 @@ async fn run_remote_compact_task_inner(
+     } else {
+         None
+     };
++    crate::compact::handoff_report::write_handoff_report_if_enabled(
++        sess,
++        step_context,
++        compaction_metadata,
++    )
++    .await;
+     let candidate = if candidate.is_none() && fallback == CompactionFallback::Foreground {
+         crate::session::async_compaction::wait_for_pending(sess, step_context).await
+     } else {
+diff --git a/codex-rs/core/src/config/config_tests.rs b/codex-rs/core/src/config/config_tests.rs
+index 7596424030..5a94acbd7e 100644
+--- a/codex-rs/core/src/config/config_tests.rs
++++ b/codex-rs/core/src/config/config_tests.rs
+@@ -1693,6 +1693,43 @@ async fn show_agent_messages_defaults_to_disabled_and_reads_the_setting() -> any
+     Ok(())
+ }
+ 
++#[tokio::test]
++async fn show_handoff_reports_defaults_to_disabled_and_is_independent_of_reasoning_settings()
++-> anyhow::Result<()> {
++    for (toml, expected, hide_reasoning, show_raw) in [
++        ("", false, false, false),
++        ("show_handoff_reports = false", false, false, false),
++        ("show_handoff_reports = true", true, false, false),
++        ("hide_agent_reasoning = true", false, true, false),
++        ("show_raw_agent_reasoning = true", false, false, true),
++        (
++            "show_handoff_reports = true\nhide_agent_reasoning = true\nshow_raw_agent_reasoning = true",
++            true,
++            true,
++            true,
++        ),
++    ] {
++        let codex_home = TempDir::new()?;
++        std::fs::write(codex_home.path().join(CONFIG_TOML_FILE), toml)?;
++        let config = ConfigBuilder::without_managed_config_for_tests()
++            .codex_home(codex_home.path().to_path_buf())
++            .fallback_cwd(Some(codex_home.path().to_path_buf()))
++            .build()
++            .await?;
++
++        assert_eq!(
++            (
++                config.show_handoff_reports,
++                config.hide_agent_reasoning,
++                config.show_raw_agent_reasoning
++            ),
++            (expected, hide_reasoning, show_raw),
++            "config: {toml}"
++        );
++    }
++    Ok(())
++}
++
+ #[test]
+ fn config_toml_deserializes_permission_profiles() {
+     let toml = r#"
+diff --git a/codex-rs/core/src/config/mod.rs b/codex-rs/core/src/config/mod.rs
+index c3b7107aa5..c0a7259d5a 100644
+--- a/codex-rs/core/src/config/mod.rs
++++ b/codex-rs/core/src/config/mod.rs
+@@ -747,6 +747,9 @@ pub struct Config {
+     /// When `true`, MultiAgentV2 messages between agents are delivered as plaintext and shown
+     /// with their sender, recipient and text. Defaults to `false`.
+     pub show_agent_messages: bool,
++    /// When `true`, each compaction is preceded by an additional model request for a readable
++    /// report of completed work, decisions, evidence, and remaining work. Defaults to `false`.
++    pub show_handoff_reports: bool,
+ 
+     /// Base instructions override.
+     pub base_instructions: Option<String>,
+@@ -4972,6 +4975,7 @@ impl Config {
+                 .or(show_raw_agent_reasoning)
+                 .unwrap_or(false),
+             show_agent_messages: cfg.show_agent_messages.unwrap_or(false),
++            show_handoff_reports: cfg.show_handoff_reports.unwrap_or(false),
+             guardian_policy_config,
+             guardian_policy_revision: 0,
+             guardian_extra_policy,
+diff --git a/codex-rs/core/tests/suite/compact_handoff_report.rs b/codex-rs/core/tests/suite/compact_handoff_report.rs
+new file mode 100644
+index 0000000000..c27809e319
+--- /dev/null
++++ b/codex-rs/core/tests/suite/compact_handoff_report.rs
+@@ -0,0 +1,284 @@
++//! Readable handoff reports written before a compaction: `show_handoff_reports`.
++
++use anyhow::Result;
++use codex_app_server_protocol::ThreadItemPayload;
++use codex_app_server_protocol::build_turns_from_rollout_items;
++use codex_core::TurnInputRequest;
++use codex_features::Feature;
++use codex_history::RolloutItem;
++use codex_login::CodexAuth;
++use codex_model_provider_info::ModelProviderInfo;
++use codex_model_provider_info::built_in_model_providers;
++use codex_protocol::items::AgentMessageContent;
++use codex_protocol::items::TurnItem;
++use codex_protocol::protocol::EventMsg;
++use codex_protocol::protocol::ItemCompletedEvent;
++use codex_protocol::protocol::Op;
++use codex_protocol::user_input::UserInput;
++use core_test_support::responses::ev_assistant_message;
++use core_test_support::responses::ev_completed;
++use core_test_support::responses::mount_sse_sequence;
++use core_test_support::responses::sse;
++use core_test_support::responses::start_mock_server;
++use core_test_support::skip_if_no_network;
++use core_test_support::test_codex::TestCodex;
++use core_test_support::test_codex::TestCodexBuilder;
++use core_test_support::test_codex::test_codex;
++use core_test_support::wait_for_event;
++use pretty_assertions::assert_eq;
++use serde_json::json;
++use std::fs;
++use wiremock::MockServer;
++
++const REPORT_PROMPT_MARKER: &str = "plain-text handoff report";
++const REPORT_TEXT: &str = "HANDOFF_REPORT_DONE_DECIDED_REMAINING";
++const SUMMARY: &str = "LOCAL_SUMMARY_TEXT";
++const ENCRYPTED_CHECKPOINT: &str = "ENCRYPTED_CHECKPOINT_BLOB";
++
++fn provider(server: &MockServer, openai: bool) -> ModelProviderInfo {
++    let mut provider = built_in_model_providers(/*openai_base_url*/ None)["openai"].clone();
++    if !openai {
++        provider.name = "OpenAI (test)".into();
++    }
++    provider.base_url = Some(format!("{}/v1", server.uri()));
++    provider.supports_websockets = false;
++    provider
++}
++
++fn remote_compaction_response() -> String {
++    sse(vec![
++        json!({
++            "type": "response.output_item.done",
++            "item": { "type": "compaction", "encrypted_content": ENCRYPTED_CHECKPOINT }
++        }),
++        ev_completed("remote-compact"),
++    ])
++}
++
++fn builder(server: &MockServer, remote: bool, show_report: bool) -> TestCodexBuilder {
++    let model_provider = provider(server, remote);
++    let mut builder = test_codex();
++    if remote {
++        builder = builder.with_auth(CodexAuth::create_dummy_chatgpt_auth_for_testing());
++    }
++    builder.with_config(move |config| {
++        config.model_provider = model_provider;
++        config.compact_prompt = Some(codex_core::compact::SUMMARIZATION_PROMPT.to_string());
++        if remote {
++            config
++                .features
++                .enable(Feature::RetainClientDeveloperMessages)
++                .expect("enable feature");
++        }
++        config.show_handoff_reports = show_report;
++    })
++}
++
++async fn run_turn(test: &TestCodex, text: &str) {
++    test.codex
++        .start_or_steer_turn(TurnInputRequest::user_input(vec![UserInput::Text {
++            text: text.into(),
++            text_elements: Vec::new(),
++        }]))
++        .await
++        .expect("start turn");
++    wait_for_event(&test.codex, |event| {
++        matches!(event, EventMsg::TurnComplete(_))
++    })
++    .await;
++}
++
++/// Compacts and returns the text of every agent message completed during the compaction turn.
++async fn compact_and_collect_agent_messages(test: &TestCodex) -> Vec<String> {
++    test.codex.submit(Op::Compact).await.expect("compact");
++    let mut messages = Vec::new();
++    loop {
++        let event = test.codex.next_event().await.expect("event");
++        match event.msg {
++            EventMsg::ItemCompleted(ItemCompletedEvent {
++                item: TurnItem::AgentMessage(item),
++                ..
++            }) => {
++                for content in item.content {
++                    let AgentMessageContent::Text { text } = content;
++                    messages.push(text);
++                }
++            }
++            EventMsg::TurnComplete(_) => return messages,
++            _ => {}
++        }
++    }
++}
++
++fn rollout_items(test: &TestCodex) -> Vec<RolloutItem> {
++    let rollout =
++        fs::read_to_string(test.codex.rollout_path().expect("rollout path")).expect("read rollout");
++    rollout
++        .lines()
++        .map(|line| {
++            codex_rollout::parse_rollout_line(line)
++                .expect("rollout line")
++                .item
++        })
++        .collect()
++}
++
++fn thread_agent_message_texts(items: &[RolloutItem]) -> Vec<String> {
++    build_turns_from_rollout_items(items)
++        .into_iter()
++        .flat_map(|turn| turn.items)
++        .filter_map(|item| match item.payload {
++            ThreadItemPayload::AgentMessage { text, .. } => Some(text),
++            _ => None,
++        })
++        .collect()
++}
++
++#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++async fn omitted_setting_requests_no_report_and_shows_none() -> Result<()> {
++    skip_if_no_network!(Ok(()));
++    let server = start_mock_server().await;
++    let requests = mount_sse_sequence(
++        &server,
++        vec![
++            sse(vec![
++                ev_assistant_message("m1", "first reply"),
++                ev_completed("r1"),
++            ]),
++            sse(vec![
++                ev_assistant_message("m2", SUMMARY),
++                ev_completed("r2"),
++            ]),
++        ],
++    )
++    .await;
++    let test = builder(&server, /*remote*/ false, /*show_report*/ false)
++        .build_with_auto_env(&server)
++        .await?;
++    assert!(!test.config.show_handoff_reports);
++
++    run_turn(&test, "work").await;
++    let messages = compact_and_collect_agent_messages(&test).await;
++
++    assert_eq!(messages, Vec::<String>::new());
++    let requests = requests.requests();
++    assert_eq!(requests.len(), 2);
++    assert!(
++        requests
++            .iter()
++            .all(|request| !request.body_contains_text(REPORT_PROMPT_MARKER))
++    );
++    Ok(())
++}
++
++#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++async fn enabled_local_compaction_publishes_report_that_survives_resume() -> Result<()> {
++    skip_if_no_network!(Ok(()));
++    let server = start_mock_server().await;
++    let requests = mount_sse_sequence(
++        &server,
++        vec![
++            sse(vec![
++                ev_assistant_message("m1", "first reply"),
++                ev_completed("r1"),
++            ]),
++            sse(vec![
++                ev_assistant_message("m2", REPORT_TEXT),
++                ev_completed("r2"),
++            ]),
++            sse(vec![
++                ev_assistant_message("m3", SUMMARY),
++                ev_completed("r3"),
++            ]),
++            sse(vec![
++                ev_assistant_message("m4", "after resume"),
++                ev_completed("r4"),
++            ]),
++        ],
++    )
++    .await;
++    let test = builder(&server, /*remote*/ false, /*show_report*/ true)
++        .build_with_auto_env(&server)
++        .await?;
++
++    run_turn(&test, "work").await;
++    let messages = compact_and_collect_agent_messages(&test).await;
++
++    // The report is displayed, and is requested before the compaction request.
++    assert_eq!(messages, vec![REPORT_TEXT.to_string()]);
++    let sent = requests.requests();
++    assert_eq!(sent.len(), 3);
++    assert!(sent[1].body_contains_text(REPORT_PROMPT_MARKER));
++    assert!(!sent[2].body_contains_text(REPORT_PROMPT_MARKER));
++    // The report is not conversation state: the compaction input and summary do not carry it.
++    assert!(!sent[2].body_contains_text(REPORT_TEXT));
++
++    // The report remains readable from the rollout after the thread is resumed.
++    let rollout_path = test.codex.rollout_path().expect("rollout path");
++    let home = test.home.clone();
++    test.codex.shutdown_and_wait().await?;
++    let resumed = builder(&server, /*remote*/ false, /*show_report*/ true)
++        .resume(&server, home, rollout_path.clone())
++        .await?;
++    run_turn(&resumed, "after").await;
++    let items: Vec<RolloutItem> = fs::read_to_string(&rollout_path)?
++        .lines()
++        .map(|line| {
++            codex_rollout::parse_rollout_line(line)
++                .expect("rollout line")
++                .item
++        })
++        .collect();
++    let texts = thread_agent_message_texts(&items);
++    assert!(
++        texts.iter().any(|text| text == REPORT_TEXT),
++        "report missing from resumed thread history: {texts:?}"
++    );
++    Ok(())
++}
++
++#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++async fn enabled_remote_compaction_keeps_report_apart_from_encrypted_state() -> Result<()> {
++    skip_if_no_network!(Ok(()));
++    let server = start_mock_server().await;
++    let requests = mount_sse_sequence(
++        &server,
++        vec![
++            sse(vec![
++                ev_assistant_message("m1", "first reply"),
++                ev_completed("r1"),
++            ]),
++            sse(vec![
++                ev_assistant_message("m2", REPORT_TEXT),
++                ev_completed("r2"),
++            ]),
++            remote_compaction_response(),
++        ],
++    )
++    .await;
++    let test = builder(&server, /*remote*/ true, /*show_report*/ true)
++        .build_with_auto_env(&server)
++        .await?;
++
++    run_turn(&test, "work").await;
++    let messages = compact_and_collect_agent_messages(&test).await;
++
++    assert_eq!(messages, vec![REPORT_TEXT.to_string()]);
++    let sent = requests.requests();
++    assert_eq!(sent.len(), 3);
++    assert!(sent[1].body_contains_text(REPORT_PROMPT_MARKER));
++    assert!(!sent[2].body_contains_text(REPORT_TEXT));
++    let rollout = fs::read_to_string(test.codex.rollout_path().expect("rollout path"))?;
++    let compacted = rollout_items(&test)
++        .into_iter()
++        .filter_map(|item| match item {
++            RolloutItem::Compacted(compacted) => Some(serde_json::to_string(&compacted)),
++            _ => None,
++        })
++        .collect::<Result<Vec<_>, _>>()?;
++    assert_eq!(compacted.len(), 1);
++    assert!(compacted[0].contains(ENCRYPTED_CHECKPOINT));
++    assert!(!compacted[0].contains(REPORT_TEXT));
++    assert!(rollout.contains(REPORT_TEXT));
++    Ok(())
++}
+diff --git a/codex-rs/core/tests/suite/mod.rs b/codex-rs/core/tests/suite/mod.rs
+index d14bef1e22..c2d6b7a1b9 100644
+--- a/codex-rs/core/tests/suite/mod.rs
++++ b/codex-rs/core/tests/suite/mod.rs
+@@ -77,6 +77,7 @@ mod codex_apps_protocol;
+ mod codex_delegate;
+ mod collaboration_instructions;
+ mod compact;
++mod compact_handoff_report;
+ mod compact_remote;
+ mod compact_resume_fork;
+ mod context_annotations;
+-- 
+2.43.0
+
+

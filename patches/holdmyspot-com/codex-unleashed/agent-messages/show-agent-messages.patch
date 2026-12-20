@@ -1,0 +1,865 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Sat, 19 Dec 2026 20:25:00 -0500
+Subject: [PATCH 1/3] feat: add show_agent_messages to deliver and display
+ agent messages as plaintext
+
+When show_agent_messages is true, the MultiAgentV2 message parameter is advertised
+without the encrypted marker and unmarked message calls are delivered as plaintext
+inter-agent messages. Each new send_message or followup_task message is also emitted
+as a collaboration item carrying the sender, recipient and text, which the TUI renders.
+Omitted or false keeps stock encrypted delivery and visibility. Previously encrypted
+messages are not decrypted.
+---
+ codex-rs/config/src/config_toml.rs            |   5 +
+ codex-rs/core/config.schema.json              |   4 +
+ codex-rs/core/src/config/config_tests.rs      |  20 ++
+ codex-rs/core/src/config/mod.rs               |   5 +
+ .../core/src/guardian/recorded_tool_call.rs   |   2 +-
+ .../src/tools/handlers/multi_agents_v2.rs     |  14 +-
+ .../handlers/multi_agents_v2/message_tool.rs  |  49 ++++
+ codex-rs/core/src/tools/multi_agent_tool.rs   |  19 +-
+ codex-rs/core/src/tools/parallel.rs           |   2 +-
+ codex-rs/core/src/tools/router.rs             |  12 +-
+ codex-rs/core/src/tools/router_tests.rs       |  48 +++-
+ codex-rs/core/src/tools/spec_plan.rs          |   6 +
+ codex-rs/core/src/tools/spec_plan_tests.rs    |  39 ++++
+ codex-rs/core/tests/suite/agent_execution.rs  | 218 +++++++++++++++++-
+ codex-rs/tui/src/multi_agents.rs              |  94 +++++++-
+ 15 files changed, 512 insertions(+), 25 deletions(-)
+
+diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
+index 5f06d1dbbc..3656e4ff93 100644
+--- a/codex-rs/config/src/config_toml.rs
++++ b/codex-rs/config/src/config_toml.rs
+@@ -425,6 +425,11 @@ pub struct ConfigToml {
+     /// Defaults to `false`.
+     pub show_raw_agent_reasoning: Option<bool>,
+ 
++    /// When set to `true`, MultiAgentV2 messages between agents are requested and delivered as
++    /// plaintext, and each new message is shown with its sender, recipient and text.
++    /// Previously encrypted messages are not decrypted. Defaults to `false`.
++    pub show_agent_messages: Option<bool>,
++
+     pub model_reasoning_effort: Option<ReasoningEffort>,
+     pub plan_mode_reasoning_effort: Option<ReasoningEffort>,
+     pub model_reasoning_summary: Option<ReasoningSummary>,
+diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
+index da88b64b04..3a5bb8da18 100644
+--- a/codex-rs/core/config.schema.json
++++ b/codex-rs/core/config.schema.json
+@@ -9552,6 +9552,10 @@
+         "set": null
+       }
+     },
++    "show_agent_messages": {
++      "description": "When set to `true`, MultiAgentV2 messages between agents are requested and delivered as\nplaintext, and each new message is shown with its sender, recipient and text.\nPreviously encrypted messages are not decrypted. Defaults to `false`.",
++      "type": "boolean"
++    },
+     "show_raw_agent_reasoning": {
+       "description": "When set to `true`, `AgentReasoningRawContentEvent` events will be shown in the UI/output.\nDefaults to `false`.",
+       "type": "boolean"
+diff --git a/codex-rs/core/src/config/config_tests.rs b/codex-rs/core/src/config/config_tests.rs
+index 23d635bdc4..7596424030 100644
+--- a/codex-rs/core/src/config/config_tests.rs
++++ b/codex-rs/core/src/config/config_tests.rs
+@@ -1673,6 +1673,26 @@ async fn tui_auto_recap_defaults_and_cli_overrides() -> anyhow::Result<()> {
+     Ok(())
+ }
+ 
++#[tokio::test]
++async fn show_agent_messages_defaults_to_disabled_and_reads_the_setting() -> anyhow::Result<()> {
++    for (toml, expected) in [
++        ("", false),
++        ("show_agent_messages = false", false),
++        ("show_agent_messages = true", true),
++    ] {
++        let codex_home = TempDir::new()?;
++        std::fs::write(codex_home.path().join(CONFIG_TOML_FILE), toml)?;
++        let config = ConfigBuilder::without_managed_config_for_tests()
++            .codex_home(codex_home.path().to_path_buf())
++            .fallback_cwd(Some(codex_home.path().to_path_buf()))
++            .build()
++            .await?;
++
++        assert_eq!(config.show_agent_messages, expected, "config: {toml:?}");
++    }
++    Ok(())
++}
++
+ #[test]
+ fn config_toml_deserializes_permission_profiles() {
+     let toml = r#"
+diff --git a/codex-rs/core/src/config/mod.rs b/codex-rs/core/src/config/mod.rs
+index d4aa276431..c3b7107aa5 100644
+--- a/codex-rs/core/src/config/mod.rs
++++ b/codex-rs/core/src/config/mod.rs
+@@ -744,6 +744,10 @@ pub struct Config {
+     /// Defaults to `false`.
+     pub show_raw_agent_reasoning: bool,
+ 
++    /// When `true`, MultiAgentV2 messages between agents are delivered as plaintext and shown
++    /// with their sender, recipient and text. Defaults to `false`.
++    pub show_agent_messages: bool,
++
+     /// Base instructions override.
+     pub base_instructions: Option<String>,
+ 
+@@ -4967,6 +4971,7 @@ impl Config {
+                 .show_raw_agent_reasoning
+                 .or(show_raw_agent_reasoning)
+                 .unwrap_or(false),
++            show_agent_messages: cfg.show_agent_messages.unwrap_or(false),
+             guardian_policy_config,
+             guardian_policy_revision: 0,
+             guardian_extra_policy,
+diff --git a/codex-rs/core/src/guardian/recorded_tool_call.rs b/codex-rs/core/src/guardian/recorded_tool_call.rs
+index ce9340d5c1..d45be45a6d 100644
+--- a/codex-rs/core/src/guardian/recorded_tool_call.rs
++++ b/codex-rs/core/src/guardian/recorded_tool_call.rs
+@@ -140,7 +140,7 @@ pub(crate) async fn review_tool_call(
+                 "unsupported tool for direct review".into(),
+             ));
+         }
+-        let source = parsed_call.direct_source();
++        let source = parsed_call.direct_source(step.turn.config.show_agent_messages);
+         let mut invocation = ToolInvocation {
+             session: Arc::clone(session),
+             turn: Arc::clone(&step.turn),
+diff --git a/codex-rs/core/src/tools/handlers/multi_agents_v2.rs b/codex-rs/core/src/tools/handlers/multi_agents_v2.rs
+index 5f1146ccbf..27bd3c2c1c 100644
+--- a/codex-rs/core/src/tools/handlers/multi_agents_v2.rs
++++ b/codex-rs/core/src/tools/handlers/multi_agents_v2.rs
+@@ -52,15 +52,19 @@ pub(crate) async fn emit_sub_agent_activity(
+     session.emit_turn_item_completed(turn, item).await;
+ }
+ 
++fn is_plaintext_source(source: &crate::tools::context::ToolCallSource) -> bool {
++    matches!(
++        source,
++        crate::tools::context::ToolCallSource::DirectPlaintextMessage
++            | crate::tools::context::ToolCallSource::CodeMode { .. }
++    )
++}
++
+ fn agent_message_from_tool(
+     message: String,
+     source: &crate::tools::context::ToolCallSource,
+ ) -> AgentMessage {
+-    if matches!(
+-        source,
+-        crate::tools::context::ToolCallSource::DirectPlaintextMessage
+-            | crate::tools::context::ToolCallSource::CodeMode { .. }
+-    ) {
++    if is_plaintext_source(source) {
+         AgentMessage::Plaintext(message)
+     } else {
+         AgentMessage::Encrypted(message)
+diff --git a/codex-rs/core/src/tools/handlers/multi_agents_v2/message_tool.rs b/codex-rs/core/src/tools/handlers/multi_agents_v2/message_tool.rs
+index 84ebb42146..5618b44a39 100644
+--- a/codex-rs/core/src/tools/handlers/multi_agents_v2/message_tool.rs
++++ b/codex-rs/core/src/tools/handlers/multi_agents_v2/message_tool.rs
+@@ -53,6 +53,9 @@ pub(super) async fn handle_message_string_tool(
+     } = invocation;
+     let receiver_thread_id = resolve_agent_target(&session, &turn, &target).await?;
+     analytics.set_receiver(receiver_thread_id);
++    // Only plaintext can be shown; an unreadable payload is never echoed.
++    let shown_message =
++        (turn.config.show_agent_messages && is_plaintext_source(&source)).then(|| message.clone());
+     let resume_config =
+         build_agent_resume_config(&turn).map_err(FunctionCallError::RespondToModel)?;
+     let receipt = session
+@@ -85,6 +88,21 @@ pub(super) async fn handle_message_string_tool(
+     let receiver_agent_path = receipt.metadata.agent_path.ok_or_else(|| {
+         FunctionCallError::RespondToModel("target agent is missing an agent_path".to_string())
+     })?;
++    if let Some(text) = shown_message {
++        emit_agent_message_item(
++            &session,
++            &turn,
++            format!("{call_id}:agent-message"),
++            if mode == MessageDeliveryMode::TriggerTurn {
++                CollabAgentTool::FollowupTask
++            } else {
++                CollabAgentTool::SendMessage
++            },
++            receiver_thread_id,
++            text,
++        )
++        .await;
++    }
+     emit_sub_agent_activity(
+         &session,
+         &turn,
+@@ -101,3 +119,34 @@ pub(super) async fn handle_message_string_tool(
+ 
+     Ok(FunctionToolOutput::from_text(String::new(), Some(true)))
+ }
++
++/// Shows one delivered plaintext message with its sender, recipient and text.
++async fn emit_agent_message_item(
++    session: &crate::session::session::Session,
++    turn: &crate::session::turn_context::TurnContext,
++    id: String,
++    tool: CollabAgentTool,
++    receiver_thread_id: codex_protocol::ThreadId,
++    text: String,
++) {
++    let item = |status| {
++        TurnItem::CollabAgentToolCall(CollabAgentToolCallItem {
++            id: id.clone(),
++            tool,
++            status,
++            sender_thread_id: session.thread_id,
++            receiver_thread_ids: vec![receiver_thread_id],
++            receiver_agents: Vec::new(),
++            prompt: Some(text.clone()),
++            model: None,
++            reasoning_effort: None,
++            agents_states: Default::default(),
++        })
++    };
++    session
++        .emit_turn_item_started(turn, &item(CollabAgentToolCallStatus::InProgress))
++        .await;
++    session
++        .emit_turn_item_completed(turn, item(CollabAgentToolCallStatus::Completed))
++        .await;
++}
+diff --git a/codex-rs/core/src/tools/multi_agent_tool.rs b/codex-rs/core/src/tools/multi_agent_tool.rs
+index 8048dabdb1..74ab904144 100644
+--- a/codex-rs/core/src/tools/multi_agent_tool.rs
++++ b/codex-rs/core/src/tools/multi_agent_tool.rs
+@@ -24,6 +24,7 @@ pub(super) fn multi_agent_v2_handler(
+     namespace: Option<&str>,
+     description_override: Option<&str>,
+     parameters_override: Option<&str>,
++    plaintext_messages: bool,
+ ) -> Arc<dyn CoreToolRuntime> {
+     let parameters_override = parameters_override.map(|parameters| -> Result<JsonSchema, &str> {
+         let mut parameters = codex_tools::parse_catalog_tool_parameters(parameters)?;
+@@ -64,7 +65,11 @@ pub(super) fn multi_agent_v2_handler(
+         tracing::warn!(tool = %handler.tool_name(), reason, "Invalid catalog tool parameters; using bundled parameters");
+     }
+     let parameters_override = parameters_override.and_then(Result::ok);
+-    if namespace.is_none() && description_override.is_none() && parameters_override.is_none() {
++    if namespace.is_none()
++        && description_override.is_none()
++        && parameters_override.is_none()
++        && !plaintext_messages
++    {
+         return Arc::new(handler);
+     }
+     Arc::new(MultiAgentV2ToolOverrides {
+@@ -72,6 +77,7 @@ pub(super) fn multi_agent_v2_handler(
+         namespace: namespace.map(str::to_owned),
+         description_override: description_override.map(str::to_owned),
+         parameters_override,
++        plaintext_messages,
+     })
+ }
+ 
+@@ -80,6 +86,8 @@ struct MultiAgentV2ToolOverrides {
+     namespace: Option<String>,
+     description_override: Option<String>,
+     parameters_override: Option<JsonSchema>,
++    /// Advertises `message` without the encrypted-argument marker so the model returns plaintext.
++    plaintext_messages: bool,
+ }
+ 
+ impl ToolExecutor<ToolInvocation> for MultiAgentV2ToolOverrides {
+@@ -100,6 +108,15 @@ impl ToolExecutor<ToolInvocation> for MultiAgentV2ToolOverrides {
+             if let Some(parameters) = &self.parameters_override {
+                 tool.parameters.clone_from(parameters);
+             }
++            if self.plaintext_messages
++                && let Some(message) = tool
++                    .parameters
++                    .properties
++                    .as_mut()
++                    .and_then(|properties| properties.get_mut("message"))
++            {
++                message.encrypted = None;
++            }
+         }
+         match (&self.namespace, spec) {
+             (Some(namespace), ToolSpec::Function(tool)) => {
+diff --git a/codex-rs/core/src/tools/parallel.rs b/codex-rs/core/src/tools/parallel.rs
+index bdf7e1fe1a..d60addfb93 100644
+--- a/codex-rs/core/src/tools/parallel.rs
++++ b/codex-rs/core/src/tools/parallel.rs
+@@ -151,7 +151,7 @@ impl ToolCallRuntime {
+         cancellation_token: CancellationToken,
+     ) -> impl std::future::Future<Output = Result<ResponseItemEnvelope, CodexErr>> {
+         let error_call = call.clone();
+-        let source = call.direct_source();
++        let source = call.direct_source(self.step_context.turn.config.show_agent_messages);
+         let file_backed_tool_audio = self
+             .step_context
+             .turn
+diff --git a/codex-rs/core/src/tools/router.rs b/codex-rs/core/src/tools/router.rs
+index fb2a47cee4..1a0c6d3181 100644
+--- a/codex-rs/core/src/tools/router.rs
++++ b/codex-rs/core/src/tools/router.rs
+@@ -69,16 +69,18 @@ impl std::fmt::Debug for ToolCall {
+ }
+ 
+ impl ToolCall {
+-    pub(crate) fn direct_source(&self) -> ToolCallSource {
++    /// Classifies how the model supplied its arguments. An unmarked message counts as
++    /// plaintext only when `show_agent_messages` advertised the message without encryption.
++    pub(crate) fn direct_source(&self, show_agent_messages: bool) -> ToolCallSource {
+         if self.tool_name.namespace.as_deref() == Some("collaboration")
+             && matches!(
+                 self.tool_name.name.as_str(),
+                 "spawn_agent" | "send_message" | "followup_task"
+             )
+-            && self
+-                .encrypted_function_args
+-                .as_ref()
+-                .is_some_and(Vec::is_empty)
++            && match &self.encrypted_function_args {
++                Some(args) => args.is_empty(),
++                None => show_agent_messages,
++            }
+         {
+             ToolCallSource::DirectPlaintextMessage
+         } else {
+diff --git a/codex-rs/core/src/tools/router_tests.rs b/codex-rs/core/src/tools/router_tests.rs
+index e2f5a3e963..5b845bec9e 100644
+--- a/codex-rs/core/src/tools/router_tests.rs
++++ b/codex-rs/core/src/tools/router_tests.rs
+@@ -96,6 +96,49 @@ async fn build_tool_call_retains_native_evidence_only_for_reviewed_mav2_tools()
+     }
+ }
+ 
++#[test]
++fn show_agent_messages_treats_only_unmarked_message_calls_as_plaintext() {
++    let call = |tool_name: &str, encrypted_function_args: Option<Vec<String>>| ToolCall {
++        tool_name: ToolName::namespaced("collaboration", tool_name),
++        call_id: "call-message".into(),
++        payload: ToolPayload::Function {
++            arguments: "{}".to_string(),
++        },
++        encrypted_function_args,
++        native_call: None,
++    };
++    for tool_name in ["spawn_agent", "send_message", "followup_task"] {
++        // Absent marker: plaintext only when the setting advertised an unencrypted message.
++        assert_eq!(
++            call(tool_name, /*encrypted_function_args*/ None)
++                .direct_source(/*show_agent_messages*/ false),
++            ToolCallSource::Direct,
++            "{tool_name} disabled"
++        );
++        assert_eq!(
++            call(tool_name, /*encrypted_function_args*/ None)
++                .direct_source(/*show_agent_messages*/ true),
++            ToolCallSource::DirectPlaintextMessage,
++            "{tool_name} enabled"
++        );
++        // Ciphertext is never reinterpreted, and an explicit plaintext marker is honored.
++        let encrypted = || call(tool_name, Some(vec!["message".to_string()]));
++        for show in [false, true] {
++            assert_eq!(encrypted().direct_source(show), ToolCallSource::Direct);
++            assert_eq!(
++                call(tool_name, Some(Vec::new())).direct_source(show),
++                ToolCallSource::DirectPlaintextMessage
++            );
++        }
++    }
++    // Other tools are never reclassified.
++    assert_eq!(
++        call("list_agents", /*encrypted_function_args*/ None)
++            .direct_source(/*show_agent_messages*/ true),
++        ToolCallSource::Direct
++    );
++}
++
+ #[test]
+ fn tool_log_payload_redacts_plaintext_multi_agent_messages() {
+     let payload = ToolPayload::Function {
+@@ -284,7 +327,10 @@ async fn build_tool_call_uses_namespace_for_registry_name() -> anyhow::Result<()
+     );
+     assert_eq!(call.call_id.as_str(), "call-namespace");
+     assert_eq!(call.encrypted_function_args, Some(Vec::new()));
+-    assert_eq!(call.direct_source(), ToolCallSource::Direct);
++    assert_eq!(
++        call.direct_source(/*show_agent_messages*/ false),
++        ToolCallSource::Direct
++    );
+     match call.payload {
+         ToolPayload::Function { arguments } => {
+             assert_eq!(arguments, "{}");
+diff --git a/codex-rs/core/src/tools/spec_plan.rs b/codex-rs/core/src/tools/spec_plan.rs
+index 82d4bcfd1d..d8b8717497 100644
+--- a/codex-rs/core/src/tools/spec_plan.rs
++++ b/codex-rs/core/src/tools/spec_plan.rs
+@@ -1506,6 +1506,7 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
+                     /*description_override*/
+                     None,
+                     model_messages.multi_agent_tool_parameters_override("spawn_agent"),
++                    turn_context.config.show_agent_messages,
+                 ),
+                 exposure,
+                 native_review,
+@@ -1525,6 +1526,7 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
+                         tool_namespace,
+                         send_message_description,
+                         model_messages.multi_agent_tool_parameters_override("send_message"),
++                        turn_context.config.show_agent_messages,
+                     ),
+                     exposure,
+                     native_review,
+@@ -1536,6 +1538,7 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
+                             tool_namespace,
+                             model_messages.multi_agent_tool_description_override("followup_task"),
+                             model_messages.multi_agent_tool_parameters_override("followup_task"),
++                            turn_context.config.show_agent_messages,
+                         ),
+                         exposure,
+                         native_review,
+@@ -1549,6 +1552,7 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
+                         tool_namespace,
+                         model_messages.multi_agent_tool_description_override("wait_agent"),
+                         model_messages.multi_agent_tool_parameters_override("wait_agent"),
++                        turn_context.config.show_agent_messages,
+                     ),
+                     exposure,
+                 );
+@@ -1564,6 +1568,7 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
+                     tool_namespace,
+                     model_messages.multi_agent_tool_description_override(stop.name()),
+                     model_messages.multi_agent_tool_parameters_override(stop.name()),
++                    turn_context.config.show_agent_messages,
+                 ),
+                 exposure,
+                 native_review,
+@@ -1574,6 +1579,7 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
+                     tool_namespace,
+                     model_messages.multi_agent_tool_description_override("list_agents"),
+                     model_messages.multi_agent_tool_parameters_override("list_agents"),
++                    turn_context.config.show_agent_messages,
+                 ),
+                 exposure,
+             );
+diff --git a/codex-rs/core/src/tools/spec_plan_tests.rs b/codex-rs/core/src/tools/spec_plan_tests.rs
+index 3900fd23a6..7ae74873f1 100644
+--- a/codex-rs/core/src/tools/spec_plan_tests.rs
++++ b/codex-rs/core/src/tools/spec_plan_tests.rs
+@@ -2910,6 +2910,45 @@ async fn multi_agent_v2_message_schemas_are_encrypted() {
+     }
+ }
+ 
++#[tokio::test]
++async fn show_agent_messages_advertises_plaintext_message_schemas() {
++    for show_agent_messages in [false, true] {
++        let plan = probe(|turn| {
++            set_feature(turn, Feature::MultiAgentV2, /*enabled*/ true);
++            update_config(turn, |config| {
++                config.show_agent_messages = show_agent_messages;
++            });
++        })
++        .await;
++        let ToolSpec::Namespace(namespace) = plan.visible_spec(MULTI_AGENT_V2_NAMESPACE) else {
++            panic!("expected {MULTI_AGENT_V2_NAMESPACE} namespace");
++        };
++        for tool_name in ["spawn_agent", "send_message", "followup_task"] {
++            let Some(ResponsesApiNamespaceTool::Function(tool)) =
++                namespace.tools.iter().find(|tool| {
++                    matches!(
++                        tool,
++                        ResponsesApiNamespaceTool::Function(tool) if tool.name == tool_name
++                    )
++                })
++            else {
++                panic!("expected {tool_name} in {MULTI_AGENT_V2_NAMESPACE} namespace");
++            };
++            let message = tool
++                .parameters
++                .properties
++                .as_ref()
++                .and_then(|properties| properties.get("message"))
++                .expect("tool should have a message parameter");
++            assert_eq!(
++                message.encrypted,
++                (!show_agent_messages).then_some(true),
++                "{tool_name} with show_agent_messages={show_agent_messages}"
++            );
++        }
++    }
++}
++
+ #[tokio::test]
+ async fn multi_agent_v2_can_disable_wait_agent() {
+     let plan = probe(|turn| {
+diff --git a/codex-rs/core/tests/suite/agent_execution.rs b/codex-rs/core/tests/suite/agent_execution.rs
+index c1b1bd2eb6..8f6328cf04 100644
+--- a/codex-rs/core/tests/suite/agent_execution.rs
++++ b/codex-rs/core/tests/suite/agent_execution.rs
+@@ -64,19 +64,38 @@ async fn mount_root_collaboration_call(
+     call_id: &'static str,
+     tool_name: &'static str,
+     arguments: serde_json::Value,
++) -> ResponseMock {
++    mount_root_collaboration_call_with_encrypted_args(
++        server, prompt, call_id, tool_name, arguments, /*encrypted_function_args*/ None,
++    )
++    .await
++}
++
++/// Mounts a collaboration call whose function-call item carries the given `encrypted_function_args`.
++async fn mount_root_collaboration_call_with_encrypted_args(
++    server: &wiremock::MockServer,
++    prompt: &'static str,
++    call_id: &'static str,
++    tool_name: &'static str,
++    arguments: serde_json::Value,
++    encrypted_function_args: Option<serde_json::Value>,
+ ) -> ResponseMock {
+     let response_id = format!("resp-{call_id}");
++    let mut call = ev_function_call_with_namespace(
++        call_id,
++        MULTI_AGENT_V2_NAMESPACE,
++        tool_name,
++        &arguments.to_string(),
++    );
++    if let Some(encrypted_function_args) = encrypted_function_args {
++        call["item"]["encrypted_function_args"] = encrypted_function_args;
++    }
+     mount_sse_once_match(
+         server,
+         move |request: &wiremock::Request| body_contains(request, prompt),
+         sse(vec![
+             ev_response_created(&response_id),
+-            ev_function_call_with_namespace(
+-                call_id,
+-                MULTI_AGENT_V2_NAMESPACE,
+-                tool_name,
+-                &arguments.to_string(),
+-            ),
++            call,
+             ev_completed(&response_id),
+         ]),
+     )
+@@ -989,3 +1008,190 @@ async fn tree_shutdown_reports_persistence_writer_failure() -> Result<()> {
+ 
+ #[path = "agent_mailbox.rs"]
+ mod agent_mailbox;
++
++const SHOWN_MESSAGE: &str = "please summarize the failing tests";
++
++/// Runs one real parent-to-worker `followup_task` exchange and reports what each side saw.
++///
++/// The returned tuple holds: whether the advertised `message` parameter is marked encrypted, the
++/// worker's received `agent_message` content parts, and the `(sender, receiver, text)` of every
++/// message item the parent emitted.
++async fn exchange_followup_message(
++    show_agent_messages: bool,
++) -> Result<(
++    bool,
++    Vec<serde_json::Value>,
++    Vec<(String, Vec<String>, String)>,
++)> {
++    use codex_core::TurnInputRequest;
++    use codex_protocol::items::CollabAgentTool;
++    use codex_protocol::items::TurnItem;
++    use codex_protocol::user_input::UserInput;
++
++    const FOLLOWUP_PROMPT: &str = "send the worker a follow-up";
++
++    let server = start_mock_server().await;
++    mount_root_collaboration_call(
++        &server,
++        FIRST_PROMPT,
++        "first-call",
++        "spawn_agent",
++        json!({ "message": FIRST_TASK, "task_name": "first", "fork_turns": "none" }),
++    )
++    .await;
++    mount_completed_worker(&server, FIRST_TASK, "first-call").await;
++    // A plaintext reply is marked by an empty list; stock replies list the encrypted fields.
++    let parent_followup = mount_root_collaboration_call_with_encrypted_args(
++        &server,
++        FOLLOWUP_PROMPT,
++        "followup-call",
++        "followup_task",
++        json!({ "target": "first", "message": SHOWN_MESSAGE }),
++        Some(if show_agent_messages {
++            json!([])
++        } else {
++            json!(["message"])
++        }),
++    )
++    .await;
++    let worker_request = mount_completed_worker(&server, SHOWN_MESSAGE, "followup-call").await;
++
++    let test = test_codex()
++        .with_model("gpt-5.6-sol")
++        .with_config(move |config| {
++            for feature in [Feature::Collab, Feature::MultiAgentV2] {
++                config
++                    .features
++                    .enable(feature)
++                    .expect("test config should allow feature update");
++            }
++            config.show_agent_messages = show_agent_messages;
++        })
++        .build(&server)
++        .await?;
++    test.codex
++        .start_or_steer_turn(TurnInputRequest::user_input(vec![UserInput::Text {
++            text: FIRST_PROMPT.into(),
++            text_elements: Vec::new(),
++        }]))
++        .await?;
++    wait_for_event(&test.codex, |event| {
++        matches!(event, EventMsg::TurnComplete(_))
++    })
++    .await;
++    test.codex
++        .start_or_steer_turn(TurnInputRequest::user_input(vec![UserInput::Text {
++            text: FOLLOWUP_PROMPT.into(),
++            text_elements: Vec::new(),
++        }]))
++        .await?;
++    let mut shown = Vec::new();
++    wait_for_event(&test.codex, |event| {
++        if let EventMsg::ItemCompleted(completed) = event
++            && let TurnItem::CollabAgentToolCall(call) = &completed.item
++            && matches!(
++                call.tool,
++                CollabAgentTool::SendMessage | CollabAgentTool::FollowupTask
++            )
++            && let Some(prompt) = &call.prompt
++        {
++            shown.push((
++                call.sender_thread_id.to_string(),
++                call.receiver_thread_ids
++                    .iter()
++                    .map(ToString::to_string)
++                    .collect(),
++                prompt.clone(),
++            ));
++        }
++        matches!(event, EventMsg::TurnComplete(_))
++    })
++    .await;
++
++    let tools = parent_followup
++        .single_request()
++        .inputs_of_type("additional_tools")
++        .into_iter()
++        .flat_map(|item| item["tools"].as_array().cloned().unwrap_or_default())
++        .flat_map(|namespace| namespace["tools"].as_array().cloned().unwrap_or_default())
++        .collect::<Vec<_>>();
++    let message_is_encrypted = tools
++        .iter()
++        .find(|tool| tool["name"] == "followup_task")
++        .map(|tool| tool["parameters"]["properties"]["message"]["encrypted"] == json!(true))
++        .unwrap_or_else(|| panic!("the parent advertises followup_task: {tools:?}"));
++    // The worker runs on its own task, so wait for it to receive the message.
++    let deadline = std::time::Instant::now() + Duration::from_secs(10);
++    while worker_request.requests().is_empty() {
++        assert!(
++            std::time::Instant::now() < deadline,
++            "the worker never received the message"
++        );
++        tokio::time::sleep(Duration::from_millis(20)).await;
++    }
++    let worker_content = worker_request
++        .requests()
++        .iter()
++        .flat_map(|request| request.inputs_of_type("agent_message"))
++        .filter(|item| item["recipient"] == "/root/first")
++        .flat_map(|item| item["content"].as_array().cloned().unwrap_or_default())
++        .collect();
++    Ok((message_is_encrypted, worker_content, shown))
++}
++
++#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++async fn omitted_show_agent_messages_keeps_stock_encrypted_delivery_and_visibility() -> Result<()> {
++    skip_if_no_network!(Ok(()));
++    let (message_is_encrypted, worker_content, shown) = exchange_followup_message(false).await?;
++
++    assert!(
++        message_is_encrypted,
++        "stock schema keeps `message` encrypted"
++    );
++    assert_eq!(
++        worker_content
++            .iter()
++            .filter(|part| part["encrypted_content"] == SHOWN_MESSAGE)
++            .count(),
++        1,
++        "the worker receives the message as ciphertext: {worker_content:?}"
++    );
++    assert!(
++        !worker_content.iter().any(|part| part["text"]
++            .as_str()
++            .is_some_and(|text| text.contains(SHOWN_MESSAGE))),
++        "plaintext must not reach the worker: {worker_content:?}"
++    );
++    assert_eq!(shown, Vec::new(), "no message item is shown");
++    Ok(())
++}
++
++#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++async fn show_agent_messages_delivers_and_displays_plaintext_between_agents() -> Result<()> {
++    skip_if_no_network!(Ok(()));
++    let (message_is_encrypted, worker_content, shown) = exchange_followup_message(true).await?;
++
++    assert!(
++        !message_is_encrypted,
++        "plaintext schema leaves `message` unmarked"
++    );
++    assert!(
++        worker_content.iter().any(|part| part["text"]
++            .as_str()
++            .is_some_and(|text| text.contains(SHOWN_MESSAGE))),
++        "the worker receives the plaintext: {worker_content:?}"
++    );
++    assert!(
++        !worker_content
++            .iter()
++            .any(|part| part["type"] == "encrypted_content"),
++        "no ciphertext is sent: {worker_content:?}"
++    );
++    assert_eq!(shown.len(), 1, "one message item is shown: {shown:?}");
++    let (sender, receivers, text) = &shown[0];
++    assert!(!sender.is_empty());
++    assert_eq!(receivers.len(), 1);
++    assert_ne!(sender, &receivers[0]);
++    assert_eq!(text, SHOWN_MESSAGE);
++    Ok(())
++}
+diff --git a/codex-rs/tui/src/multi_agents.rs b/codex-rs/tui/src/multi_agents.rs
+index aec5da6e76..5c2be4821d 100644
+--- a/codex-rs/tui/src/multi_agents.rs
++++ b/codex-rs/tui/src/multi_agents.rs
+@@ -226,6 +226,7 @@ fn render_tool_call(
+     let ThreadItemPayload::CollabAgentToolCall {
+         tool,
+         status,
++        sender_thread_id,
+         receiver_thread_ids,
+         prompt,
+         agents_states,
+@@ -241,11 +242,17 @@ fn render_tool_call(
+     let prompt = prompt.as_deref().unwrap_or_default();
+ 
+     match tool {
+-        // V2 uses SubAgentActivity for display; these variants are analytics-only.
+-        CollabAgentTool::SendMessage
+-        | CollabAgentTool::FollowupTask
+-        | CollabAgentTool::InterruptAgent
+-        | CollabAgentTool::ListAgents => None,
++        // A plaintext message is shown only when core emitted it with its text, which happens
++        // only when `show_agent_messages` is on. Otherwise V2 uses SubAgentActivity for display
++        // and these variants are analytics-only.
++        CollabAgentTool::SendMessage | CollabAgentTool::FollowupTask => {
++            if !matches!(status, CollabAgentToolCallStatus::Completed) {
++                return None;
++            }
++            let (sender, receiver) = (parse_thread_id(sender_thread_id)?, first_receiver?);
++            message_end(sender, receiver, prompt, &mut agent_metadata)
++        }
++        CollabAgentTool::InterruptAgent | CollabAgentTool::ListAgents => None,
+         CollabAgentTool::SpawnAgent => {
+             if matches!(status, CollabAgentToolCallStatus::InProgress) {
+                 return None;
+@@ -416,6 +423,26 @@ fn interaction_end(
+     collab_event(title, details)
+ }
+ 
++fn message_end(
++    sender_thread_id: ThreadId,
++    receiver_thread_id: ThreadId,
++    text: &str,
++    agent_metadata: &mut impl FnMut(ThreadId) -> AgentMetadata,
++) -> Option<WebHyperlinkHistoryCell> {
++    let line = prompt_line(text)?;
++    let mut title = title_text("Message from ");
++    append_agent(
++        &mut title,
++        agent_label(sender_thread_id, &agent_metadata(sender_thread_id)),
++    );
++    title.line.push_span(" to ".bold());
++    append_agent(
++        &mut title,
++        agent_label(receiver_thread_id, &agent_metadata(receiver_thread_id)),
++    );
++    Some(collab_event(title, vec![line.into()]))
++}
++
+ fn waiting_begin(
+     receiver_thread_ids: &[String],
+     agent_metadata: &mut impl FnMut(ThreadId) -> AgentMetadata,
+@@ -984,6 +1011,63 @@ mod tests {
+         assert_eq!(title.spans[6].style.fg, Some(Color::Magenta));
+     }
+ 
++    #[test]
++    fn plaintext_agent_message_shows_sender_recipient_and_text_only_when_carried() {
++        let sender_id = ThreadId::from_string("00000000-0000-0000-0000-000000000001")
++            .expect("valid sender thread id");
++        let robie_id = ThreadId::from_string("00000000-0000-0000-0000-000000000002")
++            .expect("valid robie thread id");
++        let message_item =
++            |tool, status, prompt: Option<&str>| ThreadItemPayload::CollabAgentToolCall {
++                id: "call-message".to_string(),
++                tool,
++                status,
++                sender_thread_id: sender_id.to_string(),
++                receiver_thread_ids: vec![robie_id.to_string()],
++                prompt: prompt.map(str::to_string),
++                model: None,
++                reasoning_effort: None,
++                agents_states: HashMap::new(),
++            };
++        let render = |item: &ThreadItemPayload| {
++            tool_call_history_cell(item, /*cached_spawn_request*/ None, |thread_id| {
++                metadata_for(thread_id, robie_id, ThreadId::new())
++            })
++        };
++
++        for tool in [CollabAgentTool::SendMessage, CollabAgentTool::FollowupTask] {
++            let shown = render(&message_item(
++                tool.clone(),
++                CollabAgentToolCallStatus::Completed,
++                Some("check the failing tests"),
++            ))
++            .expect("a message that carries its text renders");
++            assert_eq!(
++                cell_to_text(&shown),
++                format!(
++                    "• Message from {sender_id} to Robie [explorer]\n  └ check the failing tests"
++                )
++            );
++            // Stock analytics-only items carry no text and stay hidden.
++            assert!(
++                render(&message_item(
++                    tool.clone(),
++                    CollabAgentToolCallStatus::Completed,
++                    /*prompt*/ None
++                ))
++                .is_none()
++            );
++            assert!(
++                render(&message_item(
++                    tool.clone(),
++                    CollabAgentToolCallStatus::InProgress,
++                    Some("check the failing tests")
++                ))
++                .is_none()
++            );
++        }
++    }
++
+     #[test]
+     fn collab_resume_interrupted_snapshot() {
+         use CollabAgentToolCallStatus::Completed;
+-- 
+2.43.0
+
+

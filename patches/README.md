@@ -165,6 +165,9 @@ The release applies these patches in this order:
 151. [release-test-fixtures/windows-worktree-owner-scheduling.patch](holdmyspot-com/codex-unleashed/release-test-fixtures/windows-worktree-owner-scheduling.patch)
 152. [flaky-tests/scenario-request-order.patch](holdmyspot-com/codex-unleashed/flaky-tests/scenario-request-order.patch)
 153. [release-voice-runtime/download-retry.patch](holdmyspot-com/codex-unleashed/release-voice-runtime/download-retry.patch)
+154. [agent-messages/show-agent-messages.patch](holdmyspot-com/codex-unleashed/agent-messages/show-agent-messages.patch)
+155. [handoff-reports/show-handoff-reports.patch](holdmyspot-com/codex-unleashed/handoff-reports/show-handoff-reports.patch)
+156. [reasoning-summaries/force-reasoning-summaries.patch](holdmyspot-com/codex-unleashed/reasoning-summaries/force-reasoning-summaries.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 
