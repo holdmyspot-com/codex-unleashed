@@ -141,6 +141,38 @@ public final class UpstreamAutoReleaseTest
 	}
 
 	/**
+	 * A requested new build releases the next build of an upstream version that the fork already released.
+	 *
+	 * @throws IOException if the release fixtures cannot be accessed
+	 */
+	@Test
+	public void newBuildReleasesNextBuildOfPublishedVersion() throws IOException
+	{
+		Path root = Files.createTempDirectory("upstream-auto-release-new-build-");
+		try
+		{
+			Path upstream = Files.writeString(root.resolve("upstream.json"), "[{\"tag_name\":\"rust-v0.167.0\"}]");
+			Path fork = Files.writeString(root.resolve("fork.json"), "[{\"tag_name\":\"rust-v0.167.0+4\",\"draft\":false}]");
+			Result skipped = invoke("detect", "--upstream-releases", upstream.toString(),
+				"--fork-releases", fork.toString(), "--requested-tag", "rust-v0.167.0");
+			requireThat(skipped.output, "without_new_build").contains("action=noop");
+			Result released = invoke("detect", "--upstream-releases", upstream.toString(),
+				"--fork-releases", fork.toString(), "--requested-tag", "rust-v0.167.0", "--new-build", "true");
+			requireThat(released.status, "new_build_status").isEqualTo(0);
+			requireThat(released.output, "new_build_action").contains("action=release");
+			requireThat(released.output, "new_build_tag").contains("tag=rust-v0.167.0+5");
+			Result unscoped = invoke("detect", "--upstream-releases", upstream.toString(),
+				"--fork-releases", fork.toString(), "--new-build", "true");
+			requireThat(unscoped.status, "new_build_without_tag_status").isNotEqualTo(0);
+			requireThat(unscoped.diagnostics, "new_build_without_tag_diagnostic").contains("requires --requested-tag");
+		}
+		finally
+		{
+			deleteTree(root);
+		}
+	}
+
+	/**
 	 * Existing refs reserve build numbers and a workflow retry keeps its original selection.
 	 * @throws IOException if the release fixtures cannot be accessed
 	 */

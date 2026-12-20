@@ -160,6 +160,9 @@ public final class UpstreamAutoRelease
 		JsonNode fork = readJsonArray(scope, args.path("--fork-releases"));
 		String requested = args.optional("--requested-tag");
 		boolean draftRehearsal = "true".equals(args.optional("--draft-rehearsal"));
+		boolean newBuild = "true".equals(args.optional("--new-build"));
+		if (newBuild && (requested == null || requested.isEmpty()))
+			throw new InvocationException("--new-build requires --requested-tag");
 		List<Version> stable = new ArrayList<>();
 		for (JsonNode release : upstream)
 		{
@@ -216,7 +219,7 @@ public final class UpstreamAutoRelease
 		String reason = "Upstream " + candidate.tag + " is not released by the fork";
 		if (draftRehearsal)
 			reason = "Draft rehearsal for upstream " + candidate.tag;
-		else if (published.stream().anyMatch(candidate.parts::equals))
+		else if (!newBuild && published.stream().anyMatch(candidate.parts::equals))
 		{
 			action = "noop";
 			reason = "Upstream " + candidate.tag + " is already released by the fork";
@@ -515,6 +518,7 @@ public final class UpstreamAutoRelease
 			throw new InvocationException(tag + " targets " + tagCommit + ", not the original fork commit " + forkCommit);
 		JsonNode releases = readJsonArray(scope, args.path("--fork-releases"));
 		boolean draftRehearsal = "true".equals(args.optional("--draft-rehearsal"));
+		boolean newBuild = "true".equals(args.optional("--new-build"));
 		boolean otherPublished = false;
 		List<JsonNode> matches = new ArrayList<>();
 		for (JsonNode release : releases)
@@ -523,7 +527,7 @@ public final class UpstreamAutoRelease
 			Version releaseVersion = forkVersion(releaseTag);
 			if (releaseTag.equals(tag))
 				matches.add(release);
-			else if (!draftRehearsal && !bool(release, "draft", false) && releaseVersion != null &&
+			else if (!draftRehearsal && !newBuild && !bool(release, "draft", false) && releaseVersion != null &&
 				releaseVersion.parts.equals(version.parts))
 				otherPublished = true;
 		}
@@ -1135,12 +1139,13 @@ public final class UpstreamAutoRelease
 			Set<String> allowed = switch (arguments[0])
 			{
 				case "detect" -> Set.of("--upstream-releases", "--fork-releases", "--fork-tags", "--requested-tag",
-					"--draft-rehearsal");
+					"--draft-rehearsal", "--new-build");
 				case "save-identity" -> Set.of("--identity", "--run-id", "--fork-commit", "--decision-output",
 					"--upstream-commit", "--release-targets");
 				case "restore-identity" -> Set.of("--identity", "--run-id", "--fork-commit", "--release-targets");
 				case "publication" -> Set.of("--fork-releases", "--tag", "--fork-commit", "--upstream-tag",
-					"--upstream-commit", "--tag-commit", "--assets-directory", "--notes", "--draft-rehearsal");
+					"--upstream-commit", "--tag-commit", "--assets-directory", "--notes", "--draft-rehearsal",
+					"--new-build");
 				case "patches" -> Set.of("--readme");
 				case "verify-package-assets" -> Set.of("--release");
 				case "resource-manifest-releases" -> Set.of("--manifest");
@@ -1161,8 +1166,11 @@ public final class UpstreamAutoRelease
 			}
 			Set<String> required = new HashSet<>(allowed);
 			required.remove("--draft-rehearsal");
+			required.remove("--new-build");
 			if (values.containsKey("--draft-rehearsal") && !"true".equals(values.get("--draft-rehearsal")))
 				throw new InvocationException("--draft-rehearsal requires true");
+			if (values.containsKey("--new-build") && !"true".equals(values.get("--new-build")))
+				throw new InvocationException("--new-build requires true");
 			if (arguments[0].equals("detect"))
 			{
 				required.remove("--fork-tags");
