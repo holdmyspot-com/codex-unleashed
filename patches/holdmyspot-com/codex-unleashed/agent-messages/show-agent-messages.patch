@@ -24,10 +24,10 @@ messages are not decrypted.
  codex-rs/core/src/tools/router_tests.rs       |  48 +++-
  codex-rs/core/src/tools/spec_plan.rs          |   6 +
  codex-rs/core/src/tools/spec_plan_tests.rs    |  39 +++
- codex-rs/core/tests/suite/agent_execution.rs  | 228 +++++++++++++++++-
+ codex-rs/core/tests/suite/agent_execution.rs  | 232 +++++++++++++++++-
  codex-rs/thread-manager-sample/src/main.rs    |   1 +
- codex-rs/tui/src/multi_agents.rs              |  94 +++++++-
- 16 files changed, 523 insertions(+), 25 deletions(-)
+ codex-rs/tui/src/multi_agents.rs              |  94 ++++++-
+ 16 files changed, 527 insertions(+), 25 deletions(-)
 
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
 index 5f06d1dbbc..3656e4ff93 100644
@@ -495,7 +495,7 @@ index 3900fd23a6..7ae74873f1 100644
  async fn multi_agent_v2_can_disable_wait_agent() {
      let plan = probe(|turn| {
 diff --git a/codex-rs/core/tests/suite/agent_execution.rs b/codex-rs/core/tests/suite/agent_execution.rs
-index c1b1bd2eb6..a95ad22796 100644
+index c1b1bd2eb6..3511302935 100644
 --- a/codex-rs/core/tests/suite/agent_execution.rs
 +++ b/codex-rs/core/tests/suite/agent_execution.rs
 @@ -64,19 +64,38 @@ async fn mount_root_collaboration_call(
@@ -543,7 +543,7 @@ index c1b1bd2eb6..a95ad22796 100644
              ev_completed(&response_id),
          ]),
      )
-@@ -989,3 +1008,200 @@ async fn tree_shutdown_reports_persistence_writer_failure() -> Result<()> {
+@@ -989,3 +1008,204 @@ async fn tree_shutdown_reports_persistence_writer_failure() -> Result<()> {
  
  #[path = "agent_mailbox.rs"]
  mod agent_mailbox;
@@ -657,8 +657,12 @@ index c1b1bd2eb6..a95ad22796 100644
 +    })
 +    .await;
 +
++    // The mock matches every parent request whose history holds the prompt, so a parent request
++    // that the worker's completion triggers can also be captured. The first one advertises the tools.
 +    let tools = parent_followup
-+        .single_request()
++        .requests()
++        .first()
++        .expect("the parent sent the follow-up request")
 +        .inputs_of_type("additional_tools")
 +        .into_iter()
 +        .flat_map(|item| item["tools"].as_array().cloned().unwrap_or_default())
