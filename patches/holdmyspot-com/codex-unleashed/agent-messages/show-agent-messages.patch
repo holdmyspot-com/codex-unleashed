@@ -24,10 +24,10 @@ messages are not decrypted.
  codex-rs/core/src/tools/router_tests.rs       |  48 +++-
  codex-rs/core/src/tools/spec_plan.rs          |   6 +
  codex-rs/core/src/tools/spec_plan_tests.rs    |  39 +++
- codex-rs/core/tests/suite/agent_execution.rs  | 238 +++++++++++++++++-
+ codex-rs/core/tests/suite/agent_execution.rs  | 239 +++++++++++++++++-
  codex-rs/thread-manager-sample/src/main.rs    |   1 +
  codex-rs/tui/src/multi_agents.rs              |  94 ++++++-
- 16 files changed, 533 insertions(+), 25 deletions(-)
+ 16 files changed, 534 insertions(+), 25 deletions(-)
 
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
 index 5f06d1dbbc..3656e4ff93 100644
@@ -495,7 +495,7 @@ index 3900fd23a6..7ae74873f1 100644
  async fn multi_agent_v2_can_disable_wait_agent() {
      let plan = probe(|turn| {
 diff --git a/codex-rs/core/tests/suite/agent_execution.rs b/codex-rs/core/tests/suite/agent_execution.rs
-index c1b1bd2eb6..c1e147744b 100644
+index c1b1bd2eb6..614b35c545 100644
 --- a/codex-rs/core/tests/suite/agent_execution.rs
 +++ b/codex-rs/core/tests/suite/agent_execution.rs
 @@ -64,19 +64,38 @@ async fn mount_root_collaboration_call(
@@ -543,11 +543,11 @@ index c1b1bd2eb6..c1e147744b 100644
              ev_completed(&response_id),
          ]),
      )
-@@ -97,6 +116,25 @@ async fn mount_root_collaboration_call(
+@@ -97,6 +116,26 @@ async fn mount_root_collaboration_call(
      .await
  }
  
-+/// Lists the start of each request body that the mock server received, to explain a missing request.
++/// Lists the end of each request body that the mock server received, to explain a missing request.
 +async fn received_request_summaries(server: &wiremock::MockServer) -> String {
 +    server
 +        .received_requests()
@@ -556,10 +556,11 @@ index c1b1bd2eb6..c1e147744b 100644
 +        .iter()
 +        .map(|request| {
 +            let body = String::from_utf8_lossy(&request.body);
++            let tail_start = body.chars().count().saturating_sub(900);
 +            format!(
-+                "{} {}",
++                "{} ...{}",
 +                request.url.path(),
-+                body.chars().take(600).collect::<String>()
++                body.chars().skip(tail_start).collect::<String>()
 +            )
 +        })
 +        .collect::<Vec<_>>()
@@ -569,7 +570,7 @@ index c1b1bd2eb6..c1e147744b 100644
  async fn mount_completed_worker(
      server: &wiremock::MockServer,
      task: &'static str,
-@@ -989,3 +1027,191 @@ async fn tree_shutdown_reports_persistence_writer_failure() -> Result<()> {
+@@ -989,3 +1028,191 @@ async fn tree_shutdown_reports_persistence_writer_failure() -> Result<()> {
  
  #[path = "agent_mailbox.rs"]
  mod agent_mailbox;
