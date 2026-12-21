@@ -91,7 +91,6 @@ Ignored, with a removal condition in `codex-rs/deny.toml` and `codex-rs/.cargo/a
 | Dependency | Kept at | Constraint |
 |---|---|---|
 | unicode-width | 0.2.2 | 0.2.3 counts the halfwidth sound marks U+FF9E and U+FF9F as one cell, where 0.2.2 counted zero. ratatui-core 0.1.2, its latest release, adds one cell for each of them to make up for 0.2.2, so under 0.2.3 it counts them twice and "ｶﾞ" takes three cells instead of two (11 TUI test failures). vt100 0.18.1 requires `^0.2.2`. The pin in `Cargo.toml` names the reason; drop it when ratatui stops compensating. |
-| rama-* (`codex-network-proxy`) | 0.3.0-alpha.4 | 0.4.0 removes `ProxyTarget`, `StreamForwardService` and `PeekStream` and redesigns the SOCKS5 server, URI, DNS, TLS configuration and extension APIs. The port is a separate work item after CP7 (owner decision). |
 | sse-stream (`codex-rmcp-client`) | 0.2.6 | rmcp's streamable HTTP client takes sse-stream 0.2 types; every rmcp release through 3.9.0 requires `^0.2.4`. |
 | tokio-tungstenite, tungstenite | 0.28, 0.27 | Patched to upstream's `openai-oss-forks` releases, which add proxy and deflate support. |
 | keyring | 3.6 | keyring 4 moves the library to keyring-core and per-platform store crates. Its v1 shim drops the Linux keyutils layer of `linux-native-async-persistent` and has no mock credential, which about 50 test uses rely on. |
@@ -101,7 +100,7 @@ Ignored, with a removal condition in `codex-rs/deny.toml` and `codex-rs/.cargo/a
 
 - `RUSTSEC-2026-0385` (`ctutils`): resolved by `ctutils 0.4.8`.
 - A later audit against advisory-db `d9cb059f32` (2026-11-09) finds further open advisories in transitive dependencies; "CP8 reconciliation" in [restart-scope.md](../../../../docs/plans/restart-scope.md) lists them with their fixes.
-- These stay open on the queue's lockfile: `hickory-proto 0.25.2` (RUSTSEC-2026-0118 and -0119, through rama 0.3; the rama 0.4 port fixes it), `quick-xml 0.39.4` through plist and wayland-scanner (RUSTSEC-2026-0194 and -0195, which `deny.toml` excepts), `libz-sys 1.1.29` (RUSTSEC-2026-0418, which `deny.toml` excepts) and crypto-bigint below. The `deny.toml` acceptance for chrono's RUSTSEC-2026-0543 is not in the queue, so `cargo deny check` reports it until the owner accepts it again.
+- These stay open on the queue's lockfile: `quick-xml 0.39.4` through plist and wayland-scanner (RUSTSEC-2026-0194 and -0195, which `deny.toml` excepts), `libz-sys 1.1.29` (RUSTSEC-2026-0418, which `deny.toml` excepts) and crypto-bigint below. The `deny.toml` acceptance for chrono's RUSTSEC-2026-0543 is not in the queue, so `cargo deny check` reports it until the owner accepts it again.
 - `RUSTSEC-2026-0387` (`crypto-bigint 0.5.5`): open. Its only path is `elliptic-curve 0.13` → `p256 0.13`, which `age 0.12.1` (scrypt recipients only, so no P-256 arithmetic runs) and `aws-config 1.13.0` with `credentials-login` (which signs AWS login proofs with P-256) reach at their latest releases. aws-config 1.13.1 uses `p256 0.14`, so only `age` remains, and through it no P-256 arithmetic runs. It stays open, not suppressed, until `age` moves to `p256 0.14`.
 
 ## Verification
