@@ -1,25 +1,27 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
-Date: Sun, 20 Dec 2026 22:32:36 -0500
-Subject: [PATCH] test: deny the patch in the code-mode patch approval test so
- it never runs the Windows sandbox
+Date: Mon, 21 Dec 2026 00:11:15 -0500
+Subject: [PATCH] test: deny the patch in the code-mode patch approval test
+ instead of applying it
 
 ---
- codex-rs/core/tests/suite/code_mode_elicitation.rs | 4 +++-
- 1 file changed, 3 insertions(+), 1 deletion(-)
+ codex-rs/core/tests/suite/code_mode_elicitation.rs | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
 
 diff --git a/codex-rs/core/tests/suite/code_mode_elicitation.rs b/codex-rs/core/tests/suite/code_mode_elicitation.rs
-index 2b52230d78..0fddaebf64 100644
+index 5b79bf6a5b..cc8eec2250 100644
 --- a/codex-rs/core/tests/suite/code_mode_elicitation.rs
 +++ b/codex-rs/core/tests/suite/code_mode_elicitation.rs
-@@ -214,7 +214,9 @@ await tools.apply_patch("*** Begin Patch\n*** Add File: code_mode_patch_approval
+@@ -208,7 +208,11 @@ await tools.apply_patch("*** Begin Patch\n*** Add File: code_mode_patch_approval
          .codex
          .submit(Op::PatchApproval {
              id: approval.call_id,
 -            decision: ReviewDecision::Approved,
++            // Applying the patch is not part of the claim, and on Windows it runs the sandbox, which
++            // stalls the test process for tens of seconds.
 +            decision: ReviewDecision::Denied {
 +                rejection: "denied by the test".into(),
 +            },
          })
          .await?;
-     phases.push_str(&format!("approval submitted {:?}; ", t0.elapsed()));
+     harness.finish().await;

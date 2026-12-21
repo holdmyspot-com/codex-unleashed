@@ -165,3 +165,15 @@ Red phase, on the remote lane with four CPU-load processes: the test printed `In
 on the second iteration of one loop and the 17th of another (live runner of run 50661084676, one test run at a time). It
 failed at iteration 2 in unpatched run 50654749321 and at iteration 4 in patched run 50654738004 (30 repeats, no retries).
 With the patch, 80 of 80 iterations passed under the same load on the same runner.
+
+## Code-mode patch approval denial
+
+`code-mode-patch-approval-deny.patch` makes `code_mode_holds_yielded_result_during_patch_approval` deny the patch instead
+of approving it. The test claims that a yielded code-mode result is held while a patch approval is pending; applying the
+patch afterwards is not part of that claim. On Windows x64 the approved patch runs the sandbox, and the test process then
+took 14 to 60 seconds in the full test run (the test body itself finished in under 8 seconds): it passed in 14 and 27
+seconds, hung to the 60 second limit on its first try in three of five full runs, and failed both tries in live release
+run 50680058291. Run alone, it passed 30 of 30 times in 2.8 seconds.
+
+With the denial, the test passed on its first try in 2.4 and 3.8 seconds in two full Windows x64 runs (50725366302 and
+50725369531).
