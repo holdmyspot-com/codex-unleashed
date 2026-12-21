@@ -5,19 +5,21 @@ Subject: [PATCH] test: deny the patch in the code-mode patch approval test so
  it never runs the Windows sandbox
 
 ---
- codex-rs/core/tests/suite/code_mode_elicitation.rs | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)
+ codex-rs/core/tests/suite/code_mode_elicitation.rs | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/codex-rs/core/tests/suite/code_mode_elicitation.rs b/codex-rs/core/tests/suite/code_mode_elicitation.rs
-index 2b52230d78..94043d1a07 100644
+index 2b52230d78..0fddaebf64 100644
 --- a/codex-rs/core/tests/suite/code_mode_elicitation.rs
 +++ b/codex-rs/core/tests/suite/code_mode_elicitation.rs
-@@ -214,7 +214,7 @@ await tools.apply_patch("*** Begin Patch\n*** Add File: code_mode_patch_approval
+@@ -214,7 +214,9 @@ await tools.apply_patch("*** Begin Patch\n*** Add File: code_mode_patch_approval
          .codex
          .submit(Op::PatchApproval {
              id: approval.call_id,
 -            decision: ReviewDecision::Approved,
-+            decision: ReviewDecision::Denied,
++            decision: ReviewDecision::Denied {
++                rejection: "denied by the test".into(),
++            },
          })
          .await?;
      phases.push_str(&format!("approval submitted {:?}; ", t0.elapsed()));
