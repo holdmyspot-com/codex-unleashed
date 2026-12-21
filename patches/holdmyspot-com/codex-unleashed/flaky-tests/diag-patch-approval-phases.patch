@@ -5,46 +5,48 @@ Subject: [PATCH] test: print phase markers in the code-mode patch approval
  test
 
 ---
- codex-rs/core/tests/suite/code_mode_elicitation.rs | 7 +++++++
- 1 file changed, 7 insertions(+)
+ codex-rs/core/tests/suite/code_mode_elicitation.rs | 9 +++++++++
+ 1 file changed, 9 insertions(+)
 
 diff --git a/codex-rs/core/tests/suite/code_mode_elicitation.rs b/codex-rs/core/tests/suite/code_mode_elicitation.rs
-index 5b79bf6a5b..d28eb48758 100644
+index 5b79bf6a5b..2b52230d78 100644
 --- a/codex-rs/core/tests/suite/code_mode_elicitation.rs
 +++ b/codex-rs/core/tests/suite/code_mode_elicitation.rs
-@@ -188,6 +188,8 @@ await tools.exec_command({
+@@ -188,6 +188,9 @@ await tools.exec_command({
  #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
  async fn code_mode_holds_yielded_result_during_patch_approval() -> Result<()> {
      skip_if_no_network!(Ok(()));
 +    let t0 = std::time::Instant::now();
-+    eprintln!("PHASE start");
++    let mut phases = String::new();
++    phases.push_str(&format!("start {:?}; ", t0.elapsed()));
  
      let harness = CodeModeElicitationHarness::start(
          r#"// @exec: {"yield_time_ms": 1000}
-@@ -196,13 +198,16 @@ await tools.apply_patch("*** Begin Patch\n*** Add File: code_mode_patch_approval
+@@ -196,13 +199,16 @@ await tools.apply_patch("*** Begin Patch\n*** Add File: code_mode_patch_approval
          |_| {},
      )
      .await?;
-+    eprintln!("PHASE harness started {:?}", t0.elapsed());
++    phases.push_str(&format!("harness started {:?}; ", t0.elapsed()));
      let approval = wait_for_event_match(&harness.test.codex, |event| match event {
          EventMsg::ApplyPatchApprovalRequest(approval) => Some(approval.clone()),
          _ => None,
      })
      .await;
  
-+    eprintln!("PHASE approval event {:?}", t0.elapsed());
++    phases.push_str(&format!("approval event {:?}; ", t0.elapsed()));
      harness.assert_result_held().await;
-+    eprintln!("PHASE result held {:?}", t0.elapsed());
++    phases.push_str(&format!("result held {:?}; ", t0.elapsed()));
      harness
          .test
          .codex
-@@ -211,7 +216,9 @@ await tools.apply_patch("*** Begin Patch\n*** Add File: code_mode_patch_approval
+@@ -211,7 +217,10 @@ await tools.apply_patch("*** Begin Patch\n*** Add File: code_mode_patch_approval
              decision: ReviewDecision::Approved,
          })
          .await?;
-+    eprintln!("PHASE approval submitted {:?}", t0.elapsed());
++    phases.push_str(&format!("approval submitted {:?}; ", t0.elapsed()));
      harness.finish().await;
-+    eprintln!("PHASE finished {:?}", t0.elapsed());
++    phases.push_str(&format!("finished {:?}; ", t0.elapsed()));
++    assert!(t0.elapsed() < Duration::from_secs(8), "slow phases: {phases}");
      Ok(())
  }
  
