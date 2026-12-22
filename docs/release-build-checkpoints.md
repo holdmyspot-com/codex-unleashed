@@ -680,9 +680,10 @@ restored state. The label records how the entry was built, not which job saved i
 so a cold build that was allowed to restore saves `clean`, and a build that started
 from a seed of an earlier release saves `incremental`. Both labels are bound to the
 upstream release they were built for by the same `cargo-release-<identity>-<tag>`
-alias, so `cache-retention.yml` prunes them together: three stable releases, and two
-seed lines per release and target. Clean and incremental entries share those two
-slots. An entry without a label counts as `incremental`.
+alias, so `cache-retention.yml` prunes them together. It keeps every entry of the
+three newest upstream versions that this repository published releases of, of any
+newer version, and of each branch's pinned upstream reference, and deletes the
+rest. An entry without a label counts as `incremental`.
 
 An incremental build restores either label for its exact inputs and prefers
 `incremental`; it saves `incremental` and never overwrites a `clean` entry. A clean

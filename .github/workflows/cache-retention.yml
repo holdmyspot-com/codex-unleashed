@@ -1,6 +1,7 @@
 name: Prune private caches
 
-# Keeps caches only for the newest three stable upstream releases and each owning branch's pinned upstream reference.
+# Keeps caches only for the newest three upstream versions that this repository published releases of, any version
+# newer than those, and each owning branch's pinned upstream reference.
 # The release build calls this after its build jobs, and the schedule runs it daily from the default branch.
 on:
   workflow_dispatch:
@@ -51,8 +52,8 @@ jobs:
           git rev-parse HEAD > "$evidence/restart-commit"
           cp .github/cache-retention-packages "$evidence/packages"
           # Larger release pages time out with HTTP 504.
-          gh api --paginate 'repos/openai/codex/releases?per_page=20' \
-            --jq '.[] | {tag_name, draft, prerelease}' > "$evidence/upstream-releases.jsonl"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=20" \
+            --jq '.[] | {tag_name, draft, prerelease}' > "$evidence/published-releases.jsonl"
 
           # Prints a file from a branch, or nothing when the branch has no such file.
           branch_file() {
@@ -84,7 +85,7 @@ jobs:
           done < .github/cache-retention-packages
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" \
             --jq '.actions_caches[] | {id, key, ref, created_at, size_in_bytes}' > "$evidence/actions-caches.jsonl"
-          jq -s '{release_records: length}' "$evidence/upstream-releases.jsonl"
+          jq -s '{release_records: length}' "$evidence/published-releases.jsonl"
           jq -s '{actions_caches: length}' "$evidence/actions-caches.jsonl"
 
       - name: Set up the helper's native JDK
@@ -128,7 +129,7 @@ jobs:
             if [[ "$policy" == release-alias ]]; then policy_args+=(--require-release-alias); fi
             # Versions pushed while the inventory was paged shift later pages, so one version can be listed twice.
             jq -n \
-              --slurpfile releases "$evidence/upstream-releases.jsonl" \
+              --slurpfile releases "$evidence/published-releases.jsonl" \
               --slurpfile versions "$evidence/versions-$package.jsonl" \
               --rawfile protected "$evidence/protected-refs.txt" \
               '{releases: $releases, package_versions: ($versions | unique_by(.id)),

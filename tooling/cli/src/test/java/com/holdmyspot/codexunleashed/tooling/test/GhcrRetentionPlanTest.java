@@ -18,7 +18,7 @@ import static io.github.cowwoc.requirements13.java.DefaultJavaValidators.require
 public final class GhcrRetentionPlanTest
 {
 	/**
-	 * A 64-digit hexadecimal cache-key hash.
+	 * A 64-digit hexadecimal cache-identity hash.
 	 */
 	private static final String HASH = "0123456789abcdef".repeat(4);
 
@@ -30,66 +30,68 @@ public final class GhcrRetentionPlanTest
 	}
 
 	/**
-	 * Keeps caches only for the newest three stable releases and the protected baselines; within those, keeps the newest
-	 * complete cache of each target's two newest seed lines and, among the partial caches newer than the target's newest
-	 * complete cache, the newest of each of the two newest seed lines.
+	 * Keeps every release-tagged cache of the three newest upstream versions that this project published a release of,
+	 * of any version newer than those, which is being built and not yet published, and of the protected references. A
+	 * published release tag is an upstream tag, optionally followed by {@code +} and a build number.
 	 */
 	@Test
-	public void keepsNewestCachesOfRetainedReleases()
+	public void keepsEveryCacheOfRetainedReleases()
 	{
 		String inventory = """
 			{
 			  "releases": [
-			    {"tag_name":"rust-v0.9.0","draft":false,"prerelease":false},
-			    {"tag_name":"rust-v0.10.0","draft":false,"prerelease":false},
+			    {"tag_name":"rust-v0.9.0+1","draft":false,"prerelease":false},
+			    {"tag_name":"rust-v0.10.0+2","draft":false,"prerelease":false},
+			    {"tag_name":"rust-v0.10.0+1","draft":false,"prerelease":false},
 			    {"tag_name":"rust-v0.8.0","draft":false,"prerelease":false},
-			    {"tag_name":"rust-v0.7.0","draft":false,"prerelease":false},
-			    {"tag_name":"rust-v0.12.0","draft":true,"prerelease":false},
-			    {"tag_name":"rust-v0.11.0","draft":false,"prerelease":true}
+			    {"tag_name":"rust-v0.7.0+4","draft":false,"prerelease":false},
+			    {"tag_name":"rust-v0.12.0+1","draft":true,"prerelease":false},
+			    {"tag_name":"rust-v0.11.0+1","draft":false,"prerelease":true}
 			  ],
 			  "protected_upstream_refs": ["main", "main"],
 			  "package_versions": [
 			    %s
 			  ]
 			}
-			""".formatted(String.join(",\n", version(1, "2026-01-01T00:00:00Z", "cargo-release-a-rust-v0.7.0",
-				exact("x86_64-unknown-linux-musl", "")),
-			version(2, "2026-01-01T00:00:00Z", "cargo-release-b-rust-v0.8.0", exact("x86_64-unknown-linux-musl", ""),
-				seed("x86_64-unknown-linux-musl", "1", "")),
-			version(10, "2026-01-02T01:00:00Z", "cargo-release-c-main", exact("x86_64-unknown-linux-musl", ""),
-				seed("x86_64-unknown-linux-musl", "2", "")),
-			version(11, "2026-01-02T02:00:00Z", "cargo-release-d-main", exact("x86_64-unknown-linux-musl", ""),
-				seed("x86_64-unknown-linux-musl", "3", "")),
-			version(12, "2026-01-02T03:00:00Z", "cargo-release-e-main", exact("x86_64-unknown-linux-musl", ""),
-				seed("x86_64-unknown-linux-musl", "2", "")),
-			version(13, "2026-01-02T00:30:00Z", "cargo-release-f-main", exact("x86_64-unknown-linux-musl", ""),
-				seed("x86_64-unknown-linux-musl", "4", "")),
-			version(14, "2026-01-02T04:00:00Z", "cargo-release-g-main", exact("x86_64-unknown-linux-musl", "-partial"),
-				seed("x86_64-unknown-linux-musl", "2", "-partial")),
-			version(15, "2026-01-02T02:30:00Z", "cargo-release-h-main", exact("x86_64-unknown-linux-musl", "-partial"),
-				seed("x86_64-unknown-linux-musl", "2", "-partial")),
-			version(16, "2026-01-02T05:00:00Z", "cargo-release-i-main", exact("aarch64-unknown-linux-musl", "")),
-			version(21, "2026-01-02T03:30:00Z", "cargo-release-l-main", exact("x86_64-unknown-linux-musl", "-partial"),
-				seed("x86_64-unknown-linux-musl", "2", "-partial")),
-			version(22, "2026-01-02T03:00:00Z", "cargo-release-m-main", exact("aarch64-apple-darwin", "-partial"),
-				seed("aarch64-apple-darwin", "5", "-partial")),
-			version(23, "2026-01-02T02:00:00Z", "cargo-release-n-main", exact("aarch64-apple-darwin", "-partial"),
-				seed("aarch64-apple-darwin", "6", "-partial")),
-			version(24, "2026-01-02T01:00:00Z", "cargo-release-o-main", exact("aarch64-apple-darwin", "-partial"),
-				seed("aarch64-apple-darwin", "7", "-partial")),
-			version(17, "2026-01-02T05:00:00Z"),
-			version(18, "2026-01-02T05:00:00Z", "unrelated"),
-			version(19, "2026-01-02T05:00:00Z", "cargo-release-j-main-feature", exact("x86_64-unknown-linux-musl", "")),
-			version(20, "2026-01-01T00:00:00Z", "cargo-v2-aarch64-apple-darwin-off-" + HASH,
-				"cargo-release-k-rust-v0.9.0")));
+			""".formatted(String.join(",\n",
+			version(1, "2026-01-01T00:00:00Z", "cargo-release-a-rust-v0.7.0", cache("1", "")),
+			version(2, "2026-01-01T00:00:00Z", "cargo-release-b-rust-v0.8.0", cache("2", "")),
+			version(3, "2026-01-01T00:00:00Z", "cargo-release-c-rust-v0.9.0", cache("3", "")),
+			version(4, "2026-01-01T00:00:00Z", "cargo-release-d-rust-v0.10.0", cache("4", "")),
+			// An older cache of the same build as version 6.
+			version(5, "2026-01-01T00:00:00Z", "cargo-release-e-main", cache("5", "")),
+			version(6, "2026-01-02T00:00:00Z", "cargo-release-f-main", cache("5", "")),
+			// A partial cache older than a complete one.
+			version(7, "2026-01-01T00:00:00Z", "cargo-release-g-main", cache("5", "-partial")),
+			version(8, "2026-01-02T00:00:00Z"),
+			version(9, "2026-01-02T00:00:00Z", "unrelated"),
+			version(10, "2026-01-02T00:00:00Z", "cargo-release-h-main-feature", cache("6", "")),
+			version(11, "2026-01-02T00:00:00Z", cache("7", "")),
+			// Versions newer than every published one: one whose release is still a draft, and one with no release.
+			version(12, "2026-01-02T00:00:00Z", "cargo-release-i-rust-v0.11.0", cache("8", "")),
+			version(13, "2026-01-02T00:00:00Z", "cargo-release-j-rust-v0.12.0", cache("9", "")),
+			// An unpublished version that is older than the newest published one.
+			version(14, "2026-01-02T00:00:00Z", "cargo-release-k-rust-v0.9.5", cache("a", "")),
+			version(15, "2026-01-02T00:00:00Z", "cargo-release-l-rust-v0.6.0", cache("b", ""))));
 		JsonNode result = plan(inventory, "plan-ghcr-retention");
 		requireThat(result.path("retained_releases").toString(), "retained_releases").
-			isEqualTo("[\"rust-v0.10.0\",\"rust-v0.9.0\",\"rust-v0.8.0\",\"main\"]");
+			isEqualTo("[\"rust-v0.10.0\",\"rust-v0.9.0\",\"rust-v0.8.0\",\"main\",\"rust-v0.12.0\",\"rust-v0.11.0\"]");
 		requireThat(result.path("retained_version_ids").toString(), "retained_version_ids").
-			isEqualTo("[2,11,12,14,16,22,23,20]");
-		requireThat(result.path("obsolete_version_ids").toString(), "obsolete_version_ids").
-			isEqualTo("[1,10,13,15,21,24,17,19]");
-		requireThat(result.path("unmanaged_version_ids").toString(), "unmanaged_version_ids").isEqualTo("[18]");
+			isEqualTo("[2,3,4,5,6,7,12,13]");
+		requireThat(result.path("obsolete_version_ids").toString(), "obsolete_version_ids").isEqualTo("[1,8,10,11,14,15]");
+		requireThat(result.path("unmanaged_version_ids").toString(), "unmanaged_version_ids").isEqualTo("[9]");
+	}
+
+	/**
+	 * Returns a compiled-cache tag.
+	 *
+	 * @param key a character that distinguishes the cache key
+	 * @param suffix empty for a complete cache or {@code -partial}
+	 * @return the tag
+	 */
+	private static String cache(String key, String suffix)
+	{
+		return "cargo-ws-v1-x86_64-pc-windows-msvc-" + key.repeat(64) + "-incremental" + suffix;
 	}
 
 	/**
@@ -106,11 +108,11 @@ public final class GhcrRetentionPlanTest
 			  {"tag_name":"rust-v0.7.0","draft":false,"prerelease":false}],
 			  "protected_upstream_refs":[],"package_versions":[%s]}
 			""".formatted(String.join(",",
-			version(1, "2026-01-01T00:00:00Z", exact("x86_64-unknown-linux-musl-pkg-final-v1", ""),
+			version(1, "2026-01-01T00:00:00Z", cache("1", ""),
 				"cargo-release-" + HASH + "-rust-v0.10.0"),
-			version(2, "2026-01-02T00:00:00Z", exact("x86_64-unknown-linux-musl-pkg-final-v1", ""),
+			version(2, "2026-01-02T00:00:00Z", cache("2", ""),
 				"cargo-release-" + HASH + "-rust-v0.7.0"),
-			version(3, "2026-01-03T00:00:00Z", exact("x86_64-unknown-linux-musl-pkg-final-v1", "")),
+			version(3, "2026-01-03T00:00:00Z", cache("3", "")),
 			version(4, "2026-01-04T00:00:00Z")));
 		JsonNode result = plan(inventory, "plan-ghcr-retention", "--require-release-alias");
 		requireThat(result.path("retained_version_ids").toString(), "retained_version_ids").isEqualTo("[1]");
@@ -124,7 +126,7 @@ public final class GhcrRetentionPlanTest
 	@Test
 	public void refusesInvalidInventoriesWithoutOutput()
 	{
-		assertRefused("{\"releases\":[]}", "No published stable upstream release");
+		assertRefused("{\"releases\":[]}", "No published stable release");
 		assertRefused("{\"releases\":null}", "must be an array: releases");
 		assertRefused("{}", "must be an array: releases");
 		assertRefused("{\"releases\":", "exactly one JSON object");
@@ -138,8 +140,6 @@ public final class GhcrRetentionPlanTest
 			"]}", "Duplicate package version id: 1");
 		assertRefused(prefix + "[{\"id\":1.0,\"created_at\":\"2026-01-01T00:00:00Z\",\"metadata\":{\"container\":" +
 			"{\"tags\":[]}}}]}", "id must be a positive integer");
-		assertRefused(prefix + "[{\"id\":1,\"metadata\":{\"container\":{\"tags\":[]}}}]}",
-			"Package version 1 requires an ISO-8601 created_at instant");
 		String protectedReferencePrefix = """
 			{"releases":[{"tag_name":"rust-v0.10.0","draft":false,"prerelease":false}],
 			 "package_versions":[],"protected_upstream_refs":
@@ -148,31 +148,6 @@ public final class GhcrRetentionPlanTest
 			"Protected reference must be a stable upstream tag or main: main-feature");
 		assertRefused(protectedReferencePrefix + "[\" main\"]}",
 			"Protected reference must be a stable upstream tag or main:  main");
-	}
-
-	/**
-	 * Returns an exact compiled-cache tag in the current layout.
-	 *
-	 * @param target the Rust target triple
-	 * @param suffix empty for a complete cache or {@code -partial}
-	 * @return the tag
-	 */
-	private static String exact(String target, String suffix)
-	{
-		return "cargo-v3-" + target + "-" + HASH + "-parts-v2" + suffix;
-	}
-
-	/**
-	 * Returns a seed compiled-cache tag in the current layout.
-	 *
-	 * @param target the Rust target triple
-	 * @param line a character that distinguishes the seed key
-	 * @param suffix empty for a complete cache or {@code -partial}
-	 * @return the tag
-	 */
-	private static String seed(String target, String line, String suffix)
-	{
-		return "cargo-seed-v1-" + target + "-" + line.repeat(64) + "-parts-v2" + suffix;
 	}
 
 	/**
