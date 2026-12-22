@@ -4,7 +4,8 @@ What `/subagents` can show and do:
 
 - `picker_state_controls.patch`: lets the picker keep its selection and search text, and act on shortcut keys, when no row
   matches.
-- `name_search.patch`: typing filters agents by name or agent path, ignoring case.
+- `name_search.patch`: typing filters agents by name or agent path, ignoring case. As in Codex's other searchable
+  lists, an approval that arrives within a second of a key press stays hidden until the list is closed.
 - `status_filters.patch`: marks each agent as working, waiting for input or approval, idle, closed, in error or unknown.
   Ctrl+S chooses which statuses to show. The picker remembers the search text and that choice for each session while
   Codex runs.
@@ -25,3 +26,5 @@ Each patch's red phase result follows. A control is upstream's version, or upstr
   locally with `RUST_MIN_STACK=8388608` and `WT_SESSION` unset. With `WT_SESSION` set, as Windows Terminal sets it,
   `open_agent_picker_prompts_when_subagents_disabled` run alone fails because the rendered popup differs from its
   snapshot; unsetting that one variable makes it pass.
+  `agent_picker_status_filters_attached_main_agent_has_a_known_status` failed locally before the patch read the main
+  agent's status from the attach response, and passes with it.

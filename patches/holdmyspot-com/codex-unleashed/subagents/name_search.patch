@@ -7,11 +7,12 @@ Subject: [PATCH] feature: filter /subagents by name
  codex-rs/tui/src/app/agent_picker.rs          |   7 +-
  codex-rs/tui/src/app/session_lifecycle.rs     |  17 +--
  codex-rs/tui/src/app/tests.rs                 | 109 ++++++++++++++++++
+ .../app/tests/session_lifecycle_requests.rs   |   8 +-
  codex-rs/tui/src/bottom_pane/mod.rs           |   7 ++
  codex-rs/tui/src/chatwidget/interaction.rs    |   4 +
  ..._app__tests__path_backed_agent_picker.snap |   7 +-
  ...ked_thread_notifications_agent_picker.snap |   8 +-
- 7 files changed, 145 insertions(+), 14 deletions(-)
+ 8 files changed, 151 insertions(+), 16 deletions(-)
 
 diff --git a/codex-rs/tui/src/app/agent_picker.rs b/codex-rs/tui/src/app/agent_picker.rs
 index 56d07979bf..06e40e11b7 100644
@@ -193,6 +194,33 @@ index 0dfdf1a824..0113e39708 100644
  #[tokio::test]
  async fn open_agent_picker_refreshes_replay_only_path_backed_liveness() -> Result<()> {
      let mut app = Box::pin(make_test_app()).await;
+diff --git a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
+index aeb34de1f0..caadb24ab2 100644
+--- a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
++++ b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
+@@ -8249,9 +8249,10 @@ fn session_lifecycle_avoids_redundant_subagent_metadata_reads() -> Result<()> {
+                       Subagents
+                       Select an agent to watch. ⌥← previous, ⌥→ next.
+ 
++                      Type to search subagents
+ 
+-                    › 1. • Main [default] (current)  [root]
+-                      2. • /root/worker              [child]
++                    › • Main [default] (current)  [root]
++                      • /root/worker              [child]
+ 
+                       enter select · esc back
+                     "###
+@@ -8273,6 +8274,9 @@ fn session_lifecycle_avoids_redundant_subagent_metadata_reads() -> Result<()> {
+                 );
+                 app.chat_widget
+                     .handle_key_event(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
++                // Like other searchable lists, the picker holds back an approval that arrives
++                // within a second of a key press. Arrive after that pause.
++                std::thread::sleep(Duration::from_millis(1_100));
+                 app.chat_widget.handle_server_request(
+                     exec_approval_request(
+                         root_thread_id,
 diff --git a/codex-rs/tui/src/bottom_pane/mod.rs b/codex-rs/tui/src/bottom_pane/mod.rs
 index 6da8e83df1..f636dea669 100644
 --- a/codex-rs/tui/src/bottom_pane/mod.rs

@@ -17,8 +17,9 @@ and the picker remembers the search text and that choice per session.
  codex-rs/tui/src/app/startup.rs               |   1 +
  codex-rs/tui/src/app/test_support.rs          |   1 +
  codex-rs/tui/src/app/tests.rs                 |   5 +
- .../app/tests/agent_picker_status_filters.rs  | 559 ++++++++++++++++++
- codex-rs/tui/src/app/thread_routing.rs        |  53 ++
+ .../app/tests/agent_picker_status_filters.rs  | 582 ++++++++++++++++++
+ .../app/tests/session_lifecycle_requests.rs   |   6 +-
+ codex-rs/tui/src/app/thread_routing.rs        |  71 +++
  codex-rs/tui/src/app_event.rs                 |  18 +
  .../src/bottom_pane/list_selection_view.rs    | 142 +++++
  codex-rs/tui/src/bottom_pane/mod.rs           |   2 +
@@ -26,7 +27,7 @@ and the picker remembers the search text and that choice per session.
  codex-rs/tui/src/multi_agents.rs              | 130 +++-
  ..._app__tests__path_backed_agent_picker.snap |   8 +-
  ...ked_thread_notifications_agent_picker.snap |  10 +-
- 18 files changed, 1301 insertions(+), 29 deletions(-)
+ 19 files changed, 1345 insertions(+), 32 deletions(-)
  create mode 100644 codex-rs/tui/src/app/tests/agent_picker_status_filters.rs
 
 diff --git a/codex-rs/tui/src/app.rs b/codex-rs/tui/src/app.rs
@@ -749,10 +750,10 @@ index 0113e39708..8ed55acd0f 100644
              backend_preference_context: backend_selection::BackendPreferenceContext::new(
 diff --git a/codex-rs/tui/src/app/tests/agent_picker_status_filters.rs b/codex-rs/tui/src/app/tests/agent_picker_status_filters.rs
 new file mode 100644
-index 0000000000..df2b2fdb01
+index 0000000000..25a80fa596
 --- /dev/null
 +++ b/codex-rs/tui/src/app/tests/agent_picker_status_filters.rs
-@@ -0,0 +1,559 @@
+@@ -0,0 +1,582 @@
 +use super::*;
 +use crate::multi_agents::AgentPickerStatus as Status;
 +use crate::multi_agents::AgentPickerStatusCategory as Category;
@@ -1312,8 +1313,51 @@ index 0000000000..df2b2fdb01
 +    app_server.shutdown().await?;
 +    Ok(())
 +}
++
++#[tokio::test]
++async fn agent_picker_status_filters_attached_main_agent_has_a_known_status() -> Result<()> {
++    for (turns, expected) in [
++        (Vec::new(), Status::Idle),
++        (
++            vec![test_turn("turn-1", TurnStatus::InProgress, Vec::new())],
++            Status::Working,
++        ),
++    ] {
++        let mut app = make_test_app().await;
++        let root = ThreadId::new();
++
++        app.enqueue_primary_thread_session(
++            test_thread_session(root, test_path_buf("/tmp/project")),
++            turns,
++        )
++        .await?;
++
++        assert_eq!(app.agent_navigation.picker_status(root).status, expected);
++    }
++    Ok(())
++}
+diff --git a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
+index caadb24ab2..989ae9ddcf 100644
+--- a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
++++ b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
+@@ -8247,12 +8247,12 @@ fn session_lifecycle_avoids_redundant_subagent_metadata_reads() -> Result<()> {
+                         .replace(&child_thread_id.to_string(), "[child]"),
+                     @r###"
+                       Subagents
+-                      Select an agent to watch. ⌥← previous, ⌥→ next.
++                      Select an agent to watch. ⌥← previous, ⌥→ next. ctrl+s filters.
+ 
+                       Type to search subagents
+ 
+-                    › • Main [default] (current)  [root]
+-                      • /root/worker              [child]
++                    › ● Idle Main [default] (current)  [root]
++                      ● Idle /root/worker              [child]
+ 
+                       enter select · esc back
+                     "###
 diff --git a/codex-rs/tui/src/app/thread_routing.rs b/codex-rs/tui/src/app/thread_routing.rs
-index a14fcc1e5e..fe4a7b3f57 100644
+index a14fcc1e5e..0678b5ea34 100644
 --- a/codex-rs/tui/src/app/thread_routing.rs
 +++ b/codex-rs/tui/src/app/thread_routing.rs
 @@ -1179,6 +1179,38 @@ impl App {
@@ -1390,6 +1434,31 @@ index a14fcc1e5e..fe4a7b3f57 100644
  
          // Settings snapshots do not belong in the transcript queue: apply them in receive order.
          if let Some(ServerNotification::ThreadSettingsUpdated(settings)) = notification.as_ref()
+@@ -1734,6 +1787,24 @@ impl App {
+             thread_id, /*agent_nickname*/ None, /*agent_role*/ None,
+             /*is_closed*/ false,
+         );
++        // Refreshes list only descendants, so the attach response is what tells us about
++        // the main agent until its next status notification.
++        if !session.read_only_history
++            && self.agent_navigation.picker_status(thread_id).status
++                == crate::multi_agents::AgentPickerStatus::Unknown
++        {
++            let is_working = turns
++                .iter()
++                .any(|turn| matches!(turn.status, TurnStatus::InProgress));
++            self.agent_navigation.observe_picker_status(
++                thread_id,
++                if is_working {
++                    crate::multi_agents::AgentPickerStatus::Working
++                } else {
++                    crate::multi_agents::AgentPickerStatus::Idle
++                },
++            );
++        }
+         self.sync_agent_picker_thread(thread_id);
+         let channel = self.ensure_thread_channel(thread_id);
+         {
 diff --git a/codex-rs/tui/src/app_event.rs b/codex-rs/tui/src/app_event.rs
 index cdda739e94..854cd6e371 100644
 --- a/codex-rs/tui/src/app_event.rs
@@ -1863,7 +1932,7 @@ index 5c2be4821d..f4e3ac0b84 100644
      agent_nickname: Option<&str>,
      agent_role: Option<&str>,
 diff --git a/codex-rs/tui/src/snapshots/codex_tui__app__tests__path_backed_agent_picker.snap b/codex-rs/tui/src/snapshots/codex_tui__app__tests__path_backed_agent_picker.snap
-index 8bda40c7a0..1bd472eca4 100644
+index 8bda40c7a0..2f664fc3b7 100644
 --- a/codex-rs/tui/src/snapshots/codex_tui__app__tests__path_backed_agent_picker.snap
 +++ b/codex-rs/tui/src/snapshots/codex_tui__app__tests__path_backed_agent_picker.snap
 @@ -3,12 +3,12 @@ source: tui/src/app/tests.rs
@@ -1880,11 +1949,11 @@ index 8bda40c7a0..1bd472eca4 100644
 -  • Main [default] (current)       00000000-0000-0000-0000-000000000001
 +› ● Unknown /root/review (needs approval)  00000000-0000-0000-0000-000000000002
 +  ● Unknown /root/worker (needs approval)  00000000-0000-0000-0000-000000000123
-+  ● Unknown Main [default] (current)       00000000-0000-0000-0000-000000000001
++  ● Idle Main [default] (current)          00000000-0000-0000-0000-000000000001
  
    enter select · esc back
 diff --git a/codex-rs/tui/src/snapshots/codex_tui__app__tests__untracked_thread_notifications_agent_picker.snap b/codex-rs/tui/src/snapshots/codex_tui__app__tests__untracked_thread_notifications_agent_picker.snap
-index e8c2ac8e9c..25be3c4c79 100644
+index e8c2ac8e9c..21c039fa87 100644
 --- a/codex-rs/tui/src/snapshots/codex_tui__app__tests__untracked_thread_notifications_agent_picker.snap
 +++ b/codex-rs/tui/src/snapshots/codex_tui__app__tests__untracked_thread_notifications_agent_picker.snap
 @@ -4,20 +4,20 @@ expression: "format!(\"Archived:\\n{archived_picker}\\nUnarchived:\\n{}\",\nrend
@@ -1897,7 +1966,7 @@ index e8c2ac8e9c..25be3c4c79 100644
    Type to search subagents
  
 -› • Main [default] (current)  00000000-0000-0000-0000-000000000123
-+› ● Unknown Main [default] (current)  00000000-0000-0000-0000-000000000123
++› ● Idle Main [default] (current)  00000000-0000-0000-0000-000000000123
  
    enter select · esc back
  Unarchived:
@@ -1909,8 +1978,8 @@ index e8c2ac8e9c..25be3c4c79 100644
  
 -› • Main [default] (current)  00000000-0000-0000-0000-000000000123
 -  • Missed archive [worker]   [archived]
-+› ● Unknown Main [default] (current)  00000000-0000-0000-0000-000000000123
-+  ● Unknown Missed archive [worker]   [archived]
++› ● Idle Main [default] (current)    00000000-0000-0000-0000-000000000123
++  ● Unknown Missed archive [worker]  [archived]
  
    enter select · esc back
 -- 
