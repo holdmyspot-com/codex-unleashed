@@ -57,7 +57,8 @@ Tests that rely on the old defaults now enable feedback or analytics explicitly.
  codex-rs/tui/src/update_prompt.rs             |  2 +-
  codex-rs/tui/src/update_versions.rs           | 30 ++++++++++--
  codex-rs/tui/src/updates.rs                   |  3 +-
- 37 files changed, 226 insertions(+), 135 deletions(-)
+ codex-rs/otel/README.md | 3 +++
+ 38 files changed, 229 insertions(+), 135 deletions(-)
  delete mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__feedback_command_suggestion.snap
 
 diff --git a/codex-rs/app-server/tests/common/config.rs b/codex-rs/app-server/tests/common/config.rs
@@ -481,6 +482,20 @@ index 19f5ffb808..72af4d66ab 100644
              if block_post_hook {
                  config.model_provider.name = "Local compaction test provider".to_owned();
                  config
+diff --git a/codex-rs/otel/README.md b/codex-rs/otel/README.md
+index db728f43e6..45ee144c5a 100644
+--- a/codex-rs/otel/README.md
++++ b/codex-rs/otel/README.md
+@@ -192,6 +192,9 @@ the built-in Statsig exporter or on-demand runtime snapshots.
+ `codex-otel` also provides `OtelExporter::Statsig`, a shorthand for exporting OTLP/HTTP JSON metrics
+ to Statsig using Codex-internal defaults.
+ 
++In this build `analytics.enabled` defaults to `false`, so the built-in Statsig exporter sends nothing unless the user
++sets `analytics.enabled = true`.
++
+ Statsig ingestion (OTLP/HTTP JSON) example:
+ 
+ ```rust
 diff --git a/codex-rs/tui/src/app/tests.rs b/codex-rs/tui/src/app/tests.rs
 index 7cee104505..0dfdf1a824 100644
 --- a/codex-rs/tui/src/app/tests.rs

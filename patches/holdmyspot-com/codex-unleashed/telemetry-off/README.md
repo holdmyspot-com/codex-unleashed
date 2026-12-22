@@ -23,7 +23,8 @@ defaults instead of adding gates.
   OpenAI's package over this build. The unreachable npm and Homebrew branches stay in place to keep the patch small.
 - Our release tags look like `rust-v0.171.0+<build>`, so the version comparison reads a numeric build after `+`; a
   version without a build compares as build 0.
-- `codex doctor` and the OpenAI-side `otel/README.md` text are unchanged.
+- `otel/README.md` says that the built-in Statsig exporter sends nothing unless analytics is enabled.
+- `codex doctor` is unchanged.
 
 ## Verification
 
