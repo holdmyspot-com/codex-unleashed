@@ -17,16 +17,16 @@ and the picker remembers the search text and that choice per session.
  codex-rs/tui/src/app/startup.rs               |   1 +
  codex-rs/tui/src/app/test_support.rs          |   1 +
  codex-rs/tui/src/app/tests.rs                 |   5 +
- .../app/tests/agent_picker_status_filters.rs  | 533 ++++++++++++++++++
+ .../app/tests/agent_picker_status_filters.rs  | 559 ++++++++++++++++++
  codex-rs/tui/src/app/thread_routing.rs        |  53 ++
  codex-rs/tui/src/app_event.rs                 |  18 +
  .../src/bottom_pane/list_selection_view.rs    | 142 +++++
  codex-rs/tui/src/bottom_pane/mod.rs           |   2 +
  codex-rs/tui/src/chatwidget/interaction.rs    |  19 +
- codex-rs/tui/src/multi_agents.rs              | 130 ++++-
+ codex-rs/tui/src/multi_agents.rs              | 130 +++-
  ..._app__tests__path_backed_agent_picker.snap |   8 +-
  ...ked_thread_notifications_agent_picker.snap |  10 +-
- 18 files changed, 1275 insertions(+), 29 deletions(-)
+ 18 files changed, 1301 insertions(+), 29 deletions(-)
  create mode 100644 codex-rs/tui/src/app/tests/agent_picker_status_filters.rs
 
 diff --git a/codex-rs/tui/src/app.rs b/codex-rs/tui/src/app.rs
@@ -749,10 +749,10 @@ index 0113e39708..8ed55acd0f 100644
              backend_preference_context: backend_selection::BackendPreferenceContext::new(
 diff --git a/codex-rs/tui/src/app/tests/agent_picker_status_filters.rs b/codex-rs/tui/src/app/tests/agent_picker_status_filters.rs
 new file mode 100644
-index 0000000000..b54ec10a5e
+index 0000000000..df2b2fdb01
 --- /dev/null
 +++ b/codex-rs/tui/src/app/tests/agent_picker_status_filters.rs
-@@ -0,0 +1,533 @@
+@@ -0,0 +1,559 @@
 +use super::*;
 +use crate::multi_agents::AgentPickerStatus as Status;
 +use crate::multi_agents::AgentPickerStatusCategory as Category;
@@ -771,7 +771,7 @@ index 0000000000..b54ec10a5e
 +        worker,
 +        Some("Idle worker".to_string()),
 +        Some("worker".to_string()),
-+        false,
++        /*is_closed*/ false,
 +    );
 +    app.agent_navigation
 +        .observe_picker_status(worker, Status::Idle);
@@ -861,10 +861,18 @@ index 0000000000..b54ec10a5e
 +    let idle_worker = ThreadId::new();
 +    let error_worker = ThreadId::new();
 +    app.primary_thread_id = Some(root_a);
-+    app.agent_navigation
-+        .upsert(idle_worker, Some("Idle worker".to_string()), None, false);
-+    app.agent_navigation
-+        .upsert(error_worker, Some("Error worker".to_string()), None, false);
++    app.agent_navigation.upsert(
++        idle_worker,
++        Some("Idle worker".to_string()),
++        /*agent_role*/ None,
++        /*is_closed*/ false,
++    );
++    app.agent_navigation.upsert(
++        error_worker,
++        Some("Error worker".to_string()),
++        /*agent_role*/ None,
++        /*is_closed*/ false,
++    );
 +    app.agent_navigation
 +        .observe_picker_status(idle_worker, Status::Idle);
 +    app.agent_navigation
@@ -884,7 +892,7 @@ index 0000000000..b54ec10a5e
 +        },
 +    );
 +
-+    let root_a_params = app.agent_picker_selection_view_params(None);
++    let root_a_params = app.agent_picker_selection_view_params(/*selected*/ None);
 +    assert_eq!(
 +        root_a_params.initial_search_query.as_deref(),
 +        Some("saved query")
@@ -893,7 +901,7 @@ index 0000000000..b54ec10a5e
 +    assert!(root_a_params.items[0].name.contains("Idle worker"));
 +
 +    app.primary_thread_id = Some(root_b);
-+    let root_b_params = app.agent_picker_selection_view_params(None);
++    let root_b_params = app.agent_picker_selection_view_params(/*selected*/ None);
 +    assert_eq!(root_b_params.items.len(), 1);
 +    assert!(root_b_params.items[0].name.contains("Error worker"));
 +}
@@ -904,8 +912,12 @@ index 0000000000..b54ec10a5e
 +    let root = ThreadId::new();
 +    let worker = ThreadId::new();
 +    app.primary_thread_id = Some(root);
-+    app.agent_navigation
-+        .upsert(worker, Some("worker".into()), None, false);
++    app.agent_navigation.upsert(
++        worker,
++        Some("worker".into()),
++        /*agent_role*/ None,
++        /*is_closed*/ false,
++    );
 +    app.agent_navigation
 +        .observe_picker_status(worker, Status::Idle);
 +    app.subagents_picker_preferences.insert(
@@ -916,7 +928,7 @@ index 0000000000..b54ec10a5e
 +        },
 +    );
 +
-+    let params = app.agent_picker_selection_view_params(None);
++    let params = app.agent_picker_selection_view_params(/*selected*/ None);
 +
 +    assert!(params.items.is_empty());
 +    assert!(app.agent_navigation.get(&worker).is_some());
@@ -945,7 +957,9 @@ index 0000000000..b54ec10a5e
 +        .await?;
 +    assert!(loaded.data.iter().any(|id| id == &thread_id.to_string()));
 +
-+    let thread = app_server.thread_read(thread_id, false).await?;
++    let thread = app_server
++        .thread_read(thread_id, /*include_turns*/ false)
++        .await?;
 +    assert_eq!(
 +        Status::from_thread_status(&thread.status).category(),
 +        Category::Idle
@@ -959,8 +973,12 @@ index 0000000000..b54ec10a5e
 +{
 +    let mut app = make_test_app().await;
 +    let worker = ThreadId::new();
-+    app.agent_navigation
-+        .upsert(worker, Some("worker".into()), None, false);
++    app.agent_navigation.upsert(
++        worker,
++        Some("worker".into()),
++        /*agent_role*/ None,
++        /*is_closed*/ false,
++    );
 +
 +    app.enqueue_thread_notification(worker, super::turn_started_notification(worker, "current"))
 +        .await?;
@@ -1028,8 +1046,12 @@ index 0000000000..b54ec10a5e
 +    let root = ThreadId::new();
 +    let worker = ThreadId::new();
 +    app.primary_thread_id = Some(root);
-+    app.agent_navigation
-+        .upsert(worker, Some("worker".into()), None, false);
++    app.agent_navigation.upsert(
++        worker,
++        Some("worker".into()),
++        /*agent_role*/ None,
++        /*is_closed*/ false,
++    );
 +    app.agent_navigation
 +        .observe_picker_status(worker, Status::Idle);
 +    let request_id = app
@@ -1065,11 +1087,15 @@ index 0000000000..b54ec10a5e
 +    let root = ThreadId::new();
 +    let worker = ThreadId::new();
 +    app.primary_thread_id = Some(root);
-+    app.agent_navigation
-+        .upsert(worker, Some("worker".into()), None, false);
++    app.agent_navigation.upsert(
++        worker,
++        Some("worker".into()),
++        /*agent_role*/ None,
++        /*is_closed*/ false,
++    );
 +    app.agent_navigation
 +        .observe_picker_status(worker, Status::Idle);
-+    let params = app.agent_picker_selection_view_params(None);
++    let params = app.agent_picker_selection_view_params(/*selected*/ None);
 +    app.chat_widget.show_selection_view(params);
 +    let before = crate::chatwidget::tests::helpers::render_bottom_popup(
 +        &app.chat_widget,
@@ -1104,7 +1130,7 @@ index 0000000000..b54ec10a5e
 +    let root = ThreadId::new();
 +    app.primary_thread_id = Some(root);
 +    app.agent_navigation.upsert(
-+        root, /*agent_nickname*/ None, /*agent_role*/ None, false,
++        root, /*agent_nickname*/ None, /*agent_role*/ None, /*is_closed*/ false,
 +    );
 +    app.agent_navigation
 +        .observe_picker_status(root, Status::Idle);
@@ -1129,7 +1155,7 @@ index 0000000000..b54ec10a5e
 +    let mut app = make_test_app().await;
 +    app.primary_thread_id = Some(ThreadId::new());
 +
-+    let params = app.agent_picker_selection_view_params(None);
++    let params = app.agent_picker_selection_view_params(/*selected*/ None);
 +
 +    let subtitle = params.subtitle.unwrap_or_default();
 +    assert!(subtitle.contains("ctrl+s"), "{subtitle}");
@@ -1176,7 +1202,7 @@ index 0000000000..b54ec10a5e
 +                visible_statuses: visible,
 +            },
 +        );
-+        app.agent_picker_selection_view_params(None)
++        app.agent_picker_selection_view_params(/*selected*/ None)
 +            .items
 +            .into_iter()
 +            .map(|item| {
@@ -1233,7 +1259,7 @@ index 0000000000..b54ec10a5e
 +        };
 +    }
 +
-+    let params = app.agent_picker_selection_view_params(None);
++    let params = app.agent_picker_selection_view_params(/*selected*/ None);
 +    app.chat_widget.show_selection_view(params);
 +    for character in "review".chars() {
 +        press!(KeyCode::Char(character), KeyModifiers::NONE);
@@ -1250,7 +1276,7 @@ index 0000000000..b54ec10a5e
 +    // Close the list, switch to another agent and open the list again.
 +    press!(KeyCode::Esc, KeyModifiers::NONE);
 +    app.active_thread_id = Some(idle);
-+    let params = app.agent_picker_selection_view_params(None);
++    let params = app.agent_picker_selection_view_params(/*selected*/ None);
 +    app.chat_widget.show_selection_view(params);
 +    let reopened = render_bottom_popup(&app.chat_widget, /*width*/ 100);
 +    assert!(reopened.contains("review-idle"), "{reopened}");
