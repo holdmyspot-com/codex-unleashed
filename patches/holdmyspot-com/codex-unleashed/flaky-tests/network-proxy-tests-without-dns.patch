@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Tue, 22 Dec 2026 12:54:36 -0500
+Subject: [PATCH] test: keep network proxy tests from depending on DNS
+
+Nine network proxy tests allow a public hostname and then look it up to make sure it is not a local address. The proxy blocks a host whose lookup fails, so these tests fail wherever the lookup does. None of them tests local address blocking, so each now allows local binding, which skips the lookup.
+---
+ codex-rs/network-proxy/src/http_proxy.rs     | 12 ++++++++++--
+ codex-rs/network-proxy/src/network_policy.rs | 15 ++++++++++++---
+ codex-rs/network-proxy/src/runtime.rs        | 10 ++++++++--
+ 3 files changed, 30 insertions(+), 7 deletions(-)
+
+diff --git a/codex-rs/network-proxy/src/http_proxy.rs b/codex-rs/network-proxy/src/http_proxy.rs
+index 991ac74967..e9b480a63c 100644
+--- a/codex-rs/network-proxy/src/http_proxy.rs
++++ b/codex-rs/network-proxy/src/http_proxy.rs
+@@ -1339,7 +1339,10 @@ mod tests {
+     #[tokio::test]
+     async fn http_connect_accept_blocks_in_limited_mode() {
+         let policy = {
+-            let mut policy = NetworkProxyConfig::default();
++            let mut policy = NetworkProxyConfig {
++                allow_local_binding: Some(true),
++                ..NetworkProxyConfig::default()
++            };
+             policy.set_allowed_domains(vec!["example.com".to_string()]);
+             policy
+         };
+@@ -1437,7 +1440,10 @@ mod tests {
+ 
+     #[tokio::test]
+     async fn http_connect_accept_passes_environment_id_to_decider() {
+-        let state = Arc::new(network_proxy_state_for_policy(NetworkProxyConfig::default()));
++        let state = Arc::new(network_proxy_state_for_policy(NetworkProxyConfig {
++            allow_local_binding: Some(true),
++            ..NetworkProxyConfig::default()
++        }));
+         let seen_environment_id = Arc::new(Mutex::new(None));
+         let decider: Arc<dyn NetworkPolicyDecider> = Arc::new({
+             let seen_environment_id = seen_environment_id.clone();
+@@ -1475,6 +1481,7 @@ mod tests {
+     #[tokio::test]
+     async fn http_connect_accept_defers_brokered_host_mitm_until_protocol_detection() {
+         let mut policy = NetworkProxyConfig {
++            allow_local_binding: Some(true),
+             credential_broker: true,
+             mitm: true,
+             ..NetworkProxyConfig::default()
+@@ -1711,6 +1718,7 @@ mod tests {
+     #[tokio::test]
+     async fn http_connect_accept_blocks_hooked_host_in_full_mode_without_mitm_state() {
+         let mut policy = NetworkProxyConfig {
++            allow_local_binding: Some(true),
+             mitm: true,
+             mitm_hooks: vec![crate::mitm_hook::MitmHookConfig {
+                 host: "api.github.com".to_string(),
+diff --git a/codex-rs/network-proxy/src/network_policy.rs b/codex-rs/network-proxy/src/network_policy.rs
+index ceb30cec81..57f836cb57 100644
+--- a/codex-rs/network-proxy/src/network_policy.rs
++++ b/codex-rs/network-proxy/src/network_policy.rs
+@@ -721,7 +721,10 @@ mod tests {
+ 
+     #[tokio::test(flavor = "current_thread")]
+     async fn policy_audit_observer_receives_domain_and_non_domain_decisions() {
+-        let mut state = network_proxy_state_for_policy(NetworkProxyConfig::default());
++        let mut state = network_proxy_state_for_policy(NetworkProxyConfig {
++            allow_local_binding: Some(true),
++            ..NetworkProxyConfig::default()
++        });
+         let (captured_tx, captured_rx) = std::sync::mpsc::channel();
+         state.set_policy_audit_observer(Arc::new(move |event| {
+             captured_tx
+@@ -768,7 +771,10 @@ mod tests {
+ 
+     #[tokio::test(flavor = "current_thread")]
+     async fn evaluate_host_policy_emits_domain_event_for_decider_allow_override() {
+-        let state = network_proxy_state_for_policy(NetworkProxyConfig::default());
++        let state = network_proxy_state_for_policy(NetworkProxyConfig {
++            allow_local_binding: Some(true),
++            ..NetworkProxyConfig::default()
++        });
+         let calls = Arc::new(AtomicUsize::new(0));
+         let decider: Arc<dyn NetworkPolicyDecider> = Arc::new({
+             let calls = calls.clone();
+@@ -837,7 +843,10 @@ mod tests {
+     #[tokio::test(flavor = "current_thread")]
+     async fn evaluate_host_policy_emits_execution_id_for_baseline_allow() {
+         let state = network_proxy_state_for_policy({
+-            let mut network = NetworkProxyConfig::default();
++            let mut network = NetworkProxyConfig {
++                allow_local_binding: Some(true),
++                ..NetworkProxyConfig::default()
++            };
+             network.set_allowed_domains(vec!["example.com".to_string()]);
+             network
+         });
+diff --git a/codex-rs/network-proxy/src/runtime.rs b/codex-rs/network-proxy/src/runtime.rs
+index eb6b645a86..ac256d1dc0 100644
+--- a/codex-rs/network-proxy/src/runtime.rs
++++ b/codex-rs/network-proxy/src/runtime.rs
+@@ -1704,7 +1704,10 @@ mod tests {
+ 
+     #[tokio::test]
+     async fn host_blocked_requires_allowlist_match() {
+-        let state = network_proxy_state_for_policy(network_settings(&["example.com"], &[]));
++        let state = network_proxy_state_for_policy(NetworkProxyConfig {
++            allow_local_binding: Some(true),
++            ..network_settings(&["example.com"], &[])
++        });
+ 
+         assert_eq!(
+             state
+@@ -1751,7 +1754,10 @@ mod tests {
+ 
+     #[tokio::test]
+     async fn add_allowed_domain_removes_matching_deny_entry() {
+-        let state = network_proxy_state_for_policy(network_settings(&[], &["example.com"]));
++        let state = network_proxy_state_for_policy(NetworkProxyConfig {
++            allow_local_binding: Some(true),
++            ..network_settings(&[], &["example.com"])
++        });
+ 
+         state.add_allowed_domain("ExAmPlE.CoM").await.unwrap();
+ 
+-- 
+2.43.0
+

@@ -201,3 +201,17 @@ therefore gives this one test 300 seconds on Windows through its nextest tool co
 
 With both changes, stress run `51084924864` (same load) passed 20 of 20: 19 repetitions in 43.5 to 51.4 seconds and one
 in 70.9 seconds.
+
+## Network proxy tests without DNS
+
+Nine tests of `codex-network-proxy` allow a public hostname, such as `api.github.com`, and the proxy then looks the name
+up to reject one that resolves to a local address. When the lookup fails or takes more than 2 seconds, the proxy blocks
+the host and answers `blocked-by-allowlist`. In rehearsal run `51109707994`,
+`http_connect_accept_blocks_hooked_host_in_full_mode_without_mitm_state` failed that way on both attempts, both with
+local and with remote execution. The lookup failure on that runner is inferred from the answer; its log records no DNS
+error.
+
+The nine tests do not test local address blocking, so each sets `allow_local_binding`, which skips the lookup.
+
+Measurement: run with no network (`cargo test -p codex-network-proxy --lib` in a sandbox without name resolution), 9 of
+372 tests failed without the patch, including the one above with the same answer, and 372 of 372 passed with it.
