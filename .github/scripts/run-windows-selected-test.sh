@@ -100,8 +100,19 @@ case "$mode" in
       fi
     fi
     # Keep passing tests' output in the JUnit report, where the skip check reads it.
-    printf '%s\n' '[profile.default.junit]' 'store-success-output = true' 'store-failure-output = true' \
-      > "$RUNNER_TEMP/nextest-keep-output.toml"
+    # The override gives one test more than the 60 seconds that upstream's configuration allows: it starts several app
+    # servers and Git worktrees, and passes in 42 to 48 seconds on a loaded Windows x64 runner, where one repetition
+    # in eight was still running at 60 seconds.
+    cat > "$RUNNER_TEMP/nextest-keep-output.toml" <<'TOML'
+[profile.default.junit]
+store-success-output = true
+store-failure-output = true
+
+[[profile.default.overrides]]
+platform = 'cfg(windows)'
+filter = 'package(codex-tui) & test(=app::tests::session_lifecycle_requests::managed_worktree_transitions_bind_owner_and_preserve_only_fork_history)'
+slow-timeout = { period = "1m", terminate-after = 5 }
+TOML
     run_args=(cargo nextest run --archive-file "$archive_windows" --workspace-remap "$(cygpath -w "$GITHUB_WORKSPACE/upstream/codex-rs")"
       --test-threads 8 --no-fail-fast
       --tool-config-file "keep-output:$(cygpath -w "$RUNNER_TEMP/nextest-keep-output.toml")")

@@ -192,3 +192,8 @@ seconds. The first wait (5 seconds) also failed a first try in a gate run withou
 Measurement: on a live Windows x86_64 runner under the same load, with the bounds raised to 300 seconds, 30 of 30
 iterations passed. Each list took typically 6.9 to 9.2 seconds and at most 22.9 seconds, so 120 seconds is about five
 times the slowest.
+
+The same test also needs more than the 60 seconds that upstream's nextest configuration allows one test. With the
+patch, stress run `51069205400` (same load) passed 7 repetitions in 41.7 to 47.2 seconds and nextest terminated the
+eighth at 60 seconds. `.github/scripts/run-windows-selected-test.sh`, which runs the Windows gate and stress runs,
+therefore gives this one test 300 seconds on Windows through its nextest tool configuration file.
