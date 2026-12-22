@@ -13,14 +13,14 @@ that support, the turn reports a warning and no summary is requested.
  codex-rs/config/src/config_toml.rs         |   6 +
  codex-rs/core/config.schema.json           |   4 +
  codex-rs/core/src/client.rs                |  61 ++++++-
- codex-rs/core/src/client_tests.rs          | 102 ++++++++++++
+ codex-rs/core/src/client_tests.rs          | 103 ++++++++++++
  codex-rs/core/src/config/config_tests.rs   |  40 +++++
  codex-rs/core/src/config/mod.rs            |   6 +
  codex-rs/core/src/session/session.rs       |   1 +
  codex-rs/core/src/session/turn.rs          |  18 +++
  codex-rs/core/tests/suite/client.rs        | 176 +++++++++++++++++++++
  codex-rs/thread-manager-sample/src/main.rs |   1 +
- 10 files changed, 411 insertions(+), 4 deletions(-)
+ 10 files changed, 412 insertions(+), 4 deletions(-)
 
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
 index 5c141d5a38..3603766f0f 100644
@@ -162,7 +162,7 @@ index c41c4290db..21aaac1705 100644
              // which is currently `current_turn`.
              context: model_info
 diff --git a/codex-rs/core/src/client_tests.rs b/codex-rs/core/src/client_tests.rs
-index 5482af72f8..3d239a49b7 100644
+index 5482af72f8..54f91e2e9d 100644
 --- a/codex-rs/core/src/client_tests.rs
 +++ b/codex-rs/core/src/client_tests.rs
 @@ -6,6 +6,7 @@ use super::ModelClient;
@@ -181,7 +181,7 @@ index 5482af72f8..3d239a49b7 100644
  use crate::AttestationContext;
  use crate::AttestationProvider;
  use crate::GenerateAttestationFuture;
-@@ -2981,3 +2983,103 @@ async fn inference_tools_changes_follow_full_specs_across_turns() {
+@@ -2981,3 +2983,104 @@ async fn inference_tools_changes_follow_full_specs_across_turns() {
          );
      }
  }
@@ -243,7 +243,8 @@ index 5482af72f8..3d239a49b7 100644
 +#[test]
 +fn forced_reasoning_summary_follows_the_model_of_each_request() -> anyhow::Result<()> {
 +    use codex_protocol::config_types::ReasoningSummary as Summary;
-+    let client = test_model_client(SessionSource::Cli).with_force_reasoning_summaries(true);
++    let client =
++        test_model_client(SessionSource::Cli).with_force_reasoning_summaries(/*enabled*/ true);
 +    let supported = test_model_info();
 +    let mut unsupported = test_model_info();
 +    unsupported.supports_reasoning_summary_parameter = false;

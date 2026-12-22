@@ -24,10 +24,10 @@ messages are not decrypted.
  codex-rs/core/src/tools/router_tests.rs       |  48 +++-
  codex-rs/core/src/tools/spec_plan.rs          |   6 +
  codex-rs/core/src/tools/spec_plan_tests.rs    |  39 +++
- codex-rs/core/tests/suite/agent_execution.rs  | 232 +++++++++++++++++-
+ codex-rs/core/tests/suite/agent_execution.rs  | 234 +++++++++++++++++-
  codex-rs/thread-manager-sample/src/main.rs    |   1 +
  codex-rs/tui/src/multi_agents.rs              |  94 ++++++-
- 16 files changed, 527 insertions(+), 25 deletions(-)
+ 16 files changed, 529 insertions(+), 25 deletions(-)
 
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
 index 5f06d1dbbc..3656e4ff93 100644
@@ -495,7 +495,7 @@ index 3900fd23a6..7ae74873f1 100644
  async fn multi_agent_v2_can_disable_wait_agent() {
      let plan = probe(|turn| {
 diff --git a/codex-rs/core/tests/suite/agent_execution.rs b/codex-rs/core/tests/suite/agent_execution.rs
-index c1b1bd2eb6..3511302935 100644
+index c1b1bd2eb6..fca3d6f7bd 100644
 --- a/codex-rs/core/tests/suite/agent_execution.rs
 +++ b/codex-rs/core/tests/suite/agent_execution.rs
 @@ -64,19 +64,38 @@ async fn mount_root_collaboration_call(
@@ -543,7 +543,7 @@ index c1b1bd2eb6..3511302935 100644
              ev_completed(&response_id),
          ]),
      )
-@@ -989,3 +1008,204 @@ async fn tree_shutdown_reports_persistence_writer_failure() -> Result<()> {
+@@ -989,3 +1008,206 @@ async fn tree_shutdown_reports_persistence_writer_failure() -> Result<()> {
  
  #[path = "agent_mailbox.rs"]
  mod agent_mailbox;
@@ -695,7 +695,8 @@ index c1b1bd2eb6..3511302935 100644
 +#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 +async fn omitted_show_agent_messages_keeps_stock_encrypted_delivery_and_visibility() -> Result<()> {
 +    skip_if_no_network!(Ok(()));
-+    let (message_is_encrypted, worker_content, shown) = exchange_followup_message(false).await?;
++    let (message_is_encrypted, worker_content, shown) =
++        exchange_followup_message(/*show_agent_messages*/ false).await?;
 +
 +    assert!(
 +        message_is_encrypted,
@@ -722,7 +723,8 @@ index c1b1bd2eb6..3511302935 100644
 +#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 +async fn show_agent_messages_delivers_and_displays_plaintext_between_agents() -> Result<()> {
 +    skip_if_no_network!(Ok(()));
-+    let (message_is_encrypted, worker_content, shown) = exchange_followup_message(true).await?;
++    let (message_is_encrypted, worker_content, shown) =
++        exchange_followup_message(/*show_agent_messages*/ true).await?;
 +
 +    assert!(
 +        !message_is_encrypted,
