@@ -187,7 +187,8 @@ x86_64 runner.
 
 Failure without the patch: stress run `51036286091` (`baseline-windows-tests.yml`, `codex-tui`, one CPU-burning `yes`
 per core) failed on iteration 10 of 20 at the second wait (10 seconds); the passing iterations took 40.7 to 45.4
-seconds. The first wait (5 seconds) also failed a first try in a gate run without that load.
+seconds. The first wait (5 seconds) also failed a first try in gate run
+`51020323895`, without that load.
 
 Measurement: on a live Windows x86_64 runner under the same load, with the bounds raised to 300 seconds, 30 of 30
 iterations passed. Each list took typically 6.9 to 9.2 seconds and at most 22.9 seconds, so 120 seconds is about five
@@ -197,3 +198,6 @@ The same test also needs more than the 60 seconds that upstream's nextest config
 patch, stress run `51069205400` (same load) passed 7 repetitions in 41.7 to 47.2 seconds and nextest terminated the
 eighth at 60 seconds. `.github/scripts/run-windows-selected-test.sh`, which runs the Windows gate and stress runs,
 therefore gives this one test 300 seconds on Windows through its nextest tool configuration file.
+
+With both changes, stress run `51084924864` (same load) passed 20 of 20: 19 repetitions in 43.5 to 51.4 seconds and one
+in 70.9 seconds.

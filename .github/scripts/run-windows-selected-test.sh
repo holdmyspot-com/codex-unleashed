@@ -101,8 +101,7 @@ case "$mode" in
     fi
     # Keep passing tests' output in the JUnit report, where the skip check reads it.
     # The override gives one test more than the 60 seconds that upstream's configuration allows: it starts several app
-    # servers and Git worktrees, and passes in 42 to 48 seconds on a loaded Windows x64 runner, where one repetition
-    # in eight was still running at 60 seconds.
+    # servers and Git worktrees, and passes in 42 to 71 seconds on a loaded Windows x64 runner.
     cat > "$RUNNER_TEMP/nextest-keep-output.toml" <<'TOML'
 [profile.default.junit]
 store-success-output = true
