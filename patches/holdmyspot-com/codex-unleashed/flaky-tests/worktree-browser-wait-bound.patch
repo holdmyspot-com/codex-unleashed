@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Tue, 22 Dec 2026 08:26:00 -0500
+Subject: [PATCH] test: wait longer for the worktree list on slow Windows
+ runners
+
+managed_worktree_transitions_bind_owner_and_preserve_only_fork_history
+waited 5 or 10 seconds for the worktree list. On a loaded Windows x86_64
+runner a list took up to 22.9 seconds, so the test failed although the
+list still arrived.
+---
+ .../tui/src/app/tests/session_lifecycle_requests.rs    | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
+index 989ae9ddcf..15508d6818 100644
+--- a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
++++ b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
+@@ -7225,7 +7225,7 @@ terminal_visualization_instructions = true
+         result: Ok(entries),
+         ..
+     }) = tokio::time::timeout(
+-        std::time::Duration::from_secs(/*secs*/ 5),
++        std::time::Duration::from_secs(/*secs*/ 120),
+         browser_rx.recv(),
+     )
+     .await?
+@@ -7317,7 +7317,11 @@ terminal_visualization_instructions = true
+     let Some(AppEvent::ManagedWorktreesLoaded {
+         result: Ok(compressed_entries),
+         ..
+-    }) = tokio::time::timeout(std::time::Duration::from_secs(10), browser_rx.recv()).await?
++    }) = tokio::time::timeout(
++        std::time::Duration::from_secs(/*secs*/ 120),
++        browser_rx.recv(),
++    )
++    .await?
+     else {
+         panic!("browser must return compressed owner metadata");
+     };
+@@ -7341,7 +7345,7 @@ terminal_visualization_instructions = true
+         result: Ok(entries),
+         ..
+     }) = tokio::time::timeout(
+-        std::time::Duration::from_secs(/*secs*/ 10),
++        std::time::Duration::from_secs(/*secs*/ 120),
+         browser_rx.recv(),
+     )
+     .await?
+-- 
+2.43.0
+

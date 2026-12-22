@@ -2,7 +2,7 @@
 
 - Applies to: the queue through `dependency-upgrades/transitive-updates.patch` (patch 31), which sits on upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`.
 - Prerequisites: every earlier patch in the queue, through `dependency-upgrades/transitive-updates.patch`. The patches below apply in this order and do not depend on each other.
-- Patches: `wine-pty-timeout.patch`, `rollout-trace.patch`, `compaction-request-parsing.patch`, `file-watcher-paused-time.patch` (patches 32–35), `subagent-stop-hook-wait.patch` (patch 51), `app-server-client-leak-timeout.patch` (patch 52), `startup-probe-da1-last.patch` (patch 53), `feedback-upload-timeout.patch` (patch 55), `windows-sandbox-helper-sharing-violation.patch` (patch 56) and `windows-arm64-load-timeouts.patch` (patch 57) and `macos-arm64-daemon-timeouts.patch` (patch 58), which apply after every earlier patch, `slow-host-test-waits.patch` (patch 117) (patch 118), and `fork-child-turn-start-hold.patch`, `non-tty-ctrl-c-readiness-polls.patch`, `daybreak-exec-sse-server.patch` and `tui-session-readiness-bound.patch`, `git-enrichment-wait.patch`, `config-panel-notification-timer-start.patch`, `oversized-exchange-client-close.patch` and `windows-x64-event-waits.patch`, `tcp-tunnel-test-port-reservation.patch` (patches 134–142) and `windows-database-backup-rename-retry.patch` (patch 146), `shell-snapshot-cleanup-state-db.patch` (patch 147), `exec-test-websocket-refusal.patch` (patch 148) and `macos-x86-64-cpu-bound-test-timeouts.patch` (patch 149), which apply after the whole queue. `windows-parser-archive-scheduling.patch` in release-test-fixtures also gives the PowerShell parser tests a 240-second slow timeout, and `scenario-request-order.patch` (patch 152).
+- Patches: `wine-pty-timeout.patch`, `rollout-trace.patch`, `compaction-request-parsing.patch`, `file-watcher-paused-time.patch` (patches 32–35), `subagent-stop-hook-wait.patch` (patch 51), `app-server-client-leak-timeout.patch` (patch 52), `startup-probe-da1-last.patch` (patch 53), `feedback-upload-timeout.patch` (patch 55), `windows-sandbox-helper-sharing-violation.patch` (patch 56) and `windows-arm64-load-timeouts.patch` (patch 57) and `macos-arm64-daemon-timeouts.patch` (patch 58), which apply after every earlier patch, `slow-host-test-waits.patch` (patch 117) (patch 118), and `fork-child-turn-start-hold.patch`, `non-tty-ctrl-c-readiness-polls.patch`, `daybreak-exec-sse-server.patch` and `tui-session-readiness-bound.patch`, `git-enrichment-wait.patch`, `config-panel-notification-timer-start.patch`, `oversized-exchange-client-close.patch` and `windows-x64-event-waits.patch`, `tcp-tunnel-test-port-reservation.patch` (patches 134–142) and `windows-database-backup-rename-retry.patch` (patch 146), `shell-snapshot-cleanup-state-db.patch` (patch 147), `exec-test-websocket-refusal.patch` (patch 148) and `macos-x86-64-cpu-bound-test-timeouts.patch` (patch 149), which apply after the whole queue. `windows-parser-archive-scheduling.patch` in release-test-fixtures also gives the PowerShell parser tests a 240-second slow timeout, and `scenario-request-order.patch` (patch 152), and `worktree-browser-wait-bound.patch` (patch 161).
 
 ## Intent
 
@@ -177,3 +177,18 @@ run 50680058291. Run alone, it passed 30 of 30 times in 2.8 seconds.
 
 With the denial, the test passed on its first try in 2.4 and 3.8 seconds in two full Windows x64 runs (50725366302 and
 50725369531).
+
+## Worktree list wait bound
+
+`worktree-browser-wait-bound.patch` raises the three waits for the worktree list in the `codex-tui` test
+`managed_worktree_transitions_bind_owner_and_preserve_only_fork_history` from 5, 10 and 10 seconds to 120 seconds. The
+wait already ends when the list arrives (`ManagedWorktreesLoaded`), and building the list is slow on a loaded Windows
+x86_64 runner.
+
+Failure without the patch: stress run `51036286091` (`baseline-windows-tests.yml`, `codex-tui`, one CPU-burning `yes`
+per core) failed on iteration 10 of 20 at the second wait (10 seconds); the passing iterations took 40.7 to 45.4
+seconds. The first wait (5 seconds) also failed a first try in a gate run without that load.
+
+Measurement: on a live Windows x86_64 runner under the same load, with the bounds raised to 300 seconds, 30 of 30
+iterations passed. Each list took typically 6.9 to 9.2 seconds and at most 22.9 seconds, so 120 seconds is about five
+times the slowest.
