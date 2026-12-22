@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Sat, 19 Dec 2026 20:25:00 -0500
-Subject: [PATCH] feat: add show_agent_messages to deliver and display agent
+Subject: [PATCH] feature: add show_agent_messages to deliver and display agent
  messages as plaintext
 
 When show_agent_messages is true, the MultiAgentV2 message parameter is advertised
@@ -10,24 +10,28 @@ inter-agent messages. Each new send_message or followup_task message is also emi
 as a collaboration item carrying the sender, recipient and text, which the TUI renders.
 Omitted or false keeps stock encrypted delivery and visibility. Previously encrypted
 messages are not decrypted.
+
+The service rejects `collaboration.followup_task` unless its schema keeps `message`
+encrypted, so the setting offers the multi-agent tools under the `agents` namespace
+when the configured namespace is `collaboration`.
 ---
  codex-rs/config/src/config_toml.rs            |   5 +
  codex-rs/core/config.schema.json              |   4 +
- codex-rs/core/src/config/config_tests.rs      |  20 ++
- codex-rs/core/src/config/mod.rs               |   5 +
- .../core/src/guardian/recorded_tool_call.rs   |   2 +-
+ codex-rs/core/src/config/config_tests.rs      |  28 ++
+ codex-rs/core/src/config/mod.rs               |  17 +-
+ .../core/src/guardian/recorded_tool_call.rs   |   5 +-
  .../src/tools/handlers/multi_agents_v2.rs     |  14 +-
  .../handlers/multi_agents_v2/message_tool.rs  |  49 ++++
  codex-rs/core/src/tools/multi_agent_tool.rs   |  19 +-
- codex-rs/core/src/tools/parallel.rs           |   2 +-
- codex-rs/core/src/tools/router.rs             |  12 +-
- codex-rs/core/src/tools/router_tests.rs       |  48 +++-
+ codex-rs/core/src/tools/parallel.rs           |   6 +-
+ codex-rs/core/src/tools/router.rs             |  21 +-
+ codex-rs/core/src/tools/router_tests.rs       |  64 +++-
  codex-rs/core/src/tools/spec_plan.rs          |   6 +
- codex-rs/core/src/tools/spec_plan_tests.rs    |  39 +++
- codex-rs/core/tests/suite/agent_execution.rs  | 234 +++++++++++++++++-
+ codex-rs/core/src/tools/spec_plan_tests.rs    |  47 +++
+ codex-rs/core/tests/suite/agent_execution.rs  | 276 +++++++++++++++++-
  codex-rs/thread-manager-sample/src/main.rs    |   1 +
- codex-rs/tui/src/multi_agents.rs              |  94 ++++++-
- 16 files changed, 529 insertions(+), 25 deletions(-)
+ codex-rs/tui/src/multi_agents.rs              |  94 +++++-
+ 16 files changed, 629 insertions(+), 27 deletions(-)
 
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
 index 5f06d1dbbc..3656e4ff93 100644
@@ -61,19 +65,22 @@ index da88b64b04..3a5bb8da18 100644
        "description": "When set to `true`, `AgentReasoningRawContentEvent` events will be shown in the UI/output.\nDefaults to `false`.",
        "type": "boolean"
 diff --git a/codex-rs/core/src/config/config_tests.rs b/codex-rs/core/src/config/config_tests.rs
-index 23d635bdc4..7596424030 100644
+index 23d635bdc4..8d444d3c41 100644
 --- a/codex-rs/core/src/config/config_tests.rs
 +++ b/codex-rs/core/src/config/config_tests.rs
-@@ -1673,6 +1673,26 @@ async fn tui_auto_recap_defaults_and_cli_overrides() -> anyhow::Result<()> {
+@@ -1673,6 +1673,34 @@ async fn tui_auto_recap_defaults_and_cli_overrides() -> anyhow::Result<()> {
      Ok(())
  }
  
 +#[tokio::test]
 +async fn show_agent_messages_defaults_to_disabled_and_reads_the_setting() -> anyhow::Result<()> {
-+    for (toml, expected) in [
-+        ("", false),
-+        ("show_agent_messages = false", false),
-+        ("show_agent_messages = true", true),
++    let custom_namespace = "show_agent_messages = true\n\
++        [features.multi_agent_v2]\ntool_namespace = \"helpers\"";
++    for (toml, expected, namespace) in [
++        ("", false, "collaboration"),
++        ("show_agent_messages = false", false, "collaboration"),
++        ("show_agent_messages = true", true, "agents"),
++        (custom_namespace, true, "helpers"),
 +    ] {
 +        let codex_home = TempDir::new()?;
 +        std::fs::write(codex_home.path().join(CONFIG_TOML_FILE), toml)?;
@@ -84,6 +91,11 @@ index 23d635bdc4..7596424030 100644
 +            .await?;
 +
 +        assert_eq!(config.show_agent_messages, expected, "config: {toml:?}");
++        assert_eq!(
++            config.multi_agent_v2.tool_namespace.as_deref(),
++            Some(namespace),
++            "config: {toml:?}"
++        );
 +    }
 +    Ok(())
 +}
@@ -92,10 +104,20 @@ index 23d635bdc4..7596424030 100644
  fn config_toml_deserializes_permission_profiles() {
      let toml = r#"
 diff --git a/codex-rs/core/src/config/mod.rs b/codex-rs/core/src/config/mod.rs
-index d4aa276431..c3b7107aa5 100644
+index d4aa276431..fb4e0fcf02 100644
 --- a/codex-rs/core/src/config/mod.rs
 +++ b/codex-rs/core/src/config/mod.rs
-@@ -744,6 +744,10 @@ pub struct Config {
+@@ -288,6 +288,9 @@ pub(crate) const DEFAULT_MULTI_AGENT_V2_MIN_WAIT_TIMEOUT_MS: i64 = 10_000;
+ pub(crate) const DEFAULT_MULTI_AGENT_V2_MAX_WAIT_TIMEOUT_MS: i64 = 3600 * 1000;
+ pub(crate) const DEFAULT_MULTI_AGENT_V2_DEFAULT_WAIT_TIMEOUT_MS: i64 = 30_000;
+ const DEFAULT_MULTI_AGENT_V2_TOOL_NAMESPACE: &str = "collaboration";
++/// The service rejects `collaboration` message tools whose `message` is not marked encrypted, so
++/// `show_agent_messages` offers them under this namespace instead.
++const PLAINTEXT_MULTI_AGENT_V2_TOOL_NAMESPACE: &str = "agents";
+ 
+ pub(crate) const HARD_MIN_MULTI_AGENT_V2_TIMEOUT_MS: i64 = 0;
+ pub(crate) const HARD_MAX_MULTI_AGENT_V2_TIMEOUT_MS: i64 =
+@@ -744,6 +747,10 @@ pub struct Config {
      /// Defaults to `false`.
      pub show_raw_agent_reasoning: bool,
  
@@ -106,7 +128,23 @@ index d4aa276431..c3b7107aa5 100644
      /// Base instructions override.
      pub base_instructions: Option<String>,
  
-@@ -4967,6 +4971,7 @@ impl Config {
+@@ -4277,7 +4284,14 @@ impl Config {
+                 .unwrap_or_default(),
+         };
+         let code_mode = resolve_code_mode_config(&cfg);
+-        let multi_agent_v2 = resolve_multi_agent_v2_config(&cfg);
++        let mut multi_agent_v2 = resolve_multi_agent_v2_config(&cfg);
++        if cfg.show_agent_messages == Some(true)
++            && multi_agent_v2.tool_namespace.as_deref()
++                == Some(DEFAULT_MULTI_AGENT_V2_TOOL_NAMESPACE)
++        {
++            multi_agent_v2.tool_namespace =
++                Some(PLAINTEXT_MULTI_AGENT_V2_TOOL_NAMESPACE.to_string());
++        }
+         let token_budget = resolve_token_budget_config(&cfg, &features)?;
+         let rollout_budget = resolve_rollout_budget_config(&cfg, &features)?;
+         let current_time_reminder = resolve_current_time_reminder_config(&cfg, &features)?;
+@@ -4967,6 +4981,7 @@ impl Config {
                  .show_raw_agent_reasoning
                  .or(show_raw_agent_reasoning)
                  .unwrap_or(false),
@@ -115,15 +153,18 @@ index d4aa276431..c3b7107aa5 100644
              guardian_policy_revision: 0,
              guardian_extra_policy,
 diff --git a/codex-rs/core/src/guardian/recorded_tool_call.rs b/codex-rs/core/src/guardian/recorded_tool_call.rs
-index ce9340d5c1..d45be45a6d 100644
+index ce9340d5c1..92a5f6e3dd 100644
 --- a/codex-rs/core/src/guardian/recorded_tool_call.rs
 +++ b/codex-rs/core/src/guardian/recorded_tool_call.rs
-@@ -140,7 +140,7 @@ pub(crate) async fn review_tool_call(
+@@ -140,7 +140,10 @@ pub(crate) async fn review_tool_call(
                  "unsupported tool for direct review".into(),
              ));
          }
 -        let source = parsed_call.direct_source();
-+        let source = parsed_call.direct_source(step.turn.config.show_agent_messages);
++        let source = parsed_call.direct_source(
++            step.turn.config.show_agent_messages,
++            step.turn.config.multi_agent_v2.tool_namespace.as_deref(),
++        );
          let mut invocation = ToolInvocation {
              session: Arc::clone(session),
              turn: Arc::clone(&step.turn),
@@ -286,31 +327,43 @@ index 8048dabdb1..74ab904144 100644
          match (&self.namespace, spec) {
              (Some(namespace), ToolSpec::Function(tool)) => {
 diff --git a/codex-rs/core/src/tools/parallel.rs b/codex-rs/core/src/tools/parallel.rs
-index bdf7e1fe1a..d60addfb93 100644
+index bdf7e1fe1a..e47b3c1599 100644
 --- a/codex-rs/core/src/tools/parallel.rs
 +++ b/codex-rs/core/src/tools/parallel.rs
-@@ -151,7 +151,7 @@ impl ToolCallRuntime {
+@@ -151,7 +151,11 @@ impl ToolCallRuntime {
          cancellation_token: CancellationToken,
      ) -> impl std::future::Future<Output = Result<ResponseItemEnvelope, CodexErr>> {
          let error_call = call.clone();
 -        let source = call.direct_source();
-+        let source = call.direct_source(self.step_context.turn.config.show_agent_messages);
++        let config = &self.step_context.turn.config;
++        let source = call.direct_source(
++            config.show_agent_messages,
++            config.multi_agent_v2.tool_namespace.as_deref(),
++        );
          let file_backed_tool_audio = self
              .step_context
              .turn
 diff --git a/codex-rs/core/src/tools/router.rs b/codex-rs/core/src/tools/router.rs
-index fb2a47cee4..1a0c6d3181 100644
+index fb2a47cee4..953621b13e 100644
 --- a/codex-rs/core/src/tools/router.rs
 +++ b/codex-rs/core/src/tools/router.rs
-@@ -69,16 +69,18 @@ impl std::fmt::Debug for ToolCall {
+@@ -69,16 +69,25 @@ impl std::fmt::Debug for ToolCall {
  }
  
  impl ToolCall {
 -    pub(crate) fn direct_source(&self) -> ToolCallSource {
+-        if self.tool_name.namespace.as_deref() == Some("collaboration")
 +    /// Classifies how the model supplied its arguments. An unmarked message counts as
-+    /// plaintext only when `show_agent_messages` advertised the message without encryption.
-+    pub(crate) fn direct_source(&self, show_agent_messages: bool) -> ToolCallSource {
-         if self.tool_name.namespace.as_deref() == Some("collaboration")
++    /// plaintext only when `show_agent_messages` advertised the message without encryption,
++    /// under the configured multi-agent `tool_namespace`.
++    pub(crate) fn direct_source(
++        &self,
++        show_agent_messages: bool,
++        tool_namespace: Option<&str>,
++    ) -> ToolCallSource {
++        let namespace = self.tool_name.namespace.as_deref();
++        let advertised_plaintext = show_agent_messages && namespace == tool_namespace;
++        if (advertised_plaintext || namespace == Some("collaboration"))
              && matches!(
                  self.tool_name.name.as_str(),
                  "spawn_agent" | "send_message" | "followup_task"
@@ -321,23 +374,24 @@ index fb2a47cee4..1a0c6d3181 100644
 -                .is_some_and(Vec::is_empty)
 +            && match &self.encrypted_function_args {
 +                Some(args) => args.is_empty(),
-+                None => show_agent_messages,
++                None => advertised_plaintext,
 +            }
          {
              ToolCallSource::DirectPlaintextMessage
          } else {
 diff --git a/codex-rs/core/src/tools/router_tests.rs b/codex-rs/core/src/tools/router_tests.rs
-index e2f5a3e963..5b845bec9e 100644
+index e2f5a3e963..1afd422605 100644
 --- a/codex-rs/core/src/tools/router_tests.rs
 +++ b/codex-rs/core/src/tools/router_tests.rs
-@@ -96,6 +96,49 @@ async fn build_tool_call_retains_native_evidence_only_for_reviewed_mav2_tools()
+@@ -96,6 +96,65 @@ async fn build_tool_call_retains_native_evidence_only_for_reviewed_mav2_tools()
      }
  }
  
 +#[test]
 +fn show_agent_messages_treats_only_unmarked_message_calls_as_plaintext() {
++    let namespace = Some("agents");
 +    let call = |tool_name: &str, encrypted_function_args: Option<Vec<String>>| ToolCall {
-+        tool_name: ToolName::namespaced("collaboration", tool_name),
++        tool_name: ToolName::namespaced("agents", tool_name),
 +        call_id: "call-message".into(),
 +        payload: ToolPayload::Function {
 +            arguments: "{}".to_string(),
@@ -349,30 +403,45 @@ index e2f5a3e963..5b845bec9e 100644
 +        // Absent marker: plaintext only when the setting advertised an unencrypted message.
 +        assert_eq!(
 +            call(tool_name, /*encrypted_function_args*/ None)
-+                .direct_source(/*show_agent_messages*/ false),
++                .direct_source(/*show_agent_messages*/ false, namespace),
 +            ToolCallSource::Direct,
 +            "{tool_name} disabled"
 +        );
 +        assert_eq!(
 +            call(tool_name, /*encrypted_function_args*/ None)
-+                .direct_source(/*show_agent_messages*/ true),
++                .direct_source(/*show_agent_messages*/ true, namespace),
 +            ToolCallSource::DirectPlaintextMessage,
 +            "{tool_name} enabled"
 +        );
 +        // Ciphertext is never reinterpreted, and an explicit plaintext marker is honored.
 +        let encrypted = || call(tool_name, Some(vec!["message".to_string()]));
 +        for show in [false, true] {
-+            assert_eq!(encrypted().direct_source(show), ToolCallSource::Direct);
 +            assert_eq!(
-+                call(tool_name, Some(Vec::new())).direct_source(show),
++                encrypted().direct_source(show, namespace),
++                ToolCallSource::Direct
++            );
++            // Without the setting, only the stock `collaboration` namespace honors the marker.
++            let marked = if show {
 +                ToolCallSource::DirectPlaintextMessage
++            } else {
++                ToolCallSource::Direct
++            };
++            assert_eq!(
++                call(tool_name, Some(Vec::new())).direct_source(show, namespace),
++                marked
 +            );
 +        }
 +    }
++    // A call outside the configured namespace was never advertised without encryption.
++    assert_eq!(
++        call("send_message", /*encrypted_function_args*/ None)
++            .direct_source(/*show_agent_messages*/ true, Some("helpers")),
++        ToolCallSource::Direct
++    );
 +    // Other tools are never reclassified.
 +    assert_eq!(
 +        call("list_agents", /*encrypted_function_args*/ None)
-+            .direct_source(/*show_agent_messages*/ true),
++            .direct_source(/*show_agent_messages*/ true, namespace),
 +        ToolCallSource::Direct
 +    );
 +}
@@ -380,13 +449,13 @@ index e2f5a3e963..5b845bec9e 100644
  #[test]
  fn tool_log_payload_redacts_plaintext_multi_agent_messages() {
      let payload = ToolPayload::Function {
-@@ -284,7 +327,10 @@ async fn build_tool_call_uses_namespace_for_registry_name() -> anyhow::Result<()
+@@ -284,7 +343,10 @@ async fn build_tool_call_uses_namespace_for_registry_name() -> anyhow::Result<()
      );
      assert_eq!(call.call_id.as_str(), "call-namespace");
      assert_eq!(call.encrypted_function_args, Some(Vec::new()));
 -    assert_eq!(call.direct_source(), ToolCallSource::Direct);
 +    assert_eq!(
-+        call.direct_source(/*show_agent_messages*/ false),
++        call.direct_source(/*show_agent_messages*/ false, Some("collaboration")),
 +        ToolCallSource::Direct
 +    );
      match call.payload {
@@ -445,10 +514,10 @@ index 82d4bcfd1d..d8b8717497 100644
                  exposure,
              );
 diff --git a/codex-rs/core/src/tools/spec_plan_tests.rs b/codex-rs/core/src/tools/spec_plan_tests.rs
-index 3900fd23a6..7ae74873f1 100644
+index 3900fd23a6..a429c27196 100644
 --- a/codex-rs/core/src/tools/spec_plan_tests.rs
 +++ b/codex-rs/core/src/tools/spec_plan_tests.rs
-@@ -2910,6 +2910,45 @@ async fn multi_agent_v2_message_schemas_are_encrypted() {
+@@ -2910,6 +2910,53 @@ async fn multi_agent_v2_message_schemas_are_encrypted() {
      }
  }
  
@@ -459,11 +528,19 @@ index 3900fd23a6..7ae74873f1 100644
 +            set_feature(turn, Feature::MultiAgentV2, /*enabled*/ true);
 +            update_config(turn, |config| {
 +                config.show_agent_messages = show_agent_messages;
++                if show_agent_messages {
++                    config.multi_agent_v2.tool_namespace = Some("agents".to_string());
++                }
 +            });
 +        })
 +        .await;
-+        let ToolSpec::Namespace(namespace) = plan.visible_spec(MULTI_AGENT_V2_NAMESPACE) else {
-+            panic!("expected {MULTI_AGENT_V2_NAMESPACE} namespace");
++        let namespace_name = if show_agent_messages {
++            "agents"
++        } else {
++            MULTI_AGENT_V2_NAMESPACE
++        };
++        let ToolSpec::Namespace(namespace) = plan.visible_spec(namespace_name) else {
++            panic!("expected {namespace_name} namespace");
 +        };
 +        for tool_name in ["spawn_agent", "send_message", "followup_task"] {
 +            let Some(ResponsesApiNamespaceTool::Function(tool)) =
@@ -474,7 +551,7 @@ index 3900fd23a6..7ae74873f1 100644
 +                    )
 +                })
 +            else {
-+                panic!("expected {tool_name} in {MULTI_AGENT_V2_NAMESPACE} namespace");
++                panic!("expected {tool_name} in {namespace_name} namespace");
 +            };
 +            let message = tool
 +                .parameters
@@ -495,10 +572,20 @@ index 3900fd23a6..7ae74873f1 100644
  async fn multi_agent_v2_can_disable_wait_agent() {
      let plan = probe(|turn| {
 diff --git a/codex-rs/core/tests/suite/agent_execution.rs b/codex-rs/core/tests/suite/agent_execution.rs
-index c1b1bd2eb6..fca3d6f7bd 100644
+index c1b1bd2eb6..3ecf14907d 100644
 --- a/codex-rs/core/tests/suite/agent_execution.rs
 +++ b/codex-rs/core/tests/suite/agent_execution.rs
-@@ -64,19 +64,38 @@ async fn mount_root_collaboration_call(
+@@ -38,6 +38,9 @@ const FIRST_PROMPT: &str = "spawn the first worker";
+ const FIRST_TASK: &str = "first worker task";
+ const SECOND_TASK: &str = "second worker task";
+ const MULTI_AGENT_V2_NAMESPACE: &str = "collaboration";
++/// The service accepts `collaboration` message tools only with their encrypted schema, so
++/// `show_agent_messages` offers them under this namespace.
++const PLAINTEXT_MULTI_AGENT_V2_NAMESPACE: &str = "agents";
+ 
+ fn body_contains(request: &wiremock::Request, text: &str) -> bool {
+     serde_json::from_slice::<serde_json::Value>(&request.body)
+@@ -64,19 +67,55 @@ async fn mount_root_collaboration_call(
      call_id: &'static str,
      tool_name: &'static str,
      arguments: serde_json::Value,
@@ -517,14 +604,31 @@ index c1b1bd2eb6..fca3d6f7bd 100644
 +    tool_name: &'static str,
 +    arguments: serde_json::Value,
 +    encrypted_function_args: Option<serde_json::Value>,
++) -> ResponseMock {
++    mount_root_namespaced_call(
++        server,
++        MULTI_AGENT_V2_NAMESPACE,
++        prompt,
++        call_id,
++        tool_name,
++        arguments,
++        encrypted_function_args,
++    )
++    .await
++}
++
++async fn mount_root_namespaced_call(
++    server: &wiremock::MockServer,
++    namespace: &'static str,
++    prompt: &'static str,
++    call_id: &'static str,
++    tool_name: &'static str,
++    arguments: serde_json::Value,
++    encrypted_function_args: Option<serde_json::Value>,
  ) -> ResponseMock {
      let response_id = format!("resp-{call_id}");
-+    let mut call = ev_function_call_with_namespace(
-+        call_id,
-+        MULTI_AGENT_V2_NAMESPACE,
-+        tool_name,
-+        &arguments.to_string(),
-+    );
++    let mut call =
++        ev_function_call_with_namespace(call_id, namespace, tool_name, &arguments.to_string());
 +    if let Some(encrypted_function_args) = encrypted_function_args {
 +        call["item"]["encrypted_function_args"] = encrypted_function_args;
 +    }
@@ -543,7 +647,7 @@ index c1b1bd2eb6..fca3d6f7bd 100644
              ev_completed(&response_id),
          ]),
      )
-@@ -989,3 +1008,206 @@ async fn tree_shutdown_reports_persistence_writer_failure() -> Result<()> {
+@@ -989,3 +1028,228 @@ async fn tree_shutdown_reports_persistence_writer_failure() -> Result<()> {
  
  #[path = "agent_mailbox.rs"]
  mod agent_mailbox;
@@ -569,42 +673,54 @@ index c1b1bd2eb6..fca3d6f7bd 100644
 +
 +    const FOLLOWUP_PROMPT: &str = "send the worker a follow-up";
 +
++    let namespace = if show_agent_messages {
++        PLAINTEXT_MULTI_AGENT_V2_NAMESPACE
++    } else {
++        MULTI_AGENT_V2_NAMESPACE
++    };
 +    let server = start_mock_server().await;
-+    mount_root_collaboration_call(
++    mount_root_namespaced_call(
 +        &server,
++        namespace,
 +        FIRST_PROMPT,
 +        "first-call",
 +        "spawn_agent",
 +        json!({ "message": FIRST_TASK, "task_name": "first", "fork_turns": "none" }),
++        /*encrypted_function_args*/ None,
 +    )
 +    .await;
 +    let first_worker = mount_completed_worker(&server, FIRST_TASK, "first-call").await;
-+    // A plaintext reply is marked by an empty list; stock replies list the encrypted fields.
-+    let parent_followup = mount_root_collaboration_call_with_encrypted_args(
++    // The service leaves a plaintext reply unmarked; stock replies list the encrypted fields.
++    let parent_followup = mount_root_namespaced_call(
 +        &server,
++        namespace,
 +        FOLLOWUP_PROMPT,
 +        "followup-call",
 +        "followup_task",
 +        json!({ "target": "first", "message": SHOWN_MESSAGE }),
-+        Some(if show_agent_messages {
-+            json!([])
-+        } else {
-+            json!(["message"])
-+        }),
++        (!show_agent_messages).then(|| json!(["message"])),
 +    )
 +    .await;
 +    let worker_request = mount_completed_worker(&server, SHOWN_MESSAGE, "followup-call").await;
 +
 +    let test = test_codex()
 +        .with_model("gpt-5.6-sol")
-+        .with_config(move |config| {
++        // Read the setting from `config.toml`, because loading the configuration also selects the
++        // tool namespace.
++        .with_pre_build_hook(move |home| {
++            std::fs::write(
++                home.join("config.toml"),
++                format!("show_agent_messages = {show_agent_messages}\n"),
++            )
++            .expect("write config.toml");
++        })
++        .with_config(|config| {
 +            for feature in [Feature::Collab, Feature::MultiAgentV2] {
 +                config
 +                    .features
 +                    .enable(feature)
 +                    .expect("test config should allow feature update");
 +            }
-+            config.show_agent_messages = show_agent_messages;
 +        })
 +        .build_with_auto_env(&server)
 +        .await?;
@@ -659,13 +775,23 @@ index c1b1bd2eb6..fca3d6f7bd 100644
 +
 +    // The mock matches every parent request whose history holds the prompt, so a parent request
 +    // that the worker's completion triggers can also be captured. The first one advertises the tools.
-+    let tools = parent_followup
++    let namespaces = parent_followup
 +        .requests()
 +        .first()
 +        .expect("the parent sent the follow-up request")
 +        .inputs_of_type("additional_tools")
 +        .into_iter()
 +        .flat_map(|item| item["tools"].as_array().cloned().unwrap_or_default())
++        .collect::<Vec<_>>();
++    assert_eq!(
++        namespaces
++            .iter()
++            .any(|advertised| advertised["name"] == MULTI_AGENT_V2_NAMESPACE),
++        !show_agent_messages,
++        "the service rejects an unencrypted message schema under `collaboration`"
++    );
++    let tools = namespaces
++        .into_iter()
 +        .flat_map(|namespace| namespace["tools"].as_array().cloned().unwrap_or_default())
 +        .collect::<Vec<_>>();
 +    let message_is_encrypted = tools
@@ -888,3 +1014,6 @@ index aec5da6e76..5c2be4821d 100644
      #[test]
      fn collab_resume_interrupted_snapshot() {
          use CollabAgentToolCallStatus::Completed;
+-- 
+2.43.0
+
