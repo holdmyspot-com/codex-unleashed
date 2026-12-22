@@ -170,6 +170,8 @@ The release applies these patches in this order:
 156. [reasoning-summaries/force-reasoning-summaries.patch](holdmyspot-com/codex-unleashed/reasoning-summaries/force-reasoning-summaries.patch)
 157. [flaky-tests/managed-checkpoint-thread-idle.patch](holdmyspot-com/codex-unleashed/flaky-tests/managed-checkpoint-thread-idle.patch)
 158. [flaky-tests/code-mode-patch-approval-deny.patch](holdmyspot-com/codex-unleashed/flaky-tests/code-mode-patch-approval-deny.patch)
+159. [subagents/name_search.patch](holdmyspot-com/codex-unleashed/subagents/name_search.patch)
+160. [subagents/status_filters.patch](holdmyspot-com/codex-unleashed/subagents/status_filters.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 
