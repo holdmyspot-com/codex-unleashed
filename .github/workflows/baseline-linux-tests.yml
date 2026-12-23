@@ -628,7 +628,7 @@ jobs:
           name: baseline-linux-test-inputs
           path: ${{ runner.temp }}/baseline-test-inputs
           compression-level: 0
-          retention-days: 1
+          retention-days: 3
           if-no-files-found: error
 
       - name: Retain archive job evidence for three days

@@ -127,6 +127,7 @@ jobs:
         if: steps.compile.outcome == 'success'
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
+          retention-days: 3
           name: compiled-outputs-${{ inputs.target }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.REPRODUCTION_OUTPUT }}/compiled-outputs/*
           if-no-files-found: error
@@ -134,6 +135,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
+          retention-days: 3
           name: reproduction-compile-${{ inputs.target }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ env.REPRODUCTION_OUTPUT }}
@@ -285,6 +287,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
+          retention-days: 3
           name: reproduction-${{ inputs.target }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.REPRODUCTION_OUTPUT }}
           if-no-files-found: warn
