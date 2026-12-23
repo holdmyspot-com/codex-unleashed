@@ -650,9 +650,20 @@ jobs:
       prune: false
       exclude_macos: ${{ needs.detect.outputs.exclude_macos == 'true' }}
 
+  repo-checks:
+    name: Repository checks
+    needs: [detect, patch-check]
+    if: ${{ !cancelled() && !inputs.skip_gates && needs.patch-check.result == 'success' }}
+    uses: ./.github/workflows/baseline-repo-checks.yml
+    permissions:
+      contents: read
+    with:
+      patches: ${{ needs.detect.outputs.patches }}
+      upstream_commit: ${{ needs.detect.outputs.upstream_commit }}
+
   report:
     name: Gate report
-    needs: [detect, draft-status, patch-check, platform-lints, macos-lints, windows-lints, linux-tests, windows-tests, macos-nextest, release-builds]
+    needs: [detect, draft-status, patch-check, platform-lints, macos-lints, windows-lints, linux-tests, windows-tests, macos-nextest, release-builds, repo-checks]
     if: ${{ !cancelled() && needs.detect.outputs.action == 'release' && needs.draft-status.outputs.action != 'noop' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

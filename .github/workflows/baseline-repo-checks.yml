@@ -11,6 +11,16 @@ on:
         description: Space-separated repository paths of downstream patches to apply with git am, in order
         type: string
         default: ""
+  workflow_call:
+    inputs:
+      patches:
+        description: Space-separated repository paths of downstream patches to apply with git am, in order
+        type: string
+        default: ""
+      upstream_commit:
+        description: Optional upstream commit to check instead of .github/upstream-commit
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -32,11 +42,13 @@ jobs:
 
       - name: Preserve restart inputs outside the source checkout
         id: inputs
+        env:
+          UPSTREAM_COMMIT: ${{ inputs.upstream_commit }}
         run: |
           set -euo pipefail
           # The upstream checkout below cleans the workspace, removing restart-metadata.
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
-          printf 'commit=%s\n' "$(cat restart-metadata/.github/upstream-commit)" >> "$GITHUB_OUTPUT"
+          printf 'commit=%s\n' "${UPSTREAM_COMMIT:-$(cat restart-metadata/.github/upstream-commit)}" >> "$GITHUB_OUTPUT"
 
       - name: Retrieve the exact stable upstream source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -108,11 +120,13 @@ jobs:
 
       - name: Preserve restart inputs outside the source checkout
         id: inputs
+        env:
+          UPSTREAM_COMMIT: ${{ inputs.upstream_commit }}
         run: |
           set -euo pipefail
           # The upstream checkout below cleans the workspace, removing restart-metadata.
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
-          printf 'commit=%s\n' "$(cat restart-metadata/.github/upstream-commit)" >> "$GITHUB_OUTPUT"
+          printf 'commit=%s\n' "${UPSTREAM_COMMIT:-$(cat restart-metadata/.github/upstream-commit)}" >> "$GITHUB_OUTPUT"
 
       - name: Retrieve the exact stable upstream source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -192,11 +206,13 @@ jobs:
 
       - name: Preserve restart inputs outside the source checkout
         id: inputs
+        env:
+          UPSTREAM_COMMIT: ${{ inputs.upstream_commit }}
         run: |
           set -euo pipefail
           # The upstream checkout below cleans the workspace, removing restart-metadata.
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
-          printf 'commit=%s\n' "$(cat restart-metadata/.github/upstream-commit)" >> "$GITHUB_OUTPUT"
+          printf 'commit=%s\n' "${UPSTREAM_COMMIT:-$(cat restart-metadata/.github/upstream-commit)}" >> "$GITHUB_OUTPUT"
 
       - name: Retrieve the exact stable upstream source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -282,11 +298,13 @@ jobs:
 
       - name: Preserve restart inputs outside the source checkout
         id: inputs
+        env:
+          UPSTREAM_COMMIT: ${{ inputs.upstream_commit }}
         run: |
           set -euo pipefail
           # The upstream checkout below cleans the workspace, removing restart-metadata.
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
-          printf 'commit=%s\n' "$(cat restart-metadata/.github/upstream-commit)" >> "$GITHUB_OUTPUT"
+          printf 'commit=%s\n' "${UPSTREAM_COMMIT:-$(cat restart-metadata/.github/upstream-commit)}" >> "$GITHUB_OUTPUT"
 
       - name: Retrieve the exact stable upstream source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -393,11 +411,13 @@ jobs:
 
       - name: Preserve restart inputs outside the source checkout
         id: inputs
+        env:
+          UPSTREAM_COMMIT: ${{ inputs.upstream_commit }}
         run: |
           set -euo pipefail
           # The upstream checkout below cleans the workspace, removing restart-metadata.
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
-          printf 'commit=%s\n' "$(cat restart-metadata/.github/upstream-commit)" >> "$GITHUB_OUTPUT"
+          printf 'commit=%s\n' "${UPSTREAM_COMMIT:-$(cat restart-metadata/.github/upstream-commit)}" >> "$GITHUB_OUTPUT"
 
       - name: Retrieve the exact stable upstream source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -471,11 +491,13 @@ jobs:
 
       - name: Preserve restart inputs outside the source checkout
         id: inputs
+        env:
+          UPSTREAM_COMMIT: ${{ inputs.upstream_commit }}
         run: |
           set -euo pipefail
           # The upstream checkout below cleans the workspace, removing restart-metadata.
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
-          printf 'commit=%s\n' "$(cat restart-metadata/.github/upstream-commit)" >> "$GITHUB_OUTPUT"
+          printf 'commit=%s\n' "${UPSTREAM_COMMIT:-$(cat restart-metadata/.github/upstream-commit)}" >> "$GITHUB_OUTPUT"
 
       - name: Retrieve the exact stable upstream source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
