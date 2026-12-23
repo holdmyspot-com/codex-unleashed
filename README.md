@@ -26,6 +26,10 @@ Until GitHub resolves its macOS runner problem ([community discussion 211885](ht
 
 The maintainer can instead run the release workflow with `release_targets` set to `linux-windows` (a scheduled run needs the `FOUR_TARGET_SCHEDULE` repository variable set to `true` as well). That release covers Linux and Windows on x64 and arm64 only. It has no macOS asset, and its notes say so. The one-line `install.sh` installer on macOS will not find a macOS package in such a release, so macOS users have no installable build from it until macOS builds return.
 
+## Windows sandbox
+
+If you select the Windows MXC sandbox, follow [the configuration instructions for protecting files](docs/windows-mxc-sandbox.md).
+
 ## Releases
 
 Releases are named `<upstream version>+<build>` and tagged `rust-v<upstream version>+<build>`. The [automatic release workflow](.github/workflows/upstream-auto-release.yml) detects each new stable upstream release, applies the patch queue, runs the lint, test and release-build gates, and publishes only when all of them pass.
