@@ -174,6 +174,7 @@ The release applies these patches in this order:
 160. [subagents/status_filters.patch](holdmyspot-com/codex-unleashed/subagents/status_filters.patch)
 161. [flaky-tests/worktree-browser-wait-bound.patch](holdmyspot-com/codex-unleashed/flaky-tests/worktree-browser-wait-bound.patch)
 162. [flaky-tests/network-proxy-tests-without-dns.patch](holdmyspot-com/codex-unleashed/flaky-tests/network-proxy-tests-without-dns.patch)
+163. [flaky-tests/guardian-ready-environment-skill-lookup.patch](holdmyspot-com/codex-unleashed/flaky-tests/guardian-ready-environment-skill-lookup.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 

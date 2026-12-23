@@ -1,0 +1,66 @@
+From c08f953a58dbde6c96e8d47e15b65793d8fe6bd0 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Tue, 22 Dec 2026 21:12:58 -0500
+Subject: [PATCH] Skip the host skill lookup in the guardian environment test
+
+The test only checks that a review uses an environment that became ready during the turn. Its session still looked up repository skills before the first model request, through the sandboxed filesystem helper. On Windows the helper is a copy of the running executable, here the test binary, written into CODEX_HOME on a runtime thread. On a fresh runner that copy outlasted the test's 30 s waits. The test now declares that it needs no host skills, so no helper is started.
+---
+ codex-rs/core/tests/suite/remote_env.rs | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/codex-rs/core/tests/suite/remote_env.rs b/codex-rs/core/tests/suite/remote_env.rs
+index 6cc3f81a7b..062aceab0c 100644
+--- a/codex-rs/core/tests/suite/remote_env.rs
++++ b/codex-rs/core/tests/suite/remote_env.rs
+@@ -42,6 +42,7 @@ use codex_extension_api::ExtensionDataInit;
+ use codex_extension_api::ExtensionFuture;
+ use codex_extension_api::ExtensionRegistryBuilder;
+ use codex_extension_api::RenderedWorldStateFragment;
++use codex_extension_api::SkillInvocationContributor;
+ use codex_extension_api::ThreadLifecycleContributor;
+ use codex_extension_api::ThreadStartInput;
+ use codex_extension_api::WorldStateContributionInput;
+@@ -3254,6 +3255,15 @@ async fn deferred_executor_spawn_agent_inherits_ready_step_environments(
+     Ok(())
+ }
+ 
++/// Declares that a session needs no host skills, so that the session skips the host skill lookup.
++struct NoHostSkills;
++
++impl SkillInvocationContributor for NoHostSkills {
++    fn requires_host_skill_discovery(&self) -> bool {
++        false
++    }
++}
++
+ #[test_case("exec_command")]
+ #[test_case("mcp_elicitation")]
+ #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+@@ -3346,13 +3356,24 @@ async fn deferred_executor_guardian_uses_newly_ready_step_environment(
+         ],
+     )
+     .await;
++    // Looking up repository skills reads through the sandboxed filesystem helper. On Windows the first such
++    // read copies the whole test binary into CODEX_HOME, which can take longer than this test's waits.
++    let mut extensions = ExtensionRegistryBuilder::new();
++    extensions.skill_invocation_contributor(Arc::new(NoHostSkills));
+     let mut builder = test_codex()
++        .with_extensions(Arc::new(extensions.build()))
+         .with_exec_server_url(format!("ws://{}", listener.local_addr()?))
+         .with_config(move |config| {
+             config.project_doc_max_bytes = 0;
+             config.permissions.approval_policy = Constrained::allow_any(AskForApproval::OnRequest);
+             config.approvals_reviewer = ApprovalsReviewer::AutoReview;
+             assert!(config.features.enable(Feature::DeferredExecutor).is_ok());
++            assert!(
++                config
++                    .features
++                    .enable(Feature::SkipHostSkillDiscovery)
++                    .is_ok()
++            );
+             if tool == "mcp_elicitation" {
+                 config
+                     .features
+-- 
+2.43.0
+
