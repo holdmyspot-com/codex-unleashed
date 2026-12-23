@@ -672,6 +672,18 @@ jobs:
               -path '*/nextest/*' -name junit.xml -not -path "$out/*" 2>/dev/null | sort -u)
           printf 'Collected %s nextest report(s).\n' "$count"
 
+      # The comparison in the report job also requires the reports to hold every selected test. Every shard runs the same
+      # selection, so the first one lists it once, without the partition. The listing also follows a failed test step, so
+      # that the comparison can still judge the reports that exist.
+      - name: List the tests that the reports have to hold
+        if: >-
+          ${{ !cancelled() && steps.tests.outcome != 'skipped' && matrix.shard == 1 &&
+          inputs.package == '--workspace' && inputs.filter == '' && inputs.patches != '' }}
+        run: |
+          set -euo pipefail
+          bash .github/scripts/run-windows-selected-test.sh list "$RUNNER_TEMP/nextest-archive/tests.tar.zst" \
+            > "$RUNNER_TEMP/junit-out/nextest-inventory.json"
+
       - name: Upload the memory samples
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
@@ -774,7 +786,10 @@ jobs:
             bash "$CODEX_TOOLING" compare-test-baseline --platform "$platform" --upstream-commit "$UPSTREAM_COMMIT" \
               --write-baseline --output "$RUNNER_TEMP/baseline/$platform.json" "${reports[@]}" 2>&1 | tee "$EVIDENCE/baseline-comparison.log"
           else
+            # A missing listing leaves the path empty of a file, which the comparison reports as a failure.
+            inventory="$(find "$RUNNER_TEMP/shard-reports" -name nextest-inventory.json -print -quit)"
             bash "$CODEX_TOOLING" compare-test-baseline --platform "$platform" --upstream-commit "$UPSTREAM_COMMIT" \
+              --inventory "${inventory:-$RUNNER_TEMP/shard-reports/nextest-inventory.json}" \
               --baseline-dir docs/test-baselines "${reports[@]}" 2>&1 | tee "$EVIDENCE/baseline-comparison.log"
           fi
 

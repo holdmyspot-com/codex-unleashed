@@ -1017,6 +1017,14 @@ jobs:
           printf 'nextest_status=%s\n' "$status" >> "$RUNNER_TEMP/baseline-test-evidence/nextest-status.txt"
           # A full run is judged against the unpatched baseline in the step below, not by its failures alone.
           if [[ "$BASELINE_ARCHIVE_COMPARE" != true && -z "$STRESS_COUNT" && "$BASELINE_ACCEPT_SNAPSHOTS" != true ]]; then
+            # The results job also requires the reports to hold every selected test. Both lanes and every shard run the
+            # same selection, so one shard lists it once, without the partition.
+            if (( SHARD == 1 )); then
+              list_args=(list --archive-file "$RUNNER_TEMP/baseline-test-archive.tar.zst"
+                --workspace-remap "$GITHUB_WORKSPACE/codex-rs" --message-format json)
+              if [[ -n "$expression" ]]; then list_args+=(-E "$expression"); fi
+              cargo-nextest nextest "${list_args[@]}" > "$RUNNER_TEMP/baseline-test-evidence/nextest-inventory.json"
+            fi
             exit 0
           fi
           exit "$status"
@@ -1321,6 +1329,7 @@ jobs:
             exit 1
           fi
           # The local lane's baseline is linux.json; the remote lane's is linux-remote.json.
+          inventory="$evidence/jobs/baseline-linux-tests-evidence-shard-1/nextest-inventory.json"
           result=0
           for lane in local remote; do
             if [[ ! -d "$RUNNER_TEMP/nextest-reports/$lane" ]]; then continue; fi
@@ -1335,11 +1344,13 @@ jobs:
             elif [[ "$GATED" != true ]]; then
               if [[ "$lane_status" != 0 ]]; then result="$lane_status"; fi
             elif [[ ! -f "$RUNNER_TEMP/test-baselines/$commit/$platform.json" ]]; then
-              printf 'No committed baseline for %s on %s; failing on the %s lane status (%s).\n' "$commit" "$platform" "$lane" "$lane_status" >&2
+              printf 'No committed baseline for %s on %s; failing on the %s lane status (%s) and on unreported tests.\n' "$commit" "$platform" "$lane" "$lane_status" >&2
               if [[ "$lane_status" != 0 ]]; then result="$lane_status"; fi
+              bash "$CODEX_TOOLING" compare-test-baseline --no-baseline --inventory "$inventory" \
+                "$RUNNER_TEMP/nextest-reports/$lane" 2>&1 | tee "$evidence/inventory-check-$lane.log" || result=1
             else
-              bash "$CODEX_TOOLING" compare-test-baseline "${common[@]}" "$RUNNER_TEMP/nextest-reports/$lane" \
-                2>&1 | tee "$evidence/baseline-comparison-$lane.log" || result=1
+              bash "$CODEX_TOOLING" compare-test-baseline "${common[@]}" --inventory "$inventory" \
+                "$RUNNER_TEMP/nextest-reports/$lane" 2>&1 | tee "$evidence/baseline-comparison-$lane.log" || result=1
             fi
           done
           exit "$result"

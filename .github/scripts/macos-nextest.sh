@@ -4,16 +4,19 @@
 # Usage: macos-nextest.sh apply-patches
 #        macos-nextest.sh build ARCHIVE
 #        macos-nextest.sh run ARCHIVE [SHARD COUNT]
+#        macos-nextest.sh list ARCHIVE
 #   apply-patches  makes the checkout test upstream's development version, then applies DOWNSTREAM_PATCHES with git am
 #   build          archives the selected tests into ARCHIVE, then frees the executables the build left in the target
 #                  directory so that extracting the archive for a run in the same job fits on the disk
 #   run            runs the selected tests from ARCHIVE; with COUNT above 1, only the tests of partition SHARD of COUNT
+#   list           prints to standard output the listing of cargo nextest list --message-format json for ARCHIVE and
+#                  TEST_FILTER, over every partition, and nothing else
 #
 # Environment: GITHUB_WORKSPACE (the upstream checkout), RUNNER_TEMP, TARGET, TEST_PACKAGE (empty or --workspace selects
 # every package), TEST_FILTER, STRESS_COUNT, and for apply-patches DOWNSTREAM_PATCHES, RED_RESTORE, RED_PATCH_COUNT and
 # GITHUB_OUTPUT. apply-patches expects the patches copied to $RUNNER_TEMP/downstream-patches and the evidence directory
 # $RUNNER_TEMP/baseline-macos-nextest-evidence to exist; it runs in the checkout.
-# Exit nonzero on any failure; run exits with nextest's status.
+# Exit nonzero on any failure; run and list exit with nextest's status.
 
 set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -93,9 +96,29 @@ run_archive() {
   bash "$script_dir/run-memory-limited.sh" "${args[@]}"
 }
 
-case "${1:?usage: macos-nextest.sh apply-patches|build ARCHIVE|run ARCHIVE [SHARD COUNT]}" in
+# Lists the selected tests of an archive.
+#
+# Arguments:
+#   ARCHIVE  Nextest archive that holds the tests.
+# Environment:
+#   GITHUB_WORKSPACE  The upstream checkout.
+#   TEST_FILTER       Nextest expression that the listed tests must match; empty selects every test.
+# Output:
+#   The listing of cargo nextest list --message-format json.
+# Exit status:
+#   Nextest's status.
+list_archive() {
+  local args=(cargo nextest list --archive-file "$1" --workspace-remap "$GITHUB_WORKSPACE/codex-rs"
+    --message-format json)
+  if [[ -n "$TEST_FILTER" ]]; then args+=(-E "$TEST_FILTER"); fi
+  cd "$GITHUB_WORKSPACE/codex-rs"
+  "${args[@]}"
+}
+
+case "${1:?usage: macos-nextest.sh apply-patches|build ARCHIVE|run ARCHIVE [SHARD COUNT]|list ARCHIVE}" in
   apply-patches) apply_patches ;;
   build) build_archive "${2:?archive path}" ;;
   run) run_archive "${2:?archive path}" "${3:-1}" "${4:-1}" ;;
+  list) list_archive "${2:?archive path}" ;;
   *) printf 'Unknown command: %s\n' "$1" >&2; exit 2 ;;
 esac

@@ -219,30 +219,27 @@ public final class QuietBuildCoordinatorTest
 	}
 
 	/**
-	 * Propagates timeout report failure and closes both acquired owners.
+	 * A report that cannot be written at the quiet limit is diagnosed, and the build is still stopped, reaped and
+	 * returned as a quiet timeout.
 	 *
+	 * @throws IOException          if process cleanup fails
 	 * @throws InterruptedException if process waiting is interrupted
 	 */
 	@Test
-	public void timeoutReportFailureClosesOwners() throws InterruptedException
+	public void timeoutReportFailureStillStops() throws IOException, InterruptedException
 	{
 		Fixture fixture = new Fixture();
-		fixture.reportFailure = new IOException("report cannot be appended");
-		boolean failed = false;
-		try
-		{
-			fixture.coordinator(timeoutLimits()).run(arguments(), context());
-		}
-		catch (IOException expected)
-		{
-			failed = true;
-			requireThat(expected.getMessage(), "reportFailure").isEqualTo("report cannot be appended");
-		}
+		fixture.reportFailure = new IOException("secret report output");
 
-		requireThat(failed, "reportFailurePropagated").isTrue();
-		requireThat(fixture.events.contains("stop"), "stoppedAfterReportFailure").isFalse();
-		requireThat(fixture.process.closeCount, "processCloseCount").isEqualTo(1);
-		requireThat(fixture.samplerCloseCount, "samplerCloseCount").isEqualTo(1);
+		QuietBuildCoordinator.Result result = fixture.coordinator(timeoutLimits()).run(arguments(), context());
+
+		requireThat(result, "result").isEqualTo(new QuietBuildCoordinator.QuietTimeout());
+		requireThat(fixture.diagnostics, "safeDiagnostics").isEqualTo(List.of(
+			"watch-quiet-build: process report failed (IOException)",
+			"watch-quiet-build: stopping quiet build after 1 seconds without output or CPU use; process report: report"));
+		requireThat(fixture.events, "eventOrder").isEqualTo(List.of("sample", "output", "start", "cpu.create",
+			"poll", "sleep", "output", "sample", "cpu.read", "report", "diagnostic", "diagnostic", "stop", "poll",
+			"await", "process.close", "sampler.close"));
 	}
 
 	/**
@@ -277,31 +274,64 @@ public final class QuietBuildCoordinatorTest
 	}
 
 	/**
-	 * Propagates periodic report failure and closes both acquired owners.
+	 * A periodic report that cannot be written is diagnosed, and the build keeps running until it returns its own
+	 * completion.
 	 *
+	 * @throws IOException          if process cleanup fails
 	 * @throws InterruptedException if process waiting is interrupted
 	 */
 	@Test
-	public void periodicReportFailureClosesOwners() throws InterruptedException
+	public void periodicReportFailureKeepsBuildRunning() throws IOException, InterruptedException
 	{
 		Fixture fixture = new Fixture();
-		fixture.reportFailure = new IOException("periodic report failed");
+		QuietBuildProcess.Completion completion = new QuietBuildProcess.UnixExit(7);
+		fixture.process.polls.add(Optional.empty());
+		fixture.process.polls.add(Optional.empty());
+		fixture.process.polls.add(Optional.of(completion));
+		fixture.reportFailure = new IOException("secret report output");
+		// The first report becomes due one observation after the CPU read, so the periodic path writes it.
+		QuietBuildPolicy.Limits reportLimits = new QuietBuildPolicy.Limits(Duration.ofSeconds(2), Duration.ofSeconds(4),
+			Duration.ofSeconds(30), Duration.ofSeconds(5), Duration.ofSeconds(1));
+
+		QuietBuildCoordinator.Result result = fixture.coordinator(reportLimits).run(arguments(), context());
+
+		requireThat(result, "result").isEqualTo(new QuietBuildCoordinator.Completed(completion));
+		requireThat(fixture.diagnostics, "safeDiagnostics").isEqualTo(List.of(
+			"watch-quiet-build: process report failed (IOException)",
+			"watch-quiet-build: no output or CPU use for 2 seconds; process report: report"));
+		requireThat(fixture.events, "eventOrder").isEqualTo(List.of("sample", "output", "start", "cpu.create",
+			"poll", "sleep", "output", "sample", "cpu.read", "poll", "sleep", "output", "sample", "report",
+			"diagnostic", "diagnostic", "poll", "process.close", "sampler.close"));
+	}
+
+	/**
+	 * A report that cannot be written after a CPU read is diagnosed, and the build keeps running until it returns its
+	 * own completion.
+	 *
+	 * @throws IOException          if process cleanup fails
+	 * @throws InterruptedException if process waiting is interrupted
+	 */
+	@Test
+	public void cpuReadReportFailureKeepsBuildRunning() throws IOException, InterruptedException
+	{
+		Fixture fixture = new Fixture();
+		QuietBuildProcess.Completion completion = new QuietBuildProcess.UnixExit(7);
+		fixture.process.polls.add(Optional.empty());
+		fixture.process.polls.add(Optional.of(completion));
+		fixture.reportFailure = new IOException("secret report output");
+		// The first report is due at once, so the observation that reads CPU writes it.
 		QuietBuildPolicy.Limits reportLimits = new QuietBuildPolicy.Limits(Duration.ZERO, Duration.ofSeconds(4),
 			Duration.ofSeconds(30), Duration.ofSeconds(5), Duration.ofSeconds(1));
-		boolean failed = false;
-		try
-		{
-			fixture.coordinator(reportLimits).run(arguments(), context());
-		}
-		catch (IOException expected)
-		{
-			failed = true;
-			requireThat(expected.getMessage(), "reportFailure").isEqualTo("periodic report failed");
-		}
 
-		requireThat(failed, "periodicReportFailurePropagated").isTrue();
-		requireThat(fixture.process.closeCount, "processCloseCount").isEqualTo(1);
-		requireThat(fixture.samplerCloseCount, "samplerCloseCount").isEqualTo(1);
+		QuietBuildCoordinator.Result result = fixture.coordinator(reportLimits).run(arguments(), context());
+
+		requireThat(result, "result").isEqualTo(new QuietBuildCoordinator.Completed(completion));
+		requireThat(fixture.diagnostics, "safeDiagnostics").isEqualTo(List.of(
+			"watch-quiet-build: process report failed (IOException)",
+			"watch-quiet-build: no output or CPU use for 1 seconds; process report: report"));
+		requireThat(fixture.events, "eventOrder").isEqualTo(List.of("sample", "output", "start", "cpu.create",
+			"poll", "sleep", "output", "sample", "cpu.read", "report", "diagnostic", "diagnostic", "poll",
+			"process.close", "sampler.close"));
 	}
 
 	/**

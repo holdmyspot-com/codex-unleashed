@@ -69,13 +69,14 @@ public final class QuietBuildCoordinator
 	}
 
 	/**
-	 * Runs and monitors the command from the supplied arguments and child context.
+	 * Runs and monitors the command from the supplied arguments and child context. A process report that cannot be
+	 * written is diagnosed and leaves the build running or stopping as it would otherwise.
 	 *
 	 * @param arguments validated watcher arguments
 	 * @param context   child invocation paths and explicitly supplied variables
 	 * @return completion, monitoring failure or quiet timeout after successful cleanup
 	 * @throws NullPointerException if an argument is null
-	 * @throws IOException          if startup, reporting, process cleanup or owned resource cleanup fails
+	 * @throws IOException          if startup, process observation or cleanup, or owned resource cleanup fails
 	 * @throws InterruptedException if waiting or cleanup is interrupted
 	 */
 	public Result run(QuietBuildArguments.Values arguments, QuietBuildCapture.Context context)
@@ -104,7 +105,7 @@ public final class QuietBuildCoordinator
 	 * @param context      child invocation paths and explicitly supplied variables
 	 * @param ownedSampler sampler owned by the surrounding scope
 	 * @return typed process or monitoring result
-	 * @throws IOException          if startup, reporting or process cleanup fails
+	 * @throws IOException          if startup, process observation or process cleanup fails
 	 * @throws InterruptedException if waiting or process cleanup is interrupted
 	 */
 	private Result runWithSampler(QuietBuildArguments.Values arguments, QuietBuildCapture.Context context,
@@ -193,14 +194,7 @@ public final class QuietBuildCoordinator
 			return new Completed(completion.get());
 
 		QuietBuildPolicy.MonitoringFailure monitoringFailure = policy.cpuFailed(request);
-		try
-		{
-			writeReport(arguments, monitoringFailure.quiet(), request.now());
-		}
-		catch (IOException reportFailure)
-		{
-			diagnostics.write(reportFailure(reportFailure));
-		}
+		writeReport(arguments, monitoringFailure.quiet(), request.now());
 		diagnostics.write(cpuFailure(failure));
 
 		completion = process.poll();
@@ -219,7 +213,7 @@ public final class QuietBuildCoordinator
 	 * @param now observation instant used by the policy
 	 * @param quiet elapsed quiet duration
 	 * @return quiet-timeout result after the owned group is gone and root is reaped
-	 * @throws IOException if report writing or process cleanup fails
+	 * @throws IOException if process cleanup fails
 	 * @throws InterruptedException if process cleanup is interrupted
 	 */
 	private Result stopQuietBuild(OwnedBuild process, QuietBuildArguments.Values arguments, Instant now,
@@ -250,17 +244,23 @@ public final class QuietBuildCoordinator
 	}
 
 	/**
-	 * Appends one report using the observation's supplied instant and optional jcmd path.
+	 * Appends one report using the observation's supplied instant and optional jcmd path. The report is an optional
+	 * diagnostic, so a failure to write it is diagnosed and does not change the build's outcome.
 	 *
 	 * @param arguments validated watcher arguments
 	 * @param quiet elapsed quiet duration
 	 * @param reportTime report instant
-	 * @throws IOException if report writing fails
 	 */
 	private void writeReport(QuietBuildArguments.Values arguments, Duration quiet, Instant reportTime)
-		throws IOException
 	{
-		reports.append(arguments.reportPath(), quiet, reportTime, arguments.jcmd());
+		try
+		{
+			reports.append(arguments.reportPath(), quiet, reportTime, arguments.jcmd());
+		}
+		catch (IOException failure)
+		{
+			diagnostics.write(reportFailure(failure));
+		}
 	}
 
 	/**

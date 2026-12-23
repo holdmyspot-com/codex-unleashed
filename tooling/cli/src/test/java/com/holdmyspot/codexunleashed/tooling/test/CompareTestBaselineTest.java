@@ -9,8 +9,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.StringJoiner;
+import java.util.stream.Stream;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import static io.github.cowwoc.requirements13.java.DefaultJavaValidators.requireThat;
 
@@ -124,7 +128,7 @@ public final class CompareTestBaselineTest
 	{
 		TestReports.Report report = new TestReports.Report(List.of(Path.of("results.json")),
 			Set.of("//a:t", "//b:t"), Set.of("//a:t x::test_case_2_same",
-				"//a:t x::test_case_1_other"), Set.of(), List.of(), Set.of("//b:t y::test_case_4_ok"));
+				"//a:t x::test_case_1_other"), Set.of(), List.of(), Set.of("//b:t y::test_case_4_ok"), Set.of());
 		CompareTestBaseline.Sections sections = CompareTestBaseline.compare(
 			Set.of("//a:t x::same", "//b:t y::ok", "//c:t z::never"), report, Set.of());
 		requireThat(sections.newFailures(), "new").isEqualTo(List.of("//a:t x::test_case_1_other"));
@@ -301,6 +305,412 @@ public final class CompareTestBaselineTest
 			requireThat(status, "status").isEqualTo(0);
 			String text = Files.readString(results);
 			requireThat(text, "results").contains("//p:cached").contains("//p:a").doesNotContain("//p:skip");
+		}
+	}
+
+	/**
+	 * A run passes when its reports, taken together, hold every test that the inventory selects.
+	 *
+	 * @throws IOException if fixture IO fails
+	 */
+	@Test public void passesWhenReportsHoldSelectedTests() throws IOException
+	{
+		try (Fixture fixture = new Fixture())
+		{
+			Path first = fixture.write("first.xml",
+				"<testsuites><testcase classname='codex-core' name='a'/></testsuites>");
+			Path second = fixture.write("second.xml",
+				"<testsuites><testcase classname='codex-core::all' name='suite::b'/></testsuites>");
+			Path inventory = fixture.write("inventory.json", """
+				{"rust-suites": {
+				  "codex-core": {"testcases": {"a": {"ignored": false, "filter-match": {"status": "matches"}}}},
+				  "codex-core::all": {"testcases": {"suite::b": {"ignored": false, "filter-match": {"status": "matches"}}}}
+				}}
+				""");
+			Comparison comparison = compareWithInventory(fixture, inventory, first, second);
+			requireThat(comparison.status(), "status").isEqualTo(0);
+			requireThat(comparison.output(), "output").
+				contains("Inventory check: all 2 selected test(s) are reported.");
+		}
+	}
+
+	/**
+	 * A selected test that no report holds fails the run and is named, although the executed count matches the
+	 * baseline.
+	 *
+	 * @throws IOException if fixture IO fails
+	 */
+	@Test public void failsWhenSelectedTestIsUnreported() throws IOException
+	{
+		try (Fixture fixture = new Fixture())
+		{
+			Path report = fixture.write("<testsuites><testcase classname='codex-core' name='a'/></testsuites>");
+			Path inventory = fixture.write("inventory.json", """
+				{"rust-suites": {"codex-core": {"testcases": {
+				  "a": {"ignored": false, "filter-match": {"status": "matches"}},
+				  "b": {"ignored": false, "filter-match": {"status": "matches"}}
+				}}}}
+				""");
+			Comparison comparison = compareWithInventory(fixture, inventory, report);
+			requireThat(comparison.status(), "status").isEqualTo(1);
+			requireThat(comparison.output(), "output").contains(
+				"Inventory check: 1 of 2 selected test(s) are missing from the reports." + System.lineSeparator() +
+					"    codex-core b");
+			requireThat(comparison.errors(), "errors").contains("1 of 2 selected test(s) are missing");
+		}
+	}
+
+	/**
+	 * Ignored tests, tests that the run's filter or partition excludes and suites that nextest did not list are not
+	 * required.
+	 *
+	 * @throws IOException if fixture IO fails
+	 */
+	@Test public void ignoredAndFilteredTestsAreNotRequired() throws IOException
+	{
+		try (Fixture fixture = new Fixture())
+		{
+			Path report = fixture.write("<testsuites><testcase classname='codex-core' name='a'/></testsuites>");
+			Path inventory = fixture.write("inventory.json", """
+				{"rust-suites": {
+				  "codex-core": {"testcases": {
+				    "a": {"ignored": false, "filter-match": {"status": "matches"}},
+				    "ignored": {"ignored": true, "filter-match": {"status": "mismatch", "reason": "ignored"}},
+				    "ignored_but_matching": {"ignored": true, "filter-match": {"status": "matches"}},
+				    "filtered": {"ignored": false, "filter-match": {"status": "mismatch", "reason": "expression"}}
+				  }},
+				  "codex-tui": {"status": "skipped", "testcases": {}}
+				}}
+				""");
+			Comparison comparison = compareWithInventory(fixture, inventory, report);
+			requireThat(comparison.status(), "status").isEqualTo(0);
+			requireThat(comparison.output(), "output").
+				contains("Inventory check: all 1 selected test(s) are reported.");
+		}
+	}
+
+	/**
+	 * A test that failed or that its report marks as skipped is reported.
+	 *
+	 * @throws IOException if fixture IO fails
+	 */
+	@Test public void failedAndSkippedTestsAreReported() throws IOException
+	{
+		try (Fixture fixture = new Fixture())
+		{
+			Path report = fixture.write("<testsuites><testcase classname='codex-core' name='failed'>" +
+				"<failure type='test failure'/></testcase><testcase classname='codex-core' name='skipped'><skipped/>" +
+				"</testcase></testsuites>");
+			Path inventory = fixture.write("inventory.json", """
+				{"rust-suites": {"codex-core": {"testcases": {
+				  "failed": {"ignored": false, "filter-match": {"status": "matches"}},
+				  "skipped": {"ignored": false, "filter-match": {"status": "matches"}}
+				}}}}
+				""");
+			Comparison comparison = compareWithInventory(fixture, inventory, report);
+			requireThat(comparison.status(), "status").isEqualTo(0);
+			requireThat(comparison.output(), "output").
+				contains("Inventory check: all 2 selected test(s) are reported.");
+		}
+	}
+
+	/**
+	 * The list of unreported tests stops after 50 names and states how many more there are.
+	 *
+	 * @throws IOException if fixture IO fails
+	 */
+	@Test public void capsTheListOfUnreportedTests() throws IOException
+	{
+		try (Fixture fixture = new Fixture())
+		{
+			Path report = fixture.write("<testsuites><testcase classname='bin' name='t00'/></testsuites>");
+			StringJoiner testcases = new StringJoiner(",");
+			for (int index = 0; index < 60; ++index)
+			{
+				testcases.add("""
+					"t%02d": {"ignored": false, "filter-match": {"status": "matches"}}""".formatted(index));
+			}
+			Path inventory = fixture.write("inventory.json",
+				"{\"rust-suites\": {\"bin\": {\"testcases\": {" + testcases + "}}}}");
+			Comparison comparison = compareWithInventory(fixture, inventory, report);
+			requireThat(comparison.status(), "status").isEqualTo(1);
+			requireThat(comparison.output(), "output").contains("59 of 60 selected test(s) are missing").
+				contains("    bin t50" + System.lineSeparator() + "    ... and 9 more").doesNotContain("bin t51");
+		}
+	}
+
+	/**
+	 * Provides inventories that cannot show which tests a run had to report.
+	 *
+	 * @return one unusable inventory document per row
+	 */
+	@DataProvider
+	public Object[][] unusableInventories()
+	{
+		// Not a JSON document.
+		List<String> unparsable = List.of("", "error: list failed");
+		// A document without the fields that decide whether a test is selected.
+		List<String> malformed = List.of("[]", "{}", """
+			{"rust-suites": []}""", """
+			{"rust-suites": {"bin": {}}}""", """
+			{"rust-suites": {"bin": {"testcases": {"a": {"filter-match": {"status": "matches"}}}}}}""", """
+			{"rust-suites": {"bin": {"testcases": {"a": {"ignored": "false",
+			"filter-match": {"status": "matches"}}}}}}""", """
+			{"rust-suites": {"bin": {"testcases": {"a": {"ignored": false}}}}}""", """
+			{"rust-suites": {"bin": {"testcases": {"a": {"ignored": false, "filter-match": {"status": "new"}}}}}}""");
+		// Well-formed, but it selects no test, so every run would pass it.
+		List<String> selectingNothing = List.of("""
+			{"rust-suites": {}}""", """
+			{"rust-suites": {"bin": {"testcases": {"a": {"ignored": true,
+			"filter-match": {"status": "mismatch", "reason": "ignored"}}}}}}""");
+		return Stream.of(unparsable, malformed, selectingNothing).flatMap(List::stream).
+			map(document -> new Object[]{document}).toArray(Object[][]::new);
+	}
+
+	/**
+	 * A malformed or empty inventory fails the command.
+	 *
+	 * @param document the inventory's content
+	 * @throws IOException expected, naming the inventory
+	 */
+	@Test(dataProvider = "unusableInventories", expectedExceptions = IOException.class,
+		expectedExceptionsMessageRegExp = ".*inventory\\.json.*")
+	public void rejectsUnusableInventory(String document) throws IOException
+	{
+		try (Fixture fixture = new Fixture())
+		{
+			Path report = fixture.write("<testsuites><testcase classname='bin' name='a'/></testsuites>");
+			compareWithInventory(fixture, fixture.write("inventory.json", document), report);
+		}
+	}
+
+	/**
+	 * An absent inventory fails the command and says how to produce one.
+	 *
+	 * @throws IOException if fixture IO fails
+	 */
+	@Test public void failsWhenInventoryIsAbsent() throws IOException
+	{
+		try (Fixture fixture = new Fixture())
+		{
+			Path report = fixture.write("<testsuites><testcase classname='bin' name='a'/></testsuites>");
+			Comparison comparison = compareWithInventory(fixture, fixture.root.resolve("inventory.json"), report);
+			requireThat(comparison.status(), "status").isEqualTo(2);
+			requireThat(comparison.errors(), "errors").contains("inventory.json").
+				contains("cargo nextest list --message-format json");
+		}
+	}
+
+	/**
+	 * The command refuses an inventory where it does not check one, rather than ignoring it.
+	 *
+	 * @throws IOException if fixture IO fails
+	 */
+	@Test public void refusesInventoryOutsideNextestComparison() throws IOException
+	{
+		try (Fixture fixture = new Fixture(); var scope = new DefaultToolingScope())
+		{
+			String report = fixture.write("<testsuites><testcase classname='bin' name='a'/></testsuites>").toString();
+			String inventory = fixture.root.resolve("inventory.json").toString();
+			String baselines = fixture.root.resolve("baselines").toString();
+			PrintStream sink = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+			List<String[]> refused = List.of(
+				new String[]{"--platform", "linux", "--upstream-commit", "c", "--baseline-dir", baselines,
+					"--write-baseline", "--inventory", inventory, report},
+				new String[]{"--write-results", fixture.root.resolve("results.json").toString(), "--inventory", inventory,
+					report},
+				new String[]{"--runner", "bazel", "--upstream-commit", "c", "--baseline-prefix", "g", "--merge-results",
+					baselines, "--inventory", inventory},
+				new String[]{"--platform", "linux", "--runner", "bazel", "--upstream-commit", "c", "--inventory", inventory,
+					report},
+				new String[]{"--platform", "linux", "--upstream-commit", "c", "--inventory", inventory, "--inventory",
+					inventory, report});
+			for (String[] arguments : refused)
+			{
+				requireThat(CompareTestBaseline.run(scope, arguments, null, sink, sink), "status").
+					withContext(String.join(" ", arguments), "arguments").isEqualTo(2);
+			}
+		}
+	}
+
+	/**
+	 * Without a baseline, a run passes when its reports hold every selected test. A test that failed is reported, and its
+	 * failure does not fail this check.
+	 *
+	 * @throws IOException if fixture IO fails
+	 */
+	@Test public void passesWithoutBaselineWhenTestsAreReported() throws IOException
+	{
+		try (Fixture fixture = new Fixture())
+		{
+			Path report = fixture.write("<testsuites><testcase classname='bin' name='a'>" +
+				"<failure type='test failure'/></testcase></testsuites>");
+			Path inventory = fixture.write("inventory.json", """
+				{"rust-suites": {"bin": {"testcases": {"a": {"ignored": false, "filter-match": {"status": "matches"}}}}}}
+				""");
+			Path summary = fixture.root.resolve("summary.md");
+			Comparison comparison = runCommand(summary, "--no-baseline", "--inventory", inventory.toString(),
+				report.toString());
+			requireThat(comparison.status(), "status").isEqualTo(0);
+			requireThat(comparison.output(), "output").contains("1 test(s) executed, 1 failing or timed out.").
+				contains("Inventory check: all 1 selected test(s) are reported.");
+			requireThat(Files.readString(summary), "summary").contains("### Test inventory check").
+				contains("Inventory check: all 1 selected test(s) are reported.");
+		}
+	}
+
+	/**
+	 * Without a baseline, a selected test that no report holds fails the run and is named.
+	 *
+	 * @throws IOException if fixture IO fails
+	 */
+	@Test public void failsWithoutBaselineWhenTestIsUnreported() throws IOException
+	{
+		try (Fixture fixture = new Fixture())
+		{
+			Path report = fixture.write("<testsuites><testcase classname='bin' name='a'/></testsuites>");
+			Path inventory = fixture.write("inventory.json", """
+				{"rust-suites": {"bin": {"testcases": {
+				  "a": {"ignored": false, "filter-match": {"status": "matches"}},
+				  "b": {"ignored": false, "filter-match": {"status": "matches"}}
+				}}}}
+				""");
+			Comparison comparison = runCommand(null, "--no-baseline", "--inventory", inventory.toString(),
+				report.toString());
+			requireThat(comparison.status(), "status").isEqualTo(1);
+			requireThat(comparison.output(), "output").contains(
+				"Inventory check: 1 of 2 selected test(s) are missing from the reports." + System.lineSeparator() +
+					"    bin b");
+			requireThat(comparison.errors(), "errors").contains("1 of 2 selected test(s) are missing");
+		}
+	}
+
+	/**
+	 * Without a baseline, an absent inventory fails the command and says how to produce one.
+	 *
+	 * @throws IOException if fixture IO fails
+	 */
+	@Test public void failsWithoutBaselineWhenInventoryIsAbsent() throws IOException
+	{
+		try (Fixture fixture = new Fixture())
+		{
+			Path report = fixture.write("<testsuites><testcase classname='bin' name='a'/></testsuites>");
+			Comparison comparison = runCommand(null, "--no-baseline", "--inventory",
+				fixture.root.resolve("inventory.json").toString(), report.toString());
+			requireThat(comparison.status(), "status").isEqualTo(2);
+			requireThat(comparison.errors(), "errors").contains("No test inventory at").contains("inventory.json").
+				contains("cargo nextest list --message-format json");
+		}
+	}
+
+	/**
+	 * The command refuses {@code --no-baseline} without an inventory or reports, and with any option that only a baseline
+	 * comparison or a results file uses, rather than ignoring either.
+	 *
+	 * @throws IOException if fixture IO fails
+	 */
+	@Test public void refusesUnusableNoBaselineArguments() throws IOException
+	{
+		try (Fixture fixture = new Fixture())
+		{
+			String report = fixture.write("<testsuites><testcase classname='bin' name='a'/></testsuites>").toString();
+			String inventory = fixture.write("inventory.json", """
+				{"rust-suites": {"bin": {"testcases": {"a": {"ignored": false, "filter-match": {"status": "matches"}}}}}}
+				""").toString();
+			String other = fixture.root.resolve("other").toString();
+			List<List<String>> refused = new ArrayList<>(List.of(
+				List.of("--no-baseline", report),
+				List.of("--no-baseline", "--inventory", inventory),
+				List.of("--no-baseline", "--inventory", inventory, "--write-baseline", report),
+				List.of("--no-baseline", "--inventory", inventory, "--runner", "bazel", report)));
+			for (String option : List.of("--platform", "--related-platform", "--upstream-commit", "--baseline-dir",
+				"--output", "--write-results", "--merge-results", "--baseline-prefix", "--bep", "--min-executed-percent"))
+			{
+				String value;
+				if (option.equals("--min-executed-percent"))
+					value = "98";
+				else
+					value = other;
+				refused.add(List.of("--no-baseline", "--inventory", inventory, option, value, report));
+			}
+			for (List<String> arguments : refused)
+			{
+				Comparison comparison = runCommand(null, arguments.toArray(String[]::new));
+				requireThat(comparison.status(), "status").withContext(arguments, "arguments").isEqualTo(2);
+				requireThat(comparison.errors(), "errors").withContext(arguments, "arguments").
+					contains("--no-baseline --inventory FILE PATH...");
+			}
+		}
+	}
+
+	/**
+	 * The observable result of one comparison command.
+	 *
+	 * @param status the command's exit status
+	 * @param output its standard output
+	 * @param errors its standard error
+	 */
+	private record Comparison(int status, String output, String errors)
+	{
+	}
+
+	/**
+	 * Records a baseline from the reports, so that only the inventory check can fail the comparison, then compares the
+	 * same reports with it under the inventory.
+	 *
+	 * @param fixture   owner of the baseline directory
+	 * @param inventory the test list in the format of {@code cargo nextest list --message-format json}
+	 * @param reports   the run's JUnit reports
+	 * @return the comparison's result
+	 * @throws IOException if the command cannot read its inputs
+	 */
+	private static Comparison compareWithInventory(Fixture fixture, Path inventory, Path... reports)
+		throws IOException
+	{
+		String baselines = fixture.root.resolve("baselines").toString();
+		List<String> record = new ArrayList<>(List.of("--platform", "linux", "--upstream-commit", "commit",
+			"--baseline-dir", baselines, "--write-baseline"));
+		List<String> compare = new ArrayList<>(List.of("--platform", "linux", "--upstream-commit", "commit",
+			"--baseline-dir", baselines, "--inventory", inventory.toString()));
+		for (Path report : reports)
+		{
+			record.add(report.toString());
+			compare.add(report.toString());
+		}
+		ByteArrayOutputStream output = new ByteArrayOutputStream();
+		ByteArrayOutputStream errors = new ByteArrayOutputStream();
+		try (var scope = new DefaultToolingScope();
+			PrintStream out = new PrintStream(output, true, StandardCharsets.UTF_8);
+			PrintStream err = new PrintStream(errors, true, StandardCharsets.UTF_8))
+		{
+			PrintStream sink = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+			requireThat(CompareTestBaseline.run(scope, record.toArray(String[]::new), null, sink, err), "recorded").
+				isEqualTo(0);
+			int status = CompareTestBaseline.run(scope, compare.toArray(String[]::new), null, out, err);
+			return new Comparison(status, output.toString(StandardCharsets.UTF_8),
+				errors.toString(StandardCharsets.UTF_8));
+		}
+	}
+
+	/**
+	 * Runs one command and captures what it writes.
+	 *
+	 * @param summary   the workflow summary file, or {@code null} for none
+	 * @param arguments the command's arguments
+	 * @return the command's result
+	 * @throws IOException if the command cannot read its inputs
+	 */
+	private static Comparison runCommand(Path summary, String... arguments) throws IOException
+	{
+		ByteArrayOutputStream output = new ByteArrayOutputStream();
+		ByteArrayOutputStream errors = new ByteArrayOutputStream();
+		try (var scope = new DefaultToolingScope();
+			PrintStream out = new PrintStream(output, true, StandardCharsets.UTF_8);
+			PrintStream err = new PrintStream(errors, true, StandardCharsets.UTF_8))
+		{
+			int status = CompareTestBaseline.run(scope, arguments, summary, out, err);
+			return new Comparison(status, output.toString(StandardCharsets.UTF_8),
+				errors.toString(StandardCharsets.UTF_8));
 		}
 	}
 

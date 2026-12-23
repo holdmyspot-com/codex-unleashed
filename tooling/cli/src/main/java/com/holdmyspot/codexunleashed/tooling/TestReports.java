@@ -55,9 +55,11 @@ public final class TestReports
 	 * @param streams captured testcase and suite output
 	 * @param passedCases individual cases that a Bazel log reports as passing, as {@code "<label> <case>"}; they are
 	 *                    kept apart from {@code executed}, which counts targets
+	 * @param skipped IDs of testcases that an XML report marks as skipped, in the form of {@code executed}; they do not
+	 *                count as executed
 	 */
 	public record Report(List<Path> files, Set<String> executed, Set<String> failed, Set<String> timedOut,
-		List<Stream> streams, Set<String> passedCases)
+		List<Stream> streams, Set<String> passedCases, Set<String> skipped)
 	{
 		/**
 		 * Freezes collection values at the report boundary.
@@ -68,10 +70,12 @@ public final class TestReports
 		 * @param timedOut timed out test or target IDs
 		 * @param streams captured testcase and suite output
 		 * @param passedCases individual cases reported as passing
+		 * @param skipped testcases marked as skipped
 		 */
 		public Report
 		{
 			passedCases = Set.copyOf(passedCases);
+			skipped = Set.copyOf(skipped);
 			files = List.copyOf(files);
 			executed = Set.copyOf(executed);
 			failed = Set.copyOf(failed);
@@ -126,6 +130,7 @@ public final class TestReports
 		Set<String> timedOut = new LinkedHashSet<>();
 		List<Stream> streams = new ArrayList<>();
 		Set<String> passedCases = new LinkedHashSet<>();
+		Set<String> skipped = new LinkedHashSet<>();
 		for (Path path : files)
 		{
 			if (runner == Runner.BAZEL)
@@ -136,14 +141,14 @@ public final class TestReports
 					target = path.getParent().toString();
 				if (path.toString().endsWith(".xml"))
 					parseXml(path, target, true, executed, failed,
-						timedOut, streams);
+						timedOut, streams, skipped);
 				else
 					scanBazelLog(path, target, failed, passedCases);
 			}
 			else if (path.toString().endsWith(".xml"))
-				parseXml(path, null, false, executed, failed, timedOut, streams);
+				parseXml(path, null, false, executed, failed, timedOut, streams, skipped);
 		}
-		return new Report(files, executed, failed, timedOut, streams, passedCases);
+		return new Report(files, executed, failed, timedOut, streams, passedCases, skipped);
 	}
 
 	/**
@@ -213,10 +218,11 @@ public final class TestReports
 	 * @param failed destination for failure IDs
 	 * @param timedOut destination for timeout IDs
 	 * @param streams destination for captured output streams
+	 * @param skipped destination for IDs of skipped testcases
 	 * @throws IOException if XML is malformed or cannot be read
 	 */
 	private static void parseXml(Path path, String label, boolean bazel, Set<String> executed, Set<String> failed,
-		Set<String> timedOut, List<Stream> streams) throws IOException
+		Set<String> timedOut, List<Stream> streams, Set<String> skipped) throws IOException
 	{
 		try
 		{
@@ -236,7 +242,7 @@ public final class TestReports
 			// declared or expanded.
 			reader.setProperty("jdk.xml.maxGeneralEntitySizeLimit", "0");
 			reader.setProperty("jdk.xml.totalEntitySizeLimit", "0");
-			ReportHandler handler = new ReportHandler(path, label, bazel, executed, failed, timedOut, streams);
+			ReportHandler handler = new ReportHandler(path, label, bazel, executed, failed, timedOut, streams, skipped);
 			reader.setContentHandler(handler);
 			reader.setErrorHandler(handler);
 			try (InputStream input = Files.newInputStream(path))
@@ -267,6 +273,8 @@ public final class TestReports
 		private final Set<String> timedOut;
 		/** Destination for captured streams. */
 		private final List<Stream> streams;
+		/** Destination for IDs of skipped testcases. */
+		private final Set<String> skippedCases;
 		/** Names of open suites. */
 		private final List<String> suiteNames = new ArrayList<>();
 		/** Depths of open suites. */
@@ -304,12 +312,13 @@ public final class TestReports
 		 * @param failed destination for failure IDs
 		 * @param timedOut destination for timeout IDs
 		 * @param streams destination for captured streams
+		 * @param skippedCases destination for IDs of skipped testcases
 		 */
 		private ReportHandler(Path path, String label, boolean bazel, Set<String> executed, Set<String> failed,
-			Set<String> timedOut, List<Stream> streams)
+			Set<String> timedOut, List<Stream> streams, Set<String> skippedCases)
 		{
 			this.path = path; this.label = label; this.bazel = bazel; this.executed = executed;
-			this.failed = failed; this.timedOut = timedOut; this.streams = streams;
+			this.failed = failed; this.timedOut = timedOut; this.streams = streams; this.skippedCases = skippedCases;
 		}
 
 		/**
@@ -415,7 +424,9 @@ public final class TestReports
 			}
 			if (depth == caseDepth && name.equals("testcase"))
 			{
-				if (!skipped)
+				if (skipped)
+					skippedCases.add(caseId);
+				else
 				{
 					executed.add(caseId);
 				if (caseFailed)

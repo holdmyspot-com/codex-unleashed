@@ -18,7 +18,10 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
-/** Compares a patched test report with known upstream failures and writes canonical baseline records. */
+/**
+ * Compares a patched test report with known upstream failures and with the run's test inventory, and writes canonical
+ * baseline records.
+ */
 public final class CompareTestBaseline
 {
 	/**
@@ -54,6 +57,10 @@ public final class CompareTestBaseline
 	private static final String DEFAULT_BASELINE_DIRECTORY = "docs/test-baselines";
 	/** Default minimum percentage of the baseline's executed tests that the patched run must execute. */
 	public static final double DEFAULT_MIN_EXECUTED_PERCENT = 98.0;
+	/** Number of unreported tests that the inventory check names; it states how many more there are. */
+	private static final int MAX_LISTED_UNREPORTED = 50;
+	/** Options that a run with {@code --no-baseline} reads; it refuses every other option. */
+	private static final Set<String> NO_BASELINE_OPTIONS = Set.of("--no-baseline", "--inventory", "--runner");
 
 	/** Prevents construction. */
 	private CompareTestBaseline()
@@ -156,11 +163,21 @@ public final class CompareTestBaseline
 	public static List<String> render(Sections sections, TestReports.Report report)
 	{
 		List<String> lines = new ArrayList<>();
-		Set<String> failing = report.failing();
-		lines.add("Scanned " + report.files().size() + " report file(s): " + report.executed().size() +
-			" test(s) executed, " + failing.size() + " failing or timed out.");
+		lines.add(describeScan(report));
 		lines.addAll(renderSections(sections));
 		return List.copyOf(lines);
+	}
+
+	/**
+	 * Summarizes what a run's reports hold.
+	 *
+	 * @param report collected current test report
+	 * @return one line with the numbers of report files, executed tests and failing tests
+	 */
+	private static String describeScan(TestReports.Report report)
+	{
+		return "Scanned " + report.files().size() + " report file(s): " + report.executed().size() +
+			" test(s) executed, " + report.failing().size() + " failing or timed out.";
 	}
 
 	/**
@@ -288,14 +305,27 @@ public final class CompareTestBaseline
 
 	/**
 	 * Runs the command protocol; the optional summary path is supplied by the composition boundary.
+	 * <p>
+	 * A comparison of nextest reports with {@code --inventory FILE} also returns 1 when the reports, taken together,
+	 * lack a test that the listing in {@code FILE} selects, and names at most 50 of those tests. A test counts as
+	 * reported when it passed, failed, timed out or is marked as skipped. {@code FILE} holds the output of
+	 * {@code cargo nextest list --message-format json} for the run's archive and filter, without a partition. The
+	 * option is a usage error with {@code --write-baseline}, {@code --write-results}, {@code --merge-results} or the
+	 * Bazel runner.
+	 * <p>
+	 * {@code --no-baseline --inventory FILE PATH...} runs that check alone, for an upstream commit that has no recorded
+	 * baseline. It returns 0 when the reports hold every selected test, whether or not tests failed, so the caller takes
+	 * the failures from the test run. The only other option that it accepts is {@code --runner nextest}.
 	 *
 	 * @param scope configured JSON mapper and formatter scope
 	 * @param arguments command arguments
 	 * @param summary optional workflow summary file
 	 * @param out standard output stream
 	 * @param err standard error stream
-	 * @return command status
-	 * @throws IOException if report, baseline, or summary IO fails
+	 * @return 0 on success, 1 if the reports are absent or fail a check, or 2 on a usage error or if a baseline or the
+	 *         inventory file is absent
+	 * @throws IOException if report, baseline, inventory, or summary IO fails, or the inventory is not a nextest test
+	 *                     list that selects a test
 	 */
 	public static int run(ToolingScope scope, String[] arguments, Path summary, PrintStream out, PrintStream err)
 		throws IOException
@@ -309,9 +339,12 @@ public final class CompareTestBaseline
 		String mergeResults = null;
 		String baselinePrefix = null;
 		String bep = null;
+		String inventory = null;
 		double minExecutedPercent = DEFAULT_MIN_EXECUTED_PERCENT;
 		List<String> relatedPlatforms = new ArrayList<>();
 		List<String> paths = new ArrayList<>();
+		Set<String> options = new LinkedHashSet<>();
+		boolean noBaseline = false;
 		boolean write = false;
 		boolean positional = false;
 		boolean seenRunner = false;
@@ -326,9 +359,15 @@ public final class CompareTestBaseline
 			}
 			if (!positional && argument.startsWith("--"))
 			{
+				options.add(argument);
 				if (argument.equals("--write-baseline"))
 				{
 					write = true;
+					continue;
+				}
+				if (argument.equals("--no-baseline"))
+				{
+					noBaseline = true;
 					continue;
 				}
 				if (index + 1 == arguments.length) return usage(err);
@@ -356,6 +395,11 @@ public final class CompareTestBaseline
 					case "--merge-results" -> mergeResults = value;
 					case "--baseline-prefix" -> baselinePrefix = value;
 					case "--bep" -> bep = value;
+					case "--inventory" ->
+					{
+						if (inventory != null) return usage(err);
+						inventory = value;
+					}
 					case "--min-executed-percent" ->
 					{
 						try
@@ -381,6 +425,11 @@ public final class CompareTestBaseline
 			reportRunner = TestReports.Runner.BAZEL;
 		else
 			reportRunner = TestReports.Runner.NEXTEST;
+		boolean comparesNextestReports = !write && writeResults == null && mergeResults == null &&
+			reportRunner == TestReports.Runner.NEXTEST;
+		if (inventory != null && !comparesNextestReports) return usage(err);
+		boolean usableWithoutBaseline = inventory != null && !paths.isEmpty() && NO_BASELINE_OPTIONS.containsAll(options);
+		if (noBaseline && !usableWithoutBaseline) return usage(err);
 		if (writeResults != null)
 		{
 			if (paths.isEmpty() || write || mergeResults != null) return usage(err);
@@ -401,8 +450,11 @@ public final class CompareTestBaseline
 			if (commit == null || baselinePrefix == null || !paths.isEmpty() || write || output != null ||
 				!relatedPlatforms.isEmpty()) return usage(err);
 		}
-		else if (platform == null || commit == null || paths.isEmpty() || (write && !relatedPlatforms.isEmpty()) ||
-			(!write && output != null) || baselinePrefix != null) return usage(err);
+		else if (!noBaseline && (platform == null || commit == null || paths.isEmpty() ||
+			(write && !relatedPlatforms.isEmpty()) || (!write && output != null) || baselinePrefix != null))
+		{
+			return usage(err);
+		}
 		TestReports.Report report;
 		if (merge)
 			report = mergeResults(scope, Path.of(mergeResults));
@@ -413,6 +465,8 @@ public final class CompareTestBaseline
 			err.println("No test results were found to compare; the tests must keep their reports.");
 			return 1;
 		}
+		if (noBaseline)
+			return checkWithoutBaseline(scope, Path.of(inventory), report, summary, out, err);
 		if (write)
 		{
 			Path target;
@@ -450,6 +504,8 @@ public final class CompareTestBaseline
 				err.println("No baseline at " + path + "; record one from an unpatched run with --write-baseline.");
 				return 2;
 			}
+		if (inventory != null && !Files.isRegularFile(Path.of(inventory)))
+			return reportAbsentInventory(Path.of(inventory), err);
 		Set<String> relatedFailures = new LinkedHashSet<>();
 		for (Path path : related)
 			relatedFailures.addAll(readFailures(scope, path));
@@ -483,11 +539,105 @@ public final class CompareTestBaseline
 			if (shortfall.isPresent())
 				status = 1;
 		}
+		Optional<String> incomplete = Optional.empty();
+		if (inventory != null)
+		{
+			incomplete = checkInventory(scope, Path.of(inventory), report, lines);
+			if (incomplete.isPresent())
+				status = 1;
+		}
 		lines.forEach(out::println);
 		if (summary != null)
 			appendSummary(summary, "Test baseline comparison", lines);
 		shortfall.ifPresent(err::println);
+		incomplete.ifPresent(err::println);
 		return status;
+	}
+
+	/**
+	 * Runs the inventory check alone and writes its outcome.
+	 *
+	 * @param scope     configured JSON mapper scope
+	 * @param inventory the test list in the format of {@code cargo nextest list --message-format json}
+	 * @param report    the run's reports
+	 * @param summary   optional workflow summary file
+	 * @param out       standard output stream
+	 * @param err       standard error stream
+	 * @return 0 if every selected test is reported, 1 if a selected test is unreported, or 2 if the inventory is absent
+	 * @throws IOException if the inventory or the summary IO fails, or the inventory is not a nextest test list that
+	 *                     selects a test
+	 */
+	private static int checkWithoutBaseline(ToolingScope scope, Path inventory, TestReports.Report report, Path summary,
+		PrintStream out, PrintStream err) throws IOException
+	{
+		if (!Files.isRegularFile(inventory))
+			return reportAbsentInventory(inventory, err);
+		List<String> lines = new ArrayList<>();
+		lines.add(describeScan(report));
+		Optional<String> incomplete = checkInventory(scope, inventory, report, lines);
+		lines.forEach(out::println);
+		if (summary != null)
+			appendSummary(summary, "Test inventory check", lines);
+		incomplete.ifPresent(err::println);
+		if (incomplete.isPresent())
+			return 1;
+		return 0;
+	}
+
+	/**
+	 * Reports that there is no inventory file and how to write one.
+	 *
+	 * @param inventory the absent file
+	 * @param err       diagnostic output stream
+	 * @return the exit status for an absent input
+	 */
+	private static int reportAbsentInventory(Path inventory, PrintStream err)
+	{
+		err.println("No test inventory at " + inventory + "; write it with cargo nextest list --message-format json.");
+		return 2;
+	}
+
+	/**
+	 * Checks that the reports hold every test that the inventory selects, and appends the outcome to the output lines.
+	 *
+	 * @param scope     configured JSON mapper scope
+	 * @param inventory the test list in the format of {@code cargo nextest list --message-format json}
+	 * @param report    the run's reports
+	 * @param lines     receives the outcome and at most 50 unreported test IDs
+	 * @return the line that counts the unreported tests, or empty if every selected test is reported
+	 * @throws IOException if the inventory cannot be read, or is not a nextest test list that selects a test
+	 */
+	private static Optional<String> checkInventory(ToolingScope scope, Path inventory, TestReports.Report report,
+		List<String> lines) throws IOException
+	{
+		Set<String> selected = NextestInventory.readSelectedTests(scope, inventory);
+		List<String> unreported = findUnreported(selected, report);
+		if (unreported.isEmpty())
+		{
+			lines.add("Inventory check: all " + selected.size() + " selected test(s) are reported.");
+			return Optional.empty();
+		}
+		String headline = "Inventory check: " + unreported.size() + " of " + selected.size() +
+			" selected test(s) are missing from the reports.";
+		lines.add(headline);
+		unreported.stream().limit(MAX_LISTED_UNREPORTED).forEach(test -> lines.add("    " + test));
+		if (unreported.size() > MAX_LISTED_UNREPORTED)
+			lines.add("    ... and " + (unreported.size() - MAX_LISTED_UNREPORTED) + " more");
+		return Optional.of(headline);
+	}
+
+	/**
+	 * Finds the selected tests that a report does not hold.
+	 *
+	 * @param selected IDs of the tests that the run had to report
+	 * @param report the run's reports
+	 * @return the IDs that are neither executed nor skipped, in natural order
+	 */
+	private static List<String> findUnreported(Set<String> selected, TestReports.Report report)
+	{
+		return selected.stream().
+			filter(test -> !report.executed().contains(test) && !report.skipped().contains(test)).
+			sorted().toList();
 	}
 
 	/**
@@ -525,7 +675,7 @@ public final class CompareTestBaseline
 		Set<String> executed = new TreeSet<>(report.executed());
 		executed.addAll(BazelShardCoverage.events(scope, Path.of(bep)).executed());
 		return new TestReports.Report(report.files(), executed, report.failed(), report.timedOut(),
-			report.streams(), report.passedCases());
+			report.streams(), report.passedCases(), report.skipped());
 	}
 
 	/**
@@ -579,7 +729,8 @@ public final class CompareTestBaseline
 			readStrings(document, "timed_out", file, timedOut);
 			readStrings(document, "passed_cases", file, passed);
 		}
-		return new TestReports.Report(files, executed, failed, timedOut, List.of(), passed);
+		// Result files carry no skipped testcases: only Bazel shards are merged, and no check of theirs reads them.
+		return new TestReports.Report(files, executed, failed, timedOut, List.of(), passed, Set.of());
 	}
 
 	/**
@@ -652,8 +803,10 @@ public final class CompareTestBaseline
 	private static int usage(PrintStream err)
 	{
 		err.println("Usage: compare-test-baseline --platform P [--related-platform R]... " +
-			"--upstream-commit C [--runner nextest|bazel] [--baseline-dir D] [--min-executed-percent P] [--bep FILE] [--write-results FILE | --merge-results DIR --baseline-prefix P] " +
+			"--upstream-commit C [--runner nextest|bazel] [--baseline-dir D] [--min-executed-percent P] [--bep FILE] " +
+			"[--inventory FILE] [--write-results FILE | --merge-results DIR --baseline-prefix P] " +
 			"[--write-baseline [--output FILE]] PATH...");
+		err.println("       compare-test-baseline --no-baseline --inventory FILE PATH...");
 		return 2;
 	}
 }

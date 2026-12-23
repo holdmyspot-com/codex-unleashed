@@ -1,24 +1,25 @@
 #!/usr/bin/env bash
-# Builds the selected Windows nextest archive or runs the selected tests from one.
+# Builds the selected Windows nextest archive, or runs or lists the selected tests from one.
 #
-# Usage: run-windows-selected-test.sh archive|run ARCHIVE_FILE
+# Usage: run-windows-selected-test.sh archive|run|list ARCHIVE_FILE
 #
 # archive builds the selected packages into ARCHIVE_FILE. run executes the selection from ARCHIVE_FILE, or runs the
 # selected PowerShell script, which has no archive and needs no ARCHIVE_FILE. A run covers only the hash partition
-# SHARD_INDEX of SHARD_COUNT when SHARD_COUNT is above 1.
+# SHARD_INDEX of SHARD_COUNT when SHARD_COUNT is above 1. list prints to standard output the listing of
+# cargo nextest list --message-format json for ARCHIVE_FILE and TEST_FILTER, over every partition, and nothing else.
 #
-# A run sets TEMP, TMP and TMPDIR for the tests it starts: to a directory under RUNNER_TEMP, or to one on the system
-# drive when RUNNER_TEMP is on a Dev Drive.
+# A run or listing sets TEMP, TMP and TMPDIR for the programs it starts: to a directory under RUNNER_TEMP, or to one on
+# the system drive when RUNNER_TEMP is on a Dev Drive.
 #
 # Environment: GITHUB_WORKSPACE (holds the upstream checkout), RUNNER_TEMP, SYSTEMDRIVE, TARGET, TEST_PACKAGE (packages
 # or --workspace), TEST_FILTER, TEST_SCRIPT, STRESS_COUNT, SHARD_INDEX and SHARD_COUNT (both optional).
 set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-mode=${1:?mode: archive or run}
+mode=${1:?mode: archive, run or list}
 archive=${2:-}
 
-if [[ "$mode" == run ]]; then
+if [[ "$mode" == run || "$mode" == list ]]; then
   # The tests' temporary files go under RUNNER_TEMP, which hosted images place on a local disk (D: on windows-11-arm).
   # With them on the system drive instead, 10 Windows ARM64 tests that start commands timed out on both tries in
   # full-workspace runs 46887839500 and 46887853101, although they took 3 to 68 seconds and passed in the strict
@@ -34,7 +35,7 @@ if [[ "$mode" == run ]]; then
   # fsutil exits with 0 whether or not the volume is a Dev Drive. It prints "This is not a developer volume." for a
   # plain volume, so any other answer, such as a failed query, selects the system drive.
   query=$(MSYS2_ARG_CONV_EXCL='*' fsutil.exe devdrv query "$temp_drive" 2>&1 || true)
-  printf 'fsutil devdrv query %s printed: %s\n' "$temp_drive" "$(printf '%s' "$query" | tr '\r\n' '  ')"
+  printf 'fsutil devdrv query %s printed: %s\n' "$temp_drive" "$(printf '%s' "$query" | tr '\r\n' '  ')" >&2
   if [[ "$query" == *'not a developer volume'* ]]; then
     test_temp="$RUNNER_TEMP/tmp"
   else
@@ -43,11 +44,11 @@ if [[ "$mode" == run ]]; then
   mkdir -p "$test_temp"
   TEMP=$(cygpath -w "$test_temp")
   export TEMP TMP="$TEMP" TMPDIR="$TEMP"
-  printf 'The tests use %s for temporary files.\n' "$TEMP"
+  printf 'The tests use %s for temporary files.\n' "$TEMP" >&2
 fi
 
 if [[ -n "$TEST_SCRIPT" ]]; then
-  [[ "$mode" == run ]] || { printf 'A script selection has no archive to build.\n' >&2; exit 1; }
+  [[ "$mode" == run ]] || { printf 'A script selection has no archive to build or list.\n' >&2; exit 1; }
   cd "$GITHUB_WORKSPACE/upstream"
   # A memory limit turns running out of memory into a logged failure instead of a lost runner.
   bash "$script_dir/run-memory-limited.sh" pwsh -NoProfile -NonInteractive -File "$TEST_SCRIPT"
@@ -129,6 +130,12 @@ TOML
     fi
     # The same memory limit as the archive build, so running out of memory fails the run with a logged reason.
     bash "$script_dir/run-memory-limited.sh" "${run_args[@]}"
+    ;;
+  list)
+    list_args=(cargo nextest list --archive-file "$archive_windows"
+      --workspace-remap "$(cygpath -w "$GITHUB_WORKSPACE/upstream/codex-rs")" --message-format json)
+    if [[ -n "$TEST_FILTER" ]]; then list_args+=(-E "$TEST_FILTER"); fi
+    "${list_args[@]}"
     ;;
   *)
     printf 'Unknown mode %s.\n' "$mode" >&2
