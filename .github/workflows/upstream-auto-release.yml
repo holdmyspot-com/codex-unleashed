@@ -127,15 +127,12 @@ jobs:
       - name: Test the scripts
         run: |
           set -euo pipefail
-          for test in add-linux-extra-test-crates background-task fail-on-cargo-warnings macos-gstreamer maven-retry \
-            package-final-output-key package-smoke-baseline \
-            release-debug-session tooling-checkout-lifetime verify-cache-steps verify-oom-protection; do
+          for test in background-task fail-on-cargo-warnings macos-gstreamer maven-retry package-final-output-key \
+            package-smoke-baseline release-debug-session tooling-checkout-lifetime; do
             printf '::group::test-%s.py\n' "$test"
             python3 -I ".github/scripts/test-$test.py"
             printf '::endgroup::\n'
           done
-          # Each workflow's cache restores need a save, and no cache directory may lie inside the checkout.
-          python3 -I .github/scripts/verify-cache-steps.py
           for test in fit-build-resources keep-v8-binding-time oom-guard run-memory-limited stream-memory-samples; do
             printf '::group::test-%s.sh\n' "$test"
             bash ".github/scripts/test-$test.sh"

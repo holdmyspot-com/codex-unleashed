@@ -69,7 +69,7 @@ public final class VerifyReadmeToc
 			return 2;
 		}
 
-		String displayPath = pythonPathString(arguments[0]);
+		String displayPath = PythonValues.pythonPathString(arguments[0]);
 		Path path = Path.of(arguments[0]);
 		if (!Files.isRegularFile(path))
 		{
@@ -335,52 +335,5 @@ public final class VerifyReadmeToc
 	{
 		return codePoint == '\n' || codePoint == '\r' || codePoint == '\u000b' || codePoint == '\f' ||
 			(codePoint >= 0x1c && codePoint <= 0x1e) || codePoint == 0x85 || codePoint == 0x2028 || codePoint == 0x2029;
-	}
-
-	/**
-	 * Produces Python pathlib-style lexical spelling without filesystem resolution.
-	 *
-	 * @param value lexical path spelling
-	 * @return normalized pathlib-style spelling
-	 */
-	private static String pythonPathString(String value)
-	{
-		if (value.isEmpty())
-		{
-			return ".";
-		}
-		boolean doubleSlashRoot = value.startsWith("//") && !value.startsWith("///");
-		boolean absolute = value.startsWith("/");
-		String[] components = value.split("/+", -1);
-		List<String> retained = new ArrayList<>();
-		for (String component : components)
-		{
-			if (!component.isEmpty() && !component.equals("."))
-			{
-				retained.add(component);
-			}
-		}
-		String prefix;
-		if (doubleSlashRoot)
-		{
-			prefix = "//";
-		}
-		else if (absolute)
-		{
-			prefix = "/";
-		}
-		else
-		{
-			prefix = "";
-		}
-		if (retained.isEmpty())
-		{
-			if (prefix.isEmpty())
-			{
-				return ".";
-			}
-			return prefix;
-		}
-		return prefix + String.join("/", retained);
 	}
 }

@@ -2,7 +2,7 @@
 
 Job 144529981252 ("The hosted runner lost communication with the server") was a hosted runner lost to memory exhaustion: no
 log, no diagnosis. This audit covers every job in every `.github/workflows/*.yml`, including reusable (`workflow_call`)
-workflows and diagnostic or proof workflows. `.github/scripts/verify-oom-protection.py` regenerates the table below
+workflows and diagnostic or proof workflows. The tooling's `verify-oom-protection` command regenerates the table below
 (`--table`) and the `oom-protection-check` workflow fails when any job lacks the protection. Verified 83 of 83 jobs in 36 workflows.
 
 ## Before the change
@@ -30,7 +30,7 @@ runtime builds. All 73 jobs had no guard: a runner lost to memory left no sample
 3. **Memory-limited wrapper, wherever the command can be wrapped.** `run-memory-limited.sh` limits the command and exits
    137 with an `::error::` line on memory exhaustion. The macOS and Windows test scripts (`macos-nextest.sh`,
    `run-windows-selected-test.sh`) and `build-upstream-release.sh` call it themselves.
-4. **Check.** `verify-oom-protection.py` requires the guard before any heavy step in every job (a calling job is
+4. **Check.** `verify-oom-protection` requires the guard before any heavy step in every job (a calling job is
    protected when the local workflow it calls is), and for each job that `HEAVY_JOBS` classifies as compiling or testing,
    a sizing step and either the wrapper or a recorded reason it cannot be wrapped. It also fails when a job whose
    commands look like a compile is not classified, when a classification has gone stale, and when a workflow calls a

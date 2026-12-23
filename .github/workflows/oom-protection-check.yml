@@ -1,7 +1,7 @@
 name: oom-protection-check
 
 # Fails when a job in any workflow lacks protection against runner memory exhaustion (see
-# .github/scripts/verify-oom-protection.py), so a new or edited job cannot lose its runner to an out-of-memory condition
+# VerifyOomProtection.java in tooling/cli), so a new or edited job cannot lose its runner to an out-of-memory condition
 # with no log. It is a separate, one-job workflow because every workflow edit triggers it, and tooling-ci runs six
 # Maven jobs.
 
@@ -13,8 +13,10 @@ on:
       - .github/scripts/oom-guard.sh
       - .github/scripts/test-oom-guard.sh
       - .github/scripts/test-run-memory-limited.sh
-      - .github/scripts/verify-oom-protection.py
-      - .github/scripts/test-verify-oom-protection.py
+      - tooling/cli/**
+      - .github/actions/setup-tooling/**
+      - .github/scripts/setup-tooling.sh
+      - .github/scripts/maven-retry.sh
       - .github/scripts/fit-build-resources.sh
       - .github/scripts/run-memory-limited.sh
       - .github/scripts/run-memory-limited.ps1
@@ -29,8 +31,10 @@ on:
       - .github/scripts/oom-guard.sh
       - .github/scripts/test-oom-guard.sh
       - .github/scripts/test-run-memory-limited.sh
-      - .github/scripts/verify-oom-protection.py
-      - .github/scripts/test-verify-oom-protection.py
+      - tooling/cli/**
+      - .github/actions/setup-tooling/**
+      - .github/scripts/setup-tooling.sh
+      - .github/scripts/maven-retry.sh
       - .github/scripts/fit-build-resources.sh
       - .github/scripts/run-memory-limited.sh
       - .github/scripts/run-memory-limited.ps1
@@ -61,15 +65,17 @@ jobs:
       - name: Guard the runner against memory exhaustion
         uses: ./.github/actions/oom-guard
 
-      # The tests are quick and need no workflow, so a defect in the check fails the job before the check runs on them.
-      - name: Test the guard and the check
+      # These tests are quick and need no build, so a defect in the guard fails the job before the check is built.
+      # tooling-ci runs the check's own tests.
+      - name: Test the guard
         run: |
           set -euo pipefail
           bash .github/scripts/test-oom-guard.sh
           bash .github/scripts/test-run-memory-limited.sh
-          python3 -I .github/scripts/test-verify-oom-protection.py
+
+      - uses: ./.github/actions/setup-tooling
 
       - name: Verify that every job in every workflow is protected
         run: |
           set -euo pipefail
-          python3 -I .github/scripts/verify-oom-protection.py --table | tee "$RUNNER_TEMP/oom-protection-table.md"
+          bash "$CODEX_TOOLING" verify-oom-protection --table | tee "$RUNNER_TEMP/oom-protection-table.md"

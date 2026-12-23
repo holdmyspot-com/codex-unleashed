@@ -199,22 +199,9 @@ report_cargo_timings() {
   # One report per cargo build command; an exact hit has reports whose units are all fresh and so are not listed.
   local report
   while IFS= read -r report; do
-    python3 -I - "$report" <<'PY' || printf '::warning::The Cargo timing report %s could not be summarized.\n' "$report"
-import json
-import sys
-
-text = open(sys.argv[1], encoding="utf-8").read()
-marker = "UNIT_DATA = "
-start = text.index(marker) + len(marker)
-units, _ = json.JSONDecoder().raw_decode(text[start:])
-rows = sorted(units, key=lambda unit: unit["duration"], reverse=True)
-finish = max((unit["start"] + unit["duration"] for unit in units), default=0)
-print("cargo-timing units=%d wall=%.0fs report=%s" % (len(units), finish, sys.argv[1]))
-for unit in rows[:12]:
-    print("cargo-timing unit=%s %s mode=%s start=%.0fs duration=%.0fs end=%.0fs" % (
-        unit["name"], unit["version"], unit.get("mode", ""), unit["start"], unit["duration"],
-        unit["start"] + unit["duration"]))
-PY
+    # The empty standard input keeps the launcher from consuming the report list that the loop reads.
+    run_codex_tooling summarize-cargo-timing "$report" < /dev/null ||
+      printf '::warning::The Cargo timing report %s could not be summarized.\n' "$report"
   done <<< "$reports"
 }
 

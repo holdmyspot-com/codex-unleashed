@@ -279,6 +279,14 @@ public final class Main
 					Arrays.copyOfRange(arguments, 1, arguments.length), out, err);
 				case PackageZstd.NAME -> PackageZstd.run(scope, Arrays.copyOfRange(arguments, 1, arguments.length),
 					Path.of("").toAbsolutePath(), environment, out, err);
+				case VerifyCacheSteps.NAME -> VerifyCacheSteps.run(scope, Arrays.copyOfRange(arguments, 1, arguments.length),
+					Path.of("").toAbsolutePath(), out, err);
+				case VerifyOomProtection.NAME -> VerifyOomProtection.run(scope,
+					Arrays.copyOfRange(arguments, 1, arguments.length), Path.of("").toAbsolutePath(), out, err);
+				case AddLinuxExtraTestCrates.NAME -> AddLinuxExtraTestCrates.run(
+					Arrays.copyOfRange(arguments, 1, arguments.length), out, err);
+				case SummarizeCargoTiming.NAME -> SummarizeCargoTiming.run(scope,
+					Arrays.copyOfRange(arguments, 1, arguments.length), out, err);
 				default -> usage(err);
 			};
 		}
@@ -451,6 +459,11 @@ public final class Main
 			" --shard <number> --shard-count <number> --durations <file>");
 		err.println("       codex-tooling " + BazelShardCoverage.NAME + " <skipped|check> [options]");
 		err.println("       codex-tooling " + PackageZstd.NAME + " --upstream-root <directory>");
+		err.println("       codex-tooling " + VerifyCacheSteps.NAME + " [--workflows DIR]");
+		err.println("       codex-tooling " + VerifyOomProtection.NAME + " [--workflows DIR] [--table]");
+		err.println("       codex-tooling " + AddLinuxExtraTestCrates.NAME +
+			" TEMPLATE_DIRECTORY CODEX_RS_DIRECTORY");
+		err.println("       codex-tooling " + SummarizeCargoTiming.NAME + " REPORT");
 		return 2;
 	}
 }

@@ -12,6 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.core.json.JsonWriteFeature;
 import tools.jackson.dataformat.toml.TomlMapper;
 import tools.jackson.dataformat.toml.TomlReadFeature;
+import tools.jackson.dataformat.yaml.YAMLAnchorReplayingFactory;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
 /**
@@ -42,6 +43,10 @@ public final class DefaultToolingScope extends AbstractScope implements ToolingS
 	/** Immutable upstream YAML parser. */
 	private final ConcurrentLazyFactory<YAMLMapper> yaml = ConcurrentLazyFactory.create(
 		() -> YAMLMapper.builder().build(), value -> {});
+	/** Immutable workflow parser, which replays aliased content and keeps the single-document constraint. */
+	private final ConcurrentLazyFactory<YAMLMapper> workflowYaml = ConcurrentLazyFactory.create(
+		() -> YAMLMapper.builder(new YAMLAnchorReplayingFactory()).
+			enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build(), value -> {});
 	/** Immutable TOML parser, which reports dates and times as temporal values instead of text. */
 	private final ConcurrentLazyFactory<TomlMapper> toml = ConcurrentLazyFactory.create(
 		() -> TomlMapper.builder().enable(TomlReadFeature.PARSE_JAVA_TIME).build(), value -> {});
@@ -113,6 +118,13 @@ public final class DefaultToolingScope extends AbstractScope implements ToolingS
 	}
 
 	@Override
+	public YAMLMapper getWorkflowYamlMapper()
+	{
+		ensureOpen();
+		return workflowYaml.getValue();
+	}
+
+	@Override
 	public Pattern getStableReleaseTagPattern()
 	{
 		ensureOpen();
@@ -132,7 +144,7 @@ public final class DefaultToolingScope extends AbstractScope implements ToolingS
 		if (!closed.compareAndSet(false, true))
 			return;
 		Scopes.runAll(() -> children.shutdown(Duration.ZERO), stableReleaseTag::close, yaml::close,
-			artifactJson::close, retentionJson::close, windowsFileTimes::close, unixFileMetadata::close, unixFileTimes::close,
-			nativeLinker::close);
+			workflowYaml::close, artifactJson::close, retentionJson::close, windowsFileTimes::close,
+			unixFileMetadata::close, unixFileTimes::close, nativeLinker::close);
 	}
 }

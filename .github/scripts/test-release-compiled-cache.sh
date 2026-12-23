@@ -5,7 +5,7 @@
 # Covers: a cold restore, a verified save labeled clean with the release alias, an exact warm restore that uploads
 # nothing, the next release restoring the earlier release's seed and saving incremental beside the clean entry, an
 # unusable restore that clears the target directory and skips the save, a moved source that skips the save, and an
-# unverified save.
+# unverified save, and a save that summarizes the build's timing reports and only warns about one it cannot read.
 # CODEX_TEST_ORAS names the real ORAS executable, CODEX_SOURCE_CACHE_TOOL the real codex-tooling launcher, RUNNER_OS the
 # platform and TMPDIR owned test storage. The fixture is removed on exit.
 set -euo pipefail
@@ -167,7 +167,15 @@ test "$(state_value "$state" upstream_ref)" = rust-v0.171.0
 grep -q 'x86_64-unknown-linux-musl-pkg' "$state"
 test -f "$CARGO_TARGET_DIR/.codex-native-abi"
 fake_build one
+# Two timing reports that the build wrote after the restore: one as Cargo writes it, and one without unit data.
+mkdir -p "$CARGO_TARGET_DIR/cargo-timings"
+printf 'const UNIT_DATA = [{"name":"codex-core","version":"1.0.0","mode":"todo","start":1.0,"duration":2.0}];\n' \
+  > "$CARGO_TARGET_DIR/cargo-timings/cargo-timing-1.html"
+printf 'no unit data\n' > "$CARGO_TARGET_DIR/cargo-timings/cargo-timing-2.html"
 bash "$cache" save true > "$fixture/save-cold.log" 2>&1 || { cat "$fixture/save-cold.log"; false; }
+grep -q '^cargo-timing units=1 wall=3s report=.*cargo-timing-1\.html' "$fixture/save-cold.log"
+grep -qx 'cargo-timing unit=codex-core 1\.0\.0 mode=todo start=1s duration=2s end=3s' "$fixture/save-cold.log"
+grep -q '^::warning::The Cargo timing report .*cargo-timing-2\.html could not be summarized\.' "$fixture/save-cold.log"
 test "$(state_value "$state" saved_label)" = clean
 cold_tag="$(state_value "$state" tag)-clean"
 test "$(resolve "$cold_tag")" = "$(resolve "cargo-release-$(printf '%s' "$cold_tag" | sha256sum | cut -d ' ' -f 1)-rust-v0.171.0")"

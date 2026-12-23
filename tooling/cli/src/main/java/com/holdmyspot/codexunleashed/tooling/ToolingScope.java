@@ -73,6 +73,15 @@ public interface ToolingScope extends Scope
 	YAMLMapper getYamlMapper();
 
 	/**
+	 * Returns this scope's immutable workflow YAML parser, which resolves anchors, aliases and merge keys and rejects a
+	 * second document.
+	 *
+	 * @return the same mapper on repeated calls within this scope
+	 * @throws IllegalStateException if the scope is closed
+	 */
+	YAMLMapper getWorkflowYamlMapper();
+
+	/**
 	 * Returns this scope's immutable TOML parser.
 	 *
 	 * @return the same mapper on repeated calls within this scope

@@ -3,7 +3,7 @@ description: >-
   Copies the memory-protection scripts to $RUNNER_TEMP/oom-guard, where later steps of the job run them after an upstream
   checkout has cleaned the workspace, and on Linux keeps the runner's own processes out of the kernel's out-of-memory choice
   and streams memory samples into the live log. Every job in .github/workflows starts with this action, which
-  verify-oom-protection.py enforces.
+  the tooling's verify-oom-protection command enforces.
 runs:
   using: composite
   steps:
