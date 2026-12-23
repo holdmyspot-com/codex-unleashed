@@ -1,0 +1,85 @@
+From 2d8414385e27ae9375c95a9e17b9dc1b104d1a73 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Tue, 22 Dec 2026 23:32:01 -0500
+Subject: [PATCH] Run the Windows console tests in a console without a window
+
+release_probe_preserves_console_input writes one input record into a private console and then expects that record to be the only one queued. The console had its own window, which can post its own records, such as a focus change, between the write and the count. On a Windows x64 runner both attempts found two records instead of one. The console now has no window, and a failure prints the type of each queued record.
+---
+ codex-rs/tui/src/tui/windows_console_tests.rs | 35 +++++++++++++++----
+ 1 file changed, 28 insertions(+), 7 deletions(-)
+
+diff --git a/codex-rs/tui/src/tui/windows_console_tests.rs b/codex-rs/tui/src/tui/windows_console_tests.rs
+index ff317a0f23..cf69d85bbc 100644
+--- a/codex-rs/tui/src/tui/windows_console_tests.rs
++++ b/codex-rs/tui/src/tui/windows_console_tests.rs
+@@ -15,12 +15,12 @@ use windows_sys::Win32::System::Console::ENABLE_MOUSE_INPUT;
+ use windows_sys::Win32::System::Console::FOCUS_EVENT;
+ use windows_sys::Win32::System::Console::FlushConsoleInputBuffer;
+ use windows_sys::Win32::System::Console::GetConsoleMode;
+-use windows_sys::Win32::System::Console::GetNumberOfConsoleInputEvents;
+ use windows_sys::Win32::System::Console::INPUT_RECORD;
+ use windows_sys::Win32::System::Console::KEY_EVENT;
++use windows_sys::Win32::System::Console::PeekConsoleInputW;
+ use windows_sys::Win32::System::Console::SetConsoleMode;
+ use windows_sys::Win32::System::Console::WriteConsoleInputW;
+-use windows_sys::Win32::System::Threading::CREATE_NEW_CONSOLE;
++use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+ 
+ const CHILD_ENV: &str = "CODEX_TUI_CONSOLE_TEST_CHILD";
+ 
+@@ -41,7 +41,9 @@ fn private_console(test: &str) -> Option<File> {
+                 "--nocapture",
+             ])
+             .env(CHILD_ENV, "1")
+-            .creation_flags(CREATE_NEW_CONSOLE)
++            // A console without a window: a window posts its own events, such as focus changes,
++            // into the input queue at times that the test cannot control.
++            .creation_flags(CREATE_NO_WINDOW)
+             .output()
+             .expect("run isolated console test");
+         assert!(
+@@ -61,6 +63,26 @@ fn private_console(test: &str) -> Option<File> {
+     Some(input)
+ }
+ 
++/// Return the type of each record in the console input queue, without consuming any record.
++fn queued_event_types(input: &File) -> Vec<u16> {
++    let mut records = [INPUT_RECORD::default(); 8];
++    let mut count = 0;
++    // SAFETY: input is an open console handle and both output parameters are writable.
++    let result = unsafe {
++        PeekConsoleInputW(
++            input.as_raw_handle(),
++            records.as_mut_ptr(),
++            records.len() as u32,
++            &mut count,
++        )
++    };
++    assert_ne!(result, 0, "{}", std::io::Error::last_os_error());
++    records[..count as usize]
++        .iter()
++        .map(|record| record.EventType)
++        .collect()
++}
++
+ #[test]
+ fn release_probe_preserves_console_input() {
+     let Some(input) = private_console("release_probe_preserves_console_input") else {
+@@ -93,11 +115,10 @@ fn release_probe_preserves_console_input() {
+         );
+         assert_eq!(count, 1);
+         let detected = release_may_be_queued(handle);
+-        assert_ne!(
+-            unsafe { GetNumberOfConsoleInputEvents(handle, &mut count) },
+-            0
++        assert_eq!(
++            (detected, queued_event_types(&input)),
++            (expected, vec![record.EventType])
+         );
+-        assert_eq!((detected, count), (expected, 1));
+     }
+ }
+ 
+-- 
+2.43.0
+
