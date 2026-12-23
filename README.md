@@ -1,5 +1,8 @@
 # Codex Unleashed
 
+[![License](https://img.shields.io/badge/license-source--available-590540)](LICENSE.md)
+[![Public patches](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/holdmyspot-com/codex-unleashed/main/docs/badges/public-patches.json)](patches)
+
 A patched build of [OpenAI Codex](https://github.com/openai/codex). Each release applies this repository's [patch queue](patches/README.md) to one stable upstream release.
 
 > **Unofficial:** This distribution is not affiliated with or endorsed by OpenAI.
