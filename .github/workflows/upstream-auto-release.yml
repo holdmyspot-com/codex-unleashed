@@ -13,7 +13,8 @@ name: Automatic upstream release
 # build can be rehearsed alone on cheaper runners. Enabling the schedule below is the owner's step at acceptance.
 #
 # Gate coverage: Linux, Windows and macOS nextest suites (they test the Cargo-built binaries this fork ships; no Bazel
-# test job is a gate), lints on three platforms and the release build of the selected targets.
+# test job is a gate), lints on three platforms, upstream's static repository checks and the release build of the
+# selected targets.
 
 on:
   # schedule:
