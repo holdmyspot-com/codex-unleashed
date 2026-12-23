@@ -139,6 +139,20 @@
       code). The remote lane builds the test with only the remote environment, and upstream's user shell (`tasks/user_shell.rs`) runs
       only in a local environment, so it emits "shell is unavailable in this session" and never `ExecCommandBegin`. The test times
       out after 10 s waiting for it. It is upstream's local-only design (its sibling test asserts the same message), so it stays baselined.
-    - The remaining tests (`network_approval`, `unified_exec` network denial, `remote_exec_materializes_target_roots_before_sandbox_selection`,
-      `deferred_executor_guardian…`, `copy_file_validates_endpoints`, `async_compaction_reuses_pending_work`) have an error text
-      but no cause. They stay baselined. Upstream's own remote lane never ran, so no upstream result exists for them.
+    - Observed on the GitHub runner in run 51439504099, by rerunning the tests and capturing their traffic with the mock model server
+      and the exec-server:
+      - `unified_exec` network denial, both tests: the command never starts. `exec_command` fails with "remote exec-server network proxy
+        does not support MITM, external CAs, credential injection, or MITM hooks". The test config sets the proxy's `mode = "limited"`,
+        which turns on `mitm` (`config/src/permissions_toml.rs`), and `RemoteNetworkProxyConfig::from_effective_config` refuses it.
+      - `network_approval::escalated_owner_network_terminal_requires_stdin_approval` (both cases) and
+        `remote_guardian_network_decisions_are_scoped_to_each_request_and_environment`: the tool call is rejected with "environment
+        `remote` only supports `bash`", the same shell-type cause as above.
+      - `remote_env::remote_exec_materializes_target_roots_before_sandbox_selection`: the exec-server answers the project document reads
+        with "Permission denied (os error 13)", which confirms the privileged-container case above.
+      - `copy_file_validates_endpoints`: the snapshot expects "is a directory" and the remote lane reports "other error", because
+        `map_fs_error` (`exec-server/src/fs_helper.rs`) does not keep that error kind over RPC.
+    - `scenarios::async_compaction_reuses_pending_work::test_case_1_auto_uses_pending_result` has the loopback cause above.
+    - `network_approval::owner_network_policy_follows_the_selected_remote_command` has the cause recorded above: the
+      reviewer mock also records the parent turn's request, so it holds two requests of which one is the review. It
+      stays baselined.
+    - Upstream's own remote lane never ran, so no upstream result exists for these tests.
