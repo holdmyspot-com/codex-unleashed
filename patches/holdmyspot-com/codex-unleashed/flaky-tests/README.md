@@ -218,3 +218,23 @@ The nine tests do not test local address blocking, so each sets `allow_local_bin
 
 Measurement: run with no network (`cargo test -p codex-network-proxy --lib` in a sandbox without name resolution), 9 of
 372 tests failed without the patch, including the one above with the same answer, and 372 of 372 passed with it.
+
+## Handoff recovery call close order
+
+`realtime-recovery-server-close.patch` keeps the fake voice server's two connections open in the `hosted_clock` case of
+the `codex-core` test `explicit_recovery_dispatches_the_committed_handoff_on_its_receiving_turn`.
+
+The failing order, observed with probes on a live Linux runner: the server closed the first connection after the first
+message, which ended the first call. The test then submitted its close request, took the closed event that the server's
+close had already produced, and submitted the second start. The queued close request found no open call and began ending
+the finished one, which marks the conversation as closing until that task ends. The second start saw that mark and was
+rejected with `realtime session is temporarily unavailable; retry the operation`, so the event the test waits for never
+arrived. With the connections open, only the close request ends a call, and the test's wait for the closed event covers
+that call's whole close.
+
+Failure without the patch: both tries in rehearsal run `51576434253`; on our build server with `baseline-linux-tests.yml`
+`stress_count` 200, iteration 26 with our other patches (`51585672446`) and iteration 13 on upstream's version
+(`51585677594`).
+
+Measurement with the patch: on the live runner of `51585672446` with six CPU-burning loops on four cores, 100 of 100
+runs passed. Without the patch the same setup failed on runs 1 and 5.

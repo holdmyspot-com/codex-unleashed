@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Thu, 24 Dec 2026 09:30:00 -0500
+Subject: [PATCH] Keep the voice server open until the handoff recovery test
+ closes each call
+
+The hosted_clock case of
+explicit_recovery_dispatches_the_committed_handoff_on_its_receiving_turn
+starts a realtime call, closes it, then starts a second one. Its fake voice
+server closed each connection after the first message. Under load that close
+ended the first call before the test's own close request was handled. The test
+took the resulting closed event as the answer to its request and started the
+second call, while the close request, still queued, began ending the finished
+call. The second start was rejected with "realtime session is temporarily
+unavailable; retry the operation" and the test timed out.
+
+The server now keeps each connection open, so only the test's close request
+ends a call.
+
+---
+diff --git a/codex-rs/core/tests/suite/realtime_conversation.rs b/codex-rs/core/tests/suite/realtime_conversation.rs
+index ac22fcf..dc06241 100644
+--- a/codex-rs/core/tests/suite/realtime_conversation.rs
++++ b/codex-rs/core/tests/suite/realtime_conversation.rs
+@@ -5194,7 +5194,17 @@ async fn explicit_recovery_dispatches_the_committed_handoff_on_its_receiving_tur
+     let mut builder = test_codex().with_history_mode(ThreadHistoryMode::Paginated);
+     let hosted_store = Arc::new(realtime_history_store::HostedClockStore::default());
+     let voice_server = if hosted_clock {
+-        let voice = start_websocket_server(vec![vec![vec![]], vec![vec![]]]).await;
++        // The test ends each call itself. A server that closes first ends the call early, and the
++        // close that follows can still be running when the next call starts.
++        let connections = (0..2)
++            .map(|_| WebSocketConnectionConfig {
++                requests: vec![vec![]],
++                response_headers: Vec::new(),
++                accept_delay: None,
++                close_after_requests: false,
++            })
++            .collect();
++        let voice = start_websocket_server_with_headers(connections).await;
+         let url = voice.uri().to_string();
+         builder = builder
+             .with_thread_store(hosted_store.clone())
