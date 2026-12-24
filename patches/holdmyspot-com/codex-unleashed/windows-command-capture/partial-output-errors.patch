@@ -9,14 +9,14 @@ that exited with 0 but whose output was truncated by a pipe read error is
 reported with exit code 253 (`EXEC_OUTPUT_TRUNCATED_EXIT_CODE`); a non-zero exit
 code of the command itself is kept.
 ---
- codex-rs/core/src/exec.rs                     | 141 ++++++-
- codex-rs/core/src/exec_tests.rs               | 378 ++++++++++++++++++
- codex-rs/core/src/tools/events.rs             |  74 ++++
+ codex-rs/core/src/exec.rs                     | 141 +++++-
+ codex-rs/core/src/exec_tests.rs               | 378 +++++++++++++++
+ codex-rs/core/src/tools/events.rs             |  74 +++
  codex-rs/protocol/src/error.rs                |   7 +
- codex-rs/windows-sandbox-rs/src/capture.rs    | 277 +++++++++++++
- .../windows-sandbox-rs/src/capture_tests.rs   | 342 ++++++++++++++++
- codex-rs/windows-sandbox-rs/src/lib.rs        | 263 +++++++-----
- 7 files changed, 1362 insertions(+), 120 deletions(-)
+ codex-rs/windows-sandbox-rs/src/capture.rs    | 277 +++++++++++
+ .../windows-sandbox-rs/src/capture_tests.rs   | 446 ++++++++++++++++++
+ codex-rs/windows-sandbox-rs/src/lib.rs        | 263 ++++++-----
+ 7 files changed, 1466 insertions(+), 120 deletions(-)
  create mode 100644 codex-rs/windows-sandbox-rs/src/capture.rs
  create mode 100644 codex-rs/windows-sandbox-rs/src/capture_tests.rs
 
@@ -235,7 +235,7 @@ index 252d3de41a..e6fa2be9bb 100644
  }
  
 diff --git a/codex-rs/core/src/exec_tests.rs b/codex-rs/core/src/exec_tests.rs
-index d0ca131874..292afe4856 100644
+index d0ca131874..182b638b55 100644
 --- a/codex-rs/core/src/exec_tests.rs
 +++ b/codex-rs/core/src/exec_tests.rs
 @@ -1,6 +1,7 @@
@@ -631,10 +631,10 @@ index d0ca131874..292afe4856 100644
      exit_code: i32,
      stdout: &str,
 diff --git a/codex-rs/core/src/tools/events.rs b/codex-rs/core/src/tools/events.rs
-index 2d5262ee9b..41fedd1467 100644
+index 9691fd73d2..afe2a2ee28 100644
 --- a/codex-rs/core/src/tools/events.rs
 +++ b/codex-rs/core/src/tools/events.rs
-@@ -418,6 +418,13 @@ impl ToolEmitter {
+@@ -427,6 +427,13 @@ impl ToolEmitter {
                      let result = Err(FunctionCallError::RespondToModel(response));
                      (event, result)
                  }
@@ -648,7 +648,7 @@ index 2d5262ee9b..41fedd1467 100644
                  CodexErrorDetails::Sandbox(SandboxErr::Denied { output, .. }) => {
                      let output = output.as_ref().clone();
                      let response = self.format_exec_output_for_model(&output, ctx);
-@@ -659,6 +666,7 @@ mod tests {
+@@ -668,6 +675,7 @@ mod tests {
      use codex_protocol::error::CodexErr;
      use codex_protocol::error::SandboxErr;
      use codex_protocol::exec_output::ExecToolCallOutput;
@@ -656,7 +656,7 @@ index 2d5262ee9b..41fedd1467 100644
      use codex_protocol::items::TurnItem;
      use codex_protocol::protocol::PatchApplyStatus;
      use codex_utils_path_uri::PathUri;
-@@ -749,6 +757,72 @@ mod tests {
+@@ -758,6 +766,72 @@ mod tests {
          .await;
      }
  
@@ -730,7 +730,7 @@ index 2d5262ee9b..41fedd1467 100644
      async fn rejected_apply_patch_tracks_committed_delta() {
          assert_failed_apply_patch_tracks_committed_delta(
 diff --git a/codex-rs/protocol/src/error.rs b/codex-rs/protocol/src/error.rs
-index d27037140c..bdebbd077d 100644
+index 0cfca0cb50..6e0b782293 100644
 --- a/codex-rs/protocol/src/error.rs
 +++ b/codex-rs/protocol/src/error.rs
 @@ -42,6 +42,13 @@ const ERROR_MESSAGE_UI_MAX_BYTES: usize = 2 * 1024;
@@ -1032,10 +1032,10 @@ index 0000000000..2d32246daa
 +}
 diff --git a/codex-rs/windows-sandbox-rs/src/capture_tests.rs b/codex-rs/windows-sandbox-rs/src/capture_tests.rs
 new file mode 100644
-index 0000000000..87024565c5
+index 0000000000..e1e148842e
 --- /dev/null
 +++ b/codex-rs/windows-sandbox-rs/src/capture_tests.rs
-@@ -0,0 +1,342 @@
+@@ -0,0 +1,446 @@
 +use std::cell::Cell;
 +use std::cell::RefCell;
 +use std::collections::VecDeque;
@@ -1112,6 +1112,110 @@ index 0000000000..87024565c5
 +
 +    assert!(output.is_empty());
 +    assert_eq!(reads.get(), 1);
++}
++
++#[test]
++fn capture_output_drain_into_reports_peek_error() {
++    let available = RefCell::new(VecDeque::from([
++        Ok(2),
++        Err(io::Error::from_raw_os_error(5)),
++    ]));
++    let reads = RefCell::new(VecDeque::from([Ok::<usize, io::Error>(2)]));
++    let mut output = Vec::new();
++    let result = crate::capture::drain_pipe_into(
++        &mut output,
++        || false,
++        || available.borrow_mut().pop_front().expect("peek outcome"),
++        |buffer, _| {
++            let read_bytes = reads.borrow_mut().pop_front().expect("read outcome")?;
++            buffer[..read_bytes].copy_from_slice(&b"ok"[..read_bytes]);
++            Ok(read_bytes)
++        },
++        |_| panic!("unfinished pipe should not sleep"),
++        |error| error.kind() == io::ErrorKind::BrokenPipe,
++    );
++
++    assert_eq!(output, b"ok");
++    let failure = result.err().expect("pipe failure is reported");
++    assert_eq!(failure.operation, CaptureOperation::Peek);
++    assert_eq!(failure.error.raw_os_error(), Some(5));
++}
++
++#[test]
++fn capture_output_drain_into_reports_read_error() {
++    let available = RefCell::new(VecDeque::from([Ok::<u32, io::Error>(2), Ok(2)]));
++    let reads = RefCell::new(VecDeque::from([
++        Ok(2),
++        Err(io::Error::from_raw_os_error(5)),
++    ]));
++    let mut output = Vec::new();
++    let result = crate::capture::drain_pipe_into(
++        &mut output,
++        || false,
++        || available.borrow_mut().pop_front().expect("peek outcome"),
++        |buffer, _| {
++            let read_bytes = reads.borrow_mut().pop_front().expect("read outcome")?;
++            buffer[..read_bytes].copy_from_slice(&b"ok"[..read_bytes]);
++            Ok(read_bytes)
++        },
++        |_| panic!("unfinished pipe should not sleep"),
++        |error| error.kind() == io::ErrorKind::BrokenPipe,
++    );
++
++    assert_eq!(output, b"ok");
++    let failure = result.err().expect("pipe failure is reported");
++    assert_eq!(failure.operation, CaptureOperation::Read);
++    assert_eq!(failure.error.raw_os_error(), Some(5));
++}
++
++#[test]
++fn capture_output_drain_into_ends_on_broken_pipe_peek() {
++    let available = RefCell::new(VecDeque::from([
++        Ok(2),
++        Err(io::Error::from(io::ErrorKind::BrokenPipe)),
++    ]));
++    let reads = RefCell::new(VecDeque::from([Ok::<usize, io::Error>(2)]));
++    let mut output = Vec::new();
++    let result = crate::capture::drain_pipe_into(
++        &mut output,
++        || false,
++        || available.borrow_mut().pop_front().expect("peek outcome"),
++        |buffer, _| {
++            let read_bytes = reads.borrow_mut().pop_front().expect("read outcome")?;
++            buffer[..read_bytes].copy_from_slice(&b"ok"[..read_bytes]);
++            Ok(read_bytes)
++        },
++        |_| panic!("unfinished pipe should not sleep"),
++        |error| error.kind() == io::ErrorKind::BrokenPipe,
++    );
++
++    assert_eq!(output, b"ok");
++    assert!(result.is_ok(), "a broken pipe ends the stream");
++}
++
++#[test]
++fn capture_output_drain_into_ends_on_broken_pipe_read() {
++    let available = RefCell::new(VecDeque::from([Ok::<u32, io::Error>(2), Ok(2)]));
++    let reads = RefCell::new(VecDeque::from([
++        Ok(2),
++        Err(io::Error::from(io::ErrorKind::BrokenPipe)),
++    ]));
++    let mut output = Vec::new();
++    let result = crate::capture::drain_pipe_into(
++        &mut output,
++        || false,
++        || available.borrow_mut().pop_front().expect("peek outcome"),
++        |buffer, _| {
++            let read_bytes = reads.borrow_mut().pop_front().expect("read outcome")?;
++            buffer[..read_bytes].copy_from_slice(&b"ok"[..read_bytes]);
++            Ok(read_bytes)
++        },
++        |_| panic!("unfinished pipe should not sleep"),
++        |error| error.kind() == io::ErrorKind::BrokenPipe,
++    );
++
++    assert_eq!(output, b"ok");
++    assert!(result.is_ok(), "a broken pipe ends the stream");
 +}
 +
 +#[test]
@@ -1691,6 +1795,3 @@ index e68cfe78ee..b8bc58f26d 100644
  
          fn workspace_profile(network_policy: NetworkSandboxPolicy) -> PermissionProfile {
              PermissionProfile::workspace_write_with(
--- 
-2.43.0
-
