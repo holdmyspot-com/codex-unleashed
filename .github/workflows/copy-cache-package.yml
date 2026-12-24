@@ -1,0 +1,76 @@
+name: Copy the Cargo cache to its new package name
+
+# One-off: GHCR cannot rename a package. Remove this workflow once the references name the new package.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: copy-cache-package
+  cancel-in-progress: false
+
+env:
+  SOURCE_PACKAGE: cargo-cache-main-new
+  DESTINATION_PACKAGE: cargo-cache-main
+
+jobs:
+  copy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./.github/actions/oom-guard
+
+      - uses: oras-project/setup-oras@1d808f7d7f6995cc68b7bf507bfe5c5446e1dc9d
+
+      - name: Copy every tagged version and compare the two inventories
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/cache-copy.XXXXXX")"
+          trap 'rm -rf -- "$scratch"' EXIT
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          AUTH="$scratch/auth.json"
+          SOURCE="ghcr.io/$owner/$SOURCE_PACKAGE"
+          DESTINATION="ghcr.io/$owner/$DESTINATION_PACKAGE"
+          printf '%s' "$GH_TOKEN" | oras login ghcr.io --username "$GITHUB_ACTOR" --password-stdin --registry-config "$AUTH"
+
+          inventory() {
+            gh api --paginate "orgs/$owner/packages/container/$1/versions?per_page=100" \
+              | jq -r '.[] | select(.metadata.container.tags | length > 0) | [.name, (.metadata.container.tags | sort | join(","))] | @tsv' \
+              | sort
+          }
+          inventory "$SOURCE_PACKAGE" > "$scratch/source.tsv"
+          printf 'tagged versions to copy: %s\n' "$(wc -l < "$scratch/source.tsv")"
+
+          copy_version() {
+            oras cp --no-tty --from-registry-config "$AUTH" --to-registry-config "$AUTH" \
+              "$SOURCE@$1" "$DESTINATION:$2" > /dev/null || printf '%s %s\n' "$1" "$2" >> "$scratch/failed.txt"
+          }
+          while IFS=$'\t' read -r digest tags; do
+            while (( $(jobs -rp | wc -l) >= 4 )); do wait -n; done
+            copy_version "$digest" "$tags" &
+          done < "$scratch/source.tsv"
+          wait
+          if test -s "$scratch/failed.txt"; then
+            echo 'copies that failed:' >&2
+            cat "$scratch/failed.txt" >&2
+            exit 1
+          fi
+
+          visibility="$(gh api "orgs/$owner/packages/container/$DESTINATION_PACKAGE" --jq .visibility)"
+          test "$visibility" = private
+          inventory "$DESTINATION_PACKAGE" > "$scratch/destination.tsv"
+          missing="$(comm -23 "$scratch/source.tsv" "$scratch/destination.tsv")"
+          if test -n "$missing"; then
+            printf 'missing or differently tagged in the destination:\n%s\n' "$missing" >&2
+            exit 1
+          fi
+          printf 'verified tagged versions: %s\n' "$(wc -l < "$scratch/source.tsv")"
