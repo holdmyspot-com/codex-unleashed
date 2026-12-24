@@ -1136,7 +1136,7 @@ index 0000000000..e1e148842e
 +    );
 +
 +    assert_eq!(output, b"ok");
-+    let failure = result.err().expect("pipe failure is reported");
++    let failure = result.expect_err("pipe failure is reported");
 +    assert_eq!(failure.operation, CaptureOperation::Peek);
 +    assert_eq!(failure.error.raw_os_error(), Some(5));
 +}
@@ -1163,7 +1163,7 @@ index 0000000000..e1e148842e
 +    );
 +
 +    assert_eq!(output, b"ok");
-+    let failure = result.err().expect("pipe failure is reported");
++    let failure = result.expect_err("pipe failure is reported");
 +    assert_eq!(failure.operation, CaptureOperation::Read);
 +    assert_eq!(failure.error.raw_os_error(), Some(5));
 +}
