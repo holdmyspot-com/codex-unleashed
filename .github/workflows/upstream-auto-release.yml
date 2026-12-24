@@ -101,17 +101,17 @@ jobs:
     env:
       RUSTUP_TOOLCHAIN: 1.95.0
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Guard the runner against memory exhaustion
         uses: ./.github/actions/oom-guard
 
-      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: zulu
           java-version: 27.0.1
@@ -120,7 +120,7 @@ jobs:
         uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582
 
       - name: Set up ORAS for the cache script tests
-        uses: oras-project/setup-oras@1d808f7d7f6995cc68b7bf507bfe5c5446e1dc9d
+        uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
         with:
           version: 1.3.1
 
@@ -187,7 +187,7 @@ jobs:
       release_targets: ${{ steps.mode.outputs.release_targets }}
       exclude_macos: ${{ steps.mode.outputs.exclude_macos }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -280,7 +280,7 @@ jobs:
 
       - name: Restore the immutable selection from this run
         if: github.run_attempt != '1'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-identity
           path: ${{ runner.temp }}/release-identity
@@ -375,7 +375,7 @@ jobs:
 
       - name: Retain the selection for same-run retries
         if: github.run_attempt == '1'
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-identity
           path: ${{ runner.temp }}/release-identity/identity.json
@@ -419,7 +419,7 @@ jobs:
     outputs:
       action: ${{ steps.lookup.outputs.action }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -454,7 +454,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -463,7 +463,7 @@ jobs:
 
       - uses: ./.github/actions/setup-tooling
 
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: openai/codex
           ref: ${{ needs.detect.outputs.upstream_commit }}
@@ -671,7 +671,7 @@ jobs:
     outputs:
       passed: ${{ steps.report.outputs.passed }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -739,7 +739,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: restart-metadata
           persist-credentials: false
@@ -773,7 +773,7 @@ jobs:
             restart-metadata/.github/scripts/ghcr-cargo-home-cache.sh \
             restart-metadata/.github/cargo-cache-package "$RUNNER_TEMP/release-cache/"
 
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: openai/codex
           ref: ${{ needs.detect.outputs.upstream_commit }}
@@ -858,7 +858,7 @@ jobs:
       - name: Set up the GHCR cache transport
         id: release-cache-oras
         continue-on-error: true
-        uses: oras-project/setup-oras@1d808f7d7f6995cc68b7bf507bfe5c5446e1dc9d
+        uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
         with:
           version: 1.3.1
 
@@ -958,7 +958,7 @@ jobs:
             "$(shasum -a 256 "$handoff/compiled-outputs.tar" | cut -d ' ' -f 1)" \
             "$(shasum -a 256 "$handoff/native-inputs.json" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: compiled-outputs-x86_64-apple-darwin
           overwrite: true
@@ -1007,7 +1007,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: restart-metadata
           persist-credentials: false
@@ -1071,7 +1071,7 @@ jobs:
           git clone --no-hardlinks restart-metadata "$RUNNER_TEMP/manifest-patch-repo"
           test "$(git -C "$RUNNER_TEMP/manifest-patch-repo" rev-parse HEAD)" = "$GITHUB_SHA"
 
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: openai/codex
           ref: ${{ needs.detect.outputs.upstream_commit }}
@@ -1139,7 +1139,7 @@ jobs:
           bash "$RUNNER_TEMP/manifest-patch-repo/.github/scripts/release-debug-session.sh" \
             wait-for-client "$RUNNER_TEMP/package-debug-evidence"
 
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
@@ -1346,7 +1346,7 @@ jobs:
       - name: Set up the GHCR transport for the voice runtime and the package archives
         id: registry-oras
         continue-on-error: true
-        uses: oras-project/setup-oras@1d808f7d7f6995cc68b7bf507bfe5c5446e1dc9d
+        uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
         with:
           version: 1.3.1
           # ORAS 1.3.1 publishes no Windows ARM64 asset; select its Windows amd64 asset explicitly.
@@ -1424,7 +1424,7 @@ jobs:
         id: final-output-cache-transport
         if: steps.final-output-cache-zig.outcome == 'success' && steps.final-output-voice-root.outcome == 'success'
         continue-on-error: true
-        uses: oras-project/setup-oras@1d808f7d7f6995cc68b7bf507bfe5c5446e1dc9d
+        uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
         with:
           version: 1.3.1
 
@@ -1444,7 +1444,7 @@ jobs:
       - name: Retain the package cache key receipt
         if: steps.final-output-cache-inputs.outcome == 'success'
         continue-on-error: true
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-final-output-key-${{ matrix.target }}
           overwrite: true
@@ -1469,7 +1469,7 @@ jobs:
         id: release-cache-oras
         if: env.PACKAGE_FINAL_OUTPUT_CACHE != 'true'
         continue-on-error: true
-        uses: oras-project/setup-oras@1d808f7d7f6995cc68b7bf507bfe5c5446e1dc9d
+        uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
         with:
           version: 1.3.1
           # ORAS 1.3.1 publishes no Windows ARM64 asset; select its Windows amd64 asset explicitly.
@@ -1724,7 +1724,7 @@ jobs:
 
       - name: Retain verification-only voice test binaries and evidence
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: voice-verification-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -1800,7 +1800,7 @@ jobs:
             --assets "$RUNNER_TEMP/assets" --output "$RUNNER_TEMP/assets/package-receipt-$TARGET.json" \
             --native-inputs "$RUNNER_TEMP/native-inputs.json"
 
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: assets-${{ matrix.target }}
           overwrite: true
@@ -1810,7 +1810,7 @@ jobs:
 
       - name: Retain restored executable provenance
         if: env.CODEX_PACKAGE_FINAL_OUTPUT_REUSED == 'true' && steps.package-final-output-restore.outputs.result == 'hit'
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-final-output-provenance-${{ matrix.target }}
           path: ${{ steps.package-final-output-restore.outputs.path }}/provenance.json
@@ -1845,7 +1845,7 @@ jobs:
       - name: Retain the exact verified voice bundle
         if: steps.voice-cache-save.outcome == 'success'
         continue-on-error: true
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.voice-cache.outputs.name }}
           path: ${{ runner.temp }}/voice-cache-outgoing
@@ -1891,7 +1891,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: restart-metadata
           persist-credentials: false
@@ -1927,7 +1927,7 @@ jobs:
       - name: Keep the patch queue outside the upstream checkout
         run: cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
 
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: openai/codex
           ref: ${{ needs.detect.outputs.upstream_commit }}
@@ -1955,7 +1955,7 @@ jobs:
               am --committer-date-is-author-date "$RUNNER_TEMP/downstream-$patch"
           done
 
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
@@ -2088,7 +2088,7 @@ jobs:
             "voice-build-$TARGET" "voice-verification-$TARGET"
           printf 'archive_sha256=%s\n' "$(shasum -a 256 "$handoff/voice-runtime.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: voice-runtime-x86_64-apple-darwin
           overwrite: true
@@ -2098,7 +2098,7 @@ jobs:
 
       - name: Retain the failed voice build evidence
         if: failure()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: voice-build-evidence-x86_64-apple-darwin-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -2144,7 +2144,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: restart-metadata
           persist-credentials: false
@@ -2199,7 +2199,7 @@ jobs:
           git clone --no-hardlinks restart-metadata "$RUNNER_TEMP/manifest-patch-repo"
           test "$(git -C "$RUNNER_TEMP/manifest-patch-repo" rev-parse HEAD)" = "$GITHUB_SHA"
 
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: openai/codex
           ref: ${{ needs.detect.outputs.upstream_commit }}
@@ -2253,7 +2253,7 @@ jobs:
           bash "$RUNNER_TEMP/manifest-patch-repo/.github/scripts/release-debug-session.sh" \
             wait-for-client "$RUNNER_TEMP/package-debug-evidence"
 
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
@@ -2289,7 +2289,7 @@ jobs:
           echo "CODEX_VOICE_DIAGNOSTICS_DIR=$RUNNER_TEMP/voice-helper-identity-$TARGET" >> "$GITHUB_ENV"
 
       - name: Download the executables compiled on Apple silicon
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: compiled-outputs-x86_64-apple-darwin
           path: ${{ runner.temp }}/compiled-outputs
@@ -2312,7 +2312,7 @@ jobs:
       # target and source commit, instead of compiling them.
 
       - name: Download the voice runtime built on Intel
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: voice-runtime-x86_64-apple-darwin
           path: ${{ runner.temp }}/voice-runtime-handoff
@@ -2459,7 +2459,7 @@ jobs:
 
       - name: Retain verification-only voice test binaries and evidence
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: voice-verification-x86_64-apple-darwin-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -2539,7 +2539,7 @@ jobs:
             --assets "$RUNNER_TEMP/assets" --output "$RUNNER_TEMP/assets/package-receipt-$TARGET.json" \
             --native-inputs "$RUNNER_TEMP/native-inputs.json"
 
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: assets-x86_64-apple-darwin
           overwrite: true
@@ -2584,7 +2584,7 @@ jobs:
       draft_manifest_sha256: ${{ steps.draft-readback.outputs.manifest_sha256 }}
       draft_sums_sha256: ${{ steps.draft-readback.outputs.sums_sha256 }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -2594,7 +2594,7 @@ jobs:
       - uses: ./.github/actions/setup-tooling
 
       - name: Gather the built assets
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: assets-*
           path: ${{ runner.temp }}/assets
@@ -2730,7 +2730,7 @@ jobs:
 
       - name: Hand off assets retrieved from the draft
         if: inputs.draft_rehearsal && steps.recheck.outputs.action == 'release'
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: draft-release-readback
           path: ${{ runner.temp }}/draft-readback/*
@@ -2761,19 +2761,19 @@ jobs:
       PACKAGE_MATRIX: ${{ needs.detect.outputs.package_matrix }}
       CODEX_NON_INTERACTIVE: "1"
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Guard the runner against memory exhaustion
         uses: ./.github/actions/oom-guard
 
-      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
       - name: Obtain the independently verified CLI archives
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: verified-cli-archives
           path: ${{ runner.temp }}/npm-release-archives
@@ -2805,7 +2805,7 @@ jobs:
 
       - name: Obtain verified draft installer and app-server assets
         if: inputs.draft_rehearsal
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: verified-draft-install-assets
           path: ${{ runner.temp }}/npm-release-archives
@@ -2873,7 +2873,7 @@ jobs:
 
       - name: Retain native npm consumer evidence
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-consumer-${{ matrix.target }}
           path: |
@@ -2906,7 +2906,7 @@ jobs:
       contents: read
       attestations: read
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -2917,7 +2917,7 @@ jobs:
 
       - name: Obtain assets retrieved from the draft
         if: inputs.draft_rehearsal
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: draft-release-readback
           path: ${{ runner.temp }}/verified-assets
@@ -2973,7 +2973,7 @@ jobs:
             --upstream-source "$source" --verify-attestations
 
       - name: Hand off verified CLI archives to native npm consumers
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verified-cli-archives
           path: |
@@ -2987,7 +2987,7 @@ jobs:
 
       - name: Hand off verified draft installers and app-server archives
         if: inputs.draft_rehearsal
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verified-draft-install-assets
           path: |
@@ -3015,7 +3015,7 @@ jobs:
       actions: read
       contents: write
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -3051,7 +3051,7 @@ jobs:
       contents: write
     steps:
       - name: Retrieve the memory protection
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: oom-guard-source
           sparse-checkout: .github

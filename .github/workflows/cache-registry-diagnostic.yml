@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Retrieve the memory protection
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: oom-guard-source
           sparse-checkout: .github
@@ -21,7 +21,7 @@ jobs:
       - name: Guard the runner against memory exhaustion
         uses: ./oom-guard-source/.github/actions/oom-guard
 
-      - uses: oras-project/setup-oras@1d808f7d7f6995cc68b7bf507bfe5c5446e1dc9d
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
 
       - name: Authenticate private registry reads
         env:
