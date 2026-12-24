@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Thu, 24 Dec 2026 14:00:00 -0500
+Subject: [PATCH] Tell the root and child requests apart by sender in the shared
+ budget test
+
+subagent_usage_draws_from_the_shared_budget recognized the child's request by
+the agent_message item in its body, and the root's second request by the
+absence of one. When the child finishes before the root sends that second
+request, the child's completion message is in it too. The request then matched
+neither mock, so the root recorded two usage reports instead of three.
+
+The mocks now recognize the child by the x-openai-subagent header that only its
+requests carry.
+
+---
+diff --git a/codex-rs/core/tests/suite/rollout_budget.rs b/codex-rs/core/tests/suite/rollout_budget.rs
+index f55f3cd..bacad39 100644
+--- a/codex-rs/core/tests/suite/rollout_budget.rs
++++ b/codex-rs/core/tests/suite/rollout_budget.rs
+@@ -405,9 +405,11 @@ async fn subagent_usage_draws_from_the_shared_budget(host_accounting: bool) -> R
+         ]),
+     )
+     .await;
++    // Tell the two agents apart by sender: the child's completion message reaches the root's next
++    // request too when the child finishes first.
+     mount_sse_once_match(
+         &server,
+-        |request: &wiremock::Request| wire_request_contains(request, "\"type\":\"agent_message\""),
++        |request: &wiremock::Request| request.headers.contains_key("x-openai-subagent"),
+         sse(vec![
+             ev_response_created("child-1"),
+             ev_completed_with_tokens("child-1", /*total_tokens*/ 30),
+@@ -418,7 +420,7 @@ async fn subagent_usage_draws_from_the_shared_budget(host_accounting: bool) -> R
+         &server,
+         |request: &wiremock::Request| {
+             wire_request_contains(request, SPAWN_CALL_ID)
+-                && !wire_request_contains(request, "\"type\":\"agent_message\"")
++                && !request.headers.contains_key("x-openai-subagent")
+         },
+         sse(vec![
+             ev_response_created("root-2"),

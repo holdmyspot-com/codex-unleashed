@@ -237,4 +237,21 @@ Failure without the patch: both tries in rehearsal run `51576434253`; on our bui
 (`51585677594`).
 
 Measurement with the patch: on the live runner of `51585672446` with six CPU-burning loops on four cores, 100 of 100
-runs passed. Without the patch the same setup failed on runs 1 and 5.
+runs passed. Without the patch the same setup failed on runs 1 and 5. With all patches, stress run `51603526360`
+(`stress_count` 200) passed 200 of 200.
+
+## Shared budget request matching
+
+`rollout-budget-child-completion-order.patch` changes how the fake model server in the `codex-core` test
+`subagent_usage_draws_from_the_shared_budget` tells the root's requests from the child's: by the `x-openai-subagent`
+header instead of an `agent_message` item in the body.
+
+The failing order: the child finishes before the root sends its second request, so the child's completion message is in
+that request. It then matched no fake response, and the root's second usage report was never recorded.
+
+Failure without the patch: both tries on Windows ARM64 in rehearsal run `51603531688`. On Linux it did not occur in 200
+stress iterations (`51638133554`), but on that run's live runner a 3 second delay in the root before its second request
+made it fail with the same assertion, and the server's request log showed the completion message in the root's request.
+
+Measurement with the patch: on the same runner both cases of the test passed 5 of 5 runs with the delay and 5 of 5
+without it.
