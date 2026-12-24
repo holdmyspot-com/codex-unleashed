@@ -3,17 +3,16 @@ From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Mon, 30 Nov 2026 21:52:03 -0500
 Subject: [PATCH] Isolate model and auth fixtures in provider tests
 
-
 Pass signed_out (false) from the job-control PTY test to PtyCodex::start_binary.
 ---
  .../tui/tests/suite/external_editor_tests.rs  |  9 ++++++-
- codex-rs/tui/tests/suite/focus_palette.rs     | 26 ++++++++++++++++++-
+ codex-rs/tui/tests/suite/focus_palette.rs     | 27 ++++++++++++++++++-
  codex-rs/tui/tests/suite/job_control_tests.rs |  1 +
- codex-rs/tui/tests/suite/provider_defaults.rs | 22 +++++++++++++---
- 4 files changed, 53 insertions(+), 5 deletions(-)
+ codex-rs/tui/tests/suite/provider_defaults.rs | 22 ++++++++++++---
+ 4 files changed, 54 insertions(+), 5 deletions(-)
 
 diff --git a/codex-rs/tui/tests/suite/external_editor_tests.rs b/codex-rs/tui/tests/suite/external_editor_tests.rs
-index 2279f6b..0932787 100644
+index 2279f6b56d..0932787cd7 100644
 --- a/codex-rs/tui/tests/suite/external_editor_tests.rs
 +++ b/codex-rs/tui/tests/suite/external_editor_tests.rs
 @@ -53,7 +53,14 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
@@ -33,10 +32,10 @@ index 2279f6b..0932787 100644
          terminal.wait_for_screen("GPT-5.6-Terra")?;
          terminal.write_input(b"initial draft")?;
 diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
-index 29ef8eb..d1074a8 100644
+index 29ef8eb173..0bd5e1dbf6 100644
 --- a/codex-rs/tui/tests/suite/focus_palette.rs
 +++ b/codex-rs/tui/tests/suite/focus_palette.rs
-@@ -414,6 +414,20 @@ impl PtyCodex {
+@@ -411,6 +411,20 @@ impl PtyCodex {
              .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
          Self::start_binary(
              &codex, repo_root, codex_home, extra_args, /*editor*/ None,
@@ -57,7 +56,7 @@ index 29ef8eb..d1074a8 100644
          )
      }
  
-@@ -427,6 +441,7 @@ impl PtyCodex {
+@@ -424,6 +438,7 @@ impl PtyCodex {
              .context("build codex-cli and set CARGO_BIN_EXE_codex to its executable")?;
          Self::start_binary(
              &codex, repo_root, codex_home, extra_args, /*editor*/ None,
@@ -65,7 +64,7 @@ index 29ef8eb..d1074a8 100644
          )
      }
  
-@@ -436,6 +451,7 @@ impl PtyCodex {
+@@ -433,6 +448,7 @@ impl PtyCodex {
          codex_home: TempDir,
          extra_args: &[&str],
          editor: Option<&Path>,
@@ -73,15 +72,16 @@ index 29ef8eb..d1074a8 100644
      ) -> Result<Self> {
          let mut master_fd = -1;
          let mut slave_fd = -1;
-@@ -472,6 +488,15 @@ impl PtyCodex {
+@@ -469,6 +485,16 @@ impl PtyCodex {
          if let Some(editor) = editor {
              command.env("VISUAL", editor);
          }
++        // Inherited credentials take precedence over the fixture's login, so every case drops them.
++        command
++            .env_remove(codex_login::CODEX_API_KEY_ENV_VAR)
++            .env_remove(codex_login::CODEX_ACCESS_TOKEN_ENV_VAR);
 +        if signed_out {
-+            command
-+                .env_remove(codex_login::OPENAI_API_KEY_ENV_VAR)
-+                .env_remove(codex_login::CODEX_API_KEY_ENV_VAR)
-+                .env_remove(codex_login::CODEX_ACCESS_TOKEN_ENV_VAR);
++            command.env_remove(codex_login::OPENAI_API_KEY_ENV_VAR);
 +        } else {
 +            command.env(codex_login::OPENAI_API_KEY_ENV_VAR, "focus-palette-test");
 +        }
@@ -89,7 +89,7 @@ index 29ef8eb..d1074a8 100644
          let child = command
              .args(extra_args)
              .arg("-C")
-@@ -487,7 +512,6 @@ impl PtyCodex {
+@@ -484,7 +510,6 @@ impl PtyCodex {
              // Exercise the fixture's login state even on hosts configured with workload identity.
              .env_remove(codex_protocol::shell_environment::OPENAI_FEDERATION_RULE_ID_ENV_VAR)
              .env_remove(codex_protocol::shell_environment::OPENAI_IDENTITY_TOKEN_FILE_ENV_VAR)
@@ -98,7 +98,7 @@ index 29ef8eb..d1074a8 100644
              .stdin(stdin)
              .stdout(stdout)
 diff --git a/codex-rs/tui/tests/suite/job_control_tests.rs b/codex-rs/tui/tests/suite/job_control_tests.rs
-index fae0b1b..a467934 100644
+index fae0b1ba24..a467934fee 100644
 --- a/codex-rs/tui/tests/suite/job_control_tests.rs
 +++ b/codex-rs/tui/tests/suite/job_control_tests.rs
 @@ -96,6 +96,7 @@ finally:
@@ -110,7 +110,7 @@ index fae0b1b..a467934 100644
      terminal.wait_for_startup()?;
      // The /status palette can appear during startup. The separator only appears
 diff --git a/codex-rs/tui/tests/suite/provider_defaults.rs b/codex-rs/tui/tests/suite/provider_defaults.rs
-index eaa1d91..92c4eea 100644
+index eaa1d9101b..92c4eeaa2c 100644
 --- a/codex-rs/tui/tests/suite/provider_defaults.rs
 +++ b/codex-rs/tui/tests/suite/provider_defaults.rs
 @@ -1,7 +1,7 @@
