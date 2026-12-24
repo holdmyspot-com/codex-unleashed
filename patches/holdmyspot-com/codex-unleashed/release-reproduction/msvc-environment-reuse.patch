@@ -6,9 +6,9 @@ Subject: [PATCH] bugfix: reuse the MSVC environment that an earlier setup step
 
 The Windows package job configures the Visual Studio developer environment in prepare-bazel-ci, again in the MSVC setup step, and a third time when the Cargo package build repeats its setup. Every VsDevCmd run prepends the same two thousand characters of tool directories to PATH, and the next run passes that PATH to cmd.exe, which rejects lines longer than 8191 characters. The third run therefore failed with "The input line is too long" and never exported VCToolsInstallDir. The setup now reuses an environment whose recorded tools directory and host and target tool directory are already on PATH, runs VsDevCmd only for a host or target that is not configured yet, and still derives and exports the linker.
 ---
- .../actions/setup-msvc-env/setup-msvc-env.ps1 |  33 +-
- .github/scripts/test-setup-msvc-env.ps1       | 407 ++++++++++++++++++
- 2 files changed, 436 insertions(+), 4 deletions(-)
+ .github/actions/setup-msvc-env/setup-msvc-env.ps1 |  33 +-
+ .github/scripts/test-setup-msvc-env.ps1           | 412 ++++++++++++++++++++++
+ 2 files changed, 441 insertions(+), 4 deletions(-)
  create mode 100644 .github/scripts/test-setup-msvc-env.ps1
 
 diff --git a/.github/actions/setup-msvc-env/setup-msvc-env.ps1 b/.github/actions/setup-msvc-env/setup-msvc-env.ps1
@@ -58,10 +58,10 @@ index e2706d9..f034492 100644
          continue
 diff --git a/.github/scripts/test-setup-msvc-env.ps1 b/.github/scripts/test-setup-msvc-env.ps1
 new file mode 100644
-index 0000000..552d2d9
+index 0000000..9117f2d
 --- /dev/null
 +++ b/.github/scripts/test-setup-msvc-env.ps1
-@@ -0,0 +1,407 @@
+@@ -0,0 +1,412 @@
 +<#
 +.SYNOPSIS
 +Exercises the MSVC environment setup action's script with a controlled Visual Studio installation.
@@ -363,6 +363,10 @@ index 0000000..552d2d9
 +$script:Failures = [System.Collections.Generic.List[string]]::new()
 +$script:Work = Join-Path ([IO.Path]::GetTempPath()) ("msvc-env-test-" + [guid]::NewGuid().ToString("N"))
 +New-Item -ItemType Directory -Path $script:Work | Out-Null
++# The setup script joins paths on drive C:, which PowerShell refuses where no such drive exists.
++if (-not (Get-PSDrive -Name C -ErrorAction SilentlyContinue)) {
++    New-PSDrive -Name C -PSProvider FileSystem -Root $script:Work -Scope Global | Out-Null
++}
 +$script:GitHubEnv = Join-Path $script:Work "github-env"
 +$script:SetupScript = Join-Path $PSScriptRoot "../actions/setup-msvc-env/setup-msvc-env.ps1"
 +$originalPath = $env:PATH
@@ -466,6 +470,7 @@ index 0000000..552d2d9
 +    foreach ($name in "VCToolsInstallDir", "GITHUB_ENV", "RUNNER_TEMP", "ProgramFiles(x86)") {
 +        [Environment]::SetEnvironmentVariable($name, $null)
 +    }
++    Remove-PSDrive -Name C -Scope Global -ErrorAction SilentlyContinue
 +    Remove-Item -LiteralPath $script:Work -Recurse -Force -ErrorAction SilentlyContinue
 +    Remove-Variable -Scope Global -Name MsvcTestState, MsvcTestVsWhere, MsvcTestCmdLineLimit, MsvcTestToolsDir, MsvcTestInstallRoot -ErrorAction SilentlyContinue
 +}
