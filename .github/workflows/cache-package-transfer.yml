@@ -8,7 +8,7 @@ permissions:
 
 env:
   SOURCE_PACKAGE: cargo-cache
-  DESTINATION_PACKAGE: cargo-cache-main-new
+  DESTINATION_PACKAGE: cargo-cache-main
   FIXTURE_TAG: cache-transfer-fixture-${{ github.run_id }}-${{ github.run_attempt }}
 
 jobs:
