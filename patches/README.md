@@ -176,6 +176,7 @@ The release applies these patches in this order:
 162. [flaky-tests/network-proxy-tests-without-dns.patch](holdmyspot-com/codex-unleashed/flaky-tests/network-proxy-tests-without-dns.patch)
 163. [flaky-tests/guardian-ready-environment-skill-lookup.patch](holdmyspot-com/codex-unleashed/flaky-tests/guardian-ready-environment-skill-lookup.patch)
 164. [flaky-tests/console-test-window-events.patch](holdmyspot-com/codex-unleashed/flaky-tests/console-test-window-events.patch)
+165. [dependency-upgrades/etherparse-advisory.patch](holdmyspot-com/codex-unleashed/dependency-upgrades/etherparse-advisory.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 

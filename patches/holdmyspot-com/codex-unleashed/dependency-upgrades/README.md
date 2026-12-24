@@ -2,7 +2,7 @@
 
 - Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`.
 - Prerequisites: every earlier patch in the queue, through `rust-toolchain/rust-1.99.patch` (patch 25). (On `rust-v0.174.0` `advisory-fixes.patch` is dropped, because upstream already contains its changes.)
-- Patches, in order: `compatible-updates.patch`, `latest-releases-1.patch`, `latest-releases-2.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`. `advisory-fixes.patch` is dropped on `rust-v0.174.0`; the description below applies to the earlier queues.
+- Patches, in order: `compatible-updates.patch`, `latest-releases-1.patch`, `latest-releases-2.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`, and `etherparse-advisory.patch` at the end of the queue. `advisory-fixes.patch` is dropped on `rust-v0.174.0`; the description below applies to the earlier queues.
 
 ## Intent
 
@@ -85,6 +85,12 @@ The bumps are semver-compatible. `MODULE.bazel.lock` is not regenerated, since B
 Ignored, with a removal condition in `codex-rs/deny.toml` and `codex-rs/.cargo/audit.toml` (owner decision, 2026-12-04: scoped ignores):
 - `RUSTSEC-2026-0620` for `curve25519-dalek 4.1.3`: no 4.x release contains the fix. It comes from `x25519-dalek 2.0.1` (used by `age 0.12.1` and `clatter 2.3.0`) and `crypto_box 0.9.1` (used by `codex-agent-identity`). The fix needs `x25519-dalek 3.0.0` and `crypto_box 0.10`, a pre-release, which `age` and `clatter` do not yet allow.
 - `RUSTSEC-2026-0543` (`chrono` unmaintained, all versions): upstream's `deny.toml` already ignores it, and the entry stays. `chrono 0.4.45` is a direct dependency of about 30 workspace crates and also comes from rmcp, mxc-sdk, oauth2, schemars, sqlx-core and sqlx-sqlite; moving off it means replacing it with `time` or `jiff` throughout.
+
+### etherparse-advisory.patch
+
+Moves `etherparse` from 0.21.1 to 0.21.2 in the `codex-linux-sandbox` manifest, `Cargo.lock` and `MODULE.bazel.lock`. RUSTSEC-2026-0720 and RUSTSEC-2026-0721 cover 0.21.1 and are patched from 0.21.2, which crates.io published on 2026-12-23. Upstream `rust-v0.174.0` locks 0.21.1. The test is the `cargo-deny` job of `baseline-repo-checks.yml`: without the patch it fails on both advisories (job `159140906247` of run `51494917073`).
+
+The patch changes only the `etherparse` lock entries. It was written by hand from the crates.io index entry, because `cargo update` also rewrites the version of every workspace crate in upstream's lockfile.
 
 ## Held back
 
