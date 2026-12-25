@@ -24,6 +24,7 @@ existing ones.
 
 ### Patches removed by owner decision
 
+- `release-test-fixtures/windows-stdio-exit-event.patch`: dropped. The test it changed passed without it in all 40 repetitions on Windows, so no test showed that the patch changes anything.
 - `flaky-tests/loaded-runner-event-waits.patch`: dropped. The test `code_mode_excludes_mcp_servers_using_their_configured_identity` keeps nextest's default limit; if it times out, fix the cause instead of raising the timeout.
 
 ### Patches removed because upstream provides them
