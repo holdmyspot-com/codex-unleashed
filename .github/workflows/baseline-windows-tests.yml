@@ -40,6 +40,10 @@ on:
         description: Number of trailing patches under test; the red phase restores red_restore paths to their state before them
         type: string
         default: "1"
+      red_diff:
+        description: Base64 git diff against the patched upstream tree that removes the change under test for the red phase, for a test that shares a file with its fix; use it instead of red_restore, with package
+        type: string
+        default: ""
       stress_count:
         description: Optional repeat count; requires a package other than --workspace and runs each selected test this many times under CPU load, with no retries
         type: string
@@ -114,6 +118,7 @@ jobs:
           TEST_SCRIPT: ${{ inputs.script }}
           RED_RESTORE: ${{ inputs.red_restore }}
           RED_PATCH_COUNT: ${{ inputs.red_patch_count }}
+          RED_DIFF: ${{ inputs.red_diff }}
           STRESS_COUNT: ${{ inputs.stress_count }}
         run: |
           set -euo pipefail
@@ -133,6 +138,10 @@ jobs:
           # Only a red phase uses the count, and the workflow_call inputs, which never run one, leave it empty.
           if [[ -n "$RED_RESTORE" ]] && ! [[ "$RED_PATCH_COUNT" =~ ^[1-9][0-9]*$ ]]; then
             printf 'red_patch_count must be a positive integer, not %s.\n' "$RED_PATCH_COUNT" >&2
+            exit 1
+          fi
+          if [[ -n "$RED_DIFF" ]] && [[ -n "$RED_RESTORE" || -z "$TEST_PACKAGE" ]]; then
+            printf 'red_diff requires package and excludes red_restore.\n' >&2
             exit 1
           fi
           if [[ -n "$STRESS_COUNT" ]] && { ! [[ "$STRESS_COUNT" =~ ^[1-9][0-9]*$ ]] || [[ -z "$TEST_PACKAGE" || "$TEST_PACKAGE" == --workspace ]]; }; then
@@ -169,6 +178,7 @@ jobs:
       TEST_SCRIPT: ${{ inputs.script }}
       RED_RESTORE: ${{ inputs.red_restore }}
       RED_PATCH_COUNT: ${{ inputs.red_patch_count }}
+      RED_DIFF: ${{ inputs.red_diff }}
       STRESS_COUNT: ${{ inputs.stress_count }}
       CARGO_INCREMENTAL: '0'
       RUST_BACKTRACE: '1'
@@ -281,18 +291,18 @@ jobs:
 
       # Only a red phase runs tests here, and its tests spawn DotSlash.
       - name: Configure curl retries for DotSlash
-        if: inputs.red_restore != ''
+        if: inputs.red_restore != '' || inputs.red_diff != ''
         run: mkdir -p "$RUNNER_TEMP/dotslash-curl" && echo retry-all-errors > "$RUNNER_TEMP/dotslash-curl/.curlrc"
 
       - name: Install DotSlash
-        if: inputs.red_restore != ''
+        if: inputs.red_restore != '' || inputs.red_diff != ''
         uses: facebook/install-dotslash@1e4e7b3e07eaca387acb98f1d4720e0bee8dbb6a # v2
         env:
           CURL_HOME: ${{ runner.temp }}/dotslash-curl
 
       # Some integration tests spawn DotSlash from a stable system path rather than the action-local PATH entry.
       - name: Make DotSlash available at a stable system path
-        if: inputs.red_restore != ''
+        if: inputs.red_restore != '' || inputs.red_diff != ''
         shell: pwsh
         run: Copy-Item (Get-Command dotslash).Source -Destination "$env:LOCALAPPDATA\Microsoft\WindowsApps\dotslash.exe"
 
@@ -355,11 +365,17 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Require the selection to fail without the production changes
-        if: inputs.red_restore != ''
+        if: inputs.red_restore != '' || inputs.red_diff != ''
         run: |
           set -euo pipefail
-          read -r -a red_paths <<< "$RED_RESTORE"
-          git -C upstream checkout "HEAD~$RED_PATCH_COUNT" -- "${red_paths[@]}"
+          if [[ -n "$RED_DIFF" ]]; then
+            base64 --decode <<< "$RED_DIFF" > "$RUNNER_TEMP/red.diff"
+            git -C upstream apply --verbose "$RUNNER_TEMP/red.diff"
+            mapfile -t red_paths < <(git -C upstream apply --numstat "$RUNNER_TEMP/red.diff" | cut -f3)
+          else
+            read -r -a red_paths <<< "$RED_RESTORE"
+            git -C upstream checkout "HEAD~$RED_PATCH_COUNT" -- "${red_paths[@]}"
+          fi
           set +e
           # The red phase compiles different sources, so it builds its own archive, and runs its selection as one shard.
           bash .github/scripts/run-windows-selected-test.sh archive "$RUNNER_TEMP/red-archive/tests.tar.zst" &&
