@@ -201,10 +201,10 @@ jobs:
           printf 'REPRODUCTION_FORK=%s/%s/fork_checkout\n' "$REPRODUCTION_ROOT" "${state%/state.json}" >> "$GITHUB_ENV"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.15'
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.13.5'
+          version: '0.14.0'
       - name: Read recorded source Rust toolchain
         id: rust
         run: printf 'channel=%s\n' "$(sed -n 's/^channel = "\([^" ]*\)".*/\1/p' codex-rs/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
@@ -215,7 +215,7 @@ jobs:
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
         if: runner.os == 'Linux'
         with:
-          version: 0.14.0
+          version: 0.17.1
       - name: Install recorded Linux prerequisites
         if: runner.os == 'Linux'
         run: |

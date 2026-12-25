@@ -13,7 +13,7 @@ if [[ "$operation" == stage-zig ]]; then
   # setup-zig extracts to a fresh UUID directory. Keep its install intact for
   # action cleanup and give the keyed musl wrappers a stable toolchain path.
   cp -a -- "$(dirname -- "$zig")" "$stable_zig"
-  test "$("$stable_zig/zig" version)" = 0.14.0
+  test "$("$stable_zig/zig" version)" = 0.17.1
   test -f "$stable_zig/lib/std/std.zig"
   printf 'CODEX_PACKAGE_CACHE_ZIG=%s\n' "$stable_zig/zig" >> "$GITHUB_ENV"
   printf '%s\n' "$stable_zig" >> "$GITHUB_PATH"

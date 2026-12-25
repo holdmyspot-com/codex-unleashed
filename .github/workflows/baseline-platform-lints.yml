@@ -173,7 +173,7 @@ jobs:
       - name: Install upstream's Zig prerequisite
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
         with:
-          version: 0.14.0
+          version: 0.17.1
           use-cache: true
           # setup-zig saves under its job id, the Zig version and this key, so the jobs of one run that share an
           # architecture (clippy, rustdoc and dependency-lints on x86_64) must differ here to each keep their own cache.

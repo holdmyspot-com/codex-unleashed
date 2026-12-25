@@ -110,7 +110,7 @@ jobs:
         if: runner.os == 'Linux'
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
         with:
-          version: 0.14.0
+          version: 0.17.1
 
       - name: Install upstream's musl build inputs
         if: runner.os == 'Linux'

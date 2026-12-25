@@ -77,7 +77,7 @@ printf 'seed_tag=ignored\\n'
         self.source = source
         self.original_zig = self.root / "temporary-extraction-id-1"
         self.stable_zig = runner / "package-cache-zig"
-        write(self.original_zig / "zig", "#!/bin/bash\nprintf '0.14.0\n'\n").chmod(0o755)
+        write(self.original_zig / "zig", "#!/bin/bash\nprintf '0.17.1\n'\n").chmod(0o755)
         write(self.original_zig / "lib/std/std.zig", "Zig standard library fixture\n")
         self.environment = {
             **os.environ, "PATH": f"{tools}:{os.environ['PATH']}",
