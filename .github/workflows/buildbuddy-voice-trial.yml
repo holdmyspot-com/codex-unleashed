@@ -20,8 +20,16 @@ name: buildbuddy-voice-trial
 # No job saves or deletes a GitHub Actions cache, restores the release's sealed voice runtime, uploads an artifact or
 # sends build events to BuildBuddy.
 
+# To show that the voice build's second source for an archive works, pass the first source's host as unreachable_host:
+# each Linux job then resolves it to its own loopback address, and its summary shows the failed download.
+
 on:
   workflow_dispatch:
+    inputs:
+      unreachable_host:
+        description: Host name that the Linux jobs make unreachable before the voice build
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -207,6 +215,15 @@ jobs:
         if: runner.os == 'Windows'
         run: echo 'GIT_REDIRECT_STDIN=NUL' >> "$GITHUB_ENV"
 
+      - name: Make the selected host unreachable
+        if: runner.os == 'Linux' && inputs.unreachable_host != ''
+        env:
+          UNREACHABLE_HOST: ${{ inputs.unreachable_host }}
+        run: |
+          set -euo pipefail
+          [[ "$UNREACHABLE_HOST" =~ ^[A-Za-z0-9.-]+$ ]]
+          echo "127.0.0.1 $UNREACHABLE_HOST" | sudo tee -a /etc/hosts
+
       - name: Build the voice runtime and time it
         env:
           CACHE_MODE: ${{ matrix.cache }}
@@ -262,6 +279,7 @@ jobs:
             bazel_lines='No elapsed time or process line found in the build logs'
           # A cache that Bazel cannot reach or read only slows the build, so its warnings are reported beside the time.
           cache_warnings="$(grep -ihE 'WARNING:.*remote cache' "${logs[@]}")" || cache_warnings=''
+          download_warnings="$(grep -hE 'WARNING: Download from' "${logs[@]}")" || download_warnings=''
           {
             printf '### %s, cache mode %s\n\n' "$TARGET" "$CACHE_MODE"
             printf -- '- codex-voice-runtime.sh build: %s seconds wall-clock, exit status %s\n' "$seconds" "$status"
@@ -270,6 +288,9 @@ jobs:
               printf -- '- The seconds include a first attempt that failed to download an external archive\n'
             fi
             printf '\n~~~\n%s\n~~~\n' "$bazel_lines"
+            if [[ -n "$download_warnings" ]]; then
+              printf '\nFailed downloads:\n\n~~~\n%s\n~~~\n' "$(head -n 5 <<< "$download_warnings")"
+            fi
             if [[ -n "$cache_warnings" ]]; then
               printf '\nFirst remote cache warnings:\n\n~~~\n%s\n~~~\n' "$(head -n 5 <<< "$cache_warnings")"
             fi
@@ -456,6 +477,15 @@ jobs:
         if: runner.os == 'Windows'
         run: echo 'GIT_REDIRECT_STDIN=NUL' >> "$GITHUB_ENV"
 
+      - name: Make the selected host unreachable
+        if: runner.os == 'Linux' && inputs.unreachable_host != ''
+        env:
+          UNREACHABLE_HOST: ${{ inputs.unreachable_host }}
+        run: |
+          set -euo pipefail
+          [[ "$UNREACHABLE_HOST" =~ ^[A-Za-z0-9.-]+$ ]]
+          echo "127.0.0.1 $UNREACHABLE_HOST" | sudo tee -a /etc/hosts
+
       - name: Build the voice runtime and time it
         env:
           CACHE_MODE: read
@@ -511,6 +541,7 @@ jobs:
             bazel_lines='No elapsed time or process line found in the build logs'
           # A cache that Bazel cannot reach or read only slows the build, so its warnings are reported beside the time.
           cache_warnings="$(grep -ihE 'WARNING:.*remote cache' "${logs[@]}")" || cache_warnings=''
+          download_warnings="$(grep -hE 'WARNING: Download from' "${logs[@]}")" || download_warnings=''
           {
             printf '### %s, cache mode %s\n\n' "$TARGET" "$CACHE_MODE"
             printf -- '- codex-voice-runtime.sh build: %s seconds wall-clock, exit status %s\n' "$seconds" "$status"
@@ -519,6 +550,9 @@ jobs:
               printf -- '- The seconds include a first attempt that failed to download an external archive\n'
             fi
             printf '\n~~~\n%s\n~~~\n' "$bazel_lines"
+            if [[ -n "$download_warnings" ]]; then
+              printf '\nFailed downloads:\n\n~~~\n%s\n~~~\n' "$(head -n 5 <<< "$download_warnings")"
+            fi
             if [[ -n "$cache_warnings" ]]; then
               printf '\nFirst remote cache warnings:\n\n~~~\n%s\n~~~\n' "$(head -n 5 <<< "$cache_warnings")"
             fi
