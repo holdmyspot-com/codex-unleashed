@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Fri, 25 Dec 2026 10:22:54 -0500
+Subject: [PATCH] Fall back to a mirror for the musl source archive
+
+The Linux voice build downloads musl's source archive from musl.libc.org, the only URL that the llvm module names.
+The second voice cache trial, run 51803251402, lost a Linux build because connections to that server timed out on
+both attempts of the download retry.
+
+The producer now passes Bazel a downloader configuration that tries musl.libc.org first and MacPorts' copy of the
+same release after it. Bazel checks either download against the module's pinned checksum.
+---
+ .github/scripts/codex-voice-runtime.sh      | 2 ++
+ .github/scripts/test-codex-voice-runtime.sh | 6 ++++++
+ .github/voice-downloader.cfg                | 5 +++++
+ 3 files changed, 13 insertions(+)
+ create mode 100644 .github/voice-downloader.cfg
+
+diff --git a/.github/scripts/codex-voice-runtime.sh b/.github/scripts/codex-voice-runtime.sh
+index 0dfc467065..4b64d46c04 100755
+--- a/.github/scripts/codex-voice-runtime.sh
++++ b/.github/scripts/codex-voice-runtime.sh
+@@ -235,6 +235,8 @@ configure_bazel_arguments() {
+     )
+   fi
+   bazel_args+=("--workspace_status_command=$status_command")
++  # Names a second source for archives whose only upstream server has been unreachable.
++  bazel_args+=(--downloader_config=.github/voice-downloader.cfg)
+ }
+ 
+ # Builds the four same-commit native voice outputs with the selected upstream Bazel wrapper.
+diff --git a/.github/scripts/test-codex-voice-runtime.sh b/.github/scripts/test-codex-voice-runtime.sh
+index 763f2e26f6..7d728e4d5a 100755
+--- a/.github/scripts/test-codex-voice-runtime.sh
++++ b/.github/scripts/test-codex-voice-runtime.sh
+@@ -554,6 +554,8 @@ check_target_mapping() {
+   fi
+   assert_build_argument --config=release
+   assert_query_argument --config=release
++  assert_build_argument --downloader_config=.github/voice-downloader.cfg
++  assert_query_argument --downloader_config=.github/voice-downloader.cfg
+   assert_query_argument --noshow_progress
+   assert_query_argument --ui_event_filters=-info
+   assert_query_argument --output=starlark
+@@ -688,6 +690,10 @@ check_query_failure_case non-executable-provider-output non-executable
+ # The producer removes partial build, stage, seal, and post-build identity results while keeping logs.
+ check_failed_case changed-source-after x86_64-unknown-linux-musl Linux x86_64 FAKE_CHANGE_COMMIT_AFTER_BUILD=1
+ check_failed_case failed-build x86_64-unknown-linux-musl Linux x86_64 FAKE_BUILD_STATUS=31
++# The downloader configuration that those arguments name keeps the musl server first and adds the mirror after it.
++downloader_config="$(dirname "${BASH_SOURCE[0]}")/../voice-downloader.cfg"
++assert_equal 'rewrite musl.libc.org/releases/(.*) musl.libc.org/releases/$1
++rewrite musl.libc.org/releases/(.*) distfiles.macports.org/musl/$1' "$(grep '^rewrite ' "$downloader_config")" 'musl download sources'
+ # A build that failed only on an archive download is retried once; two download failures, or any other failure, still stop it.
+ check_failed_case failed-build-download-twice x86_64-unknown-linux-musl Linux x86_64 FAKE_DOWNLOAD_FAILURES=2
+ assert_equal 2 "$(cat "$TEST_ROOT/build-arguments.txt.attempts")" 'attempts when the download failed twice'
+diff --git a/.github/voice-downloader.cfg b/.github/voice-downloader.cfg
+new file mode 100644
+index 0000000000..01956ff44e
+--- /dev/null
++++ b/.github/voice-downloader.cfg
+@@ -0,0 +1,5 @@
++# Bazel tries the URLs of the rewrite lines that share a pattern in the order written, and checks each download against the
++# checksum of the repository rule that asked for it, so a second source cannot change what is built.
++# musl.libc.org serves the musl source archive that the Linux voice build needs, and connections to it have timed out.
++rewrite musl.libc.org/releases/(.*) musl.libc.org/releases/$1
++rewrite musl.libc.org/releases/(.*) distfiles.macports.org/musl/$1
+-- 
+2.43.0
+
