@@ -7,7 +7,8 @@ name: buildbuddy-voice-trial
 # that upstream-auto-release.yml's package job runs before its voice build:
 #   none      without BuildBuddy
 #   populate  with the remote cache, which holds no results for this run yet, so the build fills it
-#   read      with the remote cache again, after populate, reading what populate stored and uploading nothing
+#   read      with the remote cache again, after populate, reading what populate stored and uploading nothing, from a
+#             source commit that differs from populate's by an empty commit
 # Each job's summary and log show the voice build's wall-clock seconds and Bazel's elapsed time and process lines; the
 # process line counts the remote cache hits. Compare read with none for the time the cache saves, and populate with none
 # for what filling it costs. A platform's read result answers that only when its populate job passed.
@@ -368,6 +369,12 @@ jobs:
 
       - name: Commit the lockfile's workspace package versions aligned with the release version
         run: bash "$CODEX_TOOLING" align-workspace-lock --source-root "$GITHUB_WORKSPACE"
+
+      # A release builds a source commit that no earlier build had, so read the cache from a commit that populate did not.
+      - name: Give the build a source commit that did not fill the cache
+        run: |
+          git -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
+            commit -q --allow-empty -m "cache trial read of run $GITHUB_RUN_ID"
 
       - name: Read upstream's pinned Rust toolchain
         id: upstream-rust
