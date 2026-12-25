@@ -264,7 +264,8 @@ jobs:
             profile="$(cygpath -m "$profile")"
           fi
           trap 'rm -f -- "$physical_source/user.bazelrc"' EXIT
-          printf 'build --profile=%s\n' "$profile" > "$physical_source/user.bazelrc"
+          # The cquery that follows the build inherits build options and would overwrite the profile, so it gets its own.
+          printf 'build --profile=%s\ncquery --profile=%s.cquery.gz\n' "$profile" "$profile" > "$physical_source/user.bazelrc"
           if [[ "$CACHE_MODE" == populate || "$CACHE_MODE" == read ]]; then
             uploads_results=false
             if [[ "$CACHE_MODE" == populate ]]; then
@@ -548,7 +549,8 @@ jobs:
             profile="$(cygpath -m "$profile")"
           fi
           trap 'rm -f -- "$physical_source/user.bazelrc"' EXIT
-          printf 'build --profile=%s\n' "$profile" > "$physical_source/user.bazelrc"
+          # The cquery that follows the build inherits build options and would overwrite the profile, so it gets its own.
+          printf 'build --profile=%s\ncquery --profile=%s.cquery.gz\n' "$profile" "$profile" > "$physical_source/user.bazelrc"
           if [[ "$CACHE_MODE" == populate || "$CACHE_MODE" == read ]]; then
             uploads_results=false
             if [[ "$CACHE_MODE" == populate ]]; then
