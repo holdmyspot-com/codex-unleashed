@@ -18,3 +18,6 @@ covered. A launcher that cannot watch its parent fails, which also ends the comm
 standard input, terminates `codex.exe` alone, and requires the command's output pipe to close within
 10 seconds. It skips where native MXC is unavailable, which includes the Windows x64 runners, so it
 runs on Windows arm64.
+
+RED PROVEN on Windows arm64 (run 51805853821): with `mxc-sandbox/src/native.rs`, `src/lib.rs` and `Cargo.toml`
+restored to their state without this patch, the test fails on both tries; with the patch it passes.
