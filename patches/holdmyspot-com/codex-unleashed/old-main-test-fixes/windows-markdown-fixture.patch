@@ -10,7 +10,7 @@ slashes for the link destination and keep the rendering assertion.
 
 Red: upstream's version on our build server (this queue without the patch)
 fails file_citation_after_local_link_soft_break_starts_a_new_line_snapshot on
-Windows x64 (https://github.com/holdmyspot-com/codex-unleashed/actions/runs/48585131153) and arm64 (https://github.com/holdmyspot-com/codex-unleashed/actions/runs/48585154481).
+Windows x64 (https://github.com/holdmyspot-com/codex-unleashed/actions/runs/48585131153) and arm64 (https://github.com/holdmyspot-com/codex-unleashed/actions/runs/51806868210).
 Green: the same selection passes with the patch on both targets.
 ---
  codex-rs/tui/src/markdown_render/file_citations_tests.rs | 2 +-
