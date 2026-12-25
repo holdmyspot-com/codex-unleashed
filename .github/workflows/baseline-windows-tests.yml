@@ -289,23 +289,6 @@ jobs:
         if: steps.dev-drive.outcome != 'success'
         run: printf '::warning::Dev Drive setup failed on this runner; building and testing on the default volume.\n'
 
-      # Only a red phase runs tests here, and its tests spawn DotSlash.
-      - name: Configure curl retries for DotSlash
-        if: inputs.red_restore != '' || inputs.red_diff != ''
-        run: mkdir -p "$RUNNER_TEMP/dotslash-curl" && echo retry-all-errors > "$RUNNER_TEMP/dotslash-curl/.curlrc"
-
-      - name: Install DotSlash
-        if: inputs.red_restore != '' || inputs.red_diff != ''
-        uses: facebook/install-dotslash@1e4e7b3e07eaca387acb98f1d4720e0bee8dbb6a # v2
-        env:
-          CURL_HOME: ${{ runner.temp }}/dotslash-curl
-
-      # Some integration tests spawn DotSlash from a stable system path rather than the action-local PATH entry.
-      - name: Make DotSlash available at a stable system path
-        if: inputs.red_restore != '' || inputs.red_diff != ''
-        shell: pwsh
-        run: Copy-Item (Get-Command dotslash).Source -Destination "$env:LOCALAPPDATA\Microsoft\WindowsApps\dotslash.exe"
-
       - name: Preserve the accepted x86-64 SQLite build configuration
         if: inputs.target == 'x86_64-pc-windows-msvc'
         run: echo 'LIBSQLITE3_FLAGS=SQLITE_DISABLE_INTRINSIC' >> "$GITHUB_ENV"
@@ -364,7 +347,7 @@ jobs:
             printf 'CARGO_BIN_EXE_codex_command_runner=%s\n' "$(cygpath -w "$target_dir/codex-command-runner.exe")"
           } >> "$GITHUB_ENV"
 
-      - name: Require the selection to fail without the production changes
+      - name: Build the test archive without the production changes
         if: inputs.red_restore != '' || inputs.red_diff != ''
         run: |
           set -euo pipefail
@@ -376,19 +359,10 @@ jobs:
             read -r -a red_paths <<< "$RED_RESTORE"
             git -C upstream checkout "HEAD~$RED_PATCH_COUNT" -- "${red_paths[@]}"
           fi
-          set +e
-          # The red phase compiles different sources, so it builds its own archive, and runs its selection as one shard.
-          bash .github/scripts/run-windows-selected-test.sh archive "$RUNNER_TEMP/red-archive/tests.tar.zst" &&
-            bash .github/scripts/run-windows-selected-test.sh run "$RUNNER_TEMP/red-archive/tests.tar.zst"
-          result=$?
-          set -e
+          # A withheld change that does not compile shows nothing about what the test detects, so this build must succeed.
+          # The shard runs the archive, because only its runner can execute the target's binaries.
+          bash .github/scripts/run-windows-selected-test.sh archive "$RUNNER_TEMP/nextest-archive/red/tests.tar.zst"
           git -C upstream checkout HEAD -- "${red_paths[@]}"
-          rm -rf "$RUNNER_TEMP/red-archive"
-          if (( result == 0 )); then
-            printf 'The selection passed with the production changes withheld, so it does not prove the patches.\n' >&2
-            exit 1
-          fi
-          printf 'The selection failed with exit %s without the production changes.\n' "$result"
 
       - name: Build the test archive with the patches applied
         run: |
@@ -608,7 +582,7 @@ jobs:
       - name: Size the test run to this runner's memory and disk
         run: bash .github/scripts/fit-build-resources.sh apply check "${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE}"
 
-      # A Cargo selection's red phase runs in the archive job, which builds; a script selection needs no build.
+      # A script selection needs no build, so both of its phases run here.
       - name: Connect before the tests run
         id: debug
         if: always() && inputs.public_key != '' && format('{0}', matrix.shard) == '1'
@@ -644,6 +618,29 @@ jobs:
             exit 1
           fi
           printf 'The selection failed with exit %s without the production changes.\n' "$result"
+
+      # nextest exits with 100 only when a test ran and failed. Any other status, such as for a test list that could
+      # not be created, does not show that the selection detects the missing change.
+      - name: Require the selection to fail without the production changes
+        if: (inputs.red_restore != '' || inputs.red_diff != '') && inputs.script == '' && format('{0}', matrix.shard) == '1'
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/nextest-archive/red/tests.tar.zst"
+          if [[ ! -f "$archive" ]]; then
+            printf 'There is no test archive without the production changes; an archive_run_id run must have built one.\n' >&2
+            exit 1
+          fi
+          set +e
+          SHARD_COUNT=1 bash .github/scripts/run-windows-selected-test.sh run "$archive"
+          result=$?
+          set -e
+          if (( result != 100 )); then
+            printf 'Without the production changes the selection exited with %s, not 100, so it does not prove the patches.\n' "$result" >&2
+            exit 1
+          fi
+          # The report job must not read this run's expected failures as results of the patched tree.
+          find "$GITHUB_WORKSPACE/upstream/codex-rs" "$(cygpath -u "$RUNNER_TEMP")" -path '*/nextest/*' -name junit.xml -delete
+          printf 'The selection failed without the production changes.\n'
 
       - name: Run the shard with the patches applied
         id: tests
