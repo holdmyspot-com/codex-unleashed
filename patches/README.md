@@ -198,3 +198,4 @@ These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`,
 - `flaky-tests/windows-prompt-prefix-home-normalization.patch` is dropped: the test passes on Windows x64 (`48390325663`) and ARM64 (`48399599672`) without it, 3 of 3 each, and the short-name temp path condition it targeted was never reproduced.
 - `flaky-tests/otel-policy-export.patch` is dropped: upstream changed the test to log in with an API key before starting the server, and 1000 of 1000 loaded iterations pass on plain `rust-v0.174.0` (`48398907884`).
 - `flaky-tests/focus-palette.patch` is dropped: with `mcp-startup-ctrl-c.patch` and `startup-probe-da1-last.patch` the focus palette exit test passes 1000 of 1000 with and without it (`48391112933`, `48391097061`).
+168. [mxc-kill-with-codex/kill-launcher-with-codex.patch](holdmyspot-com/codex-unleashed/mxc-kill-with-codex/kill-launcher-with-codex.patch)

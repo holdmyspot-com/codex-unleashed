@@ -1,0 +1,277 @@
+From 1fe0ed90e52a1a32ab7529cf7617b6357dc283a3 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Fri, 25 Dec 2026 09:12:50 -0500
+Subject: [PATCH] bugfix: end MXC commands when the Codex process that launched
+ them dies
+
+Killing codex.exe alone left the MXC launcher and its sandboxed command
+running until the command ended by itself. Nothing tied the launcher's
+lifetime to the process that started it: kill_on_drop acts only while that
+process is alive, and the kill-on-close job that holds the command belongs
+to the launcher.
+
+The launcher watches its parent process and exits when the parent ends,
+which closes that job and ends every process of the command. Doing this in
+the launcher covers every path that starts it. If the launcher cannot watch
+its parent, it exits with an error and ends the command.
+---
+ codex-rs/cli/tests/sandbox_mxc.rs  |  64 +++++++++++++++++
+ codex-rs/mxc-sandbox/Cargo.toml    |   2 +
+ codex-rs/mxc-sandbox/README.md     |   4 +-
+ codex-rs/mxc-sandbox/src/lib.rs    |   2 +
+ codex-rs/mxc-sandbox/src/native.rs |   4 ++
+ codex-rs/mxc-sandbox/src/parent.rs | 107 +++++++++++++++++++++++++++++
+ 6 files changed, 182 insertions(+), 1 deletion(-)
+ create mode 100644 codex-rs/cli/tests/sandbox_mxc.rs
+ create mode 100644 codex-rs/mxc-sandbox/src/parent.rs
+
+diff --git a/codex-rs/cli/tests/sandbox_mxc.rs b/codex-rs/cli/tests/sandbox_mxc.rs
+new file mode 100644
+index 0000000..0a5202d
+--- /dev/null
++++ b/codex-rs/cli/tests/sandbox_mxc.rs
+@@ -0,0 +1,64 @@
++//! Killing `codex sandbox` must end the MXC launcher and the command that it runs.
++#![cfg(windows)]
++
++use std::process::Stdio;
++use std::time::Duration;
++
++use anyhow::Context;
++use anyhow::Result;
++use pretty_assertions::assert_eq;
++use tempfile::TempDir;
++use tokio::io::AsyncBufReadExt;
++use tokio::io::AsyncReadExt;
++use tokio::io::AsyncWriteExt;
++use tokio::io::BufReader;
++use tokio::process::Command;
++use tokio::time::timeout;
++
++#[tokio::test]
++async fn killing_codex_sandbox_ends_the_mxc_command() -> Result<()> {
++    if !codex_sandboxing::windows_mxc_available() {
++        eprintln!("skipping test: native MXC is unavailable on this host");
++        return Ok(());
++    }
++
++    let codex_home = TempDir::new()?;
++    std::fs::write(
++        codex_home.path().join("config.toml"),
++        "[windows]\nsandbox = \"mxc\"\n",
++    )?;
++    let workspace = TempDir::new()?;
++
++    // The command echoes one line back and then reads a second line that never comes, so it
++    // cannot end by itself while this test holds its standard input open.
++    let mut codex = Command::new(codex_utils_cargo_bin::cargo_bin("codex")?)
++        .args(["sandbox", "--", "cmd.exe", "/d", "/v:on", "/c"])
++        .arg("set /p line=& echo got !line!& set /p _=")
++        .env("CODEX_HOME", codex_home.path())
++        .current_dir(workspace.path())
++        .stdin(Stdio::piped())
++        .stdout(Stdio::piped())
++        .kill_on_drop(true)
++        .spawn()?;
++    let mut stdin = codex.stdin.take().context("codex has no stdin pipe")?;
++    let mut stdout = BufReader::new(codex.stdout.take().context("codex has no stdout pipe")?);
++
++    stdin.write_all(b"ping\r\n").await?;
++    let mut reply = String::new();
++    timeout(Duration::from_secs(45), stdout.read_line(&mut reply))
++        .await
++        .context("the MXC command did not reply")??;
++    assert_eq!(reply.trim(), "got ping");
++
++    // Only `codex.exe` is terminated, so none of its cleanup code runs.
++    codex.kill().await?;
++
++    // The launcher and the command hold the write end of this pipe until they end.
++    let mut rest = Vec::new();
++    timeout(Duration::from_secs(10), stdout.read_to_end(&mut rest))
++        .await
++        .context("the MXC launcher or its command still ran 10s after `codex sandbox` died")??;
++
++    drop(stdin);
++    Ok(())
++}
+diff --git a/codex-rs/mxc-sandbox/Cargo.toml b/codex-rs/mxc-sandbox/Cargo.toml
+index 40515af..63de6d3 100644
+--- a/codex-rs/mxc-sandbox/Cargo.toml
++++ b/codex-rs/mxc-sandbox/Cargo.toml
+@@ -34,7 +34,9 @@ windows-sys = { workspace = true, features = [
+     "Win32_Globalization",
+     "Win32_Storage_FileSystem",
+     "Win32_System_Com",
++    "Win32_System_Diagnostics_ToolHelp",
+     "Win32_System_SystemInformation",
++    "Win32_System_Threading",
+     "Win32_System_WindowsProgramming",
+     "Win32_UI_Shell",
+ ] }
+diff --git a/codex-rs/mxc-sandbox/README.md b/codex-rs/mxc-sandbox/README.md
+index b376dc0..0bdd11f 100644
+--- a/codex-rs/mxc-sandbox/README.md
++++ b/codex-rs/mxc-sandbox/README.md
+@@ -17,7 +17,9 @@ deny paths when the host cannot enforce them.
+ 
+ The wrapper inherits the command's pipes or ConPTY console. MXC creates its
+ child suspended, assigns a kill-on-close job before resuming it, and retains
+-the native policy through workload completion. Filesystem permissions come
++the native policy through workload completion. The wrapper exits when the process
++that started it ends, however that process ends; the exit closes the job, so the
++command does not outlive a killed Codex process. Filesystem permissions come
+ from the canonical Codex permission profile, including protected metadata
+ carveouts. Supported managed network access allows IPv4 and IPv6 loopback
+ clients and servers, including the dedicated proxy listeners, while denying
+diff --git a/codex-rs/mxc-sandbox/src/lib.rs b/codex-rs/mxc-sandbox/src/lib.rs
+index 4e03ce9..9913f2e 100644
+--- a/codex-rs/mxc-sandbox/src/lib.rs
++++ b/codex-rs/mxc-sandbox/src/lib.rs
+@@ -5,6 +5,8 @@
+ mod availability;
+ #[cfg(windows)]
+ mod native;
++#[cfg(windows)]
++mod parent;
+ #[cfg(any(windows, test))]
+ mod policy;
+ mod transport;
+diff --git a/codex-rs/mxc-sandbox/src/native.rs b/codex-rs/mxc-sandbox/src/native.rs
+index ed682bb..ab81ee7 100644
+--- a/codex-rs/mxc-sandbox/src/native.rs
++++ b/codex-rs/mxc-sandbox/src/native.rs
+@@ -2,6 +2,7 @@
+ 
+ use std::time::Instant;
+ 
++use crate::parent::exit_on_parent_death;
+ use crate::windows::log_launch;
+ use anyhow::Context;
+ use anyhow::Result;
+@@ -17,6 +18,9 @@ pub(super) fn launch(request: v1::ContainerRequest) -> Result<i32> {
+     options.stdio = v1::SpawnStdio::Inherit;
+     let spawning = Instant::now();
+     let mut child = v1::spawn_with_extended_options(request, options)?;
++    // Exiting closes the job that holds the command, which ends all of its processes. Watch only
++    // once the command is in that job: an earlier exit could strand it suspended.
++    exit_on_parent_death().context("watching the process that started MXC")?;
+     let spawn_ms = spawning.elapsed().as_millis();
+     log_launch(format_args!("phase=wait spawn_ms={spawn_ms}"));
+     let waiting = Instant::now();
+diff --git a/codex-rs/mxc-sandbox/src/parent.rs b/codex-rs/mxc-sandbox/src/parent.rs
+new file mode 100644
+index 0000000..e51bb42
+--- /dev/null
++++ b/codex-rs/mxc-sandbox/src/parent.rs
+@@ -0,0 +1,107 @@
++//! Tie the MXC launcher's lifetime to the process that started it.
++
++use std::io;
++use std::os::windows::io::AsRawHandle;
++use std::os::windows::io::FromRawHandle;
++use std::os::windows::io::OwnedHandle;
++
++use anyhow::Context;
++use anyhow::Result;
++use anyhow::ensure;
++use windows_sys::Win32::Foundation::FILETIME;
++use windows_sys::Win32::Foundation::HANDLE;
++use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
++use windows_sys::Win32::System::Diagnostics::ToolHelp::CreateToolhelp32Snapshot;
++use windows_sys::Win32::System::Diagnostics::ToolHelp::PROCESSENTRY32W;
++use windows_sys::Win32::System::Diagnostics::ToolHelp::Process32FirstW;
++use windows_sys::Win32::System::Diagnostics::ToolHelp::Process32NextW;
++use windows_sys::Win32::System::Diagnostics::ToolHelp::TH32CS_SNAPPROCESS;
++use windows_sys::Win32::System::Threading::GetCurrentProcess;
++use windows_sys::Win32::System::Threading::GetProcessTimes;
++use windows_sys::Win32::System::Threading::INFINITE;
++use windows_sys::Win32::System::Threading::OpenProcess;
++use windows_sys::Win32::System::Threading::PROCESS_QUERY_LIMITED_INFORMATION;
++use windows_sys::Win32::System::Threading::PROCESS_SYNCHRONIZE;
++use windows_sys::Win32::System::Threading::WaitForSingleObject;
++
++use crate::windows::log_launch;
++
++/// Exit this process with status 1 as soon as the process that started it ends, however it ends.
++///
++/// Returns once the parent is being watched, or fails when it cannot be watched. A parent that has
++/// already ended causes either that failure or an immediate exit.
++pub(super) fn exit_on_parent_death() -> Result<()> {
++    let parent_id = parent_process_id()?;
++    // SAFETY: the call takes no pointers; the returned handle is checked below.
++    let parent = unsafe {
++        OpenProcess(
++            PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
++            /*binherithandle*/ 0,
++            parent_id,
++        )
++    };
++    if parent.is_null() {
++        return Err(io::Error::last_os_error())
++            .with_context(|| format!("cannot open parent process {parent_id}"));
++    }
++    // SAFETY: `OpenProcess` returned a handle that nothing else owns.
++    let parent = unsafe { OwnedHandle::from_raw_handle(parent) };
++    // Windows reuses process ids, so a process younger than this one is not its parent.
++    // SAFETY: the call takes no arguments and returns a pseudo handle that needs no release.
++    let started = creation_time(unsafe { GetCurrentProcess() })?;
++    ensure!(
++        creation_time(parent.as_raw_handle())? <= started,
++        "parent process {parent_id} has already ended"
++    );
++
++    std::thread::spawn(move || {
++        // SAFETY: this thread owns the handle for as long as it waits on it.
++        let wait = unsafe { WaitForSingleObject(parent.as_raw_handle(), INFINITE) };
++        log_launch(format_args!("phase=parent_exited wait={wait}"));
++        std::process::exit(1);
++    });
++    Ok(())
++}
++
++fn parent_process_id() -> Result<u32> {
++    // SAFETY: a snapshot of all processes takes no pointers and ignores the process id.
++    let snapshot = unsafe {
++        CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, /*th32processid*/ 0)
++    };
++    if snapshot == INVALID_HANDLE_VALUE {
++        return Err(io::Error::last_os_error()).context("cannot list processes");
++    }
++    // SAFETY: the successful snapshot is a handle that nothing else owns.
++    let snapshot = unsafe { OwnedHandle::from_raw_handle(snapshot) };
++
++    let current_id = std::process::id();
++    let mut entry = PROCESSENTRY32W {
++        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
++        ..Default::default()
++    };
++    // SAFETY: the snapshot is open and `entry` is writable with its size set.
++    let mut listed = unsafe { Process32FirstW(snapshot.as_raw_handle(), &mut entry) };
++    while listed != 0 {
++        if entry.th32ProcessID == current_id {
++            return Ok(entry.th32ParentProcessID);
++        }
++        // SAFETY: the snapshot and `entry` are unchanged since the first call.
++        listed = unsafe { Process32NextW(snapshot.as_raw_handle(), &mut entry) };
++    }
++    Err(io::Error::last_os_error())
++        .with_context(|| format!("cannot find process {current_id} in the process list"))
++}
++
++fn creation_time(process: HANDLE) -> Result<u64> {
++    let mut creation = FILETIME::default();
++    let mut exit = FILETIME::default();
++    let mut kernel = FILETIME::default();
++    let mut user = FILETIME::default();
++    // SAFETY: the caller keeps `process` open and all four outputs are writable.
++    let succeeded =
++        unsafe { GetProcessTimes(process, &mut creation, &mut exit, &mut kernel, &mut user) };
++    if succeeded == 0 {
++        return Err(io::Error::last_os_error()).context("cannot read a process's creation time");
++    }
++    Ok((u64::from(creation.dwHighDateTime) << 32) | u64::from(creation.dwLowDateTime))
++}
+-- 
+2.43.0
+
