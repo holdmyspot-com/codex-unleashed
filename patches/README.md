@@ -178,6 +178,7 @@ The release applies these patches in this order:
 164. [dependency-upgrades/etherparse-advisory.patch](holdmyspot-com/codex-unleashed/dependency-upgrades/etherparse-advisory.patch)
 165. [flaky-tests/realtime-recovery-server-close.patch](holdmyspot-com/codex-unleashed/flaky-tests/realtime-recovery-server-close.patch)
 166. [flaky-tests/rollout-budget-child-completion-order.patch](holdmyspot-com/codex-unleashed/flaky-tests/rollout-budget-child-completion-order.patch)
+167. [windows-sandbox-helper-copy/helper-copy-off-runtime.patch](holdmyspot-com/codex-unleashed/windows-sandbox-helper-copy/helper-copy-off-runtime.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 

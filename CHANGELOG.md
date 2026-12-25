@@ -9,6 +9,7 @@ existing ones.
 
 ### Patches changed
 
+- `windows-sandbox-helper-copy/helper-copy-off-runtime.patch` (new): on Windows, copies the Codex executable for the sandbox on a blocking thread, so other work does not stall behind the copy, and lets concurrent first uses share one copy.
 - `dependency-upgrades/etherparse-advisory.patch` (new): moves `etherparse` from 0.21.1 to 0.21.2, which fixes RUSTSEC-2026-0720 and RUSTSEC-2026-0721.
 - `flaky-tests/code-mode-mcp-identity-matrix.patch` (new): runs the 64 combinations of `code_mode_excludes_mcp_servers_using_their_configured_identity` as a `test_matrix`, so each starts its own session under nextest's default limit instead of the whole test being terminated at 60 seconds on Windows. No timeout is raised.
 - `release-voice-runtime/native-voice-cmake-initial-cache.patch` (new, owner decision): `build_native.py` passes the generic native settings to CMake through an initial cache file, which removes the "Manually-specified variables were not used by the project" configure warnings in the ninja, opus, pcre2 and zlib builds.

@@ -1,0 +1,201 @@
+From fa901f6bd1d5b6af69bcbc5b556f28d14ba11f20 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Fri, 25 Dec 2026 09:06:21 -0500
+Subject: [PATCH] bugfix: prepare sandboxed file system requests off the
+ runtime threads
+
+On Windows, preparing a sandboxed file system request copies the Codex
+executable into CODEX_HOME\.sandbox-bin on first use and after updates. The
+copy is synchronous and ran on an async runtime worker thread, so other work
+on that thread stopped until it finished. Preparation now runs on a blocking
+thread.
+
+The requests that one task issues concurrently used to share that task's
+thread, so only the first one copied. Off the runtime each of them would write
+its own full copy, so the copy now takes a process-wide lock and checks the
+destination again before writing.
+---
+ codex-rs/exec-server/src/fs_sandbox.rs        | 87 ++++++++++++++++++-
+ .../src/helper_materialization/copy.rs        |  9 ++
+ .../src/helper_materialization/copy_tests.rs  | 29 +++++++
+ 3 files changed, 124 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/exec-server/src/fs_sandbox.rs b/codex-rs/exec-server/src/fs_sandbox.rs
+index 2e72359..1388c2e 100644
+--- a/codex-rs/exec-server/src/fs_sandbox.rs
++++ b/codex-rs/exec-server/src/fs_sandbox.rs
+@@ -77,7 +77,16 @@ impl FileSystemSandboxRunner {
+         &self,
+         sandbox: &FileSystemSandboxContext,
+     ) -> Result<SandboxExecRequest, JSONRPCErrorError> {
+-        let command = self.sandbox_command(sandbox)?;
++        let runner = self.clone();
++        let sandbox = sandbox.clone();
++        let span = tracing::Span::current();
++        // Preparation does blocking file system work, such as copying the Codex executable.
++        let command =
++            tokio::task::spawn_blocking(move || span.in_scope(|| runner.sandbox_command(&sandbox)))
++                .await
++                .map_err(|err| {
++                    internal_error(format!("fs sandbox preparation task failed: {err}"))
++                })??;
+         crate::run_integrity_checks((&command).into()).await;
+         Ok(command)
+     }
+@@ -558,6 +567,82 @@ mod tests {
+         assert_eq!(request.env.get(&path_key), Some(&path));
+     }
+ 
++    /// Preparation copies the executable on Windows, so it must not hold up the runtime thread.
++    #[test]
++    fn prepare_command_runs_preparation_on_a_blocking_thread() -> anyhow::Result<()> {
++        #[cfg(windows)]
++        {
++            const CHILD: &str = "CODEX_TEST_FS_SANDBOX_PREPARE_CHILD";
++            if std::env::var_os(CHILD).is_none() {
++                // Preparation copies the executable under CODEX_HOME.
++                let home = tempfile::tempdir()?;
++                let output = std::process::Command::new(std::env::current_exe()?)
++                    .args([
++                        "--exact",
++                        "fs_sandbox::tests::prepare_command_runs_preparation_on_a_blocking_thread",
++                    ])
++                    .env(CHILD, "1")
++                    .env("CODEX_HOME", home.path())
++                    .output()?;
++                assert!(
++                    output.status.success()
++                        && String::from_utf8_lossy(&output.stdout).contains("1 passed"),
++                    "isolated preparation test: {output:?}"
++                );
++                return Ok(());
++            }
++        }
++
++        let temp = tempfile::tempdir()?;
++        let executable = temp.path().join("codex.exe");
++        std::fs::write(&executable, "fixture")?;
++        let runner = FileSystemSandboxRunner::new(ExecServerRuntimeOptions::new(
++            executable.clone(),
++            Some(executable),
++        )?);
++        let policy = restricted_policy(vec![special_entry(
++            FileSystemSpecialPath::Root,
++            FileSystemAccessMode::Read,
++        )]);
++        let cwd = PathUri::from_abs_path(&AbsolutePathBuf::from_absolute_path(temp.path())?);
++        let sandbox = sandbox_context_with_cwd(&policy, cwd);
++        #[cfg(windows)]
++        let sandbox = crate::FileSystemSandboxContext {
++            windows_sandbox_selection: codex_file_system::WindowsSandboxSelection::RestrictedToken,
++            ..sandbox
++        };
++        #[cfg(windows)]
++        let copy = std::path::PathBuf::from(std::env::var("CODEX_HOME")?)
++            .join(".sandbox-bin")
++            .join("codex.exe");
++
++        tokio::runtime::Builder::new_current_thread()
++            .max_blocking_threads(/*val*/ 1)
++            .build()?
++            .block_on(async {
++                // Hold the only blocking thread. Dropping release also frees it if an assert fails.
++                let (release, wait) = std::sync::mpsc::channel::<()>();
++                let (started, ready) = tokio::sync::oneshot::channel();
++                let blocker = tokio::task::spawn_blocking(move || {
++                    let _ = started.send(());
++                    let _ = wait.recv();
++                });
++                ready.await?;
++
++                let mut preparation = Box::pin(runner.prepare_command(&sandbox));
++                assert!(futures::poll!(&mut preparation).is_pending());
++                #[cfg(windows)]
++                assert!(!copy.exists());
++
++                drop(release);
++                blocker.await?;
++                preparation.await.expect("sandbox command");
++                #[cfg(windows)]
++                assert_eq!(std::fs::read(&copy)?, b"fixture");
++                Ok(())
++            })
++    }
++
+     #[test]
+     fn sandbox_command_rejects_non_native_policy_cwd() {
+         #[cfg(unix)]
+diff --git a/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs b/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs
+index 2658bd3..7d52ff5 100644
+--- a/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs
++++ b/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs
+@@ -6,6 +6,8 @@ use anyhow::anyhow;
+ use std::fs;
+ use std::io::Write;
+ use std::path::Path;
++use std::sync::Mutex;
++use std::sync::PoisonError;
+ use tempfile::NamedTempFile;
+ 
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+@@ -19,6 +21,13 @@ pub(super) fn copy_from_source_if_needed(source: &Path, destination: &Path) -> R
+         return Ok(CopyOutcome::Reused);
+     }
+ 
++    // Concurrent first uses would otherwise each write a full copy of the executable.
++    static COPY_LOCK: Mutex<()> = Mutex::new(());
++    let _copy_guard = COPY_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
++    if destination_is_fresh(source, destination)? {
++        return Ok(CopyOutcome::Reused);
++    }
++
+     let destination_dir = destination.parent().ok_or_else(|| {
+         anyhow!(
+             "helper destination has no parent: {}",
+diff --git a/codex-rs/windows-sandbox-rs/src/helper_materialization/copy_tests.rs b/codex-rs/windows-sandbox-rs/src/helper_materialization/copy_tests.rs
+index 8a71d39..659db5d 100644
+--- a/codex-rs/windows-sandbox-rs/src/helper_materialization/copy_tests.rs
++++ b/codex-rs/windows-sandbox-rs/src/helper_materialization/copy_tests.rs
+@@ -5,6 +5,7 @@ use super::copy_from_source_if_needed;
+ use super::destination_is_fresh;
+ use pretty_assertions::assert_eq;
+ use std::fs;
++use std::sync::Barrier;
+ use tempfile::TempDir;
+ 
+ #[test]
+@@ -56,3 +57,31 @@ fn copy_from_source_if_needed_reuses_fresh_destination() {
+         fs::read(&destination).expect("read destination")
+     );
+ }
++
++#[test]
++fn concurrent_first_uses_copy_once() {
++    const CALLERS: usize = 8;
++    let tmp = TempDir::new().expect("tempdir");
++    let source = tmp.path().join("source.exe");
++    let destination = tmp.path().join("bin").join("helper.exe");
++    // Large enough that unserialized callers start copying before the first one finishes.
++    fs::write(&source, vec![0_u8; 8 * 1024 * 1024]).expect("write source");
++    let start = Barrier::new(CALLERS);
++
++    let copies = std::thread::scope(|scope| {
++        let mut callers = Vec::with_capacity(CALLERS);
++        for _ in 0..CALLERS {
++            callers.push(scope.spawn(|| {
++                start.wait();
++                copy_from_source_if_needed(&source, &destination).expect("copy helper")
++            }));
++        }
++        callers
++            .into_iter()
++            .map(|caller| caller.join().expect("caller"))
++            .filter(|outcome| *outcome == CopyOutcome::ReCopied)
++            .count()
++    });
++
++    assert_eq!(copies, 1);
++}
+-- 
+2.43.0
+
