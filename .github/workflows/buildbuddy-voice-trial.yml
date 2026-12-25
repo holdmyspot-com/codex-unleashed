@@ -3,13 +3,13 @@ name: buildbuddy-voice-trial
 # A trial of BuildBuddy's remote cache on the release's only Bazel build, the native voice runtime. Remove this workflow
 # if the cache speeds up nothing.
 #
-# For Linux x86_64 and Windows x64, the voice runtime is built three times, each on a fresh runner, after the same setup
+# For Linux and Windows, each on x86_64 and arm64, the voice runtime is built three times, each on a fresh runner, after the same setup
 # that upstream-auto-release.yml's package job runs before its voice build:
 #   none      without BuildBuddy
 #   populate  with the remote cache, which holds no results for this run yet, so the build fills it
 #   read      with the remote cache again, after populate, reading what populate stored and uploading nothing, from a
 #             source commit that differs from populate's by an empty commit
-# Each job's summary and log show the voice build's wall-clock seconds and Bazel's elapsed time and process lines; the
+# Each job also prints the longest actions and the critical path from Bazel's profile. Each job's summary and log show the voice build's wall-clock seconds and Bazel's elapsed time and process lines; the
 # process line counts the remote cache hits. Compare read with none for the time the cache saves, and populate with none
 # for what filling it costs. A platform's read result answers that only when its populate job passed.
 #
@@ -60,6 +60,18 @@ jobs:
           - target: x86_64-pc-windows-msvc
             runner: windows-2025
             cache: populate
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+            cache: none
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+            cache: populate
+          - target: aarch64-pc-windows-msvc
+            runner: windows-11-arm
+            cache: none
+          - target: aarch64-pc-windows-msvc
+            runner: windows-11-arm
+            cache: populate
     env:
       TARGET: ${{ matrix.target }}
     defaults:
@@ -103,6 +115,7 @@ jobs:
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           mkdir "$RUNNER_TEMP/voice-release-metadata"
           cp restart-metadata/.github/scripts/setup-baseline-windows-voice.ps1 "$RUNNER_TEMP/voice-release-metadata/"
+          cp restart-metadata/.github/scripts/summarize-bazel-profile.py "$RUNNER_TEMP/voice-release-metadata/"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -245,18 +258,24 @@ jobs:
 
           # The key goes into a bazelrc that upstream's .bazelrc imports and its .gitignore excludes, not onto a command
           # line. The shell's own printf writes it, and Bazel's processes do not inherit the variable.
+          # Bazel also records where the build's time went, which the summary step reads.
+          profile="$result_parent/voice-profile.json.gz"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            profile="$(cygpath -m "$profile")"
+          fi
+          trap 'rm -f -- "$physical_source/user.bazelrc"' EXIT
+          printf 'build --profile=%s\n' "$profile" > "$physical_source/user.bazelrc"
           if [[ "$CACHE_MODE" == populate || "$CACHE_MODE" == read ]]; then
             uploads_results=false
             if [[ "$CACHE_MODE" == populate ]]; then
               uploads_results=true
             fi
-            trap 'rm -f -- "$physical_source/user.bazelrc"' EXIT
             printf '%s\n' \
               'common --remote_cache=grpcs://remote.buildbuddy.io' \
               "common --remote_instance_name=$CACHE_INSTANCE" \
               "common --remote_upload_local_results=$uploads_results" \
               "common --remote_header=x-buildbuddy-api-key=$BUILDBUDDY_API_KEY" \
-              > "$physical_source/user.bazelrc"
+              >> "$physical_source/user.bazelrc"
           fi
           unset BUILDBUDDY_API_KEY
 
@@ -300,6 +319,17 @@ jobs:
           fi
           exit "$status"
 
+      - name: Summarize where the build's time went
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          profile="$(cd -- "$RUNNER_TEMP" && pwd -P)/voice-profile.json.gz"
+          if [[ ! -f "$profile" ]]; then
+            echo 'The build wrote no Bazel profile'
+            exit 0
+          fi
+          python -I "$RUNNER_TEMP/voice-release-metadata/summarize-bazel-profile.py" "$profile"
+
   # A separate job, so that it starts after the populate jobs have stored their results. Its steps repeat the build
   # job's, with the cache mode fixed to read.
   build-from-cache:
@@ -317,6 +347,10 @@ jobs:
             runner: ubuntu-24.04
           - target: x86_64-pc-windows-msvc
             runner: windows-2025
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+          - target: aarch64-pc-windows-msvc
+            runner: windows-11-arm
     env:
       TARGET: ${{ matrix.target }}
     defaults:
@@ -359,6 +393,7 @@ jobs:
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           mkdir "$RUNNER_TEMP/voice-release-metadata"
           cp restart-metadata/.github/scripts/setup-baseline-windows-voice.ps1 "$RUNNER_TEMP/voice-release-metadata/"
+          cp restart-metadata/.github/scripts/summarize-bazel-profile.py "$RUNNER_TEMP/voice-release-metadata/"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -507,18 +542,24 @@ jobs:
 
           # The key goes into a bazelrc that upstream's .bazelrc imports and its .gitignore excludes, not onto a command
           # line. The shell's own printf writes it, and Bazel's processes do not inherit the variable.
+          # Bazel also records where the build's time went, which the summary step reads.
+          profile="$result_parent/voice-profile.json.gz"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            profile="$(cygpath -m "$profile")"
+          fi
+          trap 'rm -f -- "$physical_source/user.bazelrc"' EXIT
+          printf 'build --profile=%s\n' "$profile" > "$physical_source/user.bazelrc"
           if [[ "$CACHE_MODE" == populate || "$CACHE_MODE" == read ]]; then
             uploads_results=false
             if [[ "$CACHE_MODE" == populate ]]; then
               uploads_results=true
             fi
-            trap 'rm -f -- "$physical_source/user.bazelrc"' EXIT
             printf '%s\n' \
               'common --remote_cache=grpcs://remote.buildbuddy.io' \
               "common --remote_instance_name=$CACHE_INSTANCE" \
               "common --remote_upload_local_results=$uploads_results" \
               "common --remote_header=x-buildbuddy-api-key=$BUILDBUDDY_API_KEY" \
-              > "$physical_source/user.bazelrc"
+              >> "$physical_source/user.bazelrc"
           fi
           unset BUILDBUDDY_API_KEY
 
@@ -561,3 +602,14 @@ jobs:
             tail -n 200 "${logs[@]}" || true
           fi
           exit "$status"
+
+      - name: Summarize where the build's time went
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          profile="$(cd -- "$RUNNER_TEMP" && pwd -P)/voice-profile.json.gz"
+          if [[ ! -f "$profile" ]]; then
+            echo 'The build wrote no Bazel profile'
+            exit 0
+          fi
+          python -I "$RUNNER_TEMP/voice-release-metadata/summarize-bazel-profile.py" "$profile"
