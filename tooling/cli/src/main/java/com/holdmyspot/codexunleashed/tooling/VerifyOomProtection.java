@@ -251,6 +251,7 @@ public final class VerifyOomProtection
 		register(jobs, "reproduce-release.yml", "", "compile", "reproduce");
 		register(jobs, "upstream-auto-release.yml", "", "compile", "package", "voice-intel");
 		register(jobs, "upstream-auto-release.yml", UPSTREAM_ACTION, "package-intel");
+		register(jobs, "buildbuddy-voice-trial.yml", "", "build", "build-from-cache");
 		return jobs;
 	}
 

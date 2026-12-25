@@ -1,0 +1,522 @@
+name: buildbuddy-voice-trial
+
+# A trial of BuildBuddy's remote cache on the release's only Bazel build, the native voice runtime. Remove this workflow
+# if the cache speeds up nothing.
+#
+# For Linux x86_64 and Windows x64, the voice runtime is built three times, each on a fresh runner, after the same setup
+# that upstream-auto-release.yml's package job runs before its voice build:
+#   none      without BuildBuddy
+#   populate  with the remote cache, which holds no results for this run yet, so the build fills it
+#   read      with the remote cache again, after populate, reading what populate stored and uploading nothing
+# Each job's summary and log show the voice build's wall-clock seconds and Bazel's elapsed time and process lines; the
+# process line counts the remote cache hits. Compare read with none for the time the cache saves, and populate with none
+# for what filling it costs. A platform's read result answers that only when its populate job passed.
+#
+# Each run uses its own --remote_instance_name, which separates its cached action results from other runs'. Start a new
+# run to measure again: the jobs of a re-run keep the run's name, so its populate jobs do not start from an empty cache.
+#
+# The BuildBuddy API key is the repository secret BUILDBUDDY_API_KEY. The jobs that use the cache fail when it is empty.
+# No job saves or deletes a GitHub Actions cache, restores the release's sealed voice runtime, uploads an artifact or
+# sends build events to BuildBuddy.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The upstream release that patches/README.md queues its patches on.
+  UPSTREAM_TAG: rust-v0.174.0
+  UPSTREAM_COMMIT: 2d42293d1d32079068f1e4ed8aa70fdbf146ec01
+
+jobs:
+  build:
+    name: Voice build - ${{ matrix.target }} - cache ${{ matrix.cache }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+            cache: none
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+            cache: populate
+          - target: x86_64-pc-windows-msvc
+            runner: windows-2025
+            cache: none
+          - target: x86_64-pc-windows-msvc
+            runner: windows-2025
+            cache: populate
+    env:
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Require the BuildBuddy API key before the long setup
+        if: matrix.cache == 'populate'
+        env:
+          KEY_IS_SET: ${{ secrets.BUILDBUDDY_API_KEY != '' }}
+        run: |
+          if [[ "$KEY_IS_SET" == false ]]; then
+            echo '::error::The repository secret BUILDBUDDY_API_KEY is empty, so this job cannot use BuildBuddy'
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: restart-metadata
+          persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
+      - name: Select the maintained tooling JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: 27.0.1
+
+      # The setup-tooling action would also save its build to the GitHub Actions cache, so this runs only its build script.
+      - name: Build the tooling runtime
+        env:
+          TOOLING_ROOT: ${{ github.workspace }}/restart-metadata
+        run: bash restart-metadata/.github/scripts/setup-tooling.sh
+
+      # The upstream checkout below removes restart-metadata.
+      - name: Keep the patch queue and the Windows voice setup outside the upstream checkout
+        run: |
+          set -euo pipefail
+          cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
+          mkdir "$RUNNER_TEMP/voice-release-metadata"
+          cp restart-metadata/.github/scripts/setup-baseline-windows-voice.ps1 "$RUNNER_TEMP/voice-release-metadata/"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: openai/codex
+          ref: ${{ env.UPSTREAM_COMMIT }}
+          persist-credentials: false
+
+      - name: Verify the pinned upstream release tag
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "refs/tags/$UPSTREAM_TAG:refs/tags/$UPSTREAM_TAG"
+          test "$(git rev-parse "$UPSTREAM_TAG^{commit}")" = "$UPSTREAM_COMMIT"
+
+      - name: Apply the patch queue
+        run: |
+          set -euo pipefail
+          patches="$(bash "$CODEX_TOOLING" upstream-auto-release patches --readme "$RUNNER_TEMP/downstream-patches/README.md")"
+          read -r -a patch_paths <<< "$patches"
+          # Snapshot files and nested patch files contain intended trailing spaces; tell git am they are not whitespace errors.
+          printf '%s\n' '*.snap -whitespace' '*.patch -whitespace' >> "$(git rev-parse --git-path info/attributes)"
+          for patch in ${patch_paths[@]+"${patch_paths[@]}"}; do
+            git -c core.longpaths=true -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
+              am --committer-date-is-author-date "$RUNNER_TEMP/downstream-$patch"
+          done
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Commit the lockfile's workspace package versions aligned with the release version
+        run: bash "$CODEX_TOOLING" align-workspace-lock --source-root "$GITHUB_WORKSPACE"
+
+      - name: Read upstream's pinned Rust toolchain
+        id: upstream-rust
+        run: printf 'channel=%s\n' "$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' codex-rs/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master
+        with:
+          toolchain: ${{ steps.upstream-rust.outputs.channel }}
+          targets: ${{ matrix.target }}
+
+      # setup-zig saves its cache after the job unless use-cache is false.
+      - name: Install upstream's Zig prerequisite
+        if: runner.os == 'Linux'
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.14.0
+          use-cache: false
+
+      - name: Install upstream's musl build inputs
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          bash .github/scripts/install-musl-build-tools.sh
+          echo 'AWS_LC_SYS_NO_JITTER_ENTROPY=1' >> "$GITHUB_ENV"
+          target_no_jitter="AWS_LC_SYS_NO_JITTER_ENTROPY_$TARGET"
+          printf '%s=1\n' "${target_no_jitter//-/_}" >> "$GITHUB_ENV"
+
+      - name: Verify and configure upstream V8 artifacts
+        uses: ./.github/actions/setup-rusty-v8
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Provide unzip for the tool installer (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          # The Windows image no longer ships unzip, which taiki-e/install-action calls to unpack just.
+          shim="$RUNNER_TEMP/unzip-shim"
+          mkdir -p "$shim"
+          # shellcheck disable=SC2016 # the shim's own text must stay unexpanded
+          printf '%s\n' '#!/usr/bin/env bash' 'exec /c/Windows/System32/tar.exe -xf "${@: -1}"' > "$shim/unzip"
+          chmod +x "$shim/unzip"
+          cygpath -w "$shim" >> "$GITHUB_PATH"
+
+      - name: Prepare the upstream Bazel host for the selected target
+        uses: ./.github/actions/prepare-bazel-ci
+        with:
+          target: ${{ matrix.target }}
+          cache-scope: release-voice-${{ matrix.target }}
+
+      - name: Expose the matching MSVC environment
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/setup-msvc-env
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Install the selected Windows voice build prerequisites
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VOICE_METADATA: ${{ runner.temp }}/voice-release-metadata
+          VOICE_EVIDENCE: ${{ runner.temp }}/voice-windows-evidence-${{ matrix.target }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & "$env:VOICE_METADATA/setup-baseline-windows-voice.ps1" `
+            -EvidenceDirectory $env:VOICE_EVIDENCE -Target $env:TARGET
+
+      - name: Recompute the selected Windows Bazel path
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/scripts/compute-bazel-windows-path.ps1 -Target $env:TARGET
+
+      - name: Size the build to this runner's memory and disk
+        run: |
+          set -euo pipefail
+          bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply release "$CARGO_TARGET_DIR"
+
+      - name: Select the Windows build settings
+        if: runner.os == 'Windows'
+        run: echo 'GIT_REDIRECT_STDIN=NUL' >> "$GITHUB_ENV"
+
+      - name: Build the voice runtime and time it
+        env:
+          CACHE_MODE: ${{ matrix.cache }}
+          CACHE_INSTANCE: voice-trial-${{ github.run_id }}-${{ matrix.target }}
+          BUILDBUDDY_API_KEY: ${{ (matrix.cache == 'populate' && secrets.BUILDBUDDY_API_KEY) || '' }}
+        run: |
+          set -euo pipefail
+          physical_source="$(cd "$GITHUB_WORKSPACE" && pwd -P)"
+          test -z "$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          build_commit="$(git -C "$physical_source" rev-parse HEAD)"
+          result_parent="$(cd -- "$RUNNER_TEMP" && pwd -P)"
+          result_dir="$result_parent/voice-build-$TARGET"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            test -n "$VOICE_WINDOWS_SYSTEM_ROOT"
+            test -n "$VOICE_WINDOWS_HOST_ARCH"
+            export SystemRoot="$VOICE_WINDOWS_SYSTEM_ROOT"
+            export PROCESSOR_ARCHITECTURE="$VOICE_WINDOWS_HOST_ARCH"
+          fi
+
+          # The key goes into a bazelrc that upstream's .bazelrc imports and its .gitignore excludes, not onto a command
+          # line. The shell's own printf writes it, and Bazel's processes do not inherit the variable.
+          if [[ "$CACHE_MODE" == populate || "$CACHE_MODE" == read ]]; then
+            uploads_results=false
+            if [[ "$CACHE_MODE" == populate ]]; then
+              uploads_results=true
+            fi
+            trap 'rm -f -- "$physical_source/user.bazelrc"' EXIT
+            printf '%s\n' \
+              'common --remote_cache=grpcs://remote.buildbuddy.io' \
+              "common --remote_instance_name=$CACHE_INSTANCE" \
+              "common --remote_upload_local_results=$uploads_results" \
+              "common --remote_header=x-buildbuddy-api-key=$BUILDBUDDY_API_KEY" \
+              > "$physical_source/user.bazelrc"
+          fi
+          unset BUILDBUDDY_API_KEY
+
+          # Windows keeps its own SystemRoot and architecture above, which the memory limiter's PowerShell host would
+          # inherit, so only Linux builds under run-memory-limited.sh, as in the release.
+          voice_limiter=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            voice_limiter=(bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh")
+          fi
+          status=0
+          started=$SECONDS
+          ${voice_limiter[@]+"${voice_limiter[@]}"} bash .github/scripts/codex-voice-runtime.sh build \
+            --upstream-root "$physical_source" --target "$TARGET" --build-commit "$build_commit" \
+            --result-dir "$result_dir" || status=$?
+          seconds=$((SECONDS - started))
+
+          evidence="$result_dir/evidence"
+          logs=("$evidence/build.stdout.log" "$evidence/build.stderr.log")
+          bazel_lines="$(grep -hE 'INFO: (Elapsed time|[0-9]+ process)' "${logs[@]}")" ||
+            bazel_lines='No elapsed time or process line found in the build logs'
+          # A cache that Bazel cannot reach or read only slows the build, so its warnings are reported beside the time.
+          cache_warnings="$(grep -ihE 'WARNING:.*remote cache' "${logs[@]}")" || cache_warnings=''
+          {
+            printf '### %s, cache mode %s\n\n' "$TARGET" "$CACHE_MODE"
+            printf -- '- codex-voice-runtime.sh build: %s seconds wall-clock, exit status %s\n' "$seconds" "$status"
+            printf -- '- Source commit: %s\n' "$build_commit"
+            if [[ -f "$evidence/build-attempt-1.stdout.log" ]]; then
+              printf -- '- The seconds include a first attempt that failed to download an external archive\n'
+            fi
+            printf '\n~~~\n%s\n~~~\n' "$bazel_lines"
+            if [[ -n "$cache_warnings" ]]; then
+              printf '\nFirst remote cache warnings:\n\n~~~\n%s\n~~~\n' "$(head -n 5 <<< "$cache_warnings")"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if ((status > 0)); then
+            tail -n 200 "${logs[@]}" || true
+          fi
+          exit "$status"
+
+  # A separate job, so that it starts after the populate jobs have stored their results. Its steps repeat the build
+  # job's, with the cache mode fixed to read.
+  build-from-cache:
+    name: Voice build - ${{ matrix.target }} - cache read
+    needs: build
+    # A failed build of one platform must not skip the other platform's measurement.
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+          - target: x86_64-pc-windows-msvc
+            runner: windows-2025
+    env:
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Require the BuildBuddy API key before the long setup
+        env:
+          KEY_IS_SET: ${{ secrets.BUILDBUDDY_API_KEY != '' }}
+        run: |
+          if [[ "$KEY_IS_SET" == false ]]; then
+            echo '::error::The repository secret BUILDBUDDY_API_KEY is empty, so this job cannot use BuildBuddy'
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: restart-metadata
+          persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
+      - name: Select the maintained tooling JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: 27.0.1
+
+      # The setup-tooling action would also save its build to the GitHub Actions cache, so this runs only its build script.
+      - name: Build the tooling runtime
+        env:
+          TOOLING_ROOT: ${{ github.workspace }}/restart-metadata
+        run: bash restart-metadata/.github/scripts/setup-tooling.sh
+
+      # The upstream checkout below removes restart-metadata.
+      - name: Keep the patch queue and the Windows voice setup outside the upstream checkout
+        run: |
+          set -euo pipefail
+          cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
+          mkdir "$RUNNER_TEMP/voice-release-metadata"
+          cp restart-metadata/.github/scripts/setup-baseline-windows-voice.ps1 "$RUNNER_TEMP/voice-release-metadata/"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: openai/codex
+          ref: ${{ env.UPSTREAM_COMMIT }}
+          persist-credentials: false
+
+      - name: Verify the pinned upstream release tag
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "refs/tags/$UPSTREAM_TAG:refs/tags/$UPSTREAM_TAG"
+          test "$(git rev-parse "$UPSTREAM_TAG^{commit}")" = "$UPSTREAM_COMMIT"
+
+      - name: Apply the patch queue
+        run: |
+          set -euo pipefail
+          patches="$(bash "$CODEX_TOOLING" upstream-auto-release patches --readme "$RUNNER_TEMP/downstream-patches/README.md")"
+          read -r -a patch_paths <<< "$patches"
+          # Snapshot files and nested patch files contain intended trailing spaces; tell git am they are not whitespace errors.
+          printf '%s\n' '*.snap -whitespace' '*.patch -whitespace' >> "$(git rev-parse --git-path info/attributes)"
+          for patch in ${patch_paths[@]+"${patch_paths[@]}"}; do
+            git -c core.longpaths=true -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
+              am --committer-date-is-author-date "$RUNNER_TEMP/downstream-$patch"
+          done
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Commit the lockfile's workspace package versions aligned with the release version
+        run: bash "$CODEX_TOOLING" align-workspace-lock --source-root "$GITHUB_WORKSPACE"
+
+      - name: Read upstream's pinned Rust toolchain
+        id: upstream-rust
+        run: printf 'channel=%s\n' "$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' codex-rs/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master
+        with:
+          toolchain: ${{ steps.upstream-rust.outputs.channel }}
+          targets: ${{ matrix.target }}
+
+      # setup-zig saves its cache after the job unless use-cache is false.
+      - name: Install upstream's Zig prerequisite
+        if: runner.os == 'Linux'
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.14.0
+          use-cache: false
+
+      - name: Install upstream's musl build inputs
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          bash .github/scripts/install-musl-build-tools.sh
+          echo 'AWS_LC_SYS_NO_JITTER_ENTROPY=1' >> "$GITHUB_ENV"
+          target_no_jitter="AWS_LC_SYS_NO_JITTER_ENTROPY_$TARGET"
+          printf '%s=1\n' "${target_no_jitter//-/_}" >> "$GITHUB_ENV"
+
+      - name: Verify and configure upstream V8 artifacts
+        uses: ./.github/actions/setup-rusty-v8
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Provide unzip for the tool installer (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          # The Windows image no longer ships unzip, which taiki-e/install-action calls to unpack just.
+          shim="$RUNNER_TEMP/unzip-shim"
+          mkdir -p "$shim"
+          # shellcheck disable=SC2016 # the shim's own text must stay unexpanded
+          printf '%s\n' '#!/usr/bin/env bash' 'exec /c/Windows/System32/tar.exe -xf "${@: -1}"' > "$shim/unzip"
+          chmod +x "$shim/unzip"
+          cygpath -w "$shim" >> "$GITHUB_PATH"
+
+      - name: Prepare the upstream Bazel host for the selected target
+        uses: ./.github/actions/prepare-bazel-ci
+        with:
+          target: ${{ matrix.target }}
+          cache-scope: release-voice-${{ matrix.target }}
+
+      - name: Expose the matching MSVC environment
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/setup-msvc-env
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Install the selected Windows voice build prerequisites
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VOICE_METADATA: ${{ runner.temp }}/voice-release-metadata
+          VOICE_EVIDENCE: ${{ runner.temp }}/voice-windows-evidence-${{ matrix.target }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & "$env:VOICE_METADATA/setup-baseline-windows-voice.ps1" `
+            -EvidenceDirectory $env:VOICE_EVIDENCE -Target $env:TARGET
+
+      - name: Recompute the selected Windows Bazel path
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/scripts/compute-bazel-windows-path.ps1 -Target $env:TARGET
+
+      - name: Size the build to this runner's memory and disk
+        run: |
+          set -euo pipefail
+          bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply release "$CARGO_TARGET_DIR"
+
+      - name: Select the Windows build settings
+        if: runner.os == 'Windows'
+        run: echo 'GIT_REDIRECT_STDIN=NUL' >> "$GITHUB_ENV"
+
+      - name: Build the voice runtime and time it
+        env:
+          CACHE_MODE: read
+          CACHE_INSTANCE: voice-trial-${{ github.run_id }}-${{ matrix.target }}
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+        run: |
+          set -euo pipefail
+          physical_source="$(cd "$GITHUB_WORKSPACE" && pwd -P)"
+          test -z "$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          build_commit="$(git -C "$physical_source" rev-parse HEAD)"
+          result_parent="$(cd -- "$RUNNER_TEMP" && pwd -P)"
+          result_dir="$result_parent/voice-build-$TARGET"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            test -n "$VOICE_WINDOWS_SYSTEM_ROOT"
+            test -n "$VOICE_WINDOWS_HOST_ARCH"
+            export SystemRoot="$VOICE_WINDOWS_SYSTEM_ROOT"
+            export PROCESSOR_ARCHITECTURE="$VOICE_WINDOWS_HOST_ARCH"
+          fi
+
+          # The key goes into a bazelrc that upstream's .bazelrc imports and its .gitignore excludes, not onto a command
+          # line. The shell's own printf writes it, and Bazel's processes do not inherit the variable.
+          if [[ "$CACHE_MODE" == populate || "$CACHE_MODE" == read ]]; then
+            uploads_results=false
+            if [[ "$CACHE_MODE" == populate ]]; then
+              uploads_results=true
+            fi
+            trap 'rm -f -- "$physical_source/user.bazelrc"' EXIT
+            printf '%s\n' \
+              'common --remote_cache=grpcs://remote.buildbuddy.io' \
+              "common --remote_instance_name=$CACHE_INSTANCE" \
+              "common --remote_upload_local_results=$uploads_results" \
+              "common --remote_header=x-buildbuddy-api-key=$BUILDBUDDY_API_KEY" \
+              > "$physical_source/user.bazelrc"
+          fi
+          unset BUILDBUDDY_API_KEY
+
+          # Windows keeps its own SystemRoot and architecture above, which the memory limiter's PowerShell host would
+          # inherit, so only Linux builds under run-memory-limited.sh, as in the release.
+          voice_limiter=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            voice_limiter=(bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh")
+          fi
+          status=0
+          started=$SECONDS
+          ${voice_limiter[@]+"${voice_limiter[@]}"} bash .github/scripts/codex-voice-runtime.sh build \
+            --upstream-root "$physical_source" --target "$TARGET" --build-commit "$build_commit" \
+            --result-dir "$result_dir" || status=$?
+          seconds=$((SECONDS - started))
+
+          evidence="$result_dir/evidence"
+          logs=("$evidence/build.stdout.log" "$evidence/build.stderr.log")
+          bazel_lines="$(grep -hE 'INFO: (Elapsed time|[0-9]+ process)' "${logs[@]}")" ||
+            bazel_lines='No elapsed time or process line found in the build logs'
+          # A cache that Bazel cannot reach or read only slows the build, so its warnings are reported beside the time.
+          cache_warnings="$(grep -ihE 'WARNING:.*remote cache' "${logs[@]}")" || cache_warnings=''
+          {
+            printf '### %s, cache mode %s\n\n' "$TARGET" "$CACHE_MODE"
+            printf -- '- codex-voice-runtime.sh build: %s seconds wall-clock, exit status %s\n' "$seconds" "$status"
+            printf -- '- Source commit: %s\n' "$build_commit"
+            if [[ -f "$evidence/build-attempt-1.stdout.log" ]]; then
+              printf -- '- The seconds include a first attempt that failed to download an external archive\n'
+            fi
+            printf '\n~~~\n%s\n~~~\n' "$bazel_lines"
+            if [[ -n "$cache_warnings" ]]; then
+              printf '\nFirst remote cache warnings:\n\n~~~\n%s\n~~~\n' "$(head -n 5 <<< "$cache_warnings")"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if ((status > 0)); then
+            tail -n 200 "${logs[@]}" || true
+          fi
+          exit "$status"
