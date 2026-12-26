@@ -1,21 +1,57 @@
-From e30f93fbb39605797c6b9e5cb12e3ed128ff7f4b Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Tue, 15 Dec 2026 03:49:04 -0500
 Subject: [PATCH] Ignore the seed command's own review when checking the patch
  review's retry reason
 
 The seed command's approval starts a review while its score is still held. When the test releases the score late, that review reaches the reviewer mock before the approval is decided, and the check for the retry reason then fails on a request that is not about the patch. Check only the reviews whose planned action is the patch.
+
+The unchanged-input case has also timed out on loaded runners while waiting for the turn to complete, without a trace of the cause. A stall there now reports the events and requests that arrived.
 ---
- .../suite/scenarios_guardian_direct_review.rs   | 17 ++++++++++++++---
- 1 file changed, 14 insertions(+), 3 deletions(-)
+ .../suite/scenarios_guardian_direct_review.rs | 50 ++++++++++++++++---
+ 1 file changed, 43 insertions(+), 7 deletions(-)
 
 diff --git a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
-index 4ebee62..64ac69c 100644
+index 4ebee6257d..f0aa738a5c 100644
 --- a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
 +++ b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
-@@ -651,9 +651,10 @@ if payload["tool_input"]["command"] != "echo score-seed":
-         })
-         .await;
+@@ -646,14 +646,40 @@ if payload["tool_input"]["command"] != "echo score-seed":
+         release_review
+             .send(())
+             .expect("release unexpected reviewer");
+-        wait_for_event(&test.codex, |event| {
+-            matches!(event, EventMsg::TurnComplete(_))
+-        })
+-        .await;
++        // This wait has timed out on loaded runners and left no trace of what the turn was doing, so a
++        // stall reports the events and requests that arrived.
++        let mut events = Vec::new();
++        loop {
++            let next = tokio::time::timeout(Duration::from_secs(20), test.codex.next_event());
++            let Ok(event) = next.await else {
++                let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
++                let mut report = format!("no event for 20 seconds; events: {events:#?}\n");
++                for request in reviewer.requests().await {
++                    let request = text(&request);
++                    let action = request.split(">>> APPROVAL REQUEST START").nth(1);
++                    let action: String = action.unwrap_or_default().chars().take(600).collect();
++                    report.push_str(&format!("reviewer request: {action}\n"));
++                }
++                for request in server.received_requests().await.unwrap_or_default() {
++                    let body = text(&request.body);
++                    let model = body.split("\"model\":").nth(1).unwrap_or_default();
++                    let model: String = model.chars().take(30).collect();
++                    report.push_str(&format!("server request: {} {model}\n", request.url.path()));
++                }
++                let classified = classifier.requests().await.len();
++                panic!("{report}classifier requests: {classified}");
++            };
++            let message = event?.msg;
++            if matches!(message, EventMsg::TurnComplete(_)) {
++                break;
++            }
++            events.push(format!("{message:?}").chars().take(500).collect::<String>());
++        }
          // A failed sandbox write may need fresh review; the identity update itself must not.
 -        let review_requests = reviewer.requests().await;
 -        assert!(review_requests.len() <= 1);
@@ -27,7 +63,7 @@ index 4ebee62..64ac69c 100644
              let request: serde_json::Value = serde_json::from_slice(&request)?;
              let review_text = request["input"]
                  .as_array()
-@@ -663,6 +664,16 @@ if payload["tool_input"]["command"] != "echo score-seed":
+@@ -663,6 +689,16 @@ if payload["tool_input"]["command"] != "echo score-seed":
                  .flatten()
                  .filter_map(|part| part["text"].as_str())
                  .collect::<String>();
