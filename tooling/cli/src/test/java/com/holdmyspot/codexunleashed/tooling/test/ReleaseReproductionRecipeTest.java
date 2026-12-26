@@ -1,12 +1,16 @@
 package com.holdmyspot.codexunleashed.tooling.test;
 
 import com.holdmyspot.codexunleashed.tooling.DefaultToolingScope;
+import com.holdmyspot.codexunleashed.tooling.Main;
 import com.holdmyspot.codexunleashed.tooling.ReleaseManifestSchema;
 import com.holdmyspot.codexunleashed.tooling.ReleaseReproductionRecipe;
 import com.holdmyspot.codexunleashed.tooling.ReleaseReproductionSource;
 import com.holdmyspot.codexunleashed.tooling.ReleaseReproductionState;
 import com.holdmyspot.codexunleashed.tooling.SystemCommands;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -406,6 +410,39 @@ public final class ReleaseReproductionRecipeTest
 		{
 			ReleaseReproductionRecipe.recordedSettings(scope.getJsonMapper().readTree("{}"), archive(root,
 				"built on: Tue Dec  1 09:24:40 2026 UTC", "built on: Wed Dec  2 09:24:40 2026 UTC"));
+		}
+		finally
+		{
+			PathUtils.deleteDirectory(root);
+		}
+	}
+
+	/**
+	 * Prints the published build date, which the libraries compiled before the rebuild need too.
+	 *
+	 * @throws IOException if fixture operations fail
+	 */
+	@Test
+	public void buildDateCommandPrintsThePublishedDate() throws IOException
+	{
+		Path root = Files.createTempDirectory("reproduction-date-command-");
+		try
+		{
+			Files.writeString(root.resolve("package-receipt-x86_64-unknown-linux-musl.json"), """
+				{"inputs": {"native_build": {"operations": [{"environment": {"SOURCE_DATE_EPOCH": "5"}}]}}}""");
+			Files.move(archive(root, "built on: Tue Dec  1 09:24:40 2026 UTC\0"),
+				root.resolve("codex-package-x86_64-unknown-linux-musl.tar.gz"));
+			ByteArrayOutputStream out = new ByteArrayOutputStream();
+			ByteArrayOutputStream err = new ByteArrayOutputStream();
+			try (PrintStream outStream = new PrintStream(out, true, StandardCharsets.UTF_8);
+				PrintStream errStream = new PrintStream(err, true, StandardCharsets.UTF_8))
+			{
+				int status = Main.run(new String[]{"release-reproduction", "build-date", "--release-dir",
+					root.toString(), "--target", "x86_64-unknown-linux-musl"}, new ByteArrayInputStream(new byte[0]),
+					outStream, errStream);
+				requireThat(status, "status").withContext(err.toString(StandardCharsets.UTF_8), "err").isEqualTo(0);
+				requireThat(out.toString(StandardCharsets.UTF_8).strip(), "date").isEqualTo("1796117080");
+			}
 		}
 		finally
 		{

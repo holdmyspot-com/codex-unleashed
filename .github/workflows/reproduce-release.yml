@@ -246,7 +246,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           set -euo pipefail
-          bash .github/scripts/install-musl-build-tools.sh
+          # The executables link the OpenSSL that this script builds, and OpenSSL records its build date.
+          build_date="$(bash "$CODEX_TOOLING" release-reproduction build-date \
+            --release-dir "$REPRODUCTION_RELEASE" --target "$TARGET")"
+          SOURCE_DATE_EPOCH="$build_date" bash .github/scripts/install-musl-build-tools.sh
           sudo bash "$CODEX_TOOLING" apt-install-with-fallback binutils make pkg-config libcap-dev
           echo 'AWS_LC_SYS_NO_JITTER_ENTROPY=1' >> "$GITHUB_ENV"
           target_no_jitter="AWS_LC_SYS_NO_JITTER_ENTROPY_$TARGET"

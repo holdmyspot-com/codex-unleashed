@@ -65,6 +65,7 @@ public final class ReleaseReproduction
 		{
 			out.println("usage: release-reproduction MANIFEST --target TARGET --output-dir OUTPUT --project-root ROOT");
 			out.println("       release-reproduction {prepare,run-compile,run-prepared,cleanup} --project-root ROOT ...");
+			out.println("       release-reproduction build-date --release-dir DIR --target TARGET");
 			return 0;
 		}
 		ReleaseReproductionState state = null;
@@ -81,6 +82,11 @@ public final class ReleaseReproduction
 			boolean internal = Set.of("prepare", "run-compile", "run-prepared", "cleanup").contains(operation);
 			boolean prepared = Set.of("run-compile", "run-prepared").contains(operation);
 			Map<String, String> options = parse(tokens.subList(1, tokens.size()));
+			if (operation.equals("build-date"))
+			{
+				printBuildDate(scope, options, out);
+				return 0;
+			}
 			Set<String> expected = switch (operation)
 			{
 				case "prepare" -> Set.of("--project-root", "--manifest", "--target", "--workspace", "--output-dir");
@@ -534,6 +540,33 @@ public final class ReleaseReproduction
 				throw new IllegalArgumentException("Invalid or duplicate option: " + name);
 		}
 		return options;
+	}
+
+	/**
+	 * Prints the {@code SOURCE_DATE_EPOCH} with which a release built the libraries that its executables link.
+	 *
+	 * @param scope   shared JSON services
+	 * @param options the command's options
+	 * @param out     receives the date in seconds since the Unix epoch
+	 * @throws IllegalArgumentException if the options are not {@code --release-dir} and {@code --target}
+	 * @throws IOException              if the release cannot be read, or neither its executables nor its receipt hold
+	 *                                  a date
+	 */
+	private static void printBuildDate(ToolingScope scope, Map<String, String> options, PrintStream out)
+		throws IOException
+	{
+		Set<String> expected = Set.of("--release-dir", "--target");
+		if (!options.keySet().equals(expected))
+			throw new IllegalArgumentException("Expected options: " + expected);
+		Path releaseDirectory = Path.of(options.get("--release-dir")).toAbsolutePath().normalize();
+		String target = options.get("--target");
+		JsonNode receipt = ReleaseManifestSchema.read(scope,
+			releaseDirectory.resolve(ReleaseManifestSchema.receiptName(target)));
+		String date = ReleaseReproductionRecipe.recordedSettings(receipt.path("inputs").path("native_build"),
+			releaseDirectory.resolve("codex-package-" + target + ".tar.gz")).get("SOURCE_DATE_EPOCH");
+		if (date == null)
+			throw new IOException("The release records no build date for " + target);
+		out.println(date);
 	}
 
 	/**

@@ -139,4 +139,58 @@ public final class ReleaseReproductionWiringTest
 			PathUtils.deleteDirectory(fixture);
 		}
 	}
+
+	/**
+	 * Gives the libraries that a rebuild compiles before its executables the published build date: the executables link
+	 * the OpenSSL that the prerequisites step builds.
+	 *
+	 * @throws IOException if the workflow cannot be read or the fixture checkout cannot be used
+	 */
+	@Test
+	public void prerequisiteLibrariesGetThePublishedBuildDate() throws IOException
+	{
+		// The step runs only on Linux, and on Windows "bash" started from Java need not be Git's Bash.
+		if (System.getProperty("os.name").startsWith("Windows"))
+			throw new SkipException("The Linux-only prerequisites step is run on Linux and macOS");
+		Path fixture = Files.createTempDirectory("reproduction-prerequisites-");
+		try (DefaultToolingScope scope = new DefaultToolingScope())
+		{
+			JsonNode settings = ReleaseManifestSchema.read(scope,
+				Path.of(System.getProperty("quiet.build.test.context")));
+			Path project = Path.of(settings.path("working_directory").asString());
+			String script = null;
+			for (JsonNode step : scope.getYamlMapper().
+				readTree(Files.readString(project.resolve(".github/workflows/reproduce-release.yml"))).
+				path("jobs").path("reproduce").path("steps"))
+			{
+				if (step.path("run").asString("").contains("install-musl-build-tools.sh"))
+					script = step.path("run").asString();
+			}
+			requireThat(script, "script").isNotNull();
+
+			Path checkout = Files.createDirectory(fixture.resolve("checkout"));
+			Files.createDirectories(checkout.resolve(".github/scripts"));
+			Files.writeString(checkout.resolve(".github/scripts/install-musl-build-tools.sh"),
+				"printf '%s' \"$SOURCE_DATE_EPOCH\" > built-with-date\n");
+			Path tooling = Files.writeString(fixture.resolve("codex-tooling"),
+				"if [[ \"$1 $2\" == 'release-reproduction build-date' ]]; then echo 1796117080; fi\n");
+
+			Map<String, String> environment = new HashMap<>();
+			for (Map.Entry<String, JsonNode> property : settings.path("environment").properties())
+				environment.put(property.getKey(), property.getValue().asString());
+			environment.put("CODEX_TOOLING", tooling.toString());
+			environment.put("GITHUB_ENV", fixture.resolve("github-env").toString());
+			environment.put("REPRODUCTION_RELEASE", fixture.resolve("release").toString());
+			environment.put("TARGET", "x86_64-unknown-linux-musl");
+			// The package installation is not under test, so sudo does nothing
+			SystemCommands.Result result = SystemCommands.capture(List.of("bash", "-c", "sudo() { :; }\n" + script),
+				checkout, fixture, environment);
+			requireThat(result.status(), "status").withContext(result.stderr(), "stderr").isEqualTo(0);
+			requireThat(Files.readString(checkout.resolve("built-with-date")), "date").isEqualTo("1796117080");
+		}
+		finally
+		{
+			PathUtils.deleteDirectory(fixture);
+		}
+	}
 }
