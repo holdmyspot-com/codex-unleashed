@@ -111,6 +111,9 @@ public final class ReleaseReproductionWiringTest
 			requireThat(setup, "setupStep").isGreaterThanOrEqualTo(0);
 			requireThat(exclude, "excludeStep").isGreaterThanOrEqualTo(0);
 			requireThat(rebuild, "rebuildStep").isGreaterThan(exclude);
+			// The exclusion runs only on Linux, and on Windows "bash" started from Java need not be Git's Bash.
+			if (System.getProperty("os.name").startsWith("Windows"))
+				throw new SkipException("The Linux-only exclusion step is run on Linux and macOS");
 
 			Map<String, String> environment = new HashMap<>();
 			for (Map.Entry<String, JsonNode> property : settings.path("environment").properties())
