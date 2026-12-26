@@ -85,6 +85,12 @@ public final class ReleaseReproductionRecipeTest
 				"voice-build", "build-binaries", "archive-packages", "smoke-gzip", "smoke-zstd", "legal-finalize",
 				"extract-final-gzip", "decompress-final-zstd", "extract-final-zstd", "voice-final-gzip",
 				"voice-final-zstd", "installer-verification", "voice-final-installed", "native-inputs"));
+			// The voice package verifier rejects a package path without a space.
+			List<String> verifiedDirectories = commands.stream().filter(command -> command.contains("verify")).
+				map(command -> Path.of(command.get(command.indexOf("--package-dir") + 1)).getFileName().toString()).
+				toList();
+			requireThat(verifiedDirectories, "verifiedDirectories").isEqualTo(List.of("final primary gzip package",
+				"final primary zstd package", "installed voice package"));
 			List<String> build = commands.stream().filter(command -> command.contains("build-binaries")).
 				findFirst().orElseThrow();
 			requireThat(build.get(1), "authenticatedSharedOperation").isEqualTo(

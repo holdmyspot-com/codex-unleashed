@@ -327,8 +327,9 @@ public final class ReleaseReproductionRecipe
 	private void verifyVoice(ReleaseReproductionSource.Release release, Path source, Path launcher, Path voiceBuild,
 		Path archive, Map<String, String> variables, Path scratch) throws IOException
 	{
-		Path gzipPackage = scratch.resolve("final-primary-gzip");
-		Path zstdPackage = scratch.resolve("final-primary-zstd");
+		// The voice package verifier rejects a package path without a space, as does the installer check for its output.
+		Path gzipPackage = scratch.resolve("final primary gzip package");
+		Path zstdPackage = scratch.resolve("final primary zstd package");
 		Files.createDirectory(gzipPackage);
 		Files.createDirectory(zstdPackage);
 		run("extract-final-gzip", List.of("tar", "-xzf", archive.toString(), "-C", gzipPackage.toString()), source,
@@ -358,7 +359,7 @@ public final class ReleaseReproductionRecipe
 		Path assets = Files.createDirectory(scratch.resolve("installer-assets"));
 		Files.copy(archive, assets.resolve(archive.getFileName()));
 		Files.writeString(assets.resolve("SHA256SUMS"), Sha256.digest(archive) + "  " + archive.getFileName() + "\n");
-		Path installed = scratch.resolve("installed-package");
+		Path installed = scratch.resolve("installed voice package");
 		Path installer = scratch.getParent().resolve("fork_checkout/.github/scripts/verify-voice-installer.mjs");
 		required(installer);
 		run("installer-verification", List.of("node", installer.toString(), "--upstream-root", source.toString(),
