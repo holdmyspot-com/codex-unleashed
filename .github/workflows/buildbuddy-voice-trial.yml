@@ -32,6 +32,10 @@ on:
         description: Host name that the Linux jobs make unreachable before the voice build
         type: string
         default: ""
+      windows_x64_only:
+        description: Run only the two Windows x64 jobs that use the cache, to look into what misses it
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,31 +53,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: x86_64-unknown-linux-musl
-            runner: ubuntu-24.04
-            cache: none
-          - target: x86_64-unknown-linux-musl
-            runner: ubuntu-24.04
-            cache: populate
-          - target: x86_64-pc-windows-msvc
-            runner: windows-2025
-            cache: none
-          - target: x86_64-pc-windows-msvc
-            runner: windows-2025
-            cache: populate
-          - target: aarch64-unknown-linux-musl
-            runner: ubuntu-24.04-arm
-            cache: none
-          - target: aarch64-unknown-linux-musl
-            runner: ubuntu-24.04-arm
-            cache: populate
-          - target: aarch64-pc-windows-msvc
-            runner: windows-11-arm
-            cache: none
-          - target: aarch64-pc-windows-msvc
-            runner: windows-11-arm
-            cache: populate
+        include: >-
+          ${{ fromJSON(inputs.windows_x64_only
+          && '[{"target":"x86_64-pc-windows-msvc","runner":"windows-2025","cache":"populate"}]'
+          || '[{"target":"x86_64-unknown-linux-musl","runner":"ubuntu-24.04","cache":"none"},{"target":"x86_64-unknown-linux-musl","runner":"ubuntu-24.04","cache":"populate"},{"target":"x86_64-pc-windows-msvc","runner":"windows-2025","cache":"none"},{"target":"x86_64-pc-windows-msvc","runner":"windows-2025","cache":"populate"},{"target":"aarch64-unknown-linux-musl","runner":"ubuntu-24.04-arm","cache":"none"},{"target":"aarch64-unknown-linux-musl","runner":"ubuntu-24.04-arm","cache":"populate"},{"target":"aarch64-pc-windows-msvc","runner":"windows-11-arm","cache":"none"},{"target":"aarch64-pc-windows-msvc","runner":"windows-11-arm","cache":"populate"}]') }}
     env:
       TARGET: ${{ matrix.target }}
     defaults:
@@ -284,6 +267,8 @@ jobs:
           # Windows jobs that use the cache also log every action's inputs, to show why one misses it. As with the profile,
           # the cquery gets its own file.
           if [[ "$RUNNER_OS" == Windows && "$CACHE_MODE" != none ]]; then
+            # Upstream's Bazel script adds a compact log when this is set, and Bazel accepts only one kind of log.
+            export CODEX_BAZEL_EXECUTION_LOG_COMPACT_DIR=
             execution_log="$(cygpath -m "$result_parent/voice-execution-log.json")"
             printf 'build --execution_log_json_file=%s\ncquery --execution_log_json_file=%s.cquery\n' \
               "$execution_log" "$execution_log" >> "$physical_source/user.bazelrc"
@@ -372,15 +357,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: x86_64-unknown-linux-musl
-            runner: ubuntu-24.04
-          - target: x86_64-pc-windows-msvc
-            runner: windows-2025
-          - target: aarch64-unknown-linux-musl
-            runner: ubuntu-24.04-arm
-          - target: aarch64-pc-windows-msvc
-            runner: windows-11-arm
+        include: >-
+          ${{ fromJSON(inputs.windows_x64_only
+          && '[{"target":"x86_64-pc-windows-msvc","runner":"windows-2025"}]'
+          || '[{"target":"x86_64-unknown-linux-musl","runner":"ubuntu-24.04"},{"target":"x86_64-pc-windows-msvc","runner":"windows-2025"},{"target":"aarch64-unknown-linux-musl","runner":"ubuntu-24.04-arm"},{"target":"aarch64-pc-windows-msvc","runner":"windows-11-arm"}]') }}
     env:
       TARGET: ${{ matrix.target }}
     defaults:
@@ -596,6 +576,8 @@ jobs:
           # Windows jobs that use the cache also log every action's inputs, to show why one misses it. As with the profile,
           # the cquery gets its own file.
           if [[ "$RUNNER_OS" == Windows && "$CACHE_MODE" != none ]]; then
+            # Upstream's Bazel script adds a compact log when this is set, and Bazel accepts only one kind of log.
+            export CODEX_BAZEL_EXECUTION_LOG_COMPACT_DIR=
             execution_log="$(cygpath -m "$result_parent/voice-execution-log.json")"
             printf 'build --execution_log_json_file=%s\ncquery --execution_log_json_file=%s.cquery\n' \
               "$execution_log" "$execution_log" >> "$physical_source/user.bazelrc"
