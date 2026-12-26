@@ -7,15 +7,45 @@ Subject: [PATCH] Ignore the seed command's own review when checking the patch
 The seed command's approval starts a review while its score is still held. When the test releases the score late, that review reaches the reviewer mock before the approval is decided, and the check for the retry reason then fails on a request that is not about the patch. Check only the reviews whose planned action is the patch.
 
 The unchanged-input case has also timed out on loaded runners while waiting for the turn to complete, without a trace of the cause. A stall there now reports the events and requests that arrived.
+
+A stalled turn leaves no sign of the step it was in, so the test also prints the debug log of the
+codex crates and the content of the patched file when it fails.
 ---
- .../suite/scenarios_guardian_direct_review.rs | 50 ++++++++++++++++---
- 1 file changed, 43 insertions(+), 7 deletions(-)
+ .../suite/scenarios_guardian_direct_review.rs | 68 +++++++++++++++++--
+ 1 file changed, 61 insertions(+), 7 deletions(-)
 
 diff --git a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
-index 4ebee6257d..f0aa738a5c 100644
+index 4ebee6257d..ef285ee74a 100644
 --- a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
 +++ b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
-@@ -646,14 +646,40 @@ if payload["tool_input"]["command"] != "echo score-seed":
+@@ -47,6 +47,8 @@ use tokio::io::AsyncWriteExt;
+ use tokio::net::TcpListener;
+ use tokio::sync::oneshot;
+ use tokio_util::sync::CancellationToken;
++use tracing_subscriber::layer::SubscriberExt;
++use tracing_subscriber::util::SubscriberInitExt;
+ use wiremock::Mock;
+ use wiremock::ResponseTemplate;
+ use wiremock::matchers;
+@@ -425,6 +427,17 @@ async fn intercepted_patch_rewrite_requires_fresh_guardian_review(
+     replacement_line: &str,
+ ) -> Result<()> {
+     skip_if_no_network!(Ok(()));
++    // The log appears only in the output of a failed run, where it shows the last step a stalled turn reached.
++    let _ = tracing_subscriber::registry()
++        .with(
++            tracing_subscriber::fmt::layer()
++                .with_ansi(false)
++                .with_test_writer(),
++        )
++        .with(
++            tracing_subscriber::filter::Targets::new().with_target("codex_", tracing::Level::TRACE),
++        )
++        .try_init();
+     let server = responses::start_sse_server().await;
+     let hook_gate = TcpListener::bind("127.0.0.1:0").await?;
+     let hook_port = hook_gate.local_addr()?.port();
+@@ -646,14 +659,45 @@ if payload["tool_input"]["command"] != "echo score-seed":
          release_review
              .send(())
              .expect("release unexpected reviewer");
@@ -43,6 +73,11 @@ index 4ebee6257d..f0aa738a5c 100644
 +                    let model: String = model.chars().take(30).collect();
 +                    report.push_str(&format!("server request: {} {model}\n", request.url.path()));
 +                }
++                let content = test
++                    .fs()
++                    .read_file_text(&file, Default::default(), /*sandbox*/ None)
++                    .await;
++                report.push_str(&format!("patched file: {content:?}\n"));
 +                let classified = classifier.requests().await.len();
 +                panic!("{report}classifier requests: {classified}");
 +            };
@@ -63,7 +98,7 @@ index 4ebee6257d..f0aa738a5c 100644
              let request: serde_json::Value = serde_json::from_slice(&request)?;
              let review_text = request["input"]
                  .as_array()
-@@ -663,6 +689,16 @@ if payload["tool_input"]["command"] != "echo score-seed":
+@@ -663,6 +707,16 @@ if payload["tool_input"]["command"] != "echo score-seed":
                  .flatten()
                  .filter_map(|part| part["text"].as_str())
                  .collect::<String>();

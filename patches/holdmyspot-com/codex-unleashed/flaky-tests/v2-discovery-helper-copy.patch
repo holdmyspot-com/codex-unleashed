@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Sat, 26 Dec 2026 16:11:09 -0500
+Subject: [PATCH] Copy the sandbox helper before the timed V2 discovery
+ requests
+
+On Windows the first sandboxed file system request copies the server executable into CODEX_HOME before it answers. In this test that executable is the 324 MB test binary, and the harness waits 5 seconds for a response. On a loaded runner the sandboxed discovery request failed both attempts with "timed out waiting for exec-server websocket event". The test now makes that copy itself before it sends any request, so no timed request includes it. No timeout or retry changes.
+---
+ codex-rs/Cargo.lock                           |  1 +
+ codex-rs/exec-server/Cargo.toml               |  3 +++
+ codex-rs/exec-server/tests/capabilities_v2.rs | 14 ++++++++++++++
+ 3 files changed, 18 insertions(+)
+
+diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
+index e312e0fa21..d4a730a830 100644
+--- a/codex-rs/Cargo.lock
++++ b/codex-rs/Cargo.lock
+@@ -3548,6 +3548,7 @@ dependencies = [
+  "codex-utils-rustls-provider",
+  "codex-websocket-auth",
+  "codex-websocket-client",
++ "codex-windows-sandbox",
+  "codex-windows-sandbox-test-support",
+  "ctor",
+  "dirs",
+diff --git a/codex-rs/exec-server/Cargo.toml b/codex-rs/exec-server/Cargo.toml
+index 886262a124..c15824b452 100644
+--- a/codex-rs/exec-server/Cargo.toml
++++ b/codex-rs/exec-server/Cargo.toml
+@@ -94,6 +94,9 @@ windows-sys = { workspace = true, features = [
+     "Win32_System_Threading",
+ ] }
+ 
++[target.'cfg(windows)'.dev-dependencies]
++codex-windows-sandbox = { workspace = true }
++
+ [dev-dependencies]
+ anyhow = { workspace = true }
+ codex-exec-server-test-support = { workspace = true }
+diff --git a/codex-rs/exec-server/tests/capabilities_v2.rs b/codex-rs/exec-server/tests/capabilities_v2.rs
+index f96a3b6002..e643e521e6 100644
+--- a/codex-rs/exec-server/tests/capabilities_v2.rs
++++ b/codex-rs/exec-server/tests/capabilities_v2.rs
+@@ -34,6 +34,20 @@ async fn v2_rpc_refreshes_metadata_and_enforces_sandbox() -> anyhow::Result<()>
+         &skills,
+         "---\nname: demo\ndescription: original\n---\nPRIVATE INSTRUCTION BODY",
+     )?;
++    // On Windows the first sandboxed request copies the server executable, this test binary, into
++    // CODEX_HOME before it answers, which can outlast the wait for one response. Copy it beforehand.
++    #[cfg(windows)]
++    {
++        let helper = common::exec_server::test_codex_helper_paths()?.codex_exe;
++        let started = std::time::Instant::now();
++        let copy = codex_windows_sandbox::resolve_exe_for_launch(&helper, &codex_home_path);
++        anyhow::ensure!(copy != helper, "the sandbox helper was not copied");
++        eprintln!(
++            "copied the sandbox helper to {} in {:?}",
++            copy.display(),
++            started.elapsed()
++        );
++    }
+     let mut server = exec_server_with_env(
+         [
+             ("HOME", &home_path),
+-- 
+2.43.0
+

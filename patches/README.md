@@ -184,6 +184,7 @@ The release applies these patches in this order:
 170. [release-voice-runtime/windows-tool-inputs.patch](holdmyspot-com/codex-unleashed/release-voice-runtime/windows-tool-inputs.patch)
 171. [release-voice-runtime/native-build-directory.patch](holdmyspot-com/codex-unleashed/release-voice-runtime/native-build-directory.patch)
 172. [release-reproduction/embedded-file-times.patch](holdmyspot-com/codex-unleashed/release-reproduction/embedded-file-times.patch)
+173. [flaky-tests/v2-discovery-helper-copy.patch](holdmyspot-com/codex-unleashed/flaky-tests/v2-discovery-helper-copy.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 
