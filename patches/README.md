@@ -181,6 +181,7 @@ The release applies these patches in this order:
 167. [windows-sandbox-helper-copy/helper-copy-off-runtime.patch](holdmyspot-com/codex-unleashed/windows-sandbox-helper-copy/helper-copy-off-runtime.patch)
 168. [mxc-kill-with-codex/kill-launcher-with-codex.patch](holdmyspot-com/codex-unleashed/mxc-kill-with-codex/kill-launcher-with-codex.patch)
 169. [release-voice-runtime/mirror-fallback.patch](holdmyspot-com/codex-unleashed/release-voice-runtime/mirror-fallback.patch)
+170. [release-voice-runtime/windows-tool-inputs.patch](holdmyspot-com/codex-unleashed/release-voice-runtime/windows-tool-inputs.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 

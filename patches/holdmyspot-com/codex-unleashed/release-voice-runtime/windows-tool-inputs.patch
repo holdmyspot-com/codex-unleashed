@@ -1,0 +1,121 @@
+From e1cbc5c02a4cb0cb57110cf815dcdb8ce1514c99 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Fri, 25 Dec 2026 21:52:55 -0500
+Subject: [PATCH] performance: keep per-install files out of the Windows voice
+ tool inputs
+
+The Cygwin setup logs and the pkgconf installer database differ on every Windows runner. As inputs of the voice build tools, they changed the cache key of the GStreamer build step, so a shared Bazel cache never reused it.
+---
+ .github/scripts/test_voice_windows_tools.py | 76 +++++++++++++++++++++
+ .github/scripts/voice_windows_tools.py      | 11 +--
+ 2 files changed, 83 insertions(+), 4 deletions(-)
+ create mode 100644 .github/scripts/test_voice_windows_tools.py
+
+diff --git a/.github/scripts/test_voice_windows_tools.py b/.github/scripts/test_voice_windows_tools.py
+new file mode 100644
+index 0000000..205f7d0
+--- /dev/null
++++ b/.github/scripts/test_voice_windows_tools.py
+@@ -0,0 +1,76 @@
++import importlib.util
++from pathlib import Path
++import tempfile
++import unittest
++
++SCRIPT = Path(__file__).with_name("voice_windows_tools.py")
++SPEC = importlib.util.spec_from_file_location("voice_windows_tools", SCRIPT)
++tools = importlib.util.module_from_spec(SPEC)
++SPEC.loader.exec_module(tools)
++
++TARGET = "x86_64-pc-windows-msvc"
++STABLE_FILES = (
++    "cygwin/bin/bash.exe",
++    "cygwin/bin/make.exe",
++    "cygwin/bin/cygpath.exe",
++    "cygwin/bin/automake-1.18",
++    "pkgconf-image/bin/pkgconf.exe",
++)
++# The Cygwin and pkgconf installers write these differently on each machine.
++INSTALL_SPECIFIC_FILES = (
++    "cygwin/etc/pki/ca-trust/extracted/java/cacerts",
++    "cygwin/var/log/setup.log",
++    "cygwin/var/log/setup.log.full",
++    "pkgconf-image/pkgconf.msi",
++)
++
++
++def tool_inputs(root: Path, install: str) -> dict[str, bytes]:
++    """Return the files and contents of the exported `tools` file group."""
++    for name in STABLE_FILES + INSTALL_SPECIFIC_FILES:
++        path = root / name
++        path.parent.mkdir(parents=True, exist_ok=True)
++        content = install if name in INSTALL_SPECIFIC_FILES else name
++        path.write_text(content, encoding="utf-8")
++    tools.export_repository(root, TARGET, root / "pkgconf-image/bin/pkgconf.exe")
++
++    groups = {}
++
++    def glob(include, exclude=(), allow_empty=True):
++        def matches(patterns):
++            return {
++                path.relative_to(root).as_posix()
++                for pattern in patterns
++                for path in root.glob(pattern.replace("/**", "/**/*"))
++                if path.is_file()
++            }
++
++        return sorted(matches(include) - matches(exclude))
++
++    def filegroup(name, srcs, **_):
++        groups[name] = srcs
++
++    definitions = (root / "BUILD.bazel").read_text(encoding="utf-8")
++    exec(definitions, {"glob": glob, "filegroup": filegroup, "package": lambda **_: None})
++
++    def files(label):
++        if label.startswith(":"):
++            return [name for src in groups[label[1:]] for name in files(src)]
++        return [label]
++
++    return {name: (root / name).read_bytes() for name in files(":tools")}
++
++
++class VoiceWindowsToolsTest(unittest.TestCase):
++    def test_reinstalled_tools_have_the_same_build_inputs(self):
++        with tempfile.TemporaryDirectory() as first:
++            with tempfile.TemporaryDirectory() as second:
++                first_inputs = tool_inputs(Path(first).resolve(), "first install")
++                second_inputs = tool_inputs(Path(second).resolve(), "second install")
++
++        self.assertEqual(first_inputs, second_inputs)
++        self.assertEqual(set(STABLE_FILES) | {"voice-tools.json"}, set(first_inputs))
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/.github/scripts/voice_windows_tools.py b/.github/scripts/voice_windows_tools.py
+index 29000c1..7d2fafd 100644
+--- a/.github/scripts/voice_windows_tools.py
++++ b/.github/scripts/voice_windows_tools.py
+@@ -48,11 +48,14 @@ def export_repository(root: Path, target: str, pkg_config: Path):
+         raise ValueError("required Windows build tool missing")
+     definitions = [
+         'package(default_visibility = ["//visibility:public"])',
+-        # Cygwin records installation timestamps in this unused Java truststore.
+-        # Exclude it so reinstalling the same tools preserves action cache keys.
++        # The installers write an unused Java truststore, setup logs and the pkgconf
++        # installer database differently on each machine. Exclude them so
++        # reinstalling the same tools preserves action cache keys.
+         'filegroup(name = "cygwin", srcs = glob(["cygwin/**"], '
+-        'exclude = ["cygwin/etc/pki/ca-trust/extracted/java/cacerts"], allow_empty = False))',
+-        'filegroup(name = "pkgconf", srcs = glob(["pkgconf-image/**"], allow_empty = False))',
++        'exclude = ["cygwin/etc/pki/ca-trust/extracted/java/cacerts", "cygwin/var/log/**"], '
++        "allow_empty = False))",
++        'filegroup(name = "pkgconf", srcs = glob(["pkgconf-image/**"], '
++        'exclude = ["pkgconf-image/pkgconf.msi"], allow_empty = False))',
+         'filegroup(name = "tools", srcs = [":cygwin", ":pkgconf", "voice-tools.json"])',
+     ]
+     definitions.extend(
+-- 
+2.43.0
+

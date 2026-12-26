@@ -1364,8 +1364,12 @@ jobs:
           VOICE_WINDOWS_HOST_ARCH: ${{ env.VOICE_WINDOWS_HOST_ARCH }}
           VOICE_REGISTRY_CACHE: ${{ runner.os != 'macOS' && steps.registry-oras.outcome == 'success' }}
           GHCR_TOKEN: ${{ github.token }}
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
         run: |
           set -euo pipefail
+          # Only Bazel's configuration below gets the key, so the other commands of this step do not inherit it.
+          buildbuddy_key="$BUILDBUDDY_API_KEY"
+          unset BUILDBUDDY_API_KEY
           physical_source="$(cd "$SOURCE_ROOT" && pwd -P)"
           test -z "$(git -C "$physical_source" status --porcelain --untracked-files=no)"
           build_commit="$(git -C "$physical_source" rev-parse HEAD)"
@@ -1392,6 +1396,20 @@ jobs:
           else
             # Windows keeps its own SystemRoot and architecture above, which the memory limiter's PowerShell host would
             # inherit, so only the other systems build under run-memory-limited.sh.
+            # When the sealed runtime has to be built, BuildBuddy's cache lets Bazel reuse the results of earlier builds
+            # whose inputs match. The key goes into a bazelrc that upstream's .bazelrc imports and its .gitignore
+            # excludes, not onto a command line. An empty secret builds without the cache.
+            if [[ -n "$buildbuddy_key" ]]; then
+              trap 'rm -f -- "$physical_source/user.bazelrc"' EXIT
+              (
+                umask 077
+                printf '%s\n' \
+                  'common --remote_cache=grpcs://remote.buildbuddy.io' \
+                  "common --remote_instance_name=voice-release-$TARGET" \
+                  "common --remote_header=x-buildbuddy-api-key=$buildbuddy_key" \
+                  > "$physical_source/user.bazelrc"
+              )
+            fi
             voice_limiter=()
             if [[ "$RUNNER_OS" != Windows ]]; then
               voice_limiter=(bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh")
