@@ -44,9 +44,10 @@ public final class ReleaseReproductionRecipe
 	 * @param launcher   recorded fork tooling launcher
 	 * @param selected   space-separated selected binaries
 	 * @param variables  mutable explicit process environment
+	 * @param target     Cargo output directory of the compile
 	 */
 	private record Prepared(Path scratch, Path operations, Path voice, Path launcher, String selected,
-		Map<String, String> variables)
+		Map<String, String> variables, Path target)
 	{
 	}
 
@@ -58,6 +59,8 @@ public final class ReleaseReproductionRecipe
 	private final Execute execute;
 	/** Current complete process environment. */
 	private final Map<String, String> environment;
+	/** Compile settings that the release receipt records. */
+	private final Map<String, String> recorded;
 	/** Current native runner OS. */
 	private final String runnerOs;
 
@@ -68,16 +71,35 @@ public final class ReleaseReproductionRecipe
 	 * @param capture bounded small-process boundary
 	 * @param execute long-running operation boundary
 	 * @param environment complete current environment
+	 * @param recorded compile settings from {@code recordedSettings}; empty to build with the current settings
 	 * @param runnerOs Linux, macOS or Windows
 	 */
 	public ReleaseReproductionRecipe(ToolingScope scope, SystemCommands.Capture capture, Execute execute,
-		Map<String, String> environment, String runnerOs)
+		Map<String, String> environment, Map<String, String> recorded, String runnerOs)
 	{
 		this.scope = scope;
 		this.capture = capture;
 		this.execute = execute;
 		this.environment = Map.copyOf(environment);
+		this.recorded = Map.copyOf(recorded);
 		this.runnerOs = runnerOs;
+	}
+
+	/**
+	 * Returns the settings of a recorded compile that change the bytes of its executables.
+	 *
+	 * @param nativeBuild {@code native_build}, or its {@code compile_host}, from an authenticated release receipt
+	 * @return the recorded settings by variable name
+	 */
+	public static Map<String, String> recordedSettings(JsonNode nativeBuild)
+	{
+		JsonNode environment = nativeBuild.path("operations").path(0).path("environment");
+		Map<String, String> settings = new HashMap<>();
+		for (String name : List.of("CARGO_HOME", "CARGO_TARGET_DIR", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "RUSTFLAGS",
+			"CFLAGS", "CXXFLAGS"))
+			if (environment.path(name).isString())
+				settings.put(name, environment.path(name).asString());
+		return Map.copyOf(settings);
 	}
 
 	/**
@@ -98,16 +120,17 @@ public final class ReleaseReproductionRecipe
 	{
 		Prepared prepared = prepare(release, state, source);
 		Path root = state.root();
-		run("build-binaries", buildBinaries(release, prepared, root, null), source.resolve("codex-rs"),
-			prepared.variables(), prepared.scratch());
+		Map<String, String> compileVariables = compileVariables(prepared);
+		run("build-binaries", buildBinaries(release, prepared, null, root), source.resolve("codex-rs"),
+			compileVariables, prepared.scratch());
 		Files.createDirectory(handoff);
 		List<String> recorder = new ArrayList<>(helper(prepared.launcher(), "release-native-inputs", "--build-result",
 			root.resolve("build_result").toString(), "--target", release.target(), "--output",
 			handoff.resolve(NATIVE_INPUTS).toString()));
-		recorder.addAll(observations(prepared.variables(), true));
-		run("native-inputs", recorder, source, prepared.variables(), prepared.scratch());
+		recorder.addAll(observations(compileVariables, true));
+		run("native-inputs", recorder, source, compileVariables, prepared.scratch());
 		List<String> capture = new ArrayList<>(helper(prepared.launcher(), "compiled-output-handoff", "capture",
-			"--release-dir", root.resolve("cargo_target").resolve(release.target()).resolve("release").toString(),
+			"--release-dir", prepared.target().resolve(release.target()).resolve("release").toString(),
 			"--target", release.target(), "--source-commit", release.sourceCommit(), "--output",
 			handoff.resolve(COMPILED_OUTPUTS).toString(), "--binaries"));
 		capture.addAll(List.of(prepared.selected().split(" ")));
@@ -142,12 +165,13 @@ public final class ReleaseReproductionRecipe
 		run("voice-build", List.of("bash", prepared.voice().toString(), "build", "--upstream-root", source.toString(),
 			"--target", release.target(), "--build-commit", release.sourceCommit(), "--result-dir",
 			voiceBuild.toString()), source, variables, scratch);
-		run("build-binaries", buildBinaries(release, prepared, root, compiled), source.resolve("codex-rs"), variables,
-			scratch);
+		Map<String, String> compileVariables = compileVariables(prepared);
+		run("build-binaries", buildBinaries(release, prepared, compiled, root), source.resolve("codex-rs"),
+			compileVariables, scratch);
 		Path staging = scratch.resolve("staging");
 		run("archive-packages", List.of("bash", prepared.operations().toString(), "archive-packages", "--target",
 			release.target(), "--runner-os", runnerOs, "--binaries", prepared.selected(), "--target-dir",
-			root.resolve("cargo_target").toString(), "--source-root", source.toString(), "--workspace",
+			prepared.target().toString(), "--source-root", source.toString(), "--workspace",
 			source.toString(), "--runner-temp", staging.toString(), "--package-version", release.version(),
 			"--result-dir", root.resolve("archive_result").toString(), "--voice-release-dir",
 			voiceBuild.resolve("release").toString(), "--voice-build-commit", release.sourceCommit(),
@@ -186,8 +210,8 @@ public final class ReleaseReproductionRecipe
 			scratch.resolve(NATIVE_INPUTS).toString()));
 		if (compiled != null)
 			recorder.addAll(List.of("--compile-inputs", compiled.resolve(NATIVE_INPUTS).toString()));
-		recorder.addAll(observations(variables, compiled == null));
-		run("native-inputs", recorder, source, variables, scratch);
+		recorder.addAll(observations(compileVariables, compiled == null));
+		run("native-inputs", recorder, source, compileVariables, scratch);
 		required(archive);
 		return archive;
 	}
@@ -211,6 +235,18 @@ public final class ReleaseReproductionRecipe
 				if (children.findAny().isPresent())
 					throw new IOException("build_failed: fresh output required: " + directory);
 			}
+		// The compiler writes this path into the executables, so a rebuild needs the release's own.
+		Path target = root.resolve("cargo_target");
+		if (recorded.containsKey("CARGO_TARGET_DIR"))
+		{
+			target = Path.of(recorded.get("CARGO_TARGET_DIR"));
+			if (Files.exists(target))
+				try (Stream<Path> children = Files.list(target))
+				{
+					if (children.findAny().isPresent())
+						throw new IOException("build_failed: fresh output required: " + target);
+				}
+		}
 		Path scratch = root.resolve("scratch");
 		Path fork = root.resolve("fork_checkout");
 		Path tooling = scratch.resolve("tooling");
@@ -224,7 +260,7 @@ public final class ReleaseReproductionRecipe
 		required(voice);
 		Map<String, String> variables = new HashMap<>(environment);
 		variables.put("CODEX_UNLEASHED_BUILD_NUMBER", release.buildNumber().toString());
-		variables.put("CARGO_TARGET_DIR", root.resolve("cargo_target").toString());
+		variables.put("CARGO_TARGET_DIR", target.toString());
 		variables.put("TMPDIR", scratch.toString());
 		variables.put("TMP", scratch.toString());
 		variables.put("TEMP", scratch.toString());
@@ -268,7 +304,7 @@ public final class ReleaseReproductionRecipe
 			variables.put("PROCESSOR_ARCHITECTURE", variables.get("VOICE_WINDOWS_HOST_ARCH"));
 			variables.put("GIT_REDIRECT_STDIN", "NUL");
 		}
-		return new Prepared(scratch, operations, voice, launcher, selected, variables);
+		return new Prepared(scratch, operations, voice, launcher, selected, variables, target);
 	}
 
 	/**
@@ -276,20 +312,33 @@ public final class ReleaseReproductionRecipe
 	 *
 	 * @param release  independently authenticated recipe
 	 * @param prepared values from {@link #prepare}
-	 * @param root     owned attempt directory
 	 * @param compiled handoff directory from the compile host, or {@code null} to compile on this host
+	 * @param root     owned attempt directory
 	 * @return literal argument vector
 	 */
-	private List<String> buildBinaries(ReleaseReproductionSource.Release release, Prepared prepared, Path root,
-		Path compiled)
+	private List<String> buildBinaries(ReleaseReproductionSource.Release release, Prepared prepared, Path compiled,
+		Path root)
 	{
 		List<String> command = new ArrayList<>(List.of("bash", prepared.operations().toString(), "build-binaries",
 			"--target", release.target(), "--runner-os", runnerOs, "--build-mode", "release", "--binaries",
-			prepared.selected(), "--target-dir", root.resolve("cargo_target").toString(), "--result-dir",
+			prepared.selected(), "--target-dir", prepared.target().toString(), "--result-dir",
 			root.resolve("build_result").toString()));
 		if (compiled != null)
 			command.addAll(List.of("--restored-final-outputs", compiled.toString()));
 		return command;
+	}
+
+	/**
+	 * Returns the environment of the compile: the current one with the release's recorded settings applied.
+	 *
+	 * @param prepared values from {@link #prepare}
+	 * @return a new environment
+	 */
+	private Map<String, String> compileVariables(Prepared prepared)
+	{
+		Map<String, String> variables = new HashMap<>(prepared.variables());
+		variables.putAll(recorded);
+		return variables;
 	}
 
 	/**

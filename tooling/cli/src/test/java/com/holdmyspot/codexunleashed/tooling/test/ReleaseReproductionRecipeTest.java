@@ -11,10 +11,12 @@ import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.commons.io.file.PathUtils;
 import org.testng.annotations.Test;
+import tools.jackson.databind.JsonNode;
 
 import static io.github.cowwoc.requirements13.java.DefaultJavaValidators.requireThat;
 
@@ -75,7 +77,7 @@ public final class ReleaseReproductionRecipeTest
 					if (stage.equals("archive-packages"))
 						input(source.resolve("dist/x86_64-unknown-linux-musl/codex-package-x86_64-unknown-linux-musl.tar.gz"));
 					return 0;
-				}, Map.of("EMPTY_INPUT", "", "ImageOS", "", "ImageVersion", "different-image"), "Linux");
+				}, Map.of("EMPTY_INPUT", "", "ImageOS", "", "ImageVersion", "different-image"), Map.of(), "Linux");
 			Path archive = recipe.build(release(), state, source, null);
 			List<String> recorder = commands.getLast();
 			requireThat(recorder.contains("--image-os"), "presentEmptyImageRecorded").isTrue();
@@ -127,7 +129,7 @@ public final class ReleaseReproductionRecipeTest
 				{
 					throw new AssertionError("Unexpected native process");
 				},
-				Map.of(), "Linux");
+				Map.of(), Map.of(), "Linux");
 			String diagnostic = "";
 			try
 			{
@@ -166,7 +168,7 @@ public final class ReleaseReproductionRecipeTest
 				}, (command, directory, environment, log) ->
 				{
 					throw new AssertionError("Preseeded input reached native execution");
-				}, Map.of(), "Linux");
+				}, Map.of(), Map.of(), "Linux");
 			String detail = "";
 			try
 			{
@@ -213,7 +215,7 @@ public final class ReleaseReproductionRecipeTest
 					if (stage.equals("compiled-output-handoff"))
 						input(handoff.resolve("compiled-outputs.tar"));
 					return 0;
-				}, Map.of("RUNNER_ARCH", "ARM64", "RUSTY_V8_ARCHIVE", "/v8/archive.a"), "macOS");
+				}, Map.of("RUNNER_ARCH", "ARM64", "RUSTY_V8_ARCHIVE", "/v8/archive.a"), Map.of(), "macOS");
 			inputs(source, state);
 			recipe.compile(release(DARWIN), state, source, handoff);
 			requireThat(stages, "compileStages").isEqualTo(List.of("recorded-runtime", "source-identity",
@@ -261,7 +263,7 @@ public final class ReleaseReproductionRecipeTest
 					if (stage.equals("archive-packages"))
 						input(source.resolve("dist").resolve(DARWIN).resolve(ReleaseManifestSchema.packageName(DARWIN)));
 					return 0;
-				}, Map.of("RUNNER_ARCH", "X64", "RUSTY_V8_ARCHIVE", "/v8/archive.a"), "macOS");
+				}, Map.of("RUNNER_ARCH", "X64", "RUSTY_V8_ARCHIVE", "/v8/archive.a"), Map.of(), "macOS");
 			inputs(source, state);
 			recipe.build(release(DARWIN), state, source, compiled);
 			List<String> build = commands.stream().filter(command -> command.contains("build-binaries")).
@@ -277,6 +279,79 @@ public final class ReleaseReproductionRecipeTest
 		finally
 		{
 			PathUtils.deleteDirectory(root);
+		}
+	}
+
+	/**
+	 * Compiles with the settings and output directory that the release receipt records, because the compiler writes
+	 * build paths into the executables.
+	 *
+	 * @throws IOException if fixture operations fail
+	 */
+	@Test
+	public void compilesWithRecordedSettings() throws IOException
+	{
+		Path root = Files.createTempDirectory("reproduction-recorded-");
+		try (DefaultToolingScope scope = new DefaultToolingScope())
+		{
+			ReleaseReproductionState state = ReleaseReproductionState.allocate(scope, root, "a".repeat(64), DARWIN);
+			Path source = Files.createDirectory(root.resolve("source"));
+			Path handoff = root.resolve("handoff");
+			Path target = root.resolve("recorded target");
+			List<List<String>> commands = new ArrayList<>();
+			Map<String, Map<String, String>> environments = new HashMap<>();
+			ReleaseReproductionRecipe recipe = new ReleaseReproductionRecipe(scope, capture(),
+				(command, directory, environment, log) ->
+				{
+					commands.add(List.copyOf(command));
+					String stage = log.getFileName().toString().replace(".log", "");
+					environments.put(stage, environment);
+					if (stage.equals("recorded-runtime"))
+						input(state.root().resolve("scratch/tooling/build/runtime/bin/codex-tooling"));
+					if (stage.equals("native-inputs"))
+						input(handoff.resolve("native-inputs.json"));
+					if (stage.equals("compiled-output-handoff"))
+						input(handoff.resolve("compiled-outputs.tar"));
+					return 0;
+				}, Map.of("CFLAGS", "-current"), Map.of("CARGO_TARGET_DIR", target.toString(), "CFLAGS", "-recorded"),
+				"macOS");
+			inputs(source, state);
+			recipe.compile(release(DARWIN), state, source, handoff);
+			for (String stage : List.of("build-binaries", "native-inputs"))
+			{
+				requireThat(environments.get(stage).get("CFLAGS"), stage + "Flags").isEqualTo("-recorded");
+				requireThat(environments.get(stage).get("CARGO_TARGET_DIR"), stage + "Target").isEqualTo(target.toString());
+			}
+			requireThat(environments.get("recorded-runtime").get("CFLAGS"), "toolingFlags").isEqualTo("-current");
+			List<String> build = commands.get(2);
+			requireThat(build.get(build.indexOf("--target-dir") + 1), "buildTarget").isEqualTo(target.toString());
+			List<String> capture = commands.getLast();
+			requireThat(capture.get(capture.indexOf("--release-dir") + 1), "compiledReleaseDirectory").isEqualTo(
+				target.resolve(DARWIN).resolve("release").toString());
+		}
+		finally
+		{
+			PathUtils.deleteDirectory(root);
+		}
+	}
+
+	/**
+	 * Takes only the settings that change the compiled bytes from the receipt's first operation.
+	 *
+	 * @throws IOException if the fixture cannot be parsed
+	 */
+	@Test
+	public void recordedSettingsHoldOnlyCompileInputs() throws IOException
+	{
+		try (DefaultToolingScope scope = new DefaultToolingScope())
+		{
+			JsonNode nativeBuild = scope.getJsonMapper().readTree("""
+				{"operations": [{"environment": {"CARGO_HOME": "/h", "CARGO_TARGET_DIR": "/t", "RUSTFLAGS": "-r",
+				"CFLAGS": "-c", "CXXFLAGS": "-x", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "8", "PATH": "/p",
+				"CARGO_BUILD_JOBS": "3"}}]}""");
+			requireThat(ReleaseReproductionRecipe.recordedSettings(nativeBuild), "settings").isEqualTo(Map.of(
+				"CARGO_HOME", "/h", "CARGO_TARGET_DIR", "/t", "RUSTFLAGS", "-r", "CFLAGS", "-c", "CXXFLAGS", "-x",
+				"CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "8"));
 		}
 	}
 

@@ -237,10 +237,11 @@ jobs:
           version: ${{ steps.tools.outputs.zig }}
           # A rebuild must not reuse an earlier run's compile results.
           use-cache: false
-      # setup-zig puts Zig's cache inside the rebuilt source checkout, which must stay clean.
-      - name: Keep the Zig cache out of the rebuilt source
+      # setup-zig puts Zig's cache inside the rebuilt source checkout, and the release's Cargo home is there too. The
+      # checkout must stay clean.
+      - name: Keep the build caches out of the rebuilt source
         if: runner.os == 'Linux'
-        run: printf '\n/.zig-cache/\n' >> "$(git rev-parse --git-path info/exclude)"
+        run: printf '\n/.zig-cache/\n/.cargo-home/\n' >> "$(git rev-parse --git-path info/exclude)"
       - name: Install recorded Linux prerequisites
         if: runner.os == 'Linux'
         run: |

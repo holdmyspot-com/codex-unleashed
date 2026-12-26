@@ -166,7 +166,7 @@ public final class ReleaseReproduction
 			else if (release.target().contains("apple"))
 				runnerOs = "macOS";
 			ReleaseReproductionRecipe recipe = new ReleaseReproductionRecipe(scope, capture,
-				execute, variables, runnerOs);
+				execute, variables, ReleaseReproductionRecipe.recordedSettings(compiledBy(operation, nativeBuild)), runnerOs);
 			if (operation.equals("run-compile"))
 				return compile(scope, recipe, release, state, workspace, output, compileHost, variables, out, err);
 			String actual = null;
@@ -279,6 +279,20 @@ public final class ReleaseReproduction
 				}
 		}
 		return status;
+	}
+
+	/**
+	 * Returns the receipt section that describes the compile which an operation repeats.
+	 *
+	 * @param operation   requested operation
+	 * @param nativeBuild the receipt's {@code native_build}
+	 * @return the compile host's section for the separate compile, and otherwise {@code native_build}
+	 */
+	private static JsonNode compiledBy(String operation, JsonNode nativeBuild)
+	{
+		if (operation.equals("run-compile"))
+			return nativeBuild.path("compile_host");
+		return nativeBuild;
 	}
 
 	/**

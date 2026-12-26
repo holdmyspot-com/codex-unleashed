@@ -80,7 +80,7 @@ public final class ReleaseReproductionWiringTest
 	 * @throws IOException if the workflow cannot be read or the fixture checkout cannot be used
 	 */
 	@Test
-	public void zigCacheDoesNotDirtyTheRebuiltSource() throws IOException
+	public void buildCachesDoNotDirtyTheRebuiltSource() throws IOException
 	{
 		Path fixture = Files.createTempDirectory("reproduction-zig-");
 		try (DefaultToolingScope scope = new DefaultToolingScope())
@@ -126,6 +126,9 @@ public final class ReleaseReproductionWiringTest
 				fixture, environment).status(), "excludeExit").isEqualTo(0);
 			Files.createDirectories(checkout.resolve(".zig-cache"));
 			Files.writeString(checkout.resolve(".zig-cache/entry"), "cached");
+			// The rebuild compiles with the release's own Cargo home, which is inside the checkout on Linux.
+			Files.createDirectories(checkout.resolve(".cargo-home"));
+			Files.writeString(checkout.resolve(".cargo-home/entry"), "downloaded");
 			SystemCommands.Result status = SystemCommands.capture(
 				List.of("git", "status", "--porcelain", "--untracked-files=normal"), checkout, fixture, environment);
 			requireThat(status.status(), "statusExit").isEqualTo(0);
