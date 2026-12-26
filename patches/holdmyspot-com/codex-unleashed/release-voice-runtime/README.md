@@ -91,3 +91,9 @@ Each patch's red phase result follows. A control is upstream's version, or upstr
 ```sh
 python3 .github/scripts/test_voice_windows_tools.py
 ```
+
+## Native build folder
+
+`native-build-directory.patch` names the folder that the voice native build works in after the build settings, instead of giving it a random name. The compiled Linux voice libraries keep that path as unused text, left behind when the build's library search path is shortened on installation, so two builds of the same source differed: the published 0.174.0+6 libraries hold `/tmp/voice-native-w_4_mt5c`. Two builds with the same settings now cannot run at once on one machine; the second stops with `FileExistsError` naming the folder. A folder left by a killed build must be deleted by hand.
+
+Red phase (local): with `bazel_native.py` restored, `python3 -m unittest discover -s third_party/voice -p test_bazel_native.py` fails two of its three tests (the two checkouts get different folders, and an existing folder is not refused); with the patch all three pass. Whether two release builds now match byte for byte has not been run.

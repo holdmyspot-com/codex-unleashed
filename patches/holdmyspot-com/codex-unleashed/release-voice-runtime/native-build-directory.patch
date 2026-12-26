@@ -1,0 +1,166 @@
+From e82a582c2c3778c14b1c4d7c39cc427ba8fc2258 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Sat, 26 Dec 2026 03:04:49 -0500
+Subject: [PATCH] bugfix: give the voice native build the same folder on every
+ machine
+
+The compiled Linux voice libraries keep the path of the folder they were built
+in. A random folder name made two builds of the same source differ, so a
+release could not be rebuilt byte for byte. Name the folder after the build
+settings instead.
+---
+ third_party/voice/bazel_native.py      | 25 ++++++-
+ third_party/voice/test_bazel_native.py | 93 ++++++++++++++++++++++++++
+ 2 files changed, 115 insertions(+), 3 deletions(-)
+ create mode 100644 third_party/voice/test_bazel_native.py
+
+diff --git a/third_party/voice/bazel_native.py b/third_party/voice/bazel_native.py
+index c51eb05..2b5c26a 100644
+--- a/third_party/voice/bazel_native.py
++++ b/third_party/voice/bazel_native.py
+@@ -1,6 +1,8 @@
+ #!/usr/bin/env python3
+ """Run the existing native recipe with Bazel-declared inputs; export a raw prefix."""
+ 
++import contextlib
++import hashlib
+ import json
+ import os
+ from pathlib import Path
+@@ -14,14 +16,31 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
+ from build_native import NativeBuild
+ 
+ 
++@contextlib.contextmanager
++def build_directory(settings):
++    """Yield a new directory named after the build settings, then delete it.
++
++    The compiled libraries keep this directory's path, so the same settings must
++    give the same path on every machine. An existing directory is never reused:
++    FileExistsError names it, and it is left in place.
++    """
++    name = "voice-native-" + hashlib.sha256(settings).hexdigest()[:8]
++    directory = Path(tempfile.gettempdir()) / name
++    directory.mkdir(mode=0o700)
++    try:
++        yield directory
++    finally:
++        shutil.rmtree(directory)
++
++
+ def main():
+-    config = json.loads(Path(sys.argv[1]).read_text())
++    settings = Path(sys.argv[1]).read_bytes()
++    config = json.loads(settings)
+     root = str(Path.cwd())
+     # Toolchain flags may name execroot-relative SDK files even though upstream
+     # build systems change directory. Substitute a literal marker, never a shell.
+     config = json.loads(json.dumps(config).replace("@VOICE_EXECROOT@", root))
+-    with tempfile.TemporaryDirectory(prefix="voice-native-") as temporary:
+-        temporary = Path(temporary)
++    with build_directory(settings) as temporary:
+         archives = temporary / "archives"
+         archives.mkdir()
+         for archive in config.pop("archives"):
+diff --git a/third_party/voice/test_bazel_native.py b/third_party/voice/test_bazel_native.py
+new file mode 100644
+index 0000000..4c2b48e
+--- /dev/null
++++ b/third_party/voice/test_bazel_native.py
+@@ -0,0 +1,93 @@
++import json
++import os
++from pathlib import Path
++import sys
++import tempfile
++import unittest
++from unittest import mock
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import bazel_native
++
++CONFIG = {
++    "archives": [],
++    "prefix": "prefix.tar",
++    "receipt": "receipt.json",
++    "ld": "ld",
++    "cc": "cc",
++    "cxx": "cxx",
++    "ar": "ar",
++    "ranlib": "ranlib",
++    "cmake": "cmake",
++    "make": "make",
++    "pkg_config": "pkg-config",
++    "shell": "sh",
++}
++
++
++class RecordingBuild:
++    """Stands in for the native build; records where it was asked to build."""
++
++    outputs = []
++
++    def __init__(self, args, environment):
++        self.output = Path(args.output)
++        self.prefix = self.output / "prefix"
++        self.environment = {}
++        self.record = {"steps": []}
++
++    def build(self):
++        self.outputs.append(self.output)
++        self.prefix.mkdir(parents=True)
++        (self.output / "built.json").write_text("{}")
++
++
++class NativeBuildDirectoryTests(unittest.TestCase):
++    def setUp(self):
++        temporary = tempfile.TemporaryDirectory()
++        self.addCleanup(temporary.cleanup)
++        self.root = Path(temporary.name)
++        self.scratch = self.root / "scratch"
++        self.scratch.mkdir()
++        RecordingBuild.outputs = []
++
++    def run_action(self, checkout, config=CONFIG):
++        directory = self.root / checkout
++        directory.mkdir(exist_ok=True)
++        (directory / "config.json").write_text(json.dumps(config))
++        previous = os.getcwd()
++        os.chdir(directory)
++        try:
++            with mock.patch.object(bazel_native, "NativeBuild", RecordingBuild), mock.patch.object(
++                tempfile, "tempdir", str(self.scratch)
++            ), mock.patch.object(sys, "argv", ["bazel_native.py", "config.json"]):
++                bazel_native.main()
++        finally:
++            os.chdir(previous)
++
++    def test_build_directory_is_the_same_in_every_checkout(self):
++        # The compiled libraries keep this path, so it must not vary between builds.
++        self.run_action("first")
++        self.run_action("second")
++        first, second = RecordingBuild.outputs
++        self.assertEqual(first, second)
++        self.assertEqual(list(self.scratch.iterdir()), [])
++
++    def test_different_settings_use_different_directories(self):
++        self.run_action("first")
++        self.run_action("first", CONFIG | {"jobs": "2"})
++        first, second = RecordingBuild.outputs
++        self.assertNotEqual(first, second)
++
++    def test_existing_build_directory_is_refused_and_kept(self):
++        self.run_action("first")
++        occupied = RecordingBuild.outputs[0].parent
++        occupied.mkdir()
++        (occupied / "other").write_text("other build")
++        with self.assertRaises(FileExistsError):
++            self.run_action("second")
++        self.assertEqual((occupied / "other").read_text(), "other build")
++
++
++if __name__ == "__main__":
++    unittest.main()
+-- 
+2.43.0
+
