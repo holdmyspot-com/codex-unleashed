@@ -100,7 +100,7 @@ jobs:
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           mkdir "$RUNNER_TEMP/voice-release-metadata"
           cp restart-metadata/.github/scripts/setup-baseline-windows-voice.ps1 "$RUNNER_TEMP/voice-release-metadata/"
-          cp restart-metadata/.github/scripts/{summarize-bazel-profile,extract-bazel-action}.py "$RUNNER_TEMP/voice-release-metadata/"
+          cp restart-metadata/.github/scripts/{summarize-bazel-profile,extract-bazel-action,exclude-changing-voice-tool-files}.py "$RUNNER_TEMP/voice-release-metadata/"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -187,6 +187,14 @@ jobs:
         uses: ./.github/actions/setup-msvc-env
         with:
           target: ${{ matrix.target }}
+
+      - name: Leave the files that change on every runner out of the voice build tools
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          python -I "$RUNNER_TEMP/voice-release-metadata/exclude-changing-voice-tool-files.py" .github/scripts/voice_windows_tools.py
+          git -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
+            commit -q -m 'cache trial: exclude changing voice tool files' .github/scripts/voice_windows_tools.py
 
       - name: Install the selected Windows voice build prerequisites
         if: runner.os == 'Windows'
@@ -403,7 +411,7 @@ jobs:
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           mkdir "$RUNNER_TEMP/voice-release-metadata"
           cp restart-metadata/.github/scripts/setup-baseline-windows-voice.ps1 "$RUNNER_TEMP/voice-release-metadata/"
-          cp restart-metadata/.github/scripts/{summarize-bazel-profile,extract-bazel-action}.py "$RUNNER_TEMP/voice-release-metadata/"
+          cp restart-metadata/.github/scripts/{summarize-bazel-profile,extract-bazel-action,exclude-changing-voice-tool-files}.py "$RUNNER_TEMP/voice-release-metadata/"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -496,6 +504,14 @@ jobs:
         uses: ./.github/actions/setup-msvc-env
         with:
           target: ${{ matrix.target }}
+
+      - name: Leave the files that change on every runner out of the voice build tools
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          python -I "$RUNNER_TEMP/voice-release-metadata/exclude-changing-voice-tool-files.py" .github/scripts/voice_windows_tools.py
+          git -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
+            commit -q -m 'cache trial: exclude changing voice tool files' .github/scripts/voice_windows_tools.py
 
       - name: Install the selected Windows voice build prerequisites
         if: runner.os == 'Windows'
