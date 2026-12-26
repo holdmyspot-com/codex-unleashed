@@ -166,7 +166,8 @@ public final class ReleaseReproduction
 			else if (release.target().contains("apple"))
 				runnerOs = "macOS";
 			ReleaseReproductionRecipe recipe = new ReleaseReproductionRecipe(scope, capture,
-				execute, variables, ReleaseReproductionRecipe.recordedSettings(compiledBy(operation, nativeBuild)), runnerOs);
+				execute, variables, ReleaseReproductionRecipe.recordedSettings(compiledBy(operation, nativeBuild),
+					releaseDirectory.resolve("codex-package-" + release.target() + ".tar.gz")), runnerOs);
 			if (operation.equals("run-compile"))
 				return compile(scope, recipe, release, state, workspace, output, compileHost, variables, out, err);
 			String actual = null;

@@ -1,18 +1,39 @@
 package com.holdmyspot.codexunleashed.tooling;
 
-import java.util.stream.Stream;
-import tools.jackson.databind.JsonNode;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
+import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream;
+import tools.jackson.databind.JsonNode;
 
 /** Invokes the authenticated shared native recipe without replaying diagnostic recorded commands. */
 public final class ReleaseReproductionRecipe
 {
+	/** The build date that OpenSSL compiles into its library; group 1 is the date without its weekday. */
+	private static final Pattern BUILD_DATE = Pattern.compile(
+		"built on: \\p{Alpha}{3} (\\p{Alpha}{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d \\d{4}) UTC");
+	/** Longer than any text that {@link #BUILD_DATE} matches. */
+	private static final int BUILD_DATE_BYTES = 64;
+	/** Format of group 1 of {@link #BUILD_DATE} once its repeated spaces are collapsed. */
+	private static final DateTimeFormatter BUILD_DATE_FORMAT = DateTimeFormatter.ofPattern("MMM d HH:mm:ss yyyy",
+		Locale.ROOT);
 	/** Long running operation boundary. */
 	@FunctionalInterface
 	public interface Execute
@@ -88,18 +109,63 @@ public final class ReleaseReproductionRecipe
 	/**
 	 * Returns the settings of a recorded compile that change the bytes of its executables.
 	 *
-	 * @param nativeBuild {@code native_build}, or its {@code compile_host}, from an authenticated release receipt
-	 * @return the recorded settings by variable name
+	 * @param nativeBuild      {@code native_build}, or its {@code compile_host}, from an authenticated release receipt
+	 * @param publishedArchive authenticated gzip-compressed CLI package of the release
+	 * @return the recorded settings by variable name, with {@code SOURCE_DATE_EPOCH} set to the OpenSSL build date of
+	 *         the published executables when they hold one
+	 * @throws IOException if the published archive cannot be read, or its executables hold different build dates
 	 */
-	public static Map<String, String> recordedSettings(JsonNode nativeBuild)
+	public static Map<String, String> recordedSettings(JsonNode nativeBuild, Path publishedArchive)
+		throws IOException
 	{
 		JsonNode environment = nativeBuild.path("operations").path(0).path("environment");
 		Map<String, String> settings = new HashMap<>();
 		for (String name : List.of("CARGO_HOME", "CARGO_TARGET_DIR", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "RUSTFLAGS",
-			"CFLAGS", "CXXFLAGS"))
+			"CFLAGS", "CXXFLAGS", "SOURCE_DATE_EPOCH"))
 			if (environment.path(name).isString())
 				settings.put(name, environment.path(name).asString());
+		publishedBuildDate(publishedArchive).ifPresent(date -> settings.put("SOURCE_DATE_EPOCH", date));
 		return Map.copyOf(settings);
+	}
+
+	/**
+	 * Returns the OpenSSL build date held by the published executables. OpenSSL takes it from
+	 * {@code SOURCE_DATE_EPOCH}, and a release may carry one from compiled output that it reused, so the receipt cannot
+	 * supply it.
+	 *
+	 * @param publishedArchive gzip-compressed tar archive of the published CLI package
+	 * @return the date in seconds since the Unix epoch, or empty if no executable under {@code bin/} holds one
+	 * @throws IOException if the archive cannot be read, or its executables hold different dates
+	 */
+	private static Optional<String> publishedBuildDate(Path publishedArchive) throws IOException
+	{
+		Set<String> dates = new HashSet<>();
+		try (TarArchiveInputStream tar = new TarArchiveInputStream(
+			new GzipCompressorInputStream(Files.newInputStream(publishedArchive))))
+		{
+			byte[] buffer = new byte[1 << 16];
+			for (TarArchiveEntry entry = tar.getNextEntry(); entry != null; entry = tar.getNextEntry())
+			{
+				if (!entry.isFile() || !entry.getName().startsWith("bin/"))
+					continue;
+				int kept = 0;
+				for (int read = tar.read(buffer, kept, buffer.length - kept); read != -1;
+					read = tar.read(buffer, kept, buffer.length - kept))
+				{
+					int length = kept + read;
+					Matcher matcher = BUILD_DATE.matcher(new String(buffer, 0, length, StandardCharsets.ISO_8859_1));
+					while (matcher.find())
+						dates.add(matcher.group(1));
+					// Carry the end of this block over, so that a date lying across two blocks is found
+					kept = Math.min(length, BUILD_DATE_BYTES);
+					System.arraycopy(buffer, length - kept, buffer, 0, kept);
+				}
+			}
+		}
+		if (dates.size() > 1)
+			throw new IOException("Published executables hold different OpenSSL build dates: " + dates);
+		return dates.stream().findFirst().map(date -> Long.toString(LocalDateTime.parse(
+			date.replaceAll(" +", " "), BUILD_DATE_FORMAT).toEpochSecond(ZoneOffset.UTC)));
 	}
 
 	/**

@@ -8,12 +8,16 @@ import com.holdmyspot.codexunleashed.tooling.ReleaseReproductionState;
 import com.holdmyspot.codexunleashed.tooling.SystemCommands;
 import java.io.IOException;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
+import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream;
 import org.apache.commons.io.file.PathUtils;
 import org.testng.annotations.Test;
 import tools.jackson.databind.JsonNode;
@@ -343,16 +347,97 @@ public final class ReleaseReproductionRecipeTest
 	@Test
 	public void recordedSettingsHoldOnlyCompileInputs() throws IOException
 	{
+		Path root = Files.createTempDirectory("reproduction-settings-");
 		try (DefaultToolingScope scope = new DefaultToolingScope())
 		{
 			JsonNode nativeBuild = scope.getJsonMapper().readTree("""
 				{"operations": [{"environment": {"CARGO_HOME": "/h", "CARGO_TARGET_DIR": "/t", "RUSTFLAGS": "-r",
 				"CFLAGS": "-c", "CXXFLAGS": "-x", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "8", "PATH": "/p",
 				"CARGO_BUILD_JOBS": "3"}}]}""");
-			requireThat(ReleaseReproductionRecipe.recordedSettings(nativeBuild), "settings").isEqualTo(Map.of(
+			requireThat(ReleaseReproductionRecipe.recordedSettings(nativeBuild, archive(root, "no date")),
+				"settings").isEqualTo(Map.of(
 				"CARGO_HOME", "/h", "CARGO_TARGET_DIR", "/t", "RUSTFLAGS", "-r", "CFLAGS", "-c", "CXXFLAGS", "-x",
 				"CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "8"));
 		}
+		finally
+		{
+			PathUtils.deleteDirectory(root);
+		}
+	}
+
+	/**
+	 * Rebuilds OpenSSL with the build date that the published executables hold, wherever it lies in the file, in
+	 * preference to the date that the receipt records.
+	 *
+	 * @throws IOException if fixture operations fail
+	 */
+	@Test
+	public void recordedSettingsTakeThePublishedBuildDate() throws IOException
+	{
+		Path root = Files.createTempDirectory("reproduction-date-");
+		try (DefaultToolingScope scope = new DefaultToolingScope())
+		{
+			JsonNode nativeBuild = scope.getJsonMapper().readTree("""
+				{"operations": [{"environment": {"SOURCE_DATE_EPOCH": "5"}}]}""");
+			requireThat(ReleaseReproductionRecipe.recordedSettings(nativeBuild, archive(root, "no date")),
+				"recorded").isEqualTo(Map.of("SOURCE_DATE_EPOCH", "5"));
+			// Longer than any read buffer, so that the date lies across a boundary for some buffer size
+			for (int padding : new int[]{0, 65_530, 1_048_570})
+				requireThat(ReleaseReproductionRecipe.recordedSettings(nativeBuild, archive(root,
+						"x".repeat(padding) + "built on: Tue Dec  1 09:24:40 2026 UTC\0")), "published").
+					isEqualTo(Map.of("SOURCE_DATE_EPOCH", "1796117080"));
+		}
+		finally
+		{
+			PathUtils.deleteDirectory(root);
+		}
+	}
+
+	/**
+	 * Refuses executables with different build dates, which one setting cannot reproduce.
+	 *
+	 * @throws IOException if fixture operations fail
+	 */
+	@Test(expectedExceptions = IOException.class, expectedExceptionsMessageRegExp = ".*different OpenSSL build dates.*")
+	public void differentPublishedBuildDatesAreRefused() throws IOException
+	{
+		Path root = Files.createTempDirectory("reproduction-dates-");
+		try (DefaultToolingScope scope = new DefaultToolingScope())
+		{
+			ReleaseReproductionRecipe.recordedSettings(scope.getJsonMapper().readTree("{}"), archive(root,
+				"built on: Tue Dec  1 09:24:40 2026 UTC", "built on: Wed Dec  2 09:24:40 2026 UTC"));
+		}
+		finally
+		{
+			PathUtils.deleteDirectory(root);
+		}
+	}
+
+	/**
+	 * Creates a published archive whose executables hold the given text.
+	 *
+	 * @param root     directory to create the archive in
+	 * @param contents content of each executable
+	 * @return the gzip-compressed tar archive
+	 * @throws IOException if the archive cannot be written
+	 */
+	private static Path archive(Path root, String... contents) throws IOException
+	{
+		Path archive = root.resolve("published.tar.gz");
+		try (TarArchiveOutputStream tar = new TarArchiveOutputStream(
+			new GzipCompressorOutputStream(Files.newOutputStream(archive))))
+		{
+			for (int i = 0; i < contents.length; ++i)
+			{
+				byte[] content = contents[i].getBytes(StandardCharsets.US_ASCII);
+				TarArchiveEntry entry = new TarArchiveEntry("bin/executable" + i);
+				entry.setSize(content.length);
+				tar.putArchiveEntry(entry);
+				tar.write(content);
+				tar.closeArchiveEntry();
+			}
+		}
+		return archive;
 	}
 
 	/**
