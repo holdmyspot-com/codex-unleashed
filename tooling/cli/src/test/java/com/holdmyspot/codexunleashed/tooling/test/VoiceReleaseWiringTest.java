@@ -697,6 +697,10 @@ public final class VoiceReleaseWiringTest
 		// The oom-guard action installs the maintained limiter here, and the block runs the producer under it.
 		Path guard = Files.createDirectories(runnerTemp.resolve("oom-guard"));
 		Files.copy(repository.resolve(".github/scripts/run-memory-limited.sh"), guard.resolve("run-memory-limited.sh"));
+		// The job keeps the script that adds the remote cache here, and the block builds the producer through it.
+		Path releaseCache = Files.createDirectories(runnerTemp.resolve("release-cache"));
+		Files.copy(repository.resolve(".github/scripts/build-voice-with-remote-cache.sh"),
+			releaseCache.resolve("build-voice-with-remote-cache.sh"));
 		Path output = root.resolve("step-output");
 		Path resultDirectory = runnerTemp.resolve("voice-build-aarch64-pc-windows-msvc");
 		Map<String, String> environment = new HashMap<>(inheritedEnvironment);
@@ -709,6 +713,8 @@ public final class VoiceReleaseWiringTest
 		environment.put("RUNNER_OS", "macOS");
 		environment.put("VOICE_WINDOWS_SYSTEM_ROOT", "");
 		environment.put("VOICE_WINDOWS_HOST_ARCH", "");
+		// A repository without the secret gives the step an empty key, which builds without the remote cache.
+		environment.put("BUILDBUDDY_API_KEY", "");
 		environment.put("VOICE_PRODUCER_LOG", log.toString());
 		environment.put("VOICE_SCENARIO", scenario);
 		environment.put("VOICE_SOURCE_TRACKED", tracked.toString());
