@@ -144,6 +144,20 @@ operation without the variable run as before.
 The shell fixtures in `.github/scripts/test-codex-package-operations.sh` add one case: with a stand-in limiter, both
 Cargo builds run through it, no other tool does, the record omits it, and a failing build keeps its exit status.
 
+## Embedded file times
+
+`embedded-file-times.patch` is queue entry 172. `age` embeds its translation files with rust-embed, which records each
+file's modification and creation time in release builds. The creation time is when the build machine unpacked the crate,
+so a rebuild of a published release differed in those bytes (run 51932420976). `codex-secrets`, the only workspace crate
+that depends on `age`, turns on rust-embed's `deterministic-timestamps` feature, which records zero for both.
+
+The test `embedded_files_record_no_build_machine_times` embeds the crate's own sources. Debug builds of rust-embed read
+files at run time, so `codex-secrets` also turns on `debug-embed` for its tests, which makes them hold what a release
+binary holds.
+
+RED PROVEN. With `features = ["deterministic-timestamps"]` removed, `cargo test --profile ci-test -p codex-secrets
+embedded_files` fails on our build server; with the patch it passes (run 51946880030, Linux x86_64).
+
 ## Workspace lockfile versions
 
 Earlier queues carried `workspace_package_versions.patch`, which changed 171 `version = "0.0.0"` lines in `codex-rs/Cargo.lock` to `0.167.0`. It fixed one release version and broke the test and lint workflows, which rewrite `workspace.package.version` to `0.0.0` before applying the queue. The patch is retired, and the release workflow performs the same edit after the last patch with `codex-tooling align-workspace-lock --source-root ROOT`, taking the version from `codex-rs/Cargo.toml`, and commits it with fixed author, message and dates so that the recorded source commit and tree are reproducible. It makes no commit when the lockfile already matches. For 0.167.0 the resulting lockfile is byte-identical to the one the retired patch produced. See [package identity](../../../../docs/package-identity.md).

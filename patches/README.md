@@ -183,6 +183,7 @@ The release applies these patches in this order:
 169. [release-voice-runtime/mirror-fallback.patch](holdmyspot-com/codex-unleashed/release-voice-runtime/mirror-fallback.patch)
 170. [release-voice-runtime/windows-tool-inputs.patch](holdmyspot-com/codex-unleashed/release-voice-runtime/windows-tool-inputs.patch)
 171. [release-voice-runtime/native-build-directory.patch](holdmyspot-com/codex-unleashed/release-voice-runtime/native-build-directory.patch)
+172. [release-reproduction/embedded-file-times.patch](holdmyspot-com/codex-unleashed/release-reproduction/embedded-file-times.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 

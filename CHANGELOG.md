@@ -9,6 +9,7 @@ existing ones.
 
 ### Patches changed
 
+- `release-reproduction/embedded-file-times.patch` (new): the programs no longer record the file times of the translation files that the `age` library embeds, which differed between builds of the same source.
 - `release-voice-runtime/native-build-directory.patch` (new): the voice build uses the same working folder on every machine, so that the random folder name no longer makes the Linux voice libraries differ between builds of the same source.
 - `release-voice-runtime/windows-tool-inputs.patch` (new): the Windows voice build no longer takes setup logs and an installer database, which differ on every runner, as inputs, so a shared build cache can reuse its results.
 - `release-voice-runtime/mirror-fallback.patch` (new): the Linux voice build downloads the musl source archive from a MacPorts mirror when `musl.libc.org` cannot be reached.
