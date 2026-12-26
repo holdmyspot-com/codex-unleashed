@@ -1,4 +1,4 @@
-From e1cbc5c02a4cb0cb57110cf815dcdb8ce1514c99 Mon Sep 17 00:00:00 2001
+From eed429e473972bb4c59d67c5339392d3253db1a2 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Fri, 25 Dec 2026 21:52:55 -0500
 Subject: [PATCH] performance: keep per-install files out of the Windows voice
@@ -6,17 +6,17 @@ Subject: [PATCH] performance: keep per-install files out of the Windows voice
 
 The Cygwin setup logs and the pkgconf installer database differ on every Windows runner. As inputs of the voice build tools, they changed the cache key of the GStreamer build step, so a shared Bazel cache never reused it.
 ---
- .github/scripts/test_voice_windows_tools.py | 76 +++++++++++++++++++++
+ .github/scripts/test_voice_windows_tools.py | 78 +++++++++++++++++++++
  .github/scripts/voice_windows_tools.py      | 11 +--
- 2 files changed, 83 insertions(+), 4 deletions(-)
+ 2 files changed, 85 insertions(+), 4 deletions(-)
  create mode 100644 .github/scripts/test_voice_windows_tools.py
 
 diff --git a/.github/scripts/test_voice_windows_tools.py b/.github/scripts/test_voice_windows_tools.py
 new file mode 100644
-index 0000000..205f7d0
+index 0000000..7be0fa7
 --- /dev/null
 +++ b/.github/scripts/test_voice_windows_tools.py
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,78 @@
 +import importlib.util
 +from pathlib import Path
 +import tempfile
@@ -70,7 +70,9 @@ index 0000000..205f7d0
 +        groups[name] = srcs
 +
 +    definitions = (root / "BUILD.bazel").read_text(encoding="utf-8")
-+    exec(definitions, {"glob": glob, "filegroup": filegroup, "package": lambda **_: None})
++    exec(
++        definitions, {"glob": glob, "filegroup": filegroup, "package": lambda **_: None}
++    )
 +
 +    def files(label):
 +        if label.startswith(":"):

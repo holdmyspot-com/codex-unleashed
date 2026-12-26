@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From ceb24f76660d4122e2b2d09844fa52a93ef8521d Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Sat, 26 Dec 2026 07:30:00 -0500
 Subject: [PATCH] Record no file times for embedded files
@@ -9,6 +9,14 @@ program. The creation time is the moment the build machine unpacked the crate, s
 
 `codex-secrets` turns on rust-embed's `deterministic-timestamps` feature, which records zero for both.
 ---
+ codex-rs/Cargo.lock                           |  1 +
+ codex-rs/Cargo.toml                           |  1 +
+ codex-rs/secrets/Cargo.toml                   |  4 ++++
+ .../secrets/src/embedded_file_times_tests.rs  | 20 +++++++++++++++++++
+ codex-rs/secrets/src/lib.rs                   |  2 ++
+ 5 files changed, 28 insertions(+)
+ create mode 100644 codex-rs/secrets/src/embedded_file_times_tests.rs
+
 diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
 index bf53bb0..e312e0f 100644
 --- a/codex-rs/Cargo.lock
@@ -22,7 +30,7 @@ index bf53bb0..e312e0f 100644
   "serde",
   "serde_json",
 diff --git a/codex-rs/Cargo.toml b/codex-rs/Cargo.toml
-index ae55531..9a4fc3f 100644
+index ae55531..4ad06f2 100644
 --- a/codex-rs/Cargo.toml
 +++ b/codex-rs/Cargo.toml
 @@ -497,6 +497,7 @@ regex-syntax = "0.8.8"
@@ -33,14 +41,6 @@ index ae55531..9a4fc3f 100644
  rustix = { version = "1.1.4", features = ["net"] }
  rustls = { version = "0.23.46", default-features = false, features = [
      "aws_lc_rs",
-@@ -673,6 +674,7 @@ unwrap_used = "deny"
- ignored = [
-     "icu_provider",
-     "openssl-sys",
-+    "rust-embed",
- ]
- 
- [profile.dev]
 diff --git a/codex-rs/secrets/Cargo.toml b/codex-rs/secrets/Cargo.toml
 index c2c02eb..d116fac 100644
 --- a/codex-rs/secrets/Cargo.toml
@@ -102,3 +102,6 @@ index dda637f..8d1e420 100644
  mod local;
  mod sanitizer;
  
+-- 
+2.43.0
+

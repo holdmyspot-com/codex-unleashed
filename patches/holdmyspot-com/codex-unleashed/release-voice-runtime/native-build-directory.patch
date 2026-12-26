@@ -1,4 +1,4 @@
-From e82a582c2c3778c14b1c4d7c39cc427ba8fc2258 Mon Sep 17 00:00:00 2001
+From c13eebdba97119ba233acac011fd09e22374cd58 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Sat, 26 Dec 2026 03:04:49 -0500
 Subject: [PATCH] bugfix: give the voice native build the same folder on every
@@ -10,8 +10,8 @@ release could not be rebuilt byte for byte. Name the folder after the build
 settings instead.
 ---
  third_party/voice/bazel_native.py      | 25 ++++++-
- third_party/voice/test_bazel_native.py | 93 ++++++++++++++++++++++++++
- 2 files changed, 115 insertions(+), 3 deletions(-)
+ third_party/voice/test_bazel_native.py | 95 ++++++++++++++++++++++++++
+ 2 files changed, 117 insertions(+), 3 deletions(-)
  create mode 100644 third_party/voice/test_bazel_native.py
 
 diff --git a/third_party/voice/bazel_native.py b/third_party/voice/bazel_native.py
@@ -64,10 +64,10 @@ index c51eb05..2b5c26a 100644
          for archive in config.pop("archives"):
 diff --git a/third_party/voice/test_bazel_native.py b/third_party/voice/test_bazel_native.py
 new file mode 100644
-index 0000000..4c2b48e
+index 0000000..fe51024
 --- /dev/null
 +++ b/third_party/voice/test_bazel_native.py
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,95 @@
 +import json
 +import os
 +from pathlib import Path
@@ -128,9 +128,11 @@ index 0000000..4c2b48e
 +        previous = os.getcwd()
 +        os.chdir(directory)
 +        try:
-+            with mock.patch.object(bazel_native, "NativeBuild", RecordingBuild), mock.patch.object(
-+                tempfile, "tempdir", str(self.scratch)
-+            ), mock.patch.object(sys, "argv", ["bazel_native.py", "config.json"]):
++            with (
++                mock.patch.object(bazel_native, "NativeBuild", RecordingBuild),
++                mock.patch.object(tempfile, "tempdir", str(self.scratch)),
++                mock.patch.object(sys, "argv", ["bazel_native.py", "config.json"]),
++            ):
 +                bazel_native.main()
 +        finally:
 +            os.chdir(previous)
