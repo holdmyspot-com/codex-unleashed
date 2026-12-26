@@ -9,16 +9,18 @@ name: buildbuddy-voice-trial
 #   populate  with the remote cache, which holds no results for this run yet, so the build fills it
 #   read      with the remote cache again, after populate, reading what populate stored and uploading nothing, from a
 #             source commit that differs from populate's by an empty commit
-# Each job also prints the longest actions and the critical path from Bazel's profile. Each job's summary and log show the voice build's wall-clock seconds and Bazel's elapsed time and process lines; the
-# process line counts the remote cache hits. Compare read with none for the time the cache saves, and populate with none
-# for what filling it costs. A platform's read result answers that only when its populate job passed.
+# Each job also prints the longest actions and the critical path from Bazel's profile. Each job's summary and log show the
+# voice build's wall-clock seconds and Bazel's elapsed time and process lines; the process line counts the remote cache
+# hits. The Windows populate and read jobs also upload, for three days, the record of the GStreamer build step: its
+# inputs and whether the cache held its result. Compare read with none for the time the cache saves, and populate with
+# none for what filling it costs. A platform's read result answers that only when its populate job passed.
 #
 # Each run uses its own --remote_instance_name, which separates its cached action results from other runs'. Start a new
 # run to measure again: the jobs of a re-run keep the run's name, so its populate jobs do not start from an empty cache.
 #
 # The BuildBuddy API key is the repository secret BUILDBUDDY_API_KEY. The jobs that use the cache fail when it is empty.
-# No job saves or deletes a GitHub Actions cache, restores the release's sealed voice runtime, uploads an artifact or
-# sends build events to BuildBuddy.
+# No job saves or deletes a GitHub Actions cache, restores the release's sealed voice runtime, or sends build
+# events to BuildBuddy.
 
 # To show that the voice build's second source for an archive works, pass the first source's host as unreachable_host:
 # each Linux job then resolves it to its own loopback address, and its summary shows the failed download.
@@ -115,7 +117,7 @@ jobs:
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           mkdir "$RUNNER_TEMP/voice-release-metadata"
           cp restart-metadata/.github/scripts/setup-baseline-windows-voice.ps1 "$RUNNER_TEMP/voice-release-metadata/"
-          cp restart-metadata/.github/scripts/summarize-bazel-profile.py "$RUNNER_TEMP/voice-release-metadata/"
+          cp restart-metadata/.github/scripts/{summarize-bazel-profile,extract-bazel-action}.py "$RUNNER_TEMP/voice-release-metadata/"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -279,6 +281,13 @@ jobs:
               >> "$physical_source/user.bazelrc"
           fi
           unset BUILDBUDDY_API_KEY
+          # Windows jobs that use the cache also log every action's inputs, to show why one misses it. As with the profile,
+          # the cquery gets its own file.
+          if [[ "$RUNNER_OS" == Windows && "$CACHE_MODE" != none ]]; then
+            execution_log="$(cygpath -m "$result_parent/voice-execution-log.json")"
+            printf 'build --execution_log_json_file=%s\ncquery --execution_log_json_file=%s.cquery\n' \
+              "$execution_log" "$execution_log" >> "$physical_source/user.bazelrc"
+          fi
 
           # Windows keeps its own SystemRoot and architecture above, which the memory limiter's PowerShell host would
           # inherit, so only Linux builds under run-memory-limited.sh, as in the release.
@@ -330,6 +339,26 @@ jobs:
             exit 0
           fi
           python -I "$RUNNER_TEMP/voice-release-metadata/summarize-bazel-profile.py" "$profile"
+
+      - name: Keep what the Windows GStreamer build step read
+        if: ${{ !cancelled() && runner.os == 'Windows' && matrix.cache != 'none' }}
+        run: |
+          set -euo pipefail
+          temp="$(cd -- "$RUNNER_TEMP" && pwd -P)"
+          if [[ ! -f "$temp/voice-execution-log.json" ]]; then
+            echo 'The build wrote no Bazel execution log'
+            exit 0
+          fi
+          python -I "$RUNNER_TEMP/voice-release-metadata/extract-bazel-action.py" "$temp/voice-execution-log.json" \
+            VoiceWindowsPrefix "$temp/voice-prefix-action.json.gz"
+
+      - name: Upload what the Windows GStreamer build step read
+        if: ${{ !cancelled() && runner.os == 'Windows' && matrix.cache != 'none' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: voice-prefix-action-${{ matrix.target }}-${{ matrix.cache || 'read' }}
+          path: ${{ runner.temp }}/voice-prefix-action.json.gz
+          retention-days: 3
 
   # A separate job, so that it starts after the populate jobs have stored their results. Its steps repeat the build
   # job's, with the cache mode fixed to read.
@@ -394,7 +423,7 @@ jobs:
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           mkdir "$RUNNER_TEMP/voice-release-metadata"
           cp restart-metadata/.github/scripts/setup-baseline-windows-voice.ps1 "$RUNNER_TEMP/voice-release-metadata/"
-          cp restart-metadata/.github/scripts/summarize-bazel-profile.py "$RUNNER_TEMP/voice-release-metadata/"
+          cp restart-metadata/.github/scripts/{summarize-bazel-profile,extract-bazel-action}.py "$RUNNER_TEMP/voice-release-metadata/"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -564,6 +593,13 @@ jobs:
               >> "$physical_source/user.bazelrc"
           fi
           unset BUILDBUDDY_API_KEY
+          # Windows jobs that use the cache also log every action's inputs, to show why one misses it. As with the profile,
+          # the cquery gets its own file.
+          if [[ "$RUNNER_OS" == Windows && "$CACHE_MODE" != none ]]; then
+            execution_log="$(cygpath -m "$result_parent/voice-execution-log.json")"
+            printf 'build --execution_log_json_file=%s\ncquery --execution_log_json_file=%s.cquery\n' \
+              "$execution_log" "$execution_log" >> "$physical_source/user.bazelrc"
+          fi
 
           # Windows keeps its own SystemRoot and architecture above, which the memory limiter's PowerShell host would
           # inherit, so only Linux builds under run-memory-limited.sh, as in the release.
@@ -615,3 +651,23 @@ jobs:
             exit 0
           fi
           python -I "$RUNNER_TEMP/voice-release-metadata/summarize-bazel-profile.py" "$profile"
+
+      - name: Keep what the Windows GStreamer build step read
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: |
+          set -euo pipefail
+          temp="$(cd -- "$RUNNER_TEMP" && pwd -P)"
+          if [[ ! -f "$temp/voice-execution-log.json" ]]; then
+            echo 'The build wrote no Bazel execution log'
+            exit 0
+          fi
+          python -I "$RUNNER_TEMP/voice-release-metadata/extract-bazel-action.py" "$temp/voice-execution-log.json" \
+            VoiceWindowsPrefix "$temp/voice-prefix-action.json.gz"
+
+      - name: Upload what the Windows GStreamer build step read
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: voice-prefix-action-${{ matrix.target }}-read
+          path: ${{ runner.temp }}/voice-prefix-action.json.gz
+          retention-days: 3
