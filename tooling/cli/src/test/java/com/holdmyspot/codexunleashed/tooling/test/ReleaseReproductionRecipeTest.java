@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream;
@@ -349,47 +350,59 @@ public final class ReleaseReproductionRecipeTest
 	 * @throws IOException if the fixture cannot be parsed
 	 */
 	@Test
-	public void recordedSettingsHoldOnlyCompileInputs() throws IOException
+	public void recordedSettingsHoldOnlyCompileInputs()
 	{
-		Path root = Files.createTempDirectory("reproduction-settings-");
 		try (DefaultToolingScope scope = new DefaultToolingScope())
 		{
 			JsonNode nativeBuild = scope.getJsonMapper().readTree("""
 				{"operations": [{"environment": {"CARGO_HOME": "/h", "CARGO_TARGET_DIR": "/t", "RUSTFLAGS": "-r",
 				"CFLAGS": "-c", "CXXFLAGS": "-x", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "8", "PATH": "/p",
 				"CARGO_BUILD_JOBS": "3"}}]}""");
-			requireThat(ReleaseReproductionRecipe.recordedSettings(nativeBuild, archive(root, "no date")),
+			requireThat(ReleaseReproductionRecipe.recordedSettings(nativeBuild),
 				"settings").isEqualTo(Map.of(
 				"CARGO_HOME", "/h", "CARGO_TARGET_DIR", "/t", "RUSTFLAGS", "-r", "CFLAGS", "-c", "CXXFLAGS", "-x",
 				"CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "8"));
 		}
-		finally
-		{
-			PathUtils.deleteDirectory(root);
-		}
 	}
 
 	/**
-	 * Rebuilds OpenSSL with the build date that the published executables hold, wherever it lies in the file, in
-	 * preference to the date that the receipt records.
+	 * Gives the compile exactly the date that the receipt records, or none: a release may reuse libraries that an earlier
+	 * build compiled, so their date says nothing about the environment of the compile.
 	 *
 	 * @throws IOException if fixture operations fail
 	 */
 	@Test
-	public void recordedSettingsTakeThePublishedBuildDate() throws IOException
+	public void recordedSettingsIgnoreThePublishedBuildDate() throws IOException
 	{
-		Path root = Files.createTempDirectory("reproduction-date-");
 		try (DefaultToolingScope scope = new DefaultToolingScope())
 		{
 			JsonNode nativeBuild = scope.getJsonMapper().readTree("""
 				{"operations": [{"environment": {"SOURCE_DATE_EPOCH": "5"}}]}""");
-			requireThat(ReleaseReproductionRecipe.recordedSettings(nativeBuild, archive(root, "no date")),
-				"recorded").isEqualTo(Map.of("SOURCE_DATE_EPOCH", "5"));
+			requireThat(ReleaseReproductionRecipe.recordedSettings(nativeBuild), "recorded").
+				isEqualTo(Map.of("SOURCE_DATE_EPOCH", "5"));
+			requireThat(ReleaseReproductionRecipe.recordedSettings(scope.getJsonMapper().readTree("{}")), "absent").
+				isEqualTo(Map.of());
+		}
+	}
+
+	/**
+	 * Reads the date of the published libraries wherever it lies in an executable.
+	 *
+	 * @throws IOException if fixture operations fail
+	 */
+	@Test
+	public void publishedBuildDateIsFound() throws IOException
+	{
+		Path root = Files.createTempDirectory("reproduction-date-");
+		try
+		{
+			requireThat(ReleaseReproductionRecipe.publishedBuildDate(archive(root, "no date")), "none").
+				isEqualTo(Optional.empty());
 			// Longer than any read buffer, so that the date lies across a boundary for some buffer size
 			for (int padding : new int[]{0, 65_530, 1_048_570})
-				requireThat(ReleaseReproductionRecipe.recordedSettings(nativeBuild, archive(root,
+				requireThat(ReleaseReproductionRecipe.publishedBuildDate(archive(root,
 						"x".repeat(padding) + "built on: Tue Dec  1 09:24:40 2026 UTC\0")), "published").
-					isEqualTo(Map.of("SOURCE_DATE_EPOCH", "1796117080"));
+					isEqualTo(Optional.of("1796117080"));
 		}
 		finally
 		{
@@ -406,9 +419,9 @@ public final class ReleaseReproductionRecipeTest
 	public void differentPublishedBuildDatesAreRefused() throws IOException
 	{
 		Path root = Files.createTempDirectory("reproduction-dates-");
-		try (DefaultToolingScope scope = new DefaultToolingScope())
+		try
 		{
-			ReleaseReproductionRecipe.recordedSettings(scope.getJsonMapper().readTree("{}"), archive(root,
+			ReleaseReproductionRecipe.publishedBuildDate(archive(root,
 				"built on: Tue Dec  1 09:24:40 2026 UTC", "built on: Wed Dec  2 09:24:40 2026 UTC"));
 		}
 		finally
@@ -428,8 +441,6 @@ public final class ReleaseReproductionRecipeTest
 		Path root = Files.createTempDirectory("reproduction-date-command-");
 		try
 		{
-			Files.writeString(root.resolve("package-receipt-x86_64-unknown-linux-musl.json"), """
-				{"inputs": {"native_build": {"operations": [{"environment": {"SOURCE_DATE_EPOCH": "5"}}]}}}""");
 			Files.move(archive(root, "built on: Tue Dec  1 09:24:40 2026 UTC\0"),
 				root.resolve("codex-package-x86_64-unknown-linux-musl.tar.gz"));
 			ByteArrayOutputStream out = new ByteArrayOutputStream();

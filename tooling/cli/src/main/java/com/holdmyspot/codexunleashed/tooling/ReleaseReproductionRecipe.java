@@ -109,14 +109,10 @@ public final class ReleaseReproductionRecipe
 	/**
 	 * Returns the settings of a recorded compile that change the bytes of its executables.
 	 *
-	 * @param nativeBuild      {@code native_build}, or its {@code compile_host}, from an authenticated release receipt
-	 * @param publishedArchive authenticated gzip-compressed CLI package of the release
-	 * @return the recorded settings by variable name, with {@code SOURCE_DATE_EPOCH} set to the OpenSSL build date of
-	 *         the published executables when they hold one
-	 * @throws IOException if the published archive cannot be read, or its executables hold different build dates
+	 * @param nativeBuild {@code native_build}, or its {@code compile_host}, from an authenticated release receipt
+	 * @return the recorded settings by variable name
 	 */
-	public static Map<String, String> recordedSettings(JsonNode nativeBuild, Path publishedArchive)
-		throws IOException
+	public static Map<String, String> recordedSettings(JsonNode nativeBuild)
 	{
 		JsonNode environment = nativeBuild.path("operations").path(0).path("environment");
 		Map<String, String> settings = new HashMap<>();
@@ -124,20 +120,19 @@ public final class ReleaseReproductionRecipe
 			"CFLAGS", "CXXFLAGS", "SOURCE_DATE_EPOCH"))
 			if (environment.path(name).isString())
 				settings.put(name, environment.path(name).asString());
-		publishedBuildDate(publishedArchive).ifPresent(date -> settings.put("SOURCE_DATE_EPOCH", date));
 		return Map.copyOf(settings);
 	}
 
 	/**
 	 * Returns the OpenSSL build date held by the published executables. OpenSSL takes it from
-	 * {@code SOURCE_DATE_EPOCH}, and a release may carry one from compiled output that it reused, so the receipt cannot
+	 * {@code SOURCE_DATE_EPOCH}, and a release may link a library that an earlier build compiled, so the receipt cannot
 	 * supply it.
 	 *
 	 * @param publishedArchive gzip-compressed tar archive of the published CLI package
 	 * @return the date in seconds since the Unix epoch, or empty if no executable under {@code bin/} holds one
 	 * @throws IOException if the archive cannot be read, or its executables hold different dates
 	 */
-	private static Optional<String> publishedBuildDate(Path publishedArchive) throws IOException
+	public static Optional<String> publishedBuildDate(Path publishedArchive) throws IOException
 	{
 		Set<String> dates = new HashSet<>();
 		try (TarArchiveInputStream tar = new TarArchiveInputStream(
