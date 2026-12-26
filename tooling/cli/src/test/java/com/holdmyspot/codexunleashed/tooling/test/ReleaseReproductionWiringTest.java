@@ -72,4 +72,65 @@ public final class ReleaseReproductionWiringTest
 			PathUtils.deleteDirectory(fixture);
 		}
 	}
+
+	/**
+	 * Keeps Zig's cache from making the rebuilt source checkout look modified: no earlier run's cache is restored, and
+	 * the directory that Zig writes during the build is ignored by the checkout.
+	 *
+	 * @throws IOException if the workflow cannot be read or the fixture checkout cannot be used
+	 */
+	@Test
+	public void zigCacheDoesNotDirtyTheRebuiltSource() throws IOException
+	{
+		Path fixture = Files.createTempDirectory("reproduction-zig-");
+		try (DefaultToolingScope scope = new DefaultToolingScope())
+		{
+			JsonNode settings = ReleaseManifestSchema.read(scope,
+				Path.of(System.getProperty("quiet.build.test.context")));
+			Path project = Path.of(settings.path("working_directory").asString());
+			JsonNode steps = scope.getYamlMapper().
+				readTree(Files.readString(project.resolve(".github/workflows/reproduce-release.yml"))).
+				path("jobs").path("reproduce").path("steps");
+			int setup = -1;
+			int exclude = -1;
+			int rebuild = -1;
+			for (int i = 0; i < steps.size(); ++i)
+			{
+				JsonNode step = steps.get(i);
+				String script = step.path("run").asString("");
+				if (step.path("uses").asString("").startsWith("mlugg/setup-zig@"))
+				{
+					setup = i;
+					requireThat(step.path("with").path("use-cache").asBoolean(true), "useCache").isFalse();
+				}
+				if (script.contains(".zig-cache") && script.contains("info/exclude"))
+					exclude = i;
+				if (script.contains("release-reproduction run-prepared"))
+					rebuild = i;
+			}
+			requireThat(setup, "setupStep").isGreaterThanOrEqualTo(0);
+			requireThat(exclude, "excludeStep").isGreaterThanOrEqualTo(0);
+			requireThat(rebuild, "rebuildStep").isGreaterThan(exclude);
+
+			Map<String, String> environment = new HashMap<>();
+			for (Map.Entry<String, JsonNode> property : settings.path("environment").properties())
+				environment.put(property.getKey(), property.getValue().asString());
+			// Command capture writes its own temporary directory, so the checkout is a directory of its own.
+			Path checkout = Files.createDirectory(fixture.resolve("checkout"));
+			requireThat(SystemCommands.capture(List.of("git", "init", "--quiet"), checkout, fixture, environment).status(),
+				"initExit").isEqualTo(0);
+			requireThat(SystemCommands.capture(List.of("bash", "-c", steps.get(exclude).path("run").asString()), checkout,
+				fixture, environment).status(), "excludeExit").isEqualTo(0);
+			Files.createDirectories(checkout.resolve(".zig-cache"));
+			Files.writeString(checkout.resolve(".zig-cache/entry"), "cached");
+			SystemCommands.Result status = SystemCommands.capture(
+				List.of("git", "status", "--porcelain", "--untracked-files=normal"), checkout, fixture, environment);
+			requireThat(status.status(), "statusExit").isEqualTo(0);
+			requireThat(status.stdout(), "uncommittedPaths").isEmpty();
+		}
+		finally
+		{
+			PathUtils.deleteDirectory(fixture);
+		}
+	}
 }
