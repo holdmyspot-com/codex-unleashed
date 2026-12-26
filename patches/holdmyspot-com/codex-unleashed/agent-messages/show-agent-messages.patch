@@ -30,8 +30,8 @@ when the configured namespace is `collaboration`.
  codex-rs/core/src/tools/spec_plan_tests.rs    |  47 +++
  codex-rs/core/tests/suite/agent_execution.rs  | 276 +++++++++++++++++-
  codex-rs/thread-manager-sample/src/main.rs    |   1 +
- codex-rs/tui/src/multi_agents.rs              |  94 +++++-
- 16 files changed, 629 insertions(+), 27 deletions(-)
+ codex-rs/tui/src/multi_agents.rs              | 103 ++++++-
+ 16 files changed, 638 insertions(+), 27 deletions(-)
 
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
 index 5f06d1dbbc..3656e4ff93 100644
@@ -889,7 +889,7 @@ index 53056426fd..7c3eb113a3 100644
          base_instructions_provenance: None,
          developer_instructions: None,
 diff --git a/codex-rs/tui/src/multi_agents.rs b/codex-rs/tui/src/multi_agents.rs
-index aec5da6e76..5c2be4821d 100644
+index aec5da6e76..ff2001766e 100644
 --- a/codex-rs/tui/src/multi_agents.rs
 +++ b/codex-rs/tui/src/multi_agents.rs
 @@ -226,6 +226,7 @@ fn render_tool_call(
@@ -950,38 +950,47 @@ index aec5da6e76..5c2be4821d 100644
  fn waiting_begin(
      receiver_thread_ids: &[String],
      agent_metadata: &mut impl FnMut(ThreadId) -> AgentMetadata,
-@@ -984,6 +1011,63 @@ mod tests {
+@@ -984,6 +1011,72 @@ mod tests {
          assert_eq!(title.spans[6].style.fg, Some(Color::Magenta));
      }
  
 +    #[test]
 +    fn plaintext_agent_message_shows_sender_recipient_and_text_only_when_carried() {
++        use codex_protocol::items::CollabAgentTool as CoreTool;
++        use codex_protocol::items::CollabAgentToolCallItem;
++        use codex_protocol::items::CollabAgentToolCallStatus as CoreStatus;
++        use codex_protocol::items::TurnItem;
++
 +        let sender_id = ThreadId::from_string("00000000-0000-0000-0000-000000000001")
 +            .expect("valid sender thread id");
 +        let robie_id = ThreadId::from_string("00000000-0000-0000-0000-000000000002")
 +            .expect("valid robie thread id");
-+        let message_item =
-+            |tool, status, prompt: Option<&str>| ThreadItemPayload::CollabAgentToolCall {
++        // Build the item that core emits and convert it as the app server does, so that the test
++        // covers the path from core to the screen.
++        let message_item = |tool, status, prompt: Option<&str>| {
++            ThreadItemPayload::from(TurnItem::CollabAgentToolCall(CollabAgentToolCallItem {
 +                id: "call-message".to_string(),
 +                tool,
 +                status,
-+                sender_thread_id: sender_id.to_string(),
-+                receiver_thread_ids: vec![robie_id.to_string()],
++                sender_thread_id: sender_id,
++                receiver_thread_ids: vec![robie_id],
++                receiver_agents: Vec::new(),
 +                prompt: prompt.map(str::to_string),
 +                model: None,
 +                reasoning_effort: None,
-+                agents_states: HashMap::new(),
-+            };
++                agents_states: Default::default(),
++            }))
++        };
 +        let render = |item: &ThreadItemPayload| {
 +            tool_call_history_cell(item, /*cached_spawn_request*/ None, |thread_id| {
 +                metadata_for(thread_id, robie_id, ThreadId::new())
 +            })
 +        };
 +
-+        for tool in [CollabAgentTool::SendMessage, CollabAgentTool::FollowupTask] {
++        for tool in [CoreTool::SendMessage, CoreTool::FollowupTask] {
 +            let shown = render(&message_item(
-+                tool.clone(),
-+                CollabAgentToolCallStatus::Completed,
++                tool,
++                CoreStatus::Completed,
 +                Some("check the failing tests"),
 +            ))
 +            .expect("a message that carries its text renders");
@@ -994,16 +1003,16 @@ index aec5da6e76..5c2be4821d 100644
 +            // Stock analytics-only items carry no text and stay hidden.
 +            assert!(
 +                render(&message_item(
-+                    tool.clone(),
-+                    CollabAgentToolCallStatus::Completed,
++                    tool,
++                    CoreStatus::Completed,
 +                    /*prompt*/ None
 +                ))
 +                .is_none()
 +            );
 +            assert!(
 +                render(&message_item(
-+                    tool.clone(),
-+                    CollabAgentToolCallStatus::InProgress,
++                    tool,
++                    CoreStatus::InProgress,
 +                    Some("check the failing tests")
 +                ))
 +                .is_none()
