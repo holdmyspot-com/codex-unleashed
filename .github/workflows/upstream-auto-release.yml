@@ -1055,6 +1055,7 @@ jobs:
             restart-metadata/.github/scripts/ghcr-cargo-home-cache.sh restart-metadata/.github/scripts/ghcr-voice-runtime-cache.sh \
             restart-metadata/.github/scripts/ghcr-package-archives-cache.sh restart-metadata/.github/scripts/keep-v8-binding-time.sh \
             restart-metadata/.github/scripts/stream-memory-samples.sh restart-metadata/.github/cargo-cache-package \
+            restart-metadata/.github/scripts/build-voice-with-remote-cache.sh \
             "$RUNNER_TEMP/release-cache/"
           if [[ -d restart-metadata/docs/test-baselines ]]; then
             cp -R restart-metadata/docs/test-baselines/. "$RUNNER_TEMP/package-smoke-tools/test-baselines/"
@@ -1396,25 +1397,14 @@ jobs:
           else
             # Windows keeps its own SystemRoot and architecture above, which the memory limiter's PowerShell host would
             # inherit, so only the other systems build under run-memory-limited.sh.
-            # When the sealed runtime has to be built, BuildBuddy's cache lets Bazel reuse the results of earlier builds
-            # whose inputs match. The key goes into a bazelrc that upstream's .bazelrc imports and its .gitignore
-            # excludes, not onto a command line. An empty secret builds without the cache.
-            if [[ -n "$buildbuddy_key" ]]; then
-              trap 'rm -f -- "$physical_source/user.bazelrc"' EXIT
-              (
-                umask 077
-                printf '%s\n' \
-                  'common --remote_cache=grpcs://remote.buildbuddy.io' \
-                  "common --remote_instance_name=voice-release-$TARGET" \
-                  "common --remote_header=x-buildbuddy-api-key=$buildbuddy_key" \
-                  > "$physical_source/user.bazelrc"
-              )
-            fi
             voice_limiter=()
             if [[ "$RUNNER_OS" != Windows ]]; then
               voice_limiter=(bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh")
             fi
-            ${voice_limiter[@]+"${voice_limiter[@]}"} bash .github/scripts/codex-voice-runtime.sh build \
+            # When the sealed runtime has to be built, BuildBuddy's cache lets Bazel reuse the results of earlier builds.
+            BUILDBUDDY_API_KEY="$buildbuddy_key" bash "$RUNNER_TEMP/release-cache/build-voice-with-remote-cache.sh" \
+              "$physical_source" "voice-release-$TARGET" "$result_dir" \
+              ${voice_limiter[@]+"${voice_limiter[@]}"} bash .github/scripts/codex-voice-runtime.sh build \
               --upstream-root "$physical_source" --target "$TARGET" --build-commit "$build_commit" \
               --result-dir "$result_dir"
           fi
