@@ -134,7 +134,7 @@ jobs:
             python3 -I ".github/scripts/test-$test.py"
             printf '::endgroup::\n'
           done
-          for test in fit-build-resources keep-v8-binding-time oom-guard run-memory-limited stream-memory-samples; do
+          for test in build-voice-with-remote-cache fit-build-resources keep-v8-binding-time oom-guard run-memory-limited stream-memory-samples; do
             printf '::group::test-%s.sh\n' "$test"
             bash ".github/scripts/test-$test.sh"
             printf '::endgroup::\n'
