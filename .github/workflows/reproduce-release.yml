@@ -148,6 +148,15 @@ jobs:
         run: |
           bash "$CODEX_TOOLING" release-reproduction cleanup \
             --project-root "$REPRODUCTION_ROOT" --state "$PREPARED_STATE"
+      # Upstream's sources replace this checkout, and the runner reads each local action again for its post-job step.
+      - name: Restore this workflow's actions for post-job cleanup
+        if: always() && env.REPRODUCTION_ROOT != ''
+        run: |
+          set -euo pipefail
+          mkdir -p .github/actions
+          rm -rf -- .github/actions/setup-tooling .github/actions/oom-guard
+          cp -R "$REPRODUCTION_ROOT/.github/actions/setup-tooling" "$REPRODUCTION_ROOT/.github/actions/oom-guard" \
+            .github/actions/
   reproduce:
     needs: compile
     if: ${{ !cancelled() && (needs.compile.result == 'success' || needs.compile.result == 'skipped') }}
@@ -199,9 +208,19 @@ jobs:
             --target "$TARGET" --workspace "$GITHUB_WORKSPACE" --output-dir "$REPRODUCTION_OUTPUT")"
           printf 'state=%s\n' "$state" >> "$GITHUB_OUTPUT"
           printf 'REPRODUCTION_FORK=%s/%s/fork_checkout\n' "$REPRODUCTION_ROOT" "${state%/state.json}" >> "$GITHUB_ENV"
+      # Each release is rebuilt with the Python and Zig that its own release workflow named, not today's.
+      - name: Read the release's build tool versions
+        id: tools
+        run: |
+          set -euo pipefail
+          workflow="$REPRODUCTION_FORK/.github/workflows/upstream-auto-release.yml"
+          python="$(awk -F"'" '/^ *python-version:/ {print $2; exit}' "$workflow")"
+          zig="$(awk '/uses: mlugg\/setup-zig@/ {found = 1} found && /^ *version:/ {print $2; exit}' "$workflow")"
+          [[ "$python" =~ ^[0-9]+(\.[0-9]+)+$ && "$zig" =~ ^[0-9]+(\.[0-9]+)+$ ]]
+          printf 'python=%s\nzig=%s\n' "$python" "$zig" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.15'
+          python-version: ${{ steps.tools.outputs.python }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.14.0'
@@ -215,13 +234,13 @@ jobs:
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
         if: runner.os == 'Linux'
         with:
-          version: 0.17.1
+          version: ${{ steps.tools.outputs.zig }}
       - name: Install recorded Linux prerequisites
         if: runner.os == 'Linux'
         run: |
           set -euo pipefail
           bash .github/scripts/install-musl-build-tools.sh
-          bash "$CODEX_TOOLING" apt-install-with-fallback binutils make pkg-config libcap-dev
+          sudo bash "$CODEX_TOOLING" apt-install-with-fallback binutils make pkg-config libcap-dev
           echo 'AWS_LC_SYS_NO_JITTER_ENTROPY=1' >> "$GITHUB_ENV"
           target_no_jitter="AWS_LC_SYS_NO_JITTER_ENTROPY_$TARGET"
           printf '%s=1\n' "${target_no_jitter//-/_}" >> "$GITHUB_ENV"
@@ -298,3 +317,12 @@ jobs:
         run: |
           bash "$CODEX_TOOLING" release-reproduction cleanup \
             --project-root "$REPRODUCTION_ROOT" --state "$PREPARED_STATE"
+      # Upstream's sources replace this checkout, and the runner reads each local action again for its post-job step.
+      - name: Restore this workflow's actions for post-job cleanup
+        if: always() && env.REPRODUCTION_ROOT != ''
+        run: |
+          set -euo pipefail
+          mkdir -p .github/actions
+          rm -rf -- .github/actions/setup-tooling .github/actions/oom-guard
+          cp -R "$REPRODUCTION_ROOT/.github/actions/setup-tooling" "$REPRODUCTION_ROOT/.github/actions/oom-guard" \
+            .github/actions/
