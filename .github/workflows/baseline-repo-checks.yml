@@ -470,6 +470,8 @@ jobs:
         with:
           rust-version: ${{ steps.upstream-rust.outputs.channel }}
           manifest-path: ./codex-rs/Cargo.toml
+          # Name each download as it starts, so that a run that stalls shows which one it was.
+          log-level: info
 
       - name: Check for a clean worktree
         if: always() && !cancelled()
