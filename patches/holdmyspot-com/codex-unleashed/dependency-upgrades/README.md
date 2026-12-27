@@ -2,7 +2,7 @@
 
 - Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`.
 - Prerequisites: every earlier patch in the queue, through `rust-toolchain/rust-1.99.patch` (patch 25). (On `rust-v0.174.0` `advisory-fixes.patch` is dropped, because upstream already contains its changes.)
-- Patches, in order: `compatible-updates.patch`, `latest-releases-1.patch`, `latest-releases-2.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`, and `etherparse-advisory.patch` at the end of the queue. `advisory-fixes.patch` is dropped on `rust-v0.174.0`; the description below applies to the earlier queues.
+- Patches, in order: `compatible-updates.patch`, `latest-releases-1.patch`, `latest-releases-2.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`, and `etherparse-advisory.patch` and `zbus-advisory.patch` near and at the end of the queue. `advisory-fixes.patch` is dropped on `rust-v0.174.0`; the description below applies to the earlier queues.
 
 ## Intent
 
@@ -154,3 +154,8 @@ Each patch's red phase result follows. A control is upstream's version, or upstr
 - `serde-saphyr.patch`: RED RECORDED ON AN OLDER BASE (not re-run on rust-v0.174.0). serde_yaml 0.9.34 and serde_norway 0.9.42 fail the dependency lint leg with nine `dangerous_implicit_autorefs` errors under Rust 1.99 (run 42537177622, job 128903960450, upstream's version plus earlier queue patches on our build server). Not re-run on rust-v0.174.0: a queue without this patch does not apply because `release-adaptations.patch` edits the `Cargo.lock` lines it rewrites.
 - `release-adaptations.patch`: HAS RED (older base, not re-run). Failures 42759554553 and 42765976756 are recorded in this directory's README for the older base; not re-run on rust-v0.174.0.
 - `transitive-updates.patch`: EXEMPT. Bazel label adaptation to the dependency bumps; the Bazel failures it fixes are recorded in this directory's README.
+
+### zbus-advisory.patch
+
+Moves the `codex-tui` manifest's `zbus` from 6.6.0 to 6.9.0 in `Cargo.toml` and `Cargo.lock`, which adds `zocket` and `zoter` from the same publisher. RUSTSEC-2026-0724 covers every `zbus` before 6.9.0. The test is the `cargo-deny` job of `baseline-repo-checks.yml`: without the patch it reports the advisory on 6.6.0 and on 4.4.0, and with it only on 4.4.0. The job still fails on 4.4.0, which `keyring` 3.6 requires and for which no fixed release is listed. `MODULE.bazel.lock` is not updated.
+
