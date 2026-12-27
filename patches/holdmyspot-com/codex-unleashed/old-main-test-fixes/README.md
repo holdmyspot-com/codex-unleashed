@@ -25,9 +25,9 @@ Linux:
 - `remote-shell-fixtures.patch`: the shell fixtures in `deprecation_notice` and `remote_env` match the local and remote capabilities. Without it, `deprecation_notice` and the `remote_env` exec_command and request_permissions tests fail. Run `42839938136`. Three other `remote_env` tests failed in both phases there, for reasons this patch does not touch.
 - `trusted-plugin-executor-fixture.patch`: the trusted plugin scripts are placed on the selected executor. Without it, `command_execution_notifications_include_trusted_plugin_id` fails. Run `42839989982`.
 - `interrupt-host-cwd-fixtures.patch`: the interrupt-hook fixtures keep the host working directory independent of tool execution. Without it, four `interrupt_hooks` tests fail with a remote environment. Run `42839962999`.
-- `host-loopback-mcp-fixtures.patch`: host MCP fixtures stay reachable when the remote executor is primary. Without it, `hooks::local_bundled_cleanup_hook_runs_without_saved_trust` fails. Run `42839962999`. The `hooks_executor` cases it also changes failed in both phases there, because the runner lacked the MCP test servers, so that half is not yet proven.
+- `host-loopback-mcp-fixtures.patch`: host MCP fixtures stay reachable when the remote executor is primary. Without it, `hooks::local_bundled_cleanup_hook_runs_without_saved_trust` fails. Run `42839962999`. Its `hooks_executor` half is proven by runs `52095151533` and `52095179621` (see Verification).
 - `feedback-thread-cwd-fixture.patch`: the feedback processor test compares the working directory with the selected thread's workspace. Without it, `doctor_uses_loaded_feedback_thread_cwd` fails. Run `42839989982`.
-- `guardian-local-capability-fixtures.patch`: Guardian fixtures register local execution alongside the remote environment. Without it, the `guardian_review` session-reuse case and `guardian_review_cancellation` case 1 fail. Run `42839962999`. Other Guardian cases failed in both phases there, because the runner lacked the MCP test servers, so they are not yet proven.
+- `guardian-local-capability-fixtures.patch`: Guardian fixtures register local execution alongside the remote environment. Without it, the `guardian_review` session-reuse case and `guardian_review_cancellation` case 1 fail. Run `42839962999`. The other Guardian cases are proven by runs `52095151533` and `52095179621` (see Verification).
 
 ## Not kept
 
@@ -39,7 +39,7 @@ Linux:
 ## Verification
 
 - All 55 patches of the queue applied with `git am` onto `dddc3c0a79`; the rebased queue (53 patches after issue-62 was dropped) applies onto `rust-v0.167.0` (see "Rebase onto rust-v0.167.0").
-- Rerun `host-loopback-mcp-fixtures.patch` and `guardian-local-capability-fixtures.patch` red/green with the MCP test servers built, then rerun the full queue's checks.
+- `host-loopback-mcp-fixtures.patch` and `guardian-local-capability-fixtures.patch` together, 2026-12-27 on `rust-v0.174.0`, Linux remote environment, `codex-core` `suite::hooks*` and `suite::guardian_*` (234 tests): without the two patches 38 failed (run `52095151533`); with them 2 failed (run `52095179621`), and no test failed only with them. The 36 they fix include the `hooks`, `hooks_executor`, `guardian_authorization`, `guardian_review` and `guardian_review_cancellation` cases. The 2 that fail either way are both cases of `hooks_plugin_policy_refresh::native_stop_hook_uses_plugin_policy_refreshed_during_turn`, which these patches do not touch; the cause has not been investigated. The two patches were tested together, not one at a time.
 
 ## Rebase onto rust-v0.167.0
 
