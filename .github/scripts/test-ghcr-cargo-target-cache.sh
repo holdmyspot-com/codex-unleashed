@@ -696,6 +696,16 @@ test "$(cat "$home_root/cargo home/registry/cache/crate-1.0.crate")" = crate ||
   { printf 'FAIL: the restored crate differs\n' >&2; cat -- "$fixture/home-restore.log" >&2; false; }
 printf lock-two > "$home_root/codex-rs/Cargo.lock"
 rm -f -- "$RUNNER_TEMP/cargo-home-cache.lock-digest"
+# A changed Cargo.lock restores nothing. Restoring the entry of another lock file made each save carry every earlier
+# source forward, until the restored Cargo home filled the Windows runner's system disk (release run 52104408129).
+rm -rf -- "$home_root/cargo home/registry" "$home_root/cargo home/git"
+home_cache "$fixture/home-changed-lock.log" restore
+expect_log 'cargo_home_cache=miss' "$fixture/home-changed-lock.log"
+test ! -e "$home_root/cargo home/git/checkouts" ||
+  { printf 'FAIL: a changed Cargo.lock restored the sources of an earlier one\n' >&2; false; }
+mkdir -p "$home_root/cargo home/registry/cache"
+printf crate > "$home_root/cargo home/registry/cache/crate-2.0.crate"
+rm -f -- "$RUNNER_TEMP/cargo-home-cache.lock-digest"
 export CODEX_TEST_ORAS_REFUSE_MESSAGE='denied: permission_denied: write_package'
 printf 1000 > "$CODEX_TEST_ORAS_REFUSE_FILE"
 home_cache "$fixture/home-denied.log" save
@@ -710,7 +720,7 @@ printf lock-three > "$slash_root/codex-rs/Cargo.lock"
 rm -f -- "$RUNNER_TEMP/cargo-home-cache.lock-digest"
 CARGO_CACHE_REPOSITORY="$repository" CODEX_REPO_ROOT="$slash_root" CARGO_HOME="$fixture/slash-home" \
   RUNNER_OS=Windows RUNNER_ARCH=X64 bash "$script_root/ghcr-cargo-home-cache.sh" restore > "$fixture/slash-restore.log" 2>&1
-expect_log "cargo_home_cache=miss exact=cargo-home-v2-windows-x64-$(printf lock-three | sha256sum | cut -d ' ' -f 1)$" \
+expect_log "cargo_home_cache=miss exact=cargo-home-v3-windows-x64-$(printf lock-three | sha256sum | cut -d ' ' -f 1)$" \
   "$fixture/slash-restore.log"
 
 printf 'PASS: archive bytes/timestamps/links, executable retention, compatible aliases, release association, successful/partial isolation, invalid alias rejection, changed-input miss, transport failure propagation, write retries and a non-fatal failed save, layered families, layered orchestration\n'

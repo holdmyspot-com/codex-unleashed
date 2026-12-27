@@ -2,10 +2,11 @@
 set -euo pipefail
 
 # Transfer Cargo's download state (registry index, downloaded crates, git database and git checkouts) under a
-# cargo-home-v2 tag keyed by the OS, the architecture and the hash of codex-rs/Cargo.lock as it is when the
-# command runs, so run it after the patches are applied. Restore falls back to the newest saved entry for the same
-# OS and architecture (the -latest tag) on a miss. Save pushes only when no entry exists for the exact key, and
-# moves -latest to it. The extracted registry sources (registry/src) and bin are not stored: Cargo re-extracts the
+# cargo-home-v3 tag keyed by the OS, the architecture and the hash of codex-rs/Cargo.lock as it is when the
+# command runs, so run it after the patches are applied. Only that exact key restores: a save archives everything in
+# the Cargo home, so restoring another lock file's entry carried its sources into every later save, until the
+# restored Cargo home filled the Windows runner's system disk. Save pushes only when no entry exists for the key.
+# The extracted registry sources (registry/src) and bin are not stored: Cargo re-extracts the
 # sources from the stored crates, whose files keep the modification time of the crate archive.
 #
 # The git checkouts are stored because a fresh one costs a network clone of every submodule (rusty_v8 has about 20, the
@@ -61,9 +62,8 @@ if [[ "$operation" == save && -s "$key_file" ]]; then
 else
   printf '%s\n' "$lock_digest" > "$key_file"
 fi
-family="cargo-home-v2-$(printf '%s-%s' "$RUNNER_OS" "$RUNNER_ARCH" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+family="cargo-home-v3-$(printf '%s-%s' "$RUNNER_OS" "$RUNNER_ARCH" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
 exact="$family-$lock_digest"
-latest="$family-latest"
 state_paths=(registry/index registry/cache git/db git/checkouts)
 
 work_directory="$(mktemp -d "$RUNNER_TEMP/codex-cargo-home.XXXXXX")"
@@ -123,14 +123,12 @@ trap soft ERR
 case "$operation" in
   restore)
     mkdir -p "$cargo_home"
-    for tag in "$exact" "$latest"; do
-      if digest="$(resolve "$tag")"; then
-        ( cd "$work_directory" && oras_retry oras pull "$CARGO_CACHE_REPOSITORY@$digest" --output . ) || soft
-        "$archive_tar" --zstd -xf - -C "$cargo_home" < "$archive"
-        printf 'cargo_home_cache=hit tag=%s digest=%s\n' "$tag" "$digest"
-        exit 0
-      fi
-    done
+    if digest="$(resolve "$exact")"; then
+      ( cd "$work_directory" && oras_retry oras pull "$CARGO_CACHE_REPOSITORY@$digest" --output . ) || soft
+      "$archive_tar" --zstd -xf - -C "$cargo_home" < "$archive"
+      printf 'cargo_home_cache=hit tag=%s digest=%s\n' "$exact" "$digest"
+      exit 0
+    fi
     printf 'cargo_home_cache=miss exact=%s\n' "$exact"
     ;;
   save)
@@ -148,7 +146,7 @@ case "$operation" in
     fi
     "$archive_tar" --format=pax --zstd -cf - -C "$cargo_home" "${existing[@]}" > "$archive"
     du -sk "$archive"
-    ( cd "$work_directory" && oras_retry oras push "$CARGO_CACHE_REPOSITORY:$exact,$latest" \
+    ( cd "$work_directory" && oras_retry oras push "$CARGO_CACHE_REPOSITORY:$exact" \
       --artifact-type application/vnd.codex-unleashed.cargo-home.v1 \
       'cargo-home.tar.zst:application/vnd.codex-unleashed.cargo-home.tar+zstd' ) || soft
     printf 'cargo_home_cache=saved tag=%s\n' "$exact"
