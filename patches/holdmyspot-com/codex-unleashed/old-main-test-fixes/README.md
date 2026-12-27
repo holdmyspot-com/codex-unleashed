@@ -33,7 +33,8 @@ Linux:
 
 - Omitted because the red phase passed: Windows 0075 (run `42837985060`) and 0076 (3 of 3); Linux startup-directory (`42838845325`), TLS fallback (`42841271803`), sandbox-temp (`42838883065`) and secrets-root (Bazel `42838901026`, `42838918953`).
 - Upstream-equivalent: 53897, 55693 and 0079, fixed upstream only at `rust-v0.167.0`. Obsolete: 0077.
-- Inconclusive: Windows 0092, because the helper binaries were not built in its run, and Linux 0090, which needs a managed-requirements file with `fast_mode=false`. Rerun both now that the test workflows build their helpers.
+- Windows 0092 (helper staging): covered by `flaky-tests/windows-sandbox-helper-sharing-violation.patch`, which skips copying a helper whose staged bytes already match and is proven (see the flaky-tests README).
+- Linux 0090 (command-center test reads the host's managed requirements): not carried over. It fails only on a host whose system requirements set `fast_mode=false`, and no build host of ours does, so no run there can show the test failing without it. The one-line fix is in history as `issue-61/zzzz-0090-command-center-managed-fixture.patch` (commit `2a2d47f8b5`).
 
 ## Verification
 

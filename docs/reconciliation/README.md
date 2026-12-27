@@ -25,7 +25,7 @@ which.
 - `workflow-review.gEypD6` (owner decision 2026-11-10): omitted. It is preserved as `refs/archive/legacy-worktrees/workflow-review.gEypD6/head`.
 - Artifact retention (owner decision 2026-11-10): three days for every workflow artifact, including `upstream-auto-release.yml`'s `assets-*`.
 - Cleanup (owner decision 2026-11-10): delete the old non-main branches and the 2026-10-04..10-07 artifacts that have no current producer; let the stale `main.new` Actions caches expire; delete this work's scratch branches once their contents are integrated.
-- T9 (owner decision 2026-11-10): every old-queue product and fixture patch was re-tested on the restart baseline; the ones that failed red and passed green are queue entries 40–55 ([old-main-test-fixes](../../patches/holdmyspot-com/codex-unleashed/old-main-test-fixes/README.md)). 0090 and 0092 were inconclusive and are to be rerun.
+- T9 (owner decision 2026-11-10): every old-queue product and fixture patch was re-tested on the restart baseline; the ones that failed red and passed green are queue entries 40–55 ([old-main-test-fixes](../../patches/holdmyspot-com/codex-unleashed/old-main-test-fixes/README.md)). 0090 and 0092 were inconclusive; 0092 is covered by a later flaky-test patch and 0090 is not carried over (see that README).
 
 ## Open owner decisions
 
