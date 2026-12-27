@@ -1,0 +1,129 @@
+From 34ca3ff02411d6dbb783b03308fbc23f890f93ad Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Sun, 27 Dec 2026 01:01:44 -0500
+Subject: [PATCH] performance: copy the Windows sandbox helper in 1 MiB chunks
+
+On Windows, the first sandboxed file system request copies the running executable into CODEX_HOME\.sandbox-bin and waits for it. std::io::copy moved it 8 KiB at a time. On a hosted Windows x64 runner, four copies of a 345 MB executable that was not cached took 10 to 25 seconds that way, 1.5 to 5.4 seconds in 1 MiB chunks and 1.4 to 1.8 seconds with Copy-Item. Tests that wait on the first request timed out during the copy. The copy still writes a new file in the destination directory, so it keeps that directory's inherited permissions.
+---
+ .../src/helper_materialization/copy.rs        | 19 +++++++-
+ .../src/helper_materialization/copy_tests.rs  | 43 +++++++++++++++++++
+ 2 files changed, 61 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs b/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs
+index 7d52ff5166..41adcfedb2 100644
+--- a/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs
++++ b/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs
+@@ -4,12 +4,17 @@ use anyhow::Context;
+ use anyhow::Result;
+ use anyhow::anyhow;
+ use std::fs;
++use std::io::Read;
+ use std::io::Write;
+ use std::path::Path;
+ use std::sync::Mutex;
+ use std::sync::PoisonError;
+ use tempfile::NamedTempFile;
+ 
++/// Bytes read and written at a time when copying a helper. A helper can be hundreds of megabytes, and `std::io::copy`
++/// moves 8 KiB at a time, which takes tens of seconds when the source is not cached.
++const COPY_CHUNK_BYTES: usize = 1024 * 1024;
++
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+ pub(super) enum CopyOutcome {
+     Reused,
+@@ -61,7 +66,7 @@ pub(super) fn copy_from_source_if_needed(source: &Path, destination: &Path) -> R
+ 
+     // Write into a temp file created inside `.sandbox-bin` so the copied helper keeps the
+     // destination directory's inherited ACLs instead of reusing the source file's descriptor.
+-    std::io::copy(&mut source_file, &mut temp_file).with_context(|| {
++    copy_contents(&mut source_file, &mut temp_file).with_context(|| {
+         format!(
+             "copy helper from {} to {}",
+             source.display(),
+@@ -97,6 +102,18 @@ pub(super) fn copy_from_source_if_needed(source: &Path, destination: &Path) -> R
+     }
+ }
+ 
++fn copy_contents(source: &mut impl Read, destination: &mut impl Write) -> std::io::Result<()> {
++    let mut chunk = vec![0; COPY_CHUNK_BYTES];
++    loop {
++        match source.read(&mut chunk) {
++            Ok(0) => return Ok(()),
++            Ok(read) => destination.write_all(&chunk[..read])?,
++            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
++            Err(err) => return Err(err),
++        }
++    }
++}
++
+ fn destination_is_fresh(source: &Path, destination: &Path) -> Result<bool> {
+     let source_meta = fs::metadata(source)
+         .with_context(|| format!("read helper source metadata {}", source.display()))?;
+diff --git a/codex-rs/windows-sandbox-rs/src/helper_materialization/copy_tests.rs b/codex-rs/windows-sandbox-rs/src/helper_materialization/copy_tests.rs
+index 659db5d8bf..ffb8c3e405 100644
+--- a/codex-rs/windows-sandbox-rs/src/helper_materialization/copy_tests.rs
++++ b/codex-rs/windows-sandbox-rs/src/helper_materialization/copy_tests.rs
+@@ -1,10 +1,13 @@
+ //! Tests the legacy helper copy and freshness contract.
+ 
+ use super::CopyOutcome;
++use super::copy_contents;
+ use super::copy_from_source_if_needed;
+ use super::destination_is_fresh;
+ use pretty_assertions::assert_eq;
+ use std::fs;
++use std::io::Read;
++use std::io::Write;
+ use std::sync::Barrier;
+ use tempfile::TempDir;
+ 
+@@ -58,6 +61,46 @@ fn copy_from_source_if_needed_reuses_fresh_destination() {
+     );
+ }
+ 
++#[test]
++fn helper_copy_moves_large_chunks() {
++    const SOURCE_BYTES: usize = 3 * 1024 * 1024;
++
++    struct Source {
++        remaining: usize,
++        largest_read: usize,
++    }
++    impl Read for Source {
++        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
++            self.largest_read = self.largest_read.max(buffer.len());
++            let read = buffer.len().min(self.remaining);
++            self.remaining -= read;
++            Ok(read)
++        }
++    }
++    struct Destination {
++        written: usize,
++    }
++    impl Write for Destination {
++        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
++            self.written += buffer.len();
++            Ok(buffer.len())
++        }
++        fn flush(&mut self) -> std::io::Result<()> {
++            Ok(())
++        }
++    }
++    let mut source = Source {
++        remaining: SOURCE_BYTES,
++        largest_read: 0,
++    };
++    let mut destination = Destination { written: 0 };
++
++    copy_contents(&mut source, &mut destination).expect("copy contents");
++
++    assert_eq!(SOURCE_BYTES, destination.written);
++    assert_eq!(1024 * 1024, source.largest_read);
++}
++
+ #[test]
+ fn concurrent_first_uses_copy_once() {
+     const CALLERS: usize = 8;
+-- 
+2.43.0
+
