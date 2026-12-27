@@ -157,5 +157,5 @@ Each patch's red phase result follows. A control is upstream's version, or upstr
 
 ### zbus-advisory.patch
 
-Moves the `codex-tui` manifest's `zbus` from 6.6.0 to 6.9.0 in `Cargo.toml` and `Cargo.lock`, which adds `zocket` and `zoter` from the same publisher. RUSTSEC-2026-0724 covers every `zbus` before 6.9.0. The test is the `cargo-deny` job of `baseline-repo-checks.yml`: without the patch it reports the advisory on 6.6.0 and on 4.4.0, and with it only on 4.4.0. The job still fails on 4.4.0, which `keyring` 3.6 requires and for which no fixed release is listed. `MODULE.bazel.lock` is not updated.
+Moves the `codex-tui` manifest's `zbus` from 6.6.0 to 6.9.0 in `Cargo.toml` and `Cargo.lock`, which adds `zocket` and `zoter` from the same publisher. RUSTSEC-2026-0724 covers every `zbus` before 6.9.0. The test is the `cargo-deny` job of `baseline-repo-checks.yml`: without the patch it reports the advisory on 6.6.0 and on 4.4.0, and with it the job passes. `keyring` 3.6 requires `zbus` 4.4.0, for which no fixed release is listed, so the patch also ignores the advisory in `deny.toml` and `audit.toml` (owner decision, 2026-12-27). Remove the exception when `keyring` no longer requires `zbus` 4; while it stands, it also hides this advisory for any other `zbus`. `MODULE.bazel.lock` is not updated.
 

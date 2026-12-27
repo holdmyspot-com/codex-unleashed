@@ -1,14 +1,29 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Sun, 27 Dec 2026 11:28:20 -0500
-Subject: [PATCH] bugfix: update the direct zbus to 6.9.0
+Subject: [PATCH] bugfix: fix the direct zbus for RUSTSEC-2026-0724 and accept
+ it on zbus 4
 
-cargo-deny fails on zbus 6.6.0 under RUSTSEC-2026-0724, patched from 6.9.0.
+cargo-deny fails on zbus 6.6.0 and 4.4.0. Update the direct dependency to
+6.9.0, the first fixed release. keyring 3.6 requires zbus 4, which has no
+listed fix, so ignore the advisory until keyring no longer requires it.
 ---
- codex-rs/Cargo.lock     | 56 +++++++++++++++++++++++++++++++----------
- codex-rs/tui/Cargo.toml |  2 +-
- 2 files changed, 44 insertions(+), 14 deletions(-)
+ codex-rs/.cargo/audit.toml |  1 +
+ codex-rs/Cargo.lock        | 56 +++++++++++++++++++++++++++++---------
+ codex-rs/deny.toml         |  2 ++
+ codex-rs/tui/Cargo.toml    |  2 +-
+ 4 files changed, 47 insertions(+), 14 deletions(-)
 
+diff --git a/codex-rs/.cargo/audit.toml b/codex-rs/.cargo/audit.toml
+index 55daacd..04a02ef 100644
+--- a/codex-rs/.cargo/audit.toml
++++ b/codex-rs/.cargo/audit.toml
+@@ -45,4 +45,5 @@ ignore = [
+     "RUSTSEC-2026-0551", # hickory-proto 0.25.2 via rama-dns/rama-tcp in codex-network-proxy; affected DNSSEC validation is disabled; reassess before enabling DNSSEC; remove when the Rama upgrade uses Hickory >=0.26.2
+     # Reviewed 2026-11-29.
+     "RUSTSEC-2026-0620", # curve25519-dalek 4.1.3 via crypto_box, ed25519-dalek and x25519-dalek (age, clatter, rtc-dtls). The affected AVX-512 backend requires nightly on x86_64 with AVX512IFMA and AVX512VL. Release builds use stable Rust. Reassess before changing toolchains or Dalek versions. Remove when all paths drop affected versions or use >=5.1.0.
++    "RUSTSEC-2026-0724", # zbus 4.4.0 via keyring 3.6; temporary, remove when keyring no longer requires zbus 4
+ ]
 diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
 index d4a730a..e420354 100644
 --- a/codex-rs/Cargo.lock
@@ -137,6 +152,19 @@ index d4a730a..e420354 100644
  ]
  
  [[package]]
+diff --git a/codex-rs/deny.toml b/codex-rs/deny.toml
+index d20329f..1b5a50e 100644
+--- a/codex-rs/deny.toml
++++ b/codex-rs/deny.toml
+@@ -113,6 +113,8 @@ ignore = [
+     { id = "RUSTSEC-2026-0551", reason = "hickory-proto 0.25.2 via rama-dns/rama-tcp in codex-network-proxy; affected DNSSEC validation is disabled; reassess before enabling DNSSEC; remove when the Rama upgrade uses Hickory >=0.26.2" },
+     # Reviewed 2026-11-29.
+     { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 via crypto_box, ed25519-dalek and x25519-dalek (age, clatter, rtc-dtls). The affected AVX-512 backend requires nightly on x86_64 with AVX512IFMA and AVX512VL. Release builds use stable Rust. Reassess before changing toolchains or Dalek versions. Remove when all paths drop affected versions or use >=5.1.0." },
++    # Reviewed 2026-12-27. Temporary, accepted by the owner of this fork.
++    { id = "RUSTSEC-2026-0724", reason = "zbus 4.4.0 via keyring 3.6 and secret-service 4 (saved sign-ins on Linux): a message with an unknown header field can cut the D-Bus connection. No fixed 4.x release is listed. Remove when keyring no longer requires zbus 4." },
+ ]
+ # If this is true, then cargo deny will use the git executable to fetch advisory database.
+ # If this is false, then it uses a built-in git library.
 diff --git a/codex-rs/tui/Cargo.toml b/codex-rs/tui/Cargo.toml
 index c1437aa..a1e501b 100644
 --- a/codex-rs/tui/Cargo.toml
