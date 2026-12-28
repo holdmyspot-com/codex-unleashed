@@ -8,6 +8,7 @@ import java.io.PrintStream;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import tools.jackson.databind.JsonNode;
@@ -15,6 +16,12 @@ import tools.jackson.databind.JsonNode;
 /** Authenticates published evidence before fetching and executing the recorded recipe. */
 public final class ReleaseReproductionSource
 {
+	/** A transfer that stays slower than this, in bytes per second, for {@link #STALL_LIMIT} has stalled. */
+	private static final int STALLED_BYTES_PER_SECOND = 1000;
+	/** How long a server may take to resume a slow transfer, which covers it preparing a large history. */
+	private static final Duration STALL_LIMIT = Duration.ofMinutes(5);
+	/** The number of times to try a fetch before giving up. */
+	private static final int FETCH_ATTEMPTS = 3;
 	/** Borrowed JSON services. */
 	private final ToolingScope scope;
 	/** Explicit small-process boundary. */
@@ -128,8 +135,7 @@ public final class ReleaseReproductionSource
 	{
 		Path fork = state.root().resolve("fork_checkout");
 		git(fork, "init");
-		git(fork, "fetch", "--no-tags", "https://github.com/holdmyspot-com/codex-unleashed.git",
-			release.forkCommit());
+		fetch(fork, "https://github.com/holdmyspot-com/codex-unleashed.git", release.forkCommit());
 		git(fork, "checkout", "--detach", release.forkCommit());
 		JsonNode value = ReleaseManifestSchema.read(scope, manifest);
 		ReleaseManifestSource verifier = new ReleaseManifestSource(scope, capture, environment);
@@ -142,7 +148,7 @@ public final class ReleaseReproductionSource
 				throw new IOException("Prepared workspace must be empty");
 		}
 		git(workspace, "init");
-		git(workspace, "fetch", "--no-tags", "https://github.com/openai/codex.git", release.upstreamCommit(),
+		fetch(workspace, "https://github.com/openai/codex.git", release.upstreamCommit(),
 			"refs/tags/" + release.upstreamTag() + ":refs/tags/" + release.upstreamTag());
 		git(workspace, "checkout", "--detach", release.upstreamCommit());
 		Files.writeString(workspace.resolve(".git/info/attributes"), "*.snap -whitespace\n*.patch -whitespace\n");
@@ -204,6 +210,33 @@ public final class ReleaseReproductionSource
 				capture, environment);
 			if (status != 0)
 				throw new IOException("Independent release verification rejected " + arguments.getFirst());
+		}
+	}
+
+	/**
+	 * Fetches refs, abandoning a transfer that stalls and trying again.
+	 *
+	 * @param directory  the repository that receives the refs
+	 * @param repository the URL to fetch from
+	 * @param refs       the commits or refspecs to fetch
+	 * @throws IOException if every attempt fails
+	 */
+	private void fetch(Path directory, String repository, String... refs) throws IOException
+	{
+		// Git waits without limit on a silent HTTPS connection, so it has to be told when to give up
+		List<String> command = new ArrayList<>(List.of("git", "-c", "http.lowSpeedLimit=" + STALLED_BYTES_PER_SECOND,
+			"-c", "http.lowSpeedTime=" + STALL_LIMIT.toSeconds(), "fetch", "--no-tags", repository));
+		command.addAll(List.of(refs));
+		for (int attempt = 1;; ++attempt)
+		{
+			SystemCommands.Result result = capture.capture(command, directory, environment.temporaryDirectory(),
+				environment.variables());
+			if (result.status() == 0)
+				return;
+			String failure = "Source Git operation failed: fetch: " + result.stderr();
+			if (attempt == FETCH_ATTEMPTS)
+				throw new IOException(failure);
+			diagnostics.println(failure + " (attempt " + attempt + " of " + FETCH_ATTEMPTS + ")");
 		}
 	}
 

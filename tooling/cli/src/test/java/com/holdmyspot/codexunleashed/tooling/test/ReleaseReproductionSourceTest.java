@@ -6,6 +6,7 @@ import com.holdmyspot.codexunleashed.tooling.DefaultToolingScope;
 import com.holdmyspot.codexunleashed.tooling.ReleaseManifest;
 import com.holdmyspot.codexunleashed.tooling.ReleaseManifestSchema;
 import com.holdmyspot.codexunleashed.tooling.ReleaseReproductionSource;
+import com.holdmyspot.codexunleashed.tooling.ReleaseReproductionState;
 import com.holdmyspot.codexunleashed.tooling.SystemCommands;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -243,6 +244,88 @@ public final class ReleaseReproductionSourceTest
 				});
 			requireThat(status, "authenticationFailureStatus").isEqualTo(1);
 			requireThat(Files.exists(output), "outputUnboundBeforeAuthentication").isFalse();
+		}
+		finally
+		{
+			PathUtils.deleteDirectory(root);
+		}
+	}
+
+	/**
+	 * Gives up on a stalled transfer and fetches again, instead of waiting without limit or failing the attempt.
+	 *
+	 * @throws IOException if fixture operations fail
+	 */
+	@Test
+	public void stalledFetchIsBoundedAndRetried() throws IOException
+	{
+		// The first two transfers stall, so Git aborts them; the checkout after the third ends the scenario
+		List<List<String>> fetches = fetchesOfReconstruction(2);
+		requireThat(fetches.size(), "fetchCount").isEqualTo(3);
+		for (List<String> fetch : fetches)
+			requireThat(fetch, "fetch").isEqualTo(List.of("git", "-c", "http.lowSpeedLimit=1000", "-c",
+				"http.lowSpeedTime=300", "fetch", "--no-tags",
+				"https://github.com/holdmyspot-com/codex-unleashed.git", "c".repeat(40)));
+	}
+
+	/**
+	 * Stops after a fixed number of failed transfers and reports Git's own error.
+	 *
+	 * @throws IOException if fixture operations fail
+	 */
+	@Test
+	public void repeatedFetchFailureStops() throws IOException
+	{
+		requireThat(fetchesOfReconstruction(Integer.MAX_VALUE).size(), "fetchCount").isEqualTo(3);
+	}
+
+	/**
+	 * Reconstructs a release whose first transfers fail and whose first checkout always fails.
+	 *
+	 * @param failedFetches the number of transfers that fail before one succeeds
+	 * @return the transfer commands that were run
+	 * @throws IOException if fixture operations fail
+	 */
+	private static List<List<String>> fetchesOfReconstruction(int failedFetches) throws IOException
+	{
+		Path root = Files.createTempDirectory("reproduction-stalled-fetch-");
+		try (DefaultToolingScope scope = new DefaultToolingScope();
+			PrintStream diagnostics = new PrintStream(OutputStream.nullOutputStream(), false, StandardCharsets.UTF_8))
+		{
+			Path manifest = manifest(scope, root);
+			List<List<String>> fetches = new ArrayList<>();
+			ReleaseReproductionSource source = new ReleaseReproductionSource(scope,
+				(command, directory, temporary, environment) ->
+				{
+					if (command.contains("fetch"))
+					{
+						fetches.add(List.copyOf(command));
+						if (fetches.size() <= failedFetches)
+							return new SystemCommands.Result(128, "", "transfer too slow");
+					}
+					if (command.contains("checkout"))
+						return new SystemCommands.Result(1, "", "scenario end");
+					return new SystemCommands.Result(0, "", "");
+				}, new ReleaseManifest.Environment(root, root, "host", Map.of()), diagnostics);
+			ReleaseReproductionSource.Release release = new ReleaseReproductionSource.Release("a".repeat(64),
+				"x86_64-unknown-linux-musl", "c".repeat(40), "b".repeat(40), "rust-v1.2.3", "d".repeat(40), "1.2.3+1",
+				BigInteger.ONE, "a".repeat(64), List.of());
+			ReleaseReproductionState state = ReleaseReproductionState.allocate(scope, root, "a".repeat(64),
+				"x86_64-unknown-linux-musl");
+			String detail = "";
+			try
+			{
+				source.reconstruct(release, state, manifest, root.resolve("workspace"));
+			}
+			catch (IOException failure)
+			{
+				detail = failure.getMessage();
+			}
+			String expected = "scenario end";
+			if (failedFetches == Integer.MAX_VALUE)
+				expected = "transfer too slow";
+			requireThat(detail, "detail").contains(expected);
+			return fetches;
 		}
 		finally
 		{
