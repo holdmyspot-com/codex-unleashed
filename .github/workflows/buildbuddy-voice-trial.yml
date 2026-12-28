@@ -22,6 +22,10 @@ name: buildbuddy-voice-trial
 # No job saves or deletes a GitHub Actions cache, restores the release's sealed voice runtime, or sends build
 # events to BuildBuddy.
 
+# To check that two builds of one source commit are byte for byte the same, set reproducibility: each target is then built
+# twice without any cache, on separate runners, and each job logs the SHA-256 of every built file and uploads the files
+# for a day. The comparison is valid only when both jobs of a target log the same source commit.
+
 # To show that the voice build's second source for an archive works, pass the first source's host as unreachable_host:
 # each Linux job then resolves it to its own loopback address, and its summary shows the failed download.
 
@@ -32,6 +36,10 @@ on:
         description: Host name that the Linux jobs make unreachable before the voice build
         type: string
         default: ""
+      reproducibility:
+        description: Build each target twice without any cache and keep the built files, to compare the two builds
+        type: boolean
+        default: false
       windows_x64_only:
         description: Run only the two Windows x64 jobs that use the cache, to look into what misses it
         type: boolean
@@ -47,14 +55,16 @@ env:
 
 jobs:
   build:
-    name: Voice build - ${{ matrix.target }} - cache ${{ matrix.cache }}
+    name: Voice build - ${{ matrix.target }} - cache ${{ matrix.cache }}${{ matrix.copy && format(' - copy {0}', matrix.copy) || '' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include: >-
-          ${{ fromJSON(inputs.windows_x64_only
+          ${{ fromJSON(inputs.reproducibility
+          && '[{"target":"x86_64-unknown-linux-musl","runner":"ubuntu-24.04","cache":"none","copy":"a"},{"target":"x86_64-unknown-linux-musl","runner":"ubuntu-24.04","cache":"none","copy":"b"},{"target":"x86_64-pc-windows-msvc","runner":"windows-2025","cache":"none","copy":"a"},{"target":"x86_64-pc-windows-msvc","runner":"windows-2025","cache":"none","copy":"b"},{"target":"aarch64-unknown-linux-musl","runner":"ubuntu-24.04-arm","cache":"none","copy":"a"},{"target":"aarch64-unknown-linux-musl","runner":"ubuntu-24.04-arm","cache":"none","copy":"b"},{"target":"aarch64-pc-windows-msvc","runner":"windows-11-arm","cache":"none","copy":"a"},{"target":"aarch64-pc-windows-msvc","runner":"windows-11-arm","cache":"none","copy":"b"}]'
+          || inputs.windows_x64_only
           && '[{"target":"x86_64-pc-windows-msvc","runner":"windows-2025","cache":"populate"}]'
           || '[{"target":"x86_64-unknown-linux-musl","runner":"ubuntu-24.04","cache":"none"},{"target":"x86_64-unknown-linux-musl","runner":"ubuntu-24.04","cache":"populate"},{"target":"x86_64-pc-windows-msvc","runner":"windows-2025","cache":"none"},{"target":"x86_64-pc-windows-msvc","runner":"windows-2025","cache":"populate"},{"target":"aarch64-unknown-linux-musl","runner":"ubuntu-24.04-arm","cache":"none"},{"target":"aarch64-unknown-linux-musl","runner":"ubuntu-24.04-arm","cache":"populate"},{"target":"aarch64-pc-windows-msvc","runner":"windows-11-arm","cache":"none"},{"target":"aarch64-pc-windows-msvc","runner":"windows-11-arm","cache":"populate"}]') }}
     env:
@@ -100,7 +110,7 @@ jobs:
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           mkdir "$RUNNER_TEMP/voice-release-metadata"
           cp restart-metadata/.github/scripts/setup-baseline-windows-voice.ps1 "$RUNNER_TEMP/voice-release-metadata/"
-          cp restart-metadata/.github/scripts/{summarize-bazel-profile,extract-bazel-action,exclude-changing-voice-tool-files}.py "$RUNNER_TEMP/voice-release-metadata/"
+          cp restart-metadata/.github/scripts/{summarize-bazel-profile,extract-bazel-action}.py "$RUNNER_TEMP/voice-release-metadata/"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -187,14 +197,6 @@ jobs:
         uses: ./.github/actions/setup-msvc-env
         with:
           target: ${{ matrix.target }}
-
-      - name: Leave the files that change on every runner out of the voice build tools
-        if: runner.os == 'Windows'
-        run: |
-          set -euo pipefail
-          python -I "$RUNNER_TEMP/voice-release-metadata/exclude-changing-voice-tool-files.py" .github/scripts/voice_windows_tools.py
-          git -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
-            commit -q -m 'cache trial: exclude changing voice tool files' .github/scripts/voice_windows_tools.py
 
       - name: Install the selected Windows voice build prerequisites
         if: runner.os == 'Windows'
@@ -322,6 +324,22 @@ jobs:
           fi
           exit "$status"
 
+      - name: List the built voice runtime's files
+        if: inputs.reproducibility
+        run: |
+          set -euo pipefail
+          cd -- "$(cd -- "$RUNNER_TEMP" && pwd -P)/voice-build-$TARGET/release"
+          find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+
+      - name: Keep the built voice runtime for comparison
+        if: inputs.reproducibility
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: voice-runtime-${{ matrix.target }}-${{ matrix.copy }}
+          path: ${{ runner.temp }}/voice-build-${{ matrix.target }}/release
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Summarize where the build's time went
         if: ${{ !cancelled() }}
         run: |
@@ -359,7 +377,7 @@ jobs:
     name: Voice build - ${{ matrix.target }} - cache read
     needs: build
     # A failed build of one platform must not skip the other platform's measurement.
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !inputs.reproducibility }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -411,7 +429,7 @@ jobs:
           cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
           mkdir "$RUNNER_TEMP/voice-release-metadata"
           cp restart-metadata/.github/scripts/setup-baseline-windows-voice.ps1 "$RUNNER_TEMP/voice-release-metadata/"
-          cp restart-metadata/.github/scripts/{summarize-bazel-profile,extract-bazel-action,exclude-changing-voice-tool-files}.py "$RUNNER_TEMP/voice-release-metadata/"
+          cp restart-metadata/.github/scripts/{summarize-bazel-profile,extract-bazel-action}.py "$RUNNER_TEMP/voice-release-metadata/"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -504,14 +522,6 @@ jobs:
         uses: ./.github/actions/setup-msvc-env
         with:
           target: ${{ matrix.target }}
-
-      - name: Leave the files that change on every runner out of the voice build tools
-        if: runner.os == 'Windows'
-        run: |
-          set -euo pipefail
-          python -I "$RUNNER_TEMP/voice-release-metadata/exclude-changing-voice-tool-files.py" .github/scripts/voice_windows_tools.py
-          git -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
-            commit -q -m 'cache trial: exclude changing voice tool files' .github/scripts/voice_windows_tools.py
 
       - name: Install the selected Windows voice build prerequisites
         if: runner.os == 'Windows'
