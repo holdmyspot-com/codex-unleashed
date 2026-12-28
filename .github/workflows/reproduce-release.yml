@@ -341,6 +341,16 @@ jobs:
             --project-root "$REPRODUCTION_ROOT" --state "$PREPARED_STATE" \
             --release-dir "$REPRODUCTION_RELEASE" --workspace "$GITHUB_WORKSPACE" \
             --output-dir "$REPRODUCTION_OUTPUT" ${handoff_options[@]+"${handoff_options[@]}"}
+      # A rebuilt program carries the checksum of its symbols file, so a mismatch can lie in the symbols alone.
+      - name: Retain the rebuilt debug symbols of a mismatch
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          retention-days: 3
+          name: rebuilt-symbols-${{ inputs.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ github.workspace }}/symbols-dist/${{ inputs.target }}/codex-symbols-${{ inputs.target }}.tar.gz
+          compression-level: 0
+          if-no-files-found: warn
       - name: Retain reproduction evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
