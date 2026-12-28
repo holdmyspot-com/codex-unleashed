@@ -231,7 +231,10 @@ public final class ReleaseReproductionRecipe
 		Path voiceBuild = scratch.resolve("voice-build");
 		// The voice script accepts only paths that start with a slash, so the shell converts them, and it starts the
 		// script by its relative path from the source directory
-		run("voice-build", List.of(bash, "-c", "root=\"$(cd -- \"$1\" && pwd -P)\" && " +
+		// Git bash renames the Windows variable SystemRoot, so the shell sets it again under the name that the script reads
+		run("voice-build", List.of(bash, "-c", "if [[ -n \"${VOICE_WINDOWS_SYSTEM_ROOT:-}\" ]]; then " +
+				"export SystemRoot=\"$VOICE_WINDOWS_SYSTEM_ROOT\"; fi && " +
+				"root=\"$(cd -- \"$1\" && pwd -P)\" && " +
 				"results=\"$(cd -- \"$2\" && pwd -P)\" && " +
 				"exec \"$BASH\" .github/scripts/codex-voice-runtime.sh build --upstream-root \"$root\" " +
 				"--target \"$3\" --build-commit \"$4\" --result-dir \"$results/voice-build\"", "voice-build",

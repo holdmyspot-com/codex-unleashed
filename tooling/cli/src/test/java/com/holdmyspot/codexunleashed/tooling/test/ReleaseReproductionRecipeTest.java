@@ -111,7 +111,9 @@ public final class ReleaseReproductionRecipeTest
 			List<String> voiceBuild = commands.stream().filter(command -> command.contains("voice-build")).findFirst().
 				orElseThrow();
 			requireThat(voiceBuild, "voiceBuild").isEqualTo(List.of(RUNNER_BASH, "-c",
-				"root=\"$(cd -- \"$1\" && pwd -P)\" && results=\"$(cd -- \"$2\" && pwd -P)\" && " +
+				"if [[ -n \"${VOICE_WINDOWS_SYSTEM_ROOT:-}\" ]]; then " +
+					"export SystemRoot=\"$VOICE_WINDOWS_SYSTEM_ROOT\"; fi && " +
+					"root=\"$(cd -- \"$1\" && pwd -P)\" && results=\"$(cd -- \"$2\" && pwd -P)\" && " +
 					"exec \"$BASH\" .github/scripts/codex-voice-runtime.sh build --upstream-root \"$root\" " +
 					"--target \"$3\" --build-commit \"$4\" --result-dir \"$results/voice-build\"", "voice-build",
 				source.toString(), state.root().resolve("scratch").toString(), "x86_64-unknown-linux-musl",
