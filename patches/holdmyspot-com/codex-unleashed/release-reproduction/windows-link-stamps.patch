@@ -1,4 +1,4 @@
-From e9dd0a35e693c0343ad469d272c42f80340e4479 Mon Sep 17 00:00:00 2001
+From b9df531705bb61d5a7d10b2a002ad5bf438123a4 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Mon, 28 Dec 2026 07:15:03 -0500
 Subject: [PATCH] Link Windows programs reproducibly
@@ -8,13 +8,16 @@ with it, a debug ID, so two builds of the same source differed (release
 reproduction run 52270817837).
 
 /Brepro derives both from the content. Cargo passes it through the MSVC rustflags,
+Bazel through the MSVC rustc flags in defs.bzl (two Bazel builds of one commit
+still differed in codex-voice-host.exe, run 52395467758),
 and the voice build passes it to link.exe through _LINK_.
 ---
  codex-rs/.cargo/config.toml                   |  3 +-
  .../cargo-bin/tests/reproducible_link.rs      | 40 +++++++++++++++++++
+ defs.bzl                                      |  2 +
  third_party/voice/build_native.py             |  3 ++
  third_party/voice/test_build_native.py        |  8 ++++
- 4 files changed, 53 insertions(+), 1 deletion(-)
+ 5 files changed, 55 insertions(+), 1 deletion(-)
  create mode 100644 codex-rs/utils/cargo-bin/tests/reproducible_link.rs
 
 diff --git a/codex-rs/.cargo/config.toml b/codex-rs/.cargo/config.toml
@@ -78,11 +81,24 @@ index 0000000..38f4ce2
 +        "the linker stamped this program with the time of the build; debug entry types: {types:?}"
 +    );
 +}
+diff --git a/defs.bzl b/defs.bzl
+index d3d3e27..ca2279d 100644
+--- a/defs.bzl
++++ b/defs.bzl
+@@ -21,6 +21,8 @@ WINDOWS_RUSTC_LINK_FLAGS = select({
+         "link-arg=/STACK:8388608",  # 8 MiB
+         "-C",
+         "target-feature=+crt-static",
++        "-C",
++        "link-arg=/Brepro",  # Content-derived link stamps, as in codex-rs/.cargo/config.toml
+     ],
+     "//conditions:default": [],
+ })
 diff --git a/third_party/voice/build_native.py b/third_party/voice/build_native.py
-index 9e695f5..cd68215 100644
+index 930c56f..55ce6a0 100644
 --- a/third_party/voice/build_native.py
 +++ b/third_party/voice/build_native.py
-@@ -162,6 +162,9 @@ class NativeBuild:
+@@ -163,6 +163,9 @@ class NativeBuild:
          }
          if windows_inputs is not None:
              self.environment.pop("LIBPATH", None)

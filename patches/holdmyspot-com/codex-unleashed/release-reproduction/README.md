@@ -163,8 +163,12 @@ link and, with it, a debug ID, so a rebuild of a published release differed in t
 derives both from the content. It does not by itself make two builds identical: the Rust compiler writes `symbols.o`
 into a temporary folder with a random name, the PDB records that path, and the debug ID is derived from the PDB. Two clean
 builds of the test program differed in 20 bytes of the program and 24 of the PDB, all from that name (run 52293160308).
-The Rust programs get it from the MSVC `rustflags` in `codex-rs/.cargo/config.toml`, and
-the voice libraries, which `link.exe` links, from the `_LINK_` variable that `third_party/voice/build_native.py` sets.
+The programs that Cargo builds get it from the MSVC `rustflags` in `codex-rs/.cargo/config.toml`, the programs that
+Bazel builds, such as `codex-voice-host.exe`, from `WINDOWS_RUSTC_LINK_FLAGS` in `defs.bzl`, and the voice libraries,
+which `link.exe` links, from the `_LINK_` variable that `third_party/voice/build_native.py` sets. Without the `defs.bzl`
+flag, two Bazel builds of one commit differed in the voice program's link time and debug ID (run 52395467758), and
+`bazel test //codex-rs/utils/cargo-bin:all` on a Windows x64 runner failed this patch's test; with it, the test passed
+(run 52400513764, commands run over its debug session).
 
 Tests: `windows_programs_are_linked_reproducibly` reads its own test program and requires the debug entry that marks a
 content-derived stamp, and `test_windows_linker_derives_binary_stamps_from_content` checks the voice build's linker
