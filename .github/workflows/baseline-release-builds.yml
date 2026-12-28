@@ -209,7 +209,8 @@ jobs:
     name: Baseline - ${{ matrix.target }} - ${{ matrix.bundle }}
     runs-on: ${{ matrix.build-runner }}
     concurrency:
-      group: ${{ github.workflow }}-${{ matrix.target }}-${{ matrix.bundle }}
+      # Builds that share compiled caches take turns; a cache=false build shares nothing, so each run has its own group.
+      group: ${{ github.workflow }}-${{ matrix.target }}-${{ matrix.bundle }}${{ !inputs.cache && format('-{0}', github.run_id) || '' }}
       cancel-in-progress: false
       queue: max
     strategy:
@@ -897,8 +898,10 @@ jobs:
             "$output/codex$BINARY_SUFFIX" --version | tee "$RUNNER_TEMP/baseline-evidence/codex-version.log"
           fi
 
-      - name: Hand the cross-compiled executable to its native smoke test
-        if: matrix.smoke-separately
+      # A cross-compiled executable goes to its native smoke test; a cache=false build keeps its executable so two
+      # independent builds can be compared byte for byte.
+      - name: Keep the built executable
+        if: matrix.smoke-separately || !inputs.cache
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: smoke-${{ matrix.target }}-${{ matrix.bundle }}
