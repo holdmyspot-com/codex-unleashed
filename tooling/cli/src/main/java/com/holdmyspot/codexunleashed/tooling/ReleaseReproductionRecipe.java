@@ -84,6 +84,11 @@ public final class ReleaseReproductionRecipe
 	private final Map<String, String> recorded;
 	/** Current native runner OS. */
 	private final String runnerOs;
+	/**
+	 * Shell that starts the recorded scripts and Maven: {@code CODEX_TOOLING_BASH} of the process environment, or
+	 * {@code bash} when the environment does not set it.
+	 */
+	private final String bash;
 
 	/**
 	 * Retains explicit current process settings.
@@ -104,6 +109,8 @@ public final class ReleaseReproductionRecipe
 		this.environment = Map.copyOf(environment);
 		this.recorded = Map.copyOf(recorded);
 		this.runnerOs = runnerOs;
+		// Windows finds the Linux subsystem's bash by bare name, not the Git bash that the runner names here
+		this.bash = environment.getOrDefault("CODEX_TOOLING_BASH", "bash");
 	}
 
 	/**
@@ -223,14 +230,14 @@ public final class ReleaseReproductionRecipe
 		Path launcher = prepared.launcher();
 		Map<String, String> variables = prepared.variables();
 		Path voiceBuild = scratch.resolve("voice-build");
-		run("voice-build", List.of("bash", prepared.voice().toString(), "build", "--upstream-root", source.toString(),
+		run("voice-build", List.of(bash, prepared.voice().toString(), "build", "--upstream-root", source.toString(),
 			"--target", release.target(), "--build-commit", release.sourceCommit(), "--result-dir",
 			voiceBuild.toString()), source, variables, scratch);
 		Map<String, String> compileVariables = compileVariables(prepared);
 		run("build-binaries", buildBinaries(release, prepared, compiled, root), source.resolve("codex-rs"),
 			compileVariables, scratch);
 		Path staging = scratch.resolve("staging");
-		run("archive-packages", List.of("bash", prepared.operations().toString(), "archive-packages", "--target",
+		run("archive-packages", List.of(bash, prepared.operations().toString(), "archive-packages", "--target",
 			release.target(), "--runner-os", runnerOs, "--binaries", prepared.selected(), "--target-dir",
 			prepared.target().toString(), "--source-root", source.toString(), "--workspace",
 			source.toString(), "--runner-temp", staging.toString(), "--package-version", release.version(),
@@ -333,18 +340,19 @@ public final class ReleaseReproductionRecipe
 		String suppliedCache = environment.get("MAVEN_REPOSITORY");
 		if (suppliedCache != null && !suppliedCache.isEmpty())
 			cache = Path.of(suppliedCache).toAbsolutePath();
-		run("recorded-runtime", List.of("mvn", "-q", "-B", "-ntp", "-f", pom.toString(), "-Pruntime",
+		// Maven is a batch file on Windows, which a process cannot start, so the shell runs Maven's script
+		run("recorded-runtime", List.of(bash, "-c", "exec mvn \"$@\"", "mvn", "-q", "-B", "-ntp", "-f", pom.toString(), "-Pruntime",
 			"-DskipTests", "-Dtooling.build.directory=" + tooling.resolve("build"),
 			"-Dmaven.repo.local=" + cache, "-Djava.io.tmpdir=" + tooling.resolve("tmp"), "package"),
 			fork, variables, scratch);
 		Path launcher = tooling.resolve("build/runtime/bin/codex-tooling");
 		required(launcher);
 		variables.put("CODEX_TOOLING", launcher.toString());
-		String selected = small(List.of("bash", operations.toString(), "select-binaries", "--runner-os",
+		String selected = small(List.of(bash, operations.toString(), "select-binaries", "--runner-os",
 			runnerOs, "--build-mode", "release", "--build-system", "cargo"), source, scratch, variables).strip();
 		if (!selected.matches("[a-z0-9-]+(?: [a-z0-9-]+)*"))
 			throw new IOException("Invalid shared binary selection");
-		String profiles = small(List.of("bash", operations.toString(), "profile-env", "--target",
+		String profiles = small(List.of(bash, operations.toString(), "profile-env", "--target",
 			release.target(), "--build-mode", "release"), source, scratch, variables);
 		for (String line : profiles.lines().toList())
 		{
@@ -380,7 +388,7 @@ public final class ReleaseReproductionRecipe
 	private List<String> buildBinaries(ReleaseReproductionSource.Release release, Prepared prepared, Path compiled,
 		Path root)
 	{
-		List<String> command = new ArrayList<>(List.of("bash", prepared.operations().toString(), "build-binaries",
+		List<String> command = new ArrayList<>(List.of(bash, prepared.operations().toString(), "build-binaries",
 			"--target", release.target(), "--runner-os", runnerOs, "--build-mode", "release", "--binaries",
 			prepared.selected(), "--target-dir", prepared.target().toString(), "--result-dir",
 			root.resolve("build_result").toString()));
@@ -563,9 +571,9 @@ public final class ReleaseReproductionRecipe
 	 * @param arguments literal operation arguments
 	 * @return literal recorded launcher arguments
 	 */
-	private static List<String> helper(Path launcher, String... arguments)
+	private List<String> helper(Path launcher, String... arguments)
 	{
-		List<String> command = new ArrayList<>(List.of("bash", launcher.toString()));
+		List<String> command = new ArrayList<>(List.of(bash, launcher.toString()));
 		command.addAll(List.of(arguments));
 		return List.copyOf(command);
 	}

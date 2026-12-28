@@ -40,6 +40,9 @@ public final class ReleaseReproductionRecipeTest
 	{
 	}
 
+	/** Shell that the runner names, which differs from the {@code bash} that a program search would find. */
+	private static final String RUNNER_BASH = "/runner tools/bash";
+
 	/**
 	 * Executes the unchanged symbolic recipe despite different observed host facts.
 	 *
@@ -86,7 +89,8 @@ public final class ReleaseReproductionRecipeTest
 					if (stage.equals("archive-packages"))
 						input(source.resolve("dist/x86_64-unknown-linux-musl/codex-package-x86_64-unknown-linux-musl.tar.gz"));
 					return 0;
-				}, Map.of("EMPTY_INPUT", "", "ImageOS", "", "ImageVersion", "different-image"), Map.of(), "Linux");
+				}, Map.of("EMPTY_INPUT", "", "ImageOS", "", "ImageVersion", "different-image", "CODEX_TOOLING_BASH",
+					RUNNER_BASH), Map.of(), "Linux");
 			Path archive = recipe.build(release(), state, source, null);
 			List<String> recorder = commands.getLast();
 			requireThat(recorder.contains("--image-os"), "presentEmptyImageRecorded").isTrue();
@@ -96,6 +100,13 @@ public final class ReleaseReproductionRecipeTest
 				"voice-build", "build-binaries", "archive-packages", "smoke-gzip", "smoke-zstd", "legal-finalize",
 				"extract-final-gzip", "decompress-final-zstd", "extract-final-zstd", "voice-final-gzip",
 				"voice-final-zstd", "installer-verification", "voice-final-installed", "native-inputs"));
+			// Windows finds another bash by bare name, and cannot start Maven's script at all.
+			requireThat(commands.stream().map(List::getFirst).toList(), "programs").doesNotContain("bash").
+				doesNotContain("mvn");
+			List<String> runtimeBuild = commands.stream().filter(command -> command.contains("-Pruntime")).findFirst().
+				orElseThrow();
+			requireThat(runtimeBuild.subList(0, 4), "mavenLaunch").isEqualTo(List.of(RUNNER_BASH, "-c",
+				"exec mvn \"$@\"", "mvn"));
 			// The voice package verifier rejects a package path without a space.
 			List<String> verifiedDirectories = commands.stream().filter(command -> command.contains("verify")).
 				map(command -> Path.of(command.get(command.indexOf("--package-dir") + 1)).getFileName().toString()).
