@@ -11,10 +11,10 @@ the build settings instead.
 ---
  third_party/voice/bazel_native.py       |   9 +-
  third_party/voice/bazel_windows.py      |   9 +-
- third_party/voice/build_native.py       |  27 ++++++
- third_party/voice/test_bazel_native.py  | 106 ++++++++++++++++++++++++
+ third_party/voice/build_native.py       |  28 ++++++
+ third_party/voice/test_bazel_native.py  | 119 ++++++++++++++++++++++++
  third_party/voice/test_bazel_windows.py |  63 ++++++++++++++
- 5 files changed, 204 insertions(+), 10 deletions(-)
+ 5 files changed, 218 insertions(+), 10 deletions(-)
  create mode 100644 third_party/voice/test_bazel_native.py
 
 diff --git a/third_party/voice/bazel_native.py b/third_party/voice/bazel_native.py
@@ -103,7 +103,7 @@ index 74d3fe9..9e695f5 100644
  
  # Match the package builder: import this script's sibling under PYTHONSAFEPATH,
  # without adding the caller's working directory to the module search path.
-@@ -25,6 +29,29 @@ TARGET_SYSTEMS = {
+@@ -25,6 +29,30 @@ TARGET_SYSTEMS = {
  }
  
  
@@ -122,11 +122,12 @@ index 74d3fe9..9e695f5 100644
 +        yield directory
 +    finally:
 +        # A build can leave read-only entries, which would stop the deletion.
++        # lstat: on Windows, libtool leaves junctions to files, which stat rejects.
 +        for parent, directories, files in os.walk(directory):
 +            for entry in directories + files:
 +                path = os.path.join(parent, entry)
 +                if not os.path.islink(path):
-+                    os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE)
++                    os.chmod(path, os.lstat(path).st_mode | stat.S_IWRITE)
 +        shutil.rmtree(directory)
 +
 +
@@ -138,7 +139,7 @@ new file mode 100644
 index 0000000..8657119
 --- /dev/null
 +++ b/third_party/voice/test_bazel_native.py
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,119 @@
 +import json
 +import os
 +from pathlib import Path
@@ -240,6 +241,19 @@ index 0000000..8657119
 +                (locked / "output").write_text("built")
 +                (locked / "output").chmod(0o400)
 +                locked.chmod(0o500)
++        self.assertEqual(list(self.scratch.iterdir()), [])
++
++    @unittest.skipUnless(sys.platform == "win32", "junctions exist only on Windows")
++    def test_junction_to_a_file_is_deleted(self):
++        # libtool leaves such junctions in the Windows build folder.
++        import _winapi
++
++        with mock.patch.object(tempfile, "tempdir", str(self.scratch)):
++            with build_native.build_directory("voice-test-", b"settings") as directory:
++                (directory / "output").write_text("built")
++                _winapi.CreateJunction(
++                    str(directory / "output"), str(directory / "link")
++                )
 +        self.assertEqual(list(self.scratch.iterdir()), [])
 +
 +
