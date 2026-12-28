@@ -208,15 +208,17 @@ jobs:
             --target "$TARGET" --workspace "$GITHUB_WORKSPACE" --output-dir "$REPRODUCTION_OUTPUT")"
           printf 'state=%s\n' "$state" >> "$GITHUB_OUTPUT"
           printf 'REPRODUCTION_FORK=%s/%s/fork_checkout\n' "$REPRODUCTION_ROOT" "${state%/state.json}" >> "$GITHUB_ENV"
-      # Each release is rebuilt with the Python and Zig that its own release workflow named, not today's. The release
-      # packages with the Python of its packaging action, which differs from the one that builds the voice component.
+      # Each release is rebuilt with the Python and Zig that its own source named, not today's. The release builds the
+      # voice component with the release workflow's Python, packages with its packaging action's Python, and compiles
+      # with the Zig that its compiling action installs, not with the one that the release workflow installs.
       - name: Read the release's build tool versions
         id: tools
         run: |
           set -euo pipefail
           workflow="$REPRODUCTION_FORK/.github/workflows/upstream-auto-release.yml"
           python="$(awk -F"'" '/^ *python-version:/ {print $2; exit}' "$workflow")"
-          zig="$(awk '/uses: mlugg\/setup-zig@/ {found = 1} found && /^ *version:/ {print $2; exit}' "$workflow")"
+          compile_action="$GITHUB_WORKSPACE/.github/actions/build-cargo-package-binaries/action.yml"
+          zig="$(awk '/uses: mlugg\/setup-zig@/ {found = 1} found && /^ *version:/ {print $2; exit}' "$compile_action")"
           action="$GITHUB_WORKSPACE/.github/actions/build-codex-packages/action.yml"
           package_python="$(awk -F'"' '/^ *python-version:/ {print $2; exit}' "$action")"
           version='^[0-9]+(\.[0-9]+)+$'

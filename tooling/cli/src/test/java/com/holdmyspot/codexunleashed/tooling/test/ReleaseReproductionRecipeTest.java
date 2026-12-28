@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import java.util.Optional;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
@@ -67,6 +68,7 @@ public final class ReleaseReproductionRecipeTest
 			List<String> stages = new ArrayList<>();
 			List<List<String>> commands = new ArrayList<>();
 			Map<String, String> searchPaths = new HashMap<>();
+			Map<String, List<String>> temporaryDirectories = new HashMap<>();
 			ReleaseReproductionRecipe recipe = new ReleaseReproductionRecipe(scope,
 				(command, directory, temporary, environment) ->
 				{
@@ -83,6 +85,8 @@ public final class ReleaseReproductionRecipeTest
 					String stage = log.getFileName().toString().replace(".log", "");
 					stages.add(stage);
 					searchPaths.put(stage, environment.get("PATH"));
+					temporaryDirectories.put(stage, Stream.of("TMPDIR", "TMP", "TEMP").
+						map(name -> environment.getOrDefault(name, "absent")).toList());
 					requireThat(environment.get("CODEX_UNLEASHED_BUILD_NUMBER"), "decimalBuild").isEqualTo(
 						"999999999999999999999999999999");
 					requireThat(environment.get("EMPTY_INPUT"), "emptyInput").isEqualTo("");
@@ -95,7 +99,8 @@ public final class ReleaseReproductionRecipeTest
 						input(source.resolve("dist/x86_64-unknown-linux-musl/codex-package-x86_64-unknown-linux-musl.tar.gz"));
 					return 0;
 				}, Map.of("EMPTY_INPUT", "", "ImageOS", "", "ImageVersion", "different-image", "CODEX_TOOLING_BASH",
-					RUNNER_BASH, "CODEX_PACKAGE_PYTHON", PACKAGE_PYTHON, "PATH", "/usr/bin"), Map.of(), "Linux");
+					RUNNER_BASH, "CODEX_PACKAGE_PYTHON", PACKAGE_PYTHON, "PATH", "/usr/bin", "TMPDIR", "/runner temporary"),
+					Map.of(), "Linux");
 			Path archive = recipe.build(release(), state, source, null);
 			List<String> recorder = commands.getLast();
 			requireThat(recorder.contains("--image-os"), "presentEmptyImageRecorded").isTrue();
@@ -116,6 +121,13 @@ public final class ReleaseReproductionRecipeTest
 			requireThat(searchPaths.get("voice-build"), "voicePath").isEqualTo("/usr/bin");
 			for (String stage : List.of("build-binaries", "archive-packages", "smoke-gzip", "smoke-zstd"))
 				requireThat(searchPaths.get(stage), stage + "Path").isEqualTo("/python 3.12/bin:/usr/bin");
+			// The compiled voice libraries keep their build folder's path, which lies in the temporary directory, so this
+			// stage keeps the runner's own temporary variables, as the release's voice build did.
+			requireThat(temporaryDirectories.get("voice-build"), "voiceTemporary").isEqualTo(
+				List.of("/runner temporary", "absent", "absent"));
+			String scratch = state.root().resolve("scratch").toString();
+			requireThat(temporaryDirectories.get("build-binaries"), "compileTemporary").isEqualTo(
+				List.of(scratch, scratch, scratch));
 			// The voice script accepts only the shell's own form of a path, which on Windows differs from Java's.
 			List<String> voiceBuild = commands.stream().filter(command -> command.contains("voice-build")).findFirst().
 				orElseThrow();

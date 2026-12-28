@@ -193,4 +193,71 @@ public final class ReleaseReproductionWiringTest
 			PathUtils.deleteDirectory(fixture);
 		}
 	}
+
+	/**
+	 * Rebuilds with the Zig that compiled the published executables: the packaging action installs it, and it differs
+	 * from the one that the release workflow installs to prepare the build.
+	 *
+	 * @throws IOException if the workflow cannot be read or the fixture checkout cannot be used
+	 */
+	@Test
+	public void zigVersionComesFromTheActionThatCompiles() throws IOException
+	{
+		if (System.getProperty("os.name").startsWith("Windows"))
+			throw new SkipException("Java need not start Git's Bash on Windows, so the step is run on Linux and macOS");
+		Path fixture = Files.createTempDirectory("reproduction-tools-");
+		try (DefaultToolingScope scope = new DefaultToolingScope())
+		{
+			JsonNode settings = ReleaseManifestSchema.read(scope,
+				Path.of(System.getProperty("quiet.build.test.context")));
+			Path project = Path.of(settings.path("working_directory").asString());
+			String script = null;
+			for (JsonNode step : scope.getYamlMapper().
+				readTree(Files.readString(project.resolve(".github/workflows/reproduce-release.yml"))).
+				path("jobs").path("reproduce").path("steps"))
+			{
+				if (step.path("id").asString("").equals("tools"))
+					script = step.path("run").asString();
+			}
+			requireThat(script, "script").isNotNull();
+
+			write(fixture.resolve("fork/.github/workflows/upstream-auto-release.yml"), """
+				          python-version: '3.15'
+				        uses: mlugg/setup-zig@abc
+				        with:
+				          version: 0.17.1
+				""");
+			Path checkout = fixture.resolve("checkout");
+			write(checkout.resolve(".github/actions/build-codex-packages/action.yml"), """
+				        python-version: "3.12"
+				""");
+			write(checkout.resolve(".github/actions/build-cargo-package-binaries/action.yml"), """
+				      uses: mlugg/setup-zig@abc # v2.2.1
+				      with:
+				        version: 0.14.0
+				""");
+			Path output = fixture.resolve("github-output");
+
+			Map<String, String> environment = new HashMap<>();
+			for (Map.Entry<String, JsonNode> property : settings.path("environment").properties())
+				environment.put(property.getKey(), property.getValue().asString());
+			environment.put("REPRODUCTION_FORK", fixture.resolve("fork").toString());
+			environment.put("GITHUB_WORKSPACE", checkout.toString());
+			environment.put("GITHUB_OUTPUT", output.toString());
+			SystemCommands.Result result = SystemCommands.capture(List.of("bash", "-c", script), checkout, fixture,
+				environment);
+			requireThat(result.status(), "status").withContext(result.stderr(), "stderr").isEqualTo(0);
+			requireThat(Files.readString(output), "output").isEqualTo("python=3.15\nzig=0.14.0\npackage_python=3.12\n");
+		}
+		finally
+		{
+			PathUtils.deleteDirectory(fixture);
+		}
+	}
+
+	private static void write(Path file, String content) throws IOException
+	{
+		Files.createDirectories(file.getParent());
+		Files.writeString(file, content);
+	}
 }

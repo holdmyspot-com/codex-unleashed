@@ -244,7 +244,8 @@ public final class ReleaseReproductionRecipe
 				"results=\"$(cd -- \"$2\" && pwd -P)\" && " +
 				"exec \"$BASH\" .github/scripts/codex-voice-runtime.sh build --upstream-root \"$root\" " +
 				"--target \"$3\" --build-commit \"$4\" --result-dir \"$results/voice-build\"", "voice-build",
-			source.toString(), scratch.toString(), release.target(), release.sourceCommit()), source, variables, scratch);
+			source.toString(), scratch.toString(), release.target(), release.sourceCommit()), source,
+			withRunnerTemporary(variables), scratch);
 		Map<String, String> compileVariables = compileVariables(prepared);
 		// The release builds, packages and smoke-tests with a Python that it sets up after the voice build
 		run("build-binaries", buildBinaries(release, prepared, compiled, root), source.resolve("codex-rs"),
@@ -423,6 +424,27 @@ public final class ReleaseReproductionRecipe
 		Map<String, String> variables = new HashMap<>(prepared.variables());
 		variables.putAll(recorded);
 		return variables;
+	}
+
+	/**
+	 * Gives a stage the runner's own temporary directory instead of the attempt's scratch directory.
+	 *
+	 * @param variables the variables of the other stages
+	 * @return a copy whose {@code TMPDIR}, {@code TMP} and {@code TEMP} are those of the calling environment, and are
+	 *   absent where it has none
+	 */
+	private Map<String, String> withRunnerTemporary(Map<String, String> variables)
+	{
+		Map<String, String> result = new HashMap<>(variables);
+		for (String name : List.of("TMPDIR", "TMP", "TEMP"))
+		{
+			String value = environment.get(name);
+			if (value == null)
+				result.remove(name);
+			else
+				result.put(name, value);
+		}
+		return result;
 	}
 
 	/**
