@@ -160,12 +160,16 @@ embedded_files` fails on our build server; with the patch it passes (run 5194688
 
 `windows-link-stamps.patch` is queue entry 176. The Windows linkers stamp each program and library with the time of the
 link and, with it, a debug ID, so a rebuild of a published release differed in those bytes (run 52270817837). `/Brepro`
-derives both from the content. The Rust programs get it from the MSVC `rustflags` in `codex-rs/.cargo/config.toml`, and
+derives both from the content. It does not by itself make two builds identical: the Rust compiler writes `symbols.o`
+into a temporary folder with a random name, the PDB records that path, and the debug ID is derived from the PDB. Two clean
+builds of the test program differed in 20 bytes of the program and 24 of the PDB, all from that name (run 52293160308).
+The Rust programs get it from the MSVC `rustflags` in `codex-rs/.cargo/config.toml`, and
 the voice libraries, which `link.exe` links, from the `_LINK_` variable that `third_party/voice/build_native.py` sets.
 
 Tests: `windows_programs_are_linked_reproducibly` reads its own test program and requires the debug entry that marks a
 content-derived stamp, and `test_windows_linker_derives_binary_stamps_from_content` checks the voice build's linker
-setting. The second fails without the change (local run, `KeyError: '_LINK_'`).
+setting. Both fail without the change: the first with the linker setting removed on a Windows x86_64 runner (run
+52293160308), the second in a local run (`KeyError: '_LINK_'`).
 
 ## Workspace lockfile versions
 
