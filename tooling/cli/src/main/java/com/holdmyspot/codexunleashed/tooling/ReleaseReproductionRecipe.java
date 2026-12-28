@@ -61,13 +61,12 @@ public final class ReleaseReproductionRecipe
 	 *
 	 * @param scratch    owned attempt scratch directory
 	 * @param operations recorded shared package operations script
-	 * @param voice      recorded voice runtime script
 	 * @param launcher   recorded fork tooling launcher
 	 * @param selected   space-separated selected binaries
 	 * @param variables  mutable explicit process environment
 	 * @param target     Cargo output directory of the compile
 	 */
-	private record Prepared(Path scratch, Path operations, Path voice, Path launcher, String selected,
+	private record Prepared(Path scratch, Path operations, Path launcher, String selected,
 		Map<String, String> variables, Path target)
 	{
 	}
@@ -230,9 +229,13 @@ public final class ReleaseReproductionRecipe
 		Path launcher = prepared.launcher();
 		Map<String, String> variables = prepared.variables();
 		Path voiceBuild = scratch.resolve("voice-build");
-		run("voice-build", List.of(bash, prepared.voice().toString(), "build", "--upstream-root", source.toString(),
-			"--target", release.target(), "--build-commit", release.sourceCommit(), "--result-dir",
-			voiceBuild.toString()), source, variables, scratch);
+		// The voice script accepts only paths that start with a slash, so the shell converts them, and it starts the
+		// script by its relative path from the source directory
+		run("voice-build", List.of(bash, "-c", "root=\"$(cd -- \"$1\" && pwd -P)\" && " +
+				"results=\"$(cd -- \"$2\" && pwd -P)\" && " +
+				"exec \"$BASH\" .github/scripts/codex-voice-runtime.sh build --upstream-root \"$root\" " +
+				"--target \"$3\" --build-commit \"$4\" --result-dir \"$results/voice-build\"", "voice-build",
+			source.toString(), scratch.toString(), release.target(), release.sourceCommit()), source, variables, scratch);
 		Map<String, String> compileVariables = compileVariables(prepared);
 		run("build-binaries", buildBinaries(release, prepared, compiled, root), source.resolve("codex-rs"),
 			compileVariables, scratch);
@@ -373,7 +376,7 @@ public final class ReleaseReproductionRecipe
 			variables.put("PROCESSOR_ARCHITECTURE", variables.get("VOICE_WINDOWS_HOST_ARCH"));
 			variables.put("GIT_REDIRECT_STDIN", "NUL");
 		}
-		return new Prepared(scratch, operations, voice, launcher, selected, variables, target);
+		return new Prepared(scratch, operations, launcher, selected, variables, target);
 	}
 
 	/**

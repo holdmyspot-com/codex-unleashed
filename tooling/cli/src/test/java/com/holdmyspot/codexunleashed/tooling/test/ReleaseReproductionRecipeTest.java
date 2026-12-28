@@ -107,6 +107,15 @@ public final class ReleaseReproductionRecipeTest
 				orElseThrow();
 			requireThat(runtimeBuild.subList(0, 4), "mavenLaunch").isEqualTo(List.of(RUNNER_BASH, "-c",
 				"exec mvn \"$@\"", "mvn"));
+			// The voice script accepts only the shell's own form of a path, which on Windows differs from Java's.
+			List<String> voiceBuild = commands.stream().filter(command -> command.contains("voice-build")).findFirst().
+				orElseThrow();
+			requireThat(voiceBuild, "voiceBuild").isEqualTo(List.of(RUNNER_BASH, "-c",
+				"root=\"$(cd -- \"$1\" && pwd -P)\" && results=\"$(cd -- \"$2\" && pwd -P)\" && " +
+					"exec \"$BASH\" .github/scripts/codex-voice-runtime.sh build --upstream-root \"$root\" " +
+					"--target \"$3\" --build-commit \"$4\" --result-dir \"$results/voice-build\"", "voice-build",
+				source.toString(), state.root().resolve("scratch").toString(), "x86_64-unknown-linux-musl",
+				release().sourceCommit()));
 			// The voice package verifier rejects a package path without a space.
 			List<String> verifiedDirectories = commands.stream().filter(command -> command.contains("verify")).
 				map(command -> Path.of(command.get(command.indexOf("--package-dir") + 1)).getFileName().toString()).
