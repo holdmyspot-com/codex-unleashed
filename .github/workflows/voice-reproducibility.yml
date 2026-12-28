@@ -1,0 +1,259 @@
+# Builds the voice runtime of each Linux and Windows target twice from one source commit, on separate runners and without
+# any build cache, to check that the two builds are byte for byte the same. Each job logs the SHA-256 of every built file
+# and uploads the files for a day. The comparison is valid only when both jobs of a target log the same source commit.
+# No job saves or deletes a GitHub Actions cache or restores the release's sealed voice runtime.
+
+# To show that the voice build's second source for an archive works, pass the first source's host as unreachable_host:
+# each Linux job then resolves it to its own loopback address, and its summary shows the failed download.
+name: Voice reproducibility
+
+on:
+  workflow_dispatch:
+    inputs:
+      unreachable_host:
+        description: Host name that the Linux jobs make unreachable before the voice build
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  # The upstream release that patches/README.md queues its patches on.
+  UPSTREAM_TAG: rust-v0.174.0
+  UPSTREAM_COMMIT: 2d42293d1d32079068f1e4ed8aa70fdbf146ec01
+
+jobs:
+  build:
+    name: Voice build - ${{ matrix.target }} - copy ${{ matrix.copy }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-24.04, copy: a }
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-24.04, copy: b }
+          - { target: x86_64-pc-windows-msvc, runner: windows-2025, copy: a }
+          - { target: x86_64-pc-windows-msvc, runner: windows-2025, copy: b }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm, copy: a }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm, copy: b }
+          - { target: aarch64-pc-windows-msvc, runner: windows-11-arm, copy: a }
+          - { target: aarch64-pc-windows-msvc, runner: windows-11-arm, copy: b }
+    env:
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: restart-metadata
+          persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
+      - name: Select the maintained tooling JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: 27.0.1
+
+      # The setup-tooling action would also save its build to the GitHub Actions cache, so this runs only its build script.
+      - name: Build the tooling runtime
+        env:
+          TOOLING_ROOT: ${{ github.workspace }}/restart-metadata
+        run: bash restart-metadata/.github/scripts/setup-tooling.sh
+
+      # The upstream checkout below removes restart-metadata.
+      - name: Keep the patch queue and the Windows voice setup outside the upstream checkout
+        run: |
+          set -euo pipefail
+          cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
+          mkdir "$RUNNER_TEMP/voice-release-metadata"
+          cp restart-metadata/.github/scripts/setup-baseline-windows-voice.ps1 "$RUNNER_TEMP/voice-release-metadata/"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: openai/codex
+          ref: ${{ env.UPSTREAM_COMMIT }}
+          persist-credentials: false
+
+      - name: Verify the pinned upstream release tag
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "refs/tags/$UPSTREAM_TAG:refs/tags/$UPSTREAM_TAG"
+          test "$(git rev-parse "$UPSTREAM_TAG^{commit}")" = "$UPSTREAM_COMMIT"
+
+      - name: Apply the patch queue
+        run: |
+          set -euo pipefail
+          patches="$(bash "$CODEX_TOOLING" upstream-auto-release patches --readme "$RUNNER_TEMP/downstream-patches/README.md")"
+          read -r -a patch_paths <<< "$patches"
+          # Snapshot files and nested patch files contain intended trailing spaces; tell git am they are not whitespace errors.
+          printf '%s\n' '*.snap -whitespace' '*.patch -whitespace' >> "$(git rev-parse --git-path info/attributes)"
+          for patch in ${patch_paths[@]+"${patch_paths[@]}"}; do
+            git -c core.longpaths=true -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
+              am --committer-date-is-author-date "$RUNNER_TEMP/downstream-$patch"
+          done
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+
+      - name: Commit the lockfile's workspace package versions aligned with the release version
+        run: bash "$CODEX_TOOLING" align-workspace-lock --source-root "$GITHUB_WORKSPACE"
+
+      - name: Read upstream's pinned Rust toolchain
+        id: upstream-rust
+        run: printf 'channel=%s\n' "$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' codex-rs/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master
+        with:
+          toolchain: ${{ steps.upstream-rust.outputs.channel }}
+          targets: ${{ matrix.target }}
+
+      # setup-zig saves its cache after the job unless use-cache is false.
+      - name: Install upstream's Zig prerequisite
+        if: runner.os == 'Linux'
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+          use-cache: false
+
+      - name: Install upstream's musl build inputs
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          bash .github/scripts/install-musl-build-tools.sh
+          echo 'AWS_LC_SYS_NO_JITTER_ENTROPY=1' >> "$GITHUB_ENV"
+          target_no_jitter="AWS_LC_SYS_NO_JITTER_ENTROPY_$TARGET"
+          printf '%s=1\n' "${target_no_jitter//-/_}" >> "$GITHUB_ENV"
+
+      - name: Verify and configure upstream V8 artifacts
+        uses: ./.github/actions/setup-rusty-v8
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Provide unzip for the tool installer (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          # The Windows image no longer ships unzip, which taiki-e/install-action calls to unpack just.
+          shim="$RUNNER_TEMP/unzip-shim"
+          mkdir -p "$shim"
+          # shellcheck disable=SC2016 # the shim's own text must stay unexpanded
+          printf '%s\n' '#!/usr/bin/env bash' 'exec /c/Windows/System32/tar.exe -xf "${@: -1}"' > "$shim/unzip"
+          chmod +x "$shim/unzip"
+          cygpath -w "$shim" >> "$GITHUB_PATH"
+
+      - name: Prepare the upstream Bazel host for the selected target
+        uses: ./.github/actions/prepare-bazel-ci
+        with:
+          target: ${{ matrix.target }}
+          cache-scope: release-voice-${{ matrix.target }}
+
+      - name: Expose the matching MSVC environment
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/setup-msvc-env
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Install the selected Windows voice build prerequisites
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VOICE_METADATA: ${{ runner.temp }}/voice-release-metadata
+          VOICE_EVIDENCE: ${{ runner.temp }}/voice-windows-evidence-${{ matrix.target }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & "$env:VOICE_METADATA/setup-baseline-windows-voice.ps1" `
+            -EvidenceDirectory $env:VOICE_EVIDENCE -Target $env:TARGET
+
+      - name: Recompute the selected Windows Bazel path
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/scripts/compute-bazel-windows-path.ps1 -Target $env:TARGET
+
+      - name: Size the build to this runner's memory and disk
+        run: |
+          set -euo pipefail
+          bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply release "$CARGO_TARGET_DIR"
+
+      - name: Select the Windows build settings
+        if: runner.os == 'Windows'
+        run: echo 'GIT_REDIRECT_STDIN=NUL' >> "$GITHUB_ENV"
+
+      - name: Make the selected host unreachable
+        if: runner.os == 'Linux' && inputs.unreachable_host != ''
+        env:
+          UNREACHABLE_HOST: ${{ inputs.unreachable_host }}
+        run: |
+          set -euo pipefail
+          [[ "$UNREACHABLE_HOST" =~ ^[A-Za-z0-9.-]+$ ]]
+          echo "127.0.0.1 $UNREACHABLE_HOST" | sudo tee -a /etc/hosts
+
+      - name: Build the voice runtime and time it
+        run: |
+          set -euo pipefail
+          physical_source="$(cd "$GITHUB_WORKSPACE" && pwd -P)"
+          test -z "$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          build_commit="$(git -C "$physical_source" rev-parse HEAD)"
+          result_parent="$(cd -- "$RUNNER_TEMP" && pwd -P)"
+          result_dir="$result_parent/voice-build-$TARGET"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            test -n "$VOICE_WINDOWS_SYSTEM_ROOT"
+            test -n "$VOICE_WINDOWS_HOST_ARCH"
+            export SystemRoot="$VOICE_WINDOWS_SYSTEM_ROOT"
+            export PROCESSOR_ARCHITECTURE="$VOICE_WINDOWS_HOST_ARCH"
+          fi
+
+          # Windows keeps its own SystemRoot and architecture above, which the memory limiter's PowerShell host would
+          # inherit, so only Linux builds under run-memory-limited.sh, as in the release.
+          voice_limiter=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            voice_limiter=(bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh")
+          fi
+          status=0
+          started=$SECONDS
+          ${voice_limiter[@]+"${voice_limiter[@]}"} bash .github/scripts/codex-voice-runtime.sh build \
+            --upstream-root "$physical_source" --target "$TARGET" --build-commit "$build_commit" \
+            --result-dir "$result_dir" || status=$?
+          seconds=$((SECONDS - started))
+
+          evidence="$result_dir/evidence"
+          logs=("$evidence/build.stdout.log" "$evidence/build.stderr.log")
+          bazel_lines="$(grep -hE 'INFO: (Elapsed time|[0-9]+ process)' "${logs[@]}")" ||
+            bazel_lines='No elapsed time or process line found in the build logs'
+          download_warnings="$(grep -hE 'WARNING: Download from' "${logs[@]}")" || download_warnings=''
+          {
+            printf '### %s\n\n' "$TARGET"
+            printf -- '- codex-voice-runtime.sh build: %s seconds wall-clock, exit status %s\n' "$seconds" "$status"
+            printf -- '- Source commit: %s\n' "$build_commit"
+            if [[ -f "$evidence/build-attempt-1.stdout.log" ]]; then
+              printf -- '- The seconds include a first attempt that failed to download an external archive\n'
+            fi
+            printf '\n~~~\n%s\n~~~\n' "$bazel_lines"
+            if [[ -n "$download_warnings" ]]; then
+              printf '\nFailed downloads:\n\n~~~\n%s\n~~~\n' "$(head -n 5 <<< "$download_warnings")"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if ((status > 0)); then
+            tail -n 200 "${logs[@]}" || true
+          fi
+          exit "$status"
+
+      - name: List the built voice runtime's files
+        run: |
+          set -euo pipefail
+          cd -- "$(cd -- "$RUNNER_TEMP" && pwd -P)/voice-build-$TARGET/release"
+          find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+
+      - name: Keep the built voice runtime for comparison
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: voice-runtime-${{ matrix.target }}-${{ matrix.copy }}
+          path: ${{ runner.temp }}/voice-build-${{ matrix.target }}/release
+          if-no-files-found: error
+          retention-days: 1

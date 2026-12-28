@@ -134,7 +134,7 @@ jobs:
             python3 -I ".github/scripts/test-$test.py"
             printf '::endgroup::\n'
           done
-          for test in build-voice-with-remote-cache fit-build-resources keep-v8-binding-time oom-guard run-memory-limited stream-memory-samples; do
+          for test in fit-build-resources keep-v8-binding-time oom-guard run-memory-limited stream-memory-samples; do
             printf '::group::test-%s.sh\n' "$test"
             bash ".github/scripts/test-$test.sh"
             printf '::endgroup::\n'
@@ -1055,7 +1055,6 @@ jobs:
             restart-metadata/.github/scripts/ghcr-cargo-home-cache.sh restart-metadata/.github/scripts/ghcr-voice-runtime-cache.sh \
             restart-metadata/.github/scripts/ghcr-package-archives-cache.sh restart-metadata/.github/scripts/keep-v8-binding-time.sh \
             restart-metadata/.github/scripts/stream-memory-samples.sh restart-metadata/.github/cargo-cache-package \
-            restart-metadata/.github/scripts/build-voice-with-remote-cache.sh \
             "$RUNNER_TEMP/release-cache/"
           if [[ -d restart-metadata/docs/test-baselines ]]; then
             cp -R restart-metadata/docs/test-baselines/. "$RUNNER_TEMP/package-smoke-tools/test-baselines/"
@@ -1365,12 +1364,8 @@ jobs:
           VOICE_WINDOWS_HOST_ARCH: ${{ env.VOICE_WINDOWS_HOST_ARCH }}
           VOICE_REGISTRY_CACHE: ${{ runner.os != 'macOS' && steps.registry-oras.outcome == 'success' }}
           GHCR_TOKEN: ${{ github.token }}
-          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
         run: |
           set -euo pipefail
-          # Only Bazel's configuration below gets the key, so the other commands of this step do not inherit it.
-          buildbuddy_key="$BUILDBUDDY_API_KEY"
-          unset BUILDBUDDY_API_KEY
           physical_source="$(cd "$SOURCE_ROOT" && pwd -P)"
           test -z "$(git -C "$physical_source" status --porcelain --untracked-files=no)"
           build_commit="$(git -C "$physical_source" rev-parse HEAD)"
@@ -1401,10 +1396,7 @@ jobs:
             if [[ "$RUNNER_OS" != Windows ]]; then
               voice_limiter=(bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh")
             fi
-            # When the sealed runtime has to be built, BuildBuddy's cache lets Bazel reuse the results of earlier builds.
-            BUILDBUDDY_API_KEY="$buildbuddy_key" bash "$RUNNER_TEMP/release-cache/build-voice-with-remote-cache.sh" \
-              "$physical_source" "voice-release-$TARGET" "$result_dir" \
-              ${voice_limiter[@]+"${voice_limiter[@]}"} bash .github/scripts/codex-voice-runtime.sh build \
+            ${voice_limiter[@]+"${voice_limiter[@]}"} bash .github/scripts/codex-voice-runtime.sh build \
               --upstream-root "$physical_source" --target "$TARGET" --build-commit "$build_commit" \
               --result-dir "$result_dir"
           fi
@@ -1931,8 +1923,6 @@ jobs:
           cp restart-metadata/.github/scripts/setup-baseline-windows-voice.ps1 \
             restart-metadata/.github/scripts/verify-voice-installer.mjs \
             restart-metadata/.github/scripts/codex-version-banner.mjs "$voice_metadata/"
-          mkdir -p "$RUNNER_TEMP/release-cache"
-          cp restart-metadata/.github/scripts/build-voice-with-remote-cache.sh "$RUNNER_TEMP/release-cache/"
 
       - name: Keep the patch queue outside the upstream checkout
         run: cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
@@ -2026,12 +2016,8 @@ jobs:
           RELEASE_BUILD: ${{ needs.detect.outputs.build }}
           VOICE_WINDOWS_SYSTEM_ROOT: ${{ env.VOICE_WINDOWS_SYSTEM_ROOT }}
           VOICE_WINDOWS_HOST_ARCH: ${{ env.VOICE_WINDOWS_HOST_ARCH }}
-          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
         run: |
           set -euo pipefail
-          # Only Bazel's configuration below gets the key, so the other commands of this step do not inherit it.
-          buildbuddy_key="$BUILDBUDDY_API_KEY"
-          unset BUILDBUDDY_API_KEY
           physical_source="$(cd "$SOURCE_ROOT" && pwd -P)"
           test -z "$(git -C "$physical_source" status --porcelain --untracked-files=no)"
           build_commit="$(git -C "$physical_source" rev-parse HEAD)"
@@ -2062,10 +2048,7 @@ jobs:
             if [[ "$RUNNER_OS" != Windows ]]; then
               voice_limiter=(bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh")
             fi
-            # When the sealed runtime has to be built, BuildBuddy's cache lets Bazel reuse the results of earlier builds.
-            BUILDBUDDY_API_KEY="$buildbuddy_key" bash "$RUNNER_TEMP/release-cache/build-voice-with-remote-cache.sh" \
-              "$physical_source" "voice-release-$TARGET" "$result_dir" \
-              ${voice_limiter[@]+"${voice_limiter[@]}"} bash .github/scripts/codex-voice-runtime.sh build \
+            ${voice_limiter[@]+"${voice_limiter[@]}"} bash .github/scripts/codex-voice-runtime.sh build \
               --upstream-root "$physical_source" --target "$TARGET" --build-commit "$build_commit" \
               --result-dir "$result_dir"
           fi
