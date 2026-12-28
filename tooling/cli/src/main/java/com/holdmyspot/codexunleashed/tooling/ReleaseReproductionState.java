@@ -6,10 +6,11 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.apache.commons.io.file.PathUtils;
+import org.apache.commons.io.file.StandardDeleteOption;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -319,17 +320,15 @@ public final class ReleaseReproductionState
 	}
 
 	/**
-	 * Unlinks descendants without following symbolic links.
+	 * Unlinks descendants without following symbolic links, including write-protected entries such as the pack files
+	 * that Git leaves read-only, which Windows otherwise refuses to delete.
 	 *
 	 * @param root owned tree root
 	 * @throws IOException if the required operation cannot complete
 	 */
 	private static void deleteTree(Path root) throws IOException
 	{
-		try (Stream<Path> paths = Files.walk(root))
-		{
-			for (Path path : paths.sorted(Comparator.reverseOrder()).toList())
-				Files.delete(path);
-		}
+		PathUtils.deleteDirectory(root, new LinkOption[]{LinkOption.NOFOLLOW_LINKS},
+			StandardDeleteOption.OVERRIDE_READ_ONLY);
 	}
 }

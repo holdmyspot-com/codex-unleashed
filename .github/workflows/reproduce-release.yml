@@ -257,6 +257,18 @@ jobs:
       - uses: ./.github/actions/setup-rusty-v8
         with:
           target: ${{ inputs.target }}
+      - name: Provide unzip for the tool installer (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The Windows image no longer ships unzip, which taiki-e/install-action calls to unpack just.
+          shim="$RUNNER_TEMP/unzip-shim"
+          mkdir -p "$shim"
+          # shellcheck disable=SC2016 # the shim's own text must stay unexpanded
+          printf '%s\n' '#!/usr/bin/env bash' 'exec /c/Windows/System32/tar.exe -xf "${@: -1}"' > "$shim/unzip"
+          chmod +x "$shim/unzip"
+          cygpath -w "$shim" >> "$GITHUB_PATH"
       - uses: ./.github/actions/prepare-bazel-ci
         with:
           target: ${{ inputs.target }}
