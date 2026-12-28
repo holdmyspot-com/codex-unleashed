@@ -304,7 +304,12 @@ jobs:
         run: bash "$REPRODUCTION_FORK/.github/scripts/fit-linux-build-memory.sh"
       - name: Size Cargo to this runner's memory and disk
         if: runner.os != 'Linux'
-        run: bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply release "$GITHUB_WORKSPACE"
+        # This job links every executable in one build under run-memory-limited.sh, which the release's Windows build
+        # does not. Four jobs reached the limit on Windows ARM64 (run 52249313615), so it runs three. The job count does
+        # not change the executables.
+        run: |
+          bash "$RUNNER_TEMP/oom-guard/fit-build-resources.sh" apply release "$GITHUB_WORKSPACE"
+          if [[ "$TARGET" == aarch64-pc-windows-msvc ]]; then echo 'CARGO_BUILD_JOBS=3' >> "$GITHUB_ENV"; fi
       - name: Download the executables compiled on the compile host
         if: needs.compile.outputs.split == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

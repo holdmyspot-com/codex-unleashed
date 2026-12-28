@@ -255,6 +255,60 @@ public final class ReleaseReproductionWiringTest
 		}
 	}
 
+	/**
+	 * Keeps a Windows ARM64 rebuild within its memory limit: it links every executable in one build, under a limit that
+	 * the release's build does not have, so it runs one job fewer than the runner is sized for. Other targets keep the
+	 * sized job count.
+	 *
+	 * @throws IOException if the workflow cannot be read or the fixture cannot be used
+	 */
+	@Test
+	public void windowsArmRebuildRunsOneJobFewer() throws IOException
+	{
+		if (System.getProperty("os.name").startsWith("Windows"))
+			throw new SkipException("Java need not start Git's Bash on Windows, so the step is run on Linux and macOS");
+		Path fixture = Files.createTempDirectory("reproduction-jobs-");
+		try (DefaultToolingScope scope = new DefaultToolingScope())
+		{
+			JsonNode settings = ReleaseManifestSchema.read(scope,
+				Path.of(System.getProperty("quiet.build.test.context")));
+			Path project = Path.of(settings.path("working_directory").asString());
+			String script = null;
+			for (JsonNode step : scope.getYamlMapper().
+				readTree(Files.readString(project.resolve(".github/workflows/reproduce-release.yml"))).
+				path("jobs").path("reproduce").path("steps"))
+			{
+				if (step.path("run").asString("").contains("fit-build-resources.sh"))
+					script = step.path("run").asString();
+			}
+			requireThat(script, "script").isNotNull();
+
+			write(fixture.resolve("oom-guard/fit-build-resources.sh"),
+				"echo CARGO_BUILD_JOBS=4 >> \"$GITHUB_ENV\"\n");
+			Map<String, String> environment = new HashMap<>();
+			for (Map.Entry<String, JsonNode> property : settings.path("environment").properties())
+				environment.put(property.getKey(), property.getValue().asString());
+			environment.put("RUNNER_TEMP", fixture.toString());
+			environment.put("GITHUB_WORKSPACE", fixture.toString());
+			for (Map.Entry<String, String> expected : Map.of(
+				"aarch64-pc-windows-msvc", "CARGO_BUILD_JOBS=4\nCARGO_BUILD_JOBS=3\n",
+				"x86_64-pc-windows-msvc", "CARGO_BUILD_JOBS=4\n").entrySet())
+			{
+				Path output = fixture.resolve(expected.getKey());
+				environment.put("TARGET", expected.getKey());
+				environment.put("GITHUB_ENV", output.toString());
+				SystemCommands.Result result = SystemCommands.capture(List.of("bash", "-euo", "pipefail", "-c", script),
+					fixture, fixture, environment);
+				requireThat(result.status(), "status").withContext(result.stderr(), "stderr").isEqualTo(0);
+				requireThat(Files.readString(output), "githubEnv").isEqualTo(expected.getValue());
+			}
+		}
+		finally
+		{
+			PathUtils.deleteDirectory(fixture);
+		}
+	}
+
 	private static void write(Path file, String content) throws IOException
 	{
 		Files.createDirectories(file.getParent());
