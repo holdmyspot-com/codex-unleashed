@@ -46,6 +46,8 @@ public final class ReleaseReproductionRecipeTest
 
 	/** Interpreter that the workflow names for the steps that the release runs with its packaging Python. */
 	private static final String PACKAGE_PYTHON = "/python 3.12/bin/python3";
+	// Its text takes the separators of the operating system that runs the test, as the recipe's search path does.
+	private static final Path PACKAGE_PYTHON_DIRECTORY = Path.of(PACKAGE_PYTHON).getParent();
 
 	/**
 	 * Executes the unchanged symbolic recipe despite different observed host facts.
@@ -120,7 +122,7 @@ public final class ReleaseReproductionRecipeTest
 			// The release packages with another Python than it builds the voice component with.
 			requireThat(searchPaths.get("voice-build"), "voicePath").isEqualTo("/usr/bin");
 			for (String stage : List.of("build-binaries", "archive-packages", "smoke-gzip", "smoke-zstd"))
-				requireThat(searchPaths.get(stage), stage + "Path").isEqualTo("/python 3.12/bin:/usr/bin");
+				requireThat(searchPaths.get(stage), stage + "Path").isEqualTo(PACKAGE_PYTHON_DIRECTORY + ":/usr/bin");
 			// The compiled voice libraries keep their build folder's path, which lies in the temporary directory, so this
 			// stage keeps the runner's own temporary variables, as the release's voice build did.
 			requireThat(temporaryDirectories.get("voice-build"), "voiceTemporary").isEqualTo(
@@ -366,7 +368,7 @@ public final class ReleaseReproductionRecipeTest
 			inputs(source, state);
 			recipe.build(release(target), state, source, null);
 			Map<String, String> packaging = environments.get("archive-packages");
-			requireThat(packaging.get("Path"), "packagingPath").isEqualTo("/python 3.12/bin;C:\\tools");
+			requireThat(packaging.get("Path"), "packagingPath").isEqualTo(PACKAGE_PYTHON_DIRECTORY + ";C:\\tools");
 			requireThat(packaging.containsKey("PATH"), "secondPathVariable").isFalse();
 		}
 		finally
