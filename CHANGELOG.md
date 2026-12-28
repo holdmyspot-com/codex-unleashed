@@ -9,6 +9,7 @@ existing ones.
 
 ### Patches changed
 
+- `release-reproduction/zig-header-paths.patch` (new): the Linux debug files no longer record the randomly named folder Zig was installed in, which differed between builds of the same source.
 - `release-reproduction/windows-link-stamps.patch` (new): the Windows programs and libraries no longer record the time they were linked, which differed between builds of the same source.
 - `release-reproduction/embedded-file-times.patch` (new): the programs no longer record the file times of the translation files that the `age` library embeds, which differed between builds of the same source.
 - `release-voice-runtime/native-build-directory.patch` (new): the voice build uses the same working folder on every machine, so that the random folder name no longer makes the Linux and Windows voice libraries differ between builds of the same source.

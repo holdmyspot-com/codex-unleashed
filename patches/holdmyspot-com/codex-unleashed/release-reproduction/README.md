@@ -171,6 +171,22 @@ content-derived stamp, and `test_windows_linker_derives_binary_stamps_from_conte
 setting. Both fail without the change: the first with the linker setting removed on a Windows x86_64 runner (run
 52293160308), the second in a local run (`KeyError: '_LINK_'`).
 
+## Zig header paths
+
+- Patch: `zig-header-paths.patch` (queue entry 177).
+
+The x86_64 Linux debug files of `0.174.0+7` and of its rebuild (run 52283782968) differ only in the debug line
+tables, which name Zig's headers below a folder that the setup action names at random on each run. The compiler scripts
+of `install-musl-build-tools.sh` record Zig's library folder as `/zig/lib`. A local compile of one C file with Zig
+0.14.0 and 0.17.1, each unpacked into two folders, produced different objects without this mapping and identical
+objects with it.
+
+The compiled-output cache is keyed on `CFLAGS` and `CXXFLAGS`, not on the compiler scripts. The flags therefore map the
+tool folder too, which keeps a release from reusing C objects compiled before this change.
+
+`bash .github/scripts/test-install-musl-build-tools.sh` fails without the change (`CC records the folder Zig was
+installed in`) and passes with it (local run). No rebuild of a release made with this patch has been compared yet.
+
 ## Workspace lockfile versions
 
 Earlier queues carried `workspace_package_versions.patch`, which changed 171 `version = "0.0.0"` lines in `codex-rs/Cargo.lock` to `0.167.0`. It fixed one release version and broke the test and lint workflows, which rewrite `workspace.package.version` to `0.0.0` before applying the queue. The patch is retired, and the release workflow performs the same edit after the last patch with `codex-tooling align-workspace-lock --source-root ROOT`, taking the version from `codex-rs/Cargo.toml`, and commits it with fixed author, message and dates so that the recorded source commit and tree are reproducible. It makes no commit when the lockfile already matches. For 0.167.0 the resulting lockfile is byte-identical to the one the retired patch produced. See [package identity](../../../../docs/package-identity.md).
