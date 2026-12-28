@@ -171,6 +171,24 @@ content-derived stamp, and `test_windows_linker_derives_binary_stamps_from_conte
 setting. Both fail without the change: the first with the linker setting removed on a Windows x86_64 runner (run
 52293160308), the second in a local run (`KeyError: '_LINK_'`).
 
+## Windows linker temporary paths
+
+- Patch: `windows-link-temporary-paths.patch` (queue entry 179).
+
+Upstream's `setup-msvc-env` action already linked ARM64 programs through a small forwarding wrapper. Every MSVC link
+with an `lld` linker now goes through it. The wrapper copies rustc's temporary folder to a folder beside the output whose
+name is derived from the output's path, and passes the linker the copied paths, also inside response files. It removes
+the copy after the link. `link.exe`, which the action selects only when no `lld` linker is installed, stays unwrapped,
+so builds that use it still differ.
+
+`.github/scripts/test-msvc-link-wrapper.ps1 -Target <triple> -WorkDirectory <empty folder>` runs the action, then builds
+a program, a DLL and a program whose linker command goes through a response file, each twice, and compares the files. It
+needs Windows with Visual Studio and Rust, and no workflow runs it.
+
+RED PROVEN. On the Windows x86_64 and ARM64 runners of run 52306415619, all three cases differed with the upstream
+action and were identical with the patch. `test-setup-msvc-env.ps1` passed all 8 cases with the patch on that run's Linux
+x86_64 runner. No release build made with this patch has been compared yet.
+
 ## Zig header paths
 
 - Patch: `zig-header-paths.patch` (queue entry 177).

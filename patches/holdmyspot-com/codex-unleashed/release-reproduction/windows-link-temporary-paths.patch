@@ -1,0 +1,318 @@
+From b15b4e40eba6a3dea4f9e8c14c4cff80fbcd798d Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Mon, 28 Dec 2026 08:59:37 -0500
+Subject: [PATCH] Link Windows programs without random paths
+
+rustc gives the linker files from a temporary directory with a random name, and the
+linker records those paths in the debug file, whose content decides the program's
+debug ID. So no two builds of the same source matched, even with /Brepro.
+
+Every Windows MSVC link that uses lld now goes through the forwarding wrapper that ARM64 lld links
+already used. It links from a copy of rustc's temporary directory whose name depends
+only on the program being linked.
+---
+ .../actions/setup-msvc-env/setup-msvc-env.ps1 | 168 +++++++++++++++---
+ .github/scripts/test-msvc-link-wrapper.ps1    |  70 ++++++++
+ 2 files changed, 213 insertions(+), 25 deletions(-)
+ create mode 100644 .github/scripts/test-msvc-link-wrapper.ps1
+
+diff --git a/.github/actions/setup-msvc-env/setup-msvc-env.ps1 b/.github/actions/setup-msvc-env/setup-msvc-env.ps1
+index f034492..e7460a9 100644
+--- a/.github/actions/setup-msvc-env/setup-msvc-env.ps1
++++ b/.github/actions/setup-msvc-env/setup-msvc-env.ps1
+@@ -150,19 +150,30 @@ if (-not (Test-Path $Linker)) {
+     throw "Windows linker not found at $Linker"
+ }
+ 
+-# rustc passes `/arm64hazardfree` for ARM64 MSVC links. The lld variants on our
+-# Windows x64 archive producers reject that flag, including when rustc places it
+-# inside a response file. Compile a tiny forwarding wrapper that strips only
+-# that unsupported flag, then delegate every other argument to the real linker.
+-if ($TargetArch -eq "arm64" -and (Split-Path -Leaf $Linker) -match "lld") {
+-    $WrapperDir = Join-Path $env:RUNNER_TEMP "msvc-lld-wrapper"
++# Link through a small forwarding wrapper, for two reasons.
++#
++# rustc gives the linker files from a temporary directory with a random name, and the linker records those paths in the
++# debug file, so no two builds of the same source matched. The wrapper links from a copy of that directory whose name
++# depends only on the program being linked.
++#
++# rustc passes `/arm64hazardfree` for ARM64 MSVC links. The lld variants on our Windows x64 archive producers reject that
++# flag, including when rustc places it inside a response file. For those links the wrapper also strips the flag.
++#
++# link.exe, the last fallback, is left unwrapped.
++if ((Split-Path -Leaf $Linker) -match "lld") {
++    $AdaptArm64Lld = $TargetArch -eq "arm64"
++    $WrapperDir = Join-Path $env:RUNNER_TEMP "msvc-link-wrapper"
+     New-Item -Path $WrapperDir -ItemType Directory -Force | Out-Null
+-    $WrapperPath = Join-Path $WrapperDir "lld-link-wrapper.exe"
++    # rustc tells the linker's command-line flavor from its file name, so the wrapper keeps the linker's name. The ARM64
++    # lld wrapper has its own name, because it adds the flavor argument itself.
++    $WrapperName = if ($AdaptArm64Lld) { "lld-link-wrapper.exe" } else { Split-Path -Leaf $Linker }
++    $WrapperPath = Join-Path $WrapperDir $WrapperName
+     $WrapperSource = @'
+ using System;
+ using System.Collections.Generic;
+ using System.Diagnostics;
+ using System.IO;
++using System.Security.Cryptography;
+ using System.Text;
+ using System.Text.RegularExpressions;
+ 
+@@ -181,15 +192,64 @@ internal static class Program
+         {
+             UseShellExecute = false,
+         };
+-        var filteredArgs = new List<string> { "-flavor", "link", "/defaultlib:ucrt", "/nodefaultlib:libucrt" };
++        var adaptArm64Lld = Environment.GetEnvironmentVariable("MSVC_LINKER_ADAPTS_ARM64_LLD") == "1";
++        var forwardedArgs = new List<string>();
++        if (adaptArm64Lld)
++        {
++            forwardedArgs.AddRange(new[] { "-flavor", "link", "/defaultlib:ucrt", "/nodefaultlib:libucrt" });
++        }
++
++        var responseFiles = new Dictionary<string, Tuple<string, Encoding>>();
+         foreach (var arg in args)
+         {
+-            if (!string.Equals(arg, "/arm64hazardfree", StringComparison.OrdinalIgnoreCase))
++            if (arg.Length > 1 && arg[0] == '@' && File.Exists(arg.Substring(1)))
+             {
+-                filteredArgs.Add(QuoteArgument(FilterResponseFile(arg)));
++                using var reader = new StreamReader(arg.Substring(1), new UTF8Encoding(false), true);
++                responseFiles[arg] = Tuple.Create(reader.ReadToEnd(), reader.CurrentEncoding);
+             }
+         }
+-        startInfo.Arguments = string.Join(" ", filteredArgs);
++
++        FindOutput(args);
++        foreach (var responseFile in responseFiles.Values)
++        {
++            FindOutput(responseFile.Item1.Split('\n'));
++        }
++
++        foreach (var arg in args)
++        {
++            if (adaptArm64Lld && string.Equals(arg, "/arm64hazardfree", StringComparison.OrdinalIgnoreCase))
++            {
++                continue;
++            }
++
++            Tuple<string, Encoding> responseFile;
++            if (!responseFiles.TryGetValue(arg, out responseFile))
++            {
++                forwardedArgs.Add(Relocate(arg));
++                continue;
++            }
++
++            var contents = responseFile.Item1;
++            if (adaptArm64Lld)
++            {
++                contents = Regex.Replace(contents, "/arm64hazardfree", string.Empty, RegexOptions.IgnoreCase);
++            }
++
++            contents = Relocate(contents);
++            var path = Relocate(arg.Substring(1));
++            if (contents != responseFile.Item1 && path == arg.Substring(1))
++            {
++                path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".rsp");
++            }
++
++            if (contents != responseFile.Item1)
++            {
++                File.WriteAllText(path, contents, responseFile.Item2);
++            }
++
++            forwardedArgs.Add("@" + path);
++        }
++        startInfo.Arguments = string.Join(" ", forwardedArgs.ConvertAll(QuoteArgument));
+ 
+         using var process = Process.Start(startInfo);
+         if (process is null)
+@@ -199,30 +259,85 @@ internal static class Program
+         }
+ 
+         process.WaitForExit();
++        foreach (var copy in copies.Values)
++        {
++            Directory.Delete(copy, true);
++        }
++
+         return process.ExitCode;
+     }
+ 
+-    private static string FilterResponseFile(string argument)
++    // A path to rustc's temporary directory, which it names "rustc" followed by six random characters. A drive letter
++    // does not follow another letter, so that the "F:" of "/DEF:" is not read as a drive.
++    private static readonly Regex TemporaryDirectory = new Regex(
++        @"(?:(?<![A-Za-z])[A-Za-z]:)?[^:""\r\n]*[\\/]rustc[A-Za-z0-9]{6}(?=[\\/])");
++
++    // Temporary directories already copied, and the copy of each.
++    private static readonly Dictionary<string, string> copies = new Dictionary<string, string>();
++
++    private static string output;
++
++    private static void FindOutput(IEnumerable<string> arguments)
+     {
+-        if (argument.Length < 2 || argument[0] != '@')
++        foreach (var argument in arguments)
+         {
+-            return argument;
++            var match = Regex.Match(argument, "^\"?/OUT:([^\"\r]+)", RegexOptions.IgnoreCase);
++            if (match.Success)
++            {
++                output = Path.GetFullPath(match.Groups[1].Value);
++            }
+         }
++    }
+ 
+-        var responsePath = argument.Substring(1);
+-        if (!File.Exists(responsePath))
++    // Returns the text with each path to rustc's temporary directory, which lies beside the output, changed to a copy
++    // whose name has the same length and depends only on the output's path.
++    private static string Relocate(string text)
++    {
++        return TemporaryDirectory.Replace(text, match =>
+         {
+-            return argument;
++            var directory = Path.GetFullPath(match.Value);
++            if (output == null || !Directory.Exists(directory) || !string.Equals(
++                    Path.GetDirectoryName(directory), Path.GetDirectoryName(output), StringComparison.OrdinalIgnoreCase))
++            {
++                return match.Value;
++            }
++
++            byte[] hash;
++            using (var sha256 = SHA256.Create())
++            {
++                hash = sha256.ComputeHash(Encoding.UTF8.GetBytes(output.ToLowerInvariant()));
++            }
++
++            var name = "rustc" + BitConverter.ToString(hash, 0, 3).Replace("-", string.Empty);
++            var copy = Path.Combine(Path.GetDirectoryName(directory), name);
++            if (!copies.ContainsKey(directory))
++            {
++                CopyDirectory(directory, copy);
++                copies[directory] = copy;
++            }
++
++            return match.Value.Substring(0, match.Value.Length - name.Length) + name;
++        });
++    }
++
++    private static void CopyDirectory(string source, string destination)
++    {
++        // A link that was stopped leaves its copy behind.
++        if (Directory.Exists(destination))
++        {
++            Directory.Delete(destination, true);
++        }
++
++        Directory.CreateDirectory(destination);
++        foreach (var file in Directory.GetFiles(source))
++        {
++            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+         }
+ 
+-        var filteredResponsePath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".rsp");
+-        var responseContents = Regex.Replace(
+-            File.ReadAllText(responsePath),
+-            "/arm64hazardfree",
+-            string.Empty,
+-            RegexOptions.IgnoreCase);
+-        File.WriteAllText(filteredResponsePath, responseContents);
+-        return "@" + filteredResponsePath;
++        foreach (var directory in Directory.GetDirectories(source))
++        {
++            CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
++        }
+     }
+ 
+     private static string QuoteArgument(string argument)
+@@ -274,6 +389,9 @@ internal static class Program
+         throw "Failed to compile lld-link wrapper"
+     }
+     "MSVC_REAL_LINKER=$Linker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
++    if ($AdaptArm64Lld) {
++        "MSVC_LINKER_ADAPTS_ARM64_LLD=1" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
++    }
+     $Linker = $WrapperPath
+ }
+ 
+diff --git a/.github/scripts/test-msvc-link-wrapper.ps1 b/.github/scripts/test-msvc-link-wrapper.ps1
+new file mode 100644
+index 0000000..54dc59c
+--- /dev/null
++++ b/.github/scripts/test-msvc-link-wrapper.ps1
+@@ -0,0 +1,70 @@
++# Checks that the linker configured by setup-msvc-env produces the same program and debug file every time it links
++# the same input. rustc hands the linker files from a temporary directory with a random name, which the debug file
++# records.
++param(
++    [Parameter(Mandatory = $true)]
++    [string]$Target,
++
++    # An existing empty directory that the caller owns and removes.
++    [Parameter(Mandatory = $true)]
++    [string]$WorkDirectory
++)
++
++$ErrorActionPreference = "Stop"
++$Work = (Resolve-Path -LiteralPath $WorkDirectory).Path
++$Setup = Join-Path $PSScriptRoot "..\actions\setup-msvc-env\setup-msvc-env.ps1"
++
++$env:GITHUB_ENV = Join-Path $Work "github-env"
++$env:RUNNER_TEMP = $Work
++New-Item -ItemType File -Path $env:GITHUB_ENV | Out-Null
++& $Setup -Target $Target | Out-Host
++foreach ($Line in Get-Content -LiteralPath $env:GITHUB_ENV) {
++    $Name, $Value = $Line -split "=", 2
++    Set-Item -LiteralPath "Env:$Name" -Value $Value
++}
++$Linker = (Get-Item -LiteralPath "Env:CARGO_TARGET_$($Target.ToUpperInvariant().Replace('-', '_'))_LINKER").Value
++
++Set-Location -LiteralPath $Work
++Set-Content -LiteralPath program.rs -Value 'fn main() { println!("linked"); }'
++Set-Content -LiteralPath library.rs -Value '#[no_mangle] pub extern "C" fn answer() -> u32 { 42 }'
++
++# rustc moves a long linker command line into a response file in its temporary directory.
++$LongArguments = 1..400 | ForEach-Object { "-Clink-arg=/DEFAULTLIB:kernel32.lib" }
++$Cases = @(
++    @{ Name = "program"; Source = "program.rs"; Extension = "exe"; Arguments = @() },
++    @{ Name = "library"; Source = "library.rs"; Extension = "dll"; Arguments = @("--crate-type=cdylib") },
++    @{ Name = "long command line"; Source = "program.rs"; Extension = "exe"; Arguments = $LongArguments }
++)
++
++$Differences = @()
++foreach ($Case in $Cases) {
++    $Hashes = foreach ($Build in 1, 2) {
++        Remove-Item -LiteralPath out -Recurse -Force -ErrorAction SilentlyContinue
++        New-Item -ItemType Directory -Path out | Out-Null
++        $Arguments = @(
++            $Case.Source, "--edition=2021", "--target=$Target", "--out-dir=out", "-O", "-g",
++            "-Clinker=$Linker", "-Clink-arg=/Brepro", "-Ctarget-feature=+crt-static"
++        ) + $Case.Arguments
++        Set-Content -LiteralPath rustc-arguments -Value $Arguments
++        & rustc "@rustc-arguments" | Out-Host
++        if ($LASTEXITCODE -ne 0) {
++            throw "rustc failed for the $($Case.Name)"
++        }
++        $Stem = [IO.Path]::GetFileNameWithoutExtension($Case.Source)
++        foreach ($File in "$Stem.$($Case.Extension)", "$Stem.pdb") {
++            "$File $((Get-FileHash -LiteralPath (Join-Path out $File)).Hash)"
++        }
++    }
++    if ($Hashes[0] -ne $Hashes[2] -or $Hashes[1] -ne $Hashes[3]) {
++        $Differences += "$($Case.Name): $($Hashes -join '; ')"
++    } else {
++        Write-Output "identical: $($Case.Name)"
++    }
++}
++
++if ($Differences) {
++    Write-Output "FAIL: two links of the same input differ"
++    $Differences | Write-Output
++    exit 1
++}
++Write-Output "PASS"
+-- 
+2.43.0
+
