@@ -112,7 +112,8 @@ public final class ReleaseReproductionRecipeTest
 				orElseThrow();
 			requireThat(voiceBuild, "voiceBuild").isEqualTo(List.of(RUNNER_BASH, "-c",
 				"if [[ -n \"${VOICE_WINDOWS_SYSTEM_ROOT:-}\" ]]; then " +
-					"export SystemRoot=\"$VOICE_WINDOWS_SYSTEM_ROOT\"; fi && " +
+					"export SystemRoot=\"$VOICE_WINDOWS_SYSTEM_ROOT\" " +
+					"PROCESSOR_ARCHITECTURE=\"$VOICE_WINDOWS_HOST_ARCH\"; fi && " +
 					"root=\"$(cd -- \"$1\" && pwd -P)\" && results=\"$(cd -- \"$2\" && pwd -P)\" && " +
 					"exec \"$BASH\" .github/scripts/codex-voice-runtime.sh build --upstream-root \"$root\" " +
 					"--target \"$3\" --build-commit \"$4\" --result-dir \"$results/voice-build\"", "voice-build",
