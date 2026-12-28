@@ -228,6 +228,10 @@ public final class ReleaseReproductionRecipe
 		Path fork = root.resolve("fork_checkout");
 		Path launcher = prepared.launcher();
 		Map<String, String> variables = prepared.variables();
+		String packagePython = variables.get("CODEX_PACKAGE_PYTHON");
+		if (packagePython == null || packagePython.isEmpty())
+			throw new IOException("prerequisite_unavailable: the workflow did not supply CODEX_PACKAGE_PYTHON");
+		Path packagePythonDirectory = Path.of(packagePython).getParent();
 		Path voiceBuild = scratch.resolve("voice-build");
 		// The voice script accepts only paths that start with a slash, so the shell converts them, and it starts the
 		// script by its relative path from the source directory
@@ -242,8 +246,10 @@ public final class ReleaseReproductionRecipe
 				"--target \"$3\" --build-commit \"$4\" --result-dir \"$results/voice-build\"", "voice-build",
 			source.toString(), scratch.toString(), release.target(), release.sourceCommit()), source, variables, scratch);
 		Map<String, String> compileVariables = compileVariables(prepared);
+		// The release builds, packages and smoke-tests with a Python that it sets up after the voice build
 		run("build-binaries", buildBinaries(release, prepared, compiled, root), source.resolve("codex-rs"),
-			compileVariables, scratch);
+			withFirstOnPath(compileVariables, packagePythonDirectory), scratch);
+		Map<String, String> packageVariables = withFirstOnPath(variables, packagePythonDirectory);
 		Path staging = scratch.resolve("staging");
 		run("archive-packages", List.of(bash, prepared.operations().toString(), "archive-packages", "--target",
 			release.target(), "--runner-os", runnerOs, "--binaries", prepared.selected(), "--target-dir",
@@ -251,7 +257,7 @@ public final class ReleaseReproductionRecipe
 			source.toString(), "--runner-temp", staging.toString(), "--package-version", release.version(),
 			"--result-dir", root.resolve("archive_result").toString(), "--voice-release-dir",
 			voiceBuild.resolve("release").toString(), "--voice-build-commit", release.sourceCommit(),
-			"--tooling-launcher", launcher.toString()), source.resolve("codex-rs"), variables, scratch);
+			"--tooling-launcher", launcher.toString()), source.resolve("codex-rs"), packageVariables, scratch);
 		Path archiveRoot = source.resolve("dist").resolve(release.target());
 		String separator = ":";
 		if (runnerOs.equals("Windows"))
@@ -261,6 +267,7 @@ public final class ReleaseReproductionRecipe
 		if (environment.containsKey("PYTHONPATH"))
 			pythonPath += separator + environment.get("PYTHONPATH");
 		variables.put("PYTHONPATH", pythonPath);
+		packageVariables.put("PYTHONPATH", pythonPath);
 		for (String compression : List.of("gzip", "zstd"))
 		{
 			String extension = "zst";
@@ -273,7 +280,7 @@ public final class ReleaseReproductionRecipe
 				"--cli-archive", archiveRoot.resolve("codex-package-" + release.target() + ".tar." + extension).toString(),
 				"--app-server-archive", archiveRoot.resolve("codex-app-server-package-" + release.target() + ".tar." +
 					extension).toString(), "test_codex_package.py"), source.resolve("scripts/codex_package/smoke_tests"),
-				variables, scratch);
+				packageVariables, scratch);
 		}
 		run("legal-finalize", helper(launcher, "package-license", "finalize", "--metadata-root", fork.toString(),
 			"--upstream-root", source.toString(), "--package-root", staging.toString(), "--archive-root",
@@ -416,6 +423,29 @@ public final class ReleaseReproductionRecipe
 		Map<String, String> variables = new HashMap<>(prepared.variables());
 		variables.putAll(recorded);
 		return variables;
+	}
+
+	/**
+	 * Returns a copy of an environment whose program search starts in a directory.
+	 *
+	 * @param variables environment to copy
+	 * @param directory directory to search first
+	 * @return a new environment
+	 */
+	private Map<String, String> withFirstOnPath(Map<String, String> variables, Path directory)
+	{
+		Map<String, String> result = new HashMap<>(variables);
+		// Windows names the variable Path, and a second spelling would leave the program search to chance
+		String name = result.keySet().stream().filter(key -> key.equalsIgnoreCase("PATH")).findFirst().
+			orElse("PATH");
+		String separator;
+		if (runnerOs.equals("Windows"))
+			separator = ";";
+		else
+			separator = ":";
+		String first = directory.toString();
+		result.merge(name, first, (rest, added) -> added + separator + rest);
+		return result;
 	}
 
 	/**

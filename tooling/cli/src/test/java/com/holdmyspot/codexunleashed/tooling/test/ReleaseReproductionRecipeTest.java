@@ -43,6 +43,9 @@ public final class ReleaseReproductionRecipeTest
 	/** Shell that the runner names, which differs from the {@code bash} that a program search would find. */
 	private static final String RUNNER_BASH = "/runner tools/bash";
 
+	/** Interpreter that the workflow names for the steps that the release runs with its packaging Python. */
+	private static final String PACKAGE_PYTHON = "/python 3.12/bin/python3";
+
 	/**
 	 * Executes the unchanged symbolic recipe despite different observed host facts.
 	 *
@@ -63,6 +66,7 @@ public final class ReleaseReproductionRecipeTest
 			input(state.root().resolve("fork_checkout/.github/scripts/verify-voice-installer.mjs"));
 			List<String> stages = new ArrayList<>();
 			List<List<String>> commands = new ArrayList<>();
+			Map<String, String> searchPaths = new HashMap<>();
 			ReleaseReproductionRecipe recipe = new ReleaseReproductionRecipe(scope,
 				(command, directory, temporary, environment) ->
 				{
@@ -78,6 +82,7 @@ public final class ReleaseReproductionRecipeTest
 					commands.add(List.copyOf(command));
 					String stage = log.getFileName().toString().replace(".log", "");
 					stages.add(stage);
+					searchPaths.put(stage, environment.get("PATH"));
 					requireThat(environment.get("CODEX_UNLEASHED_BUILD_NUMBER"), "decimalBuild").isEqualTo(
 						"999999999999999999999999999999");
 					requireThat(environment.get("EMPTY_INPUT"), "emptyInput").isEqualTo("");
@@ -90,7 +95,7 @@ public final class ReleaseReproductionRecipeTest
 						input(source.resolve("dist/x86_64-unknown-linux-musl/codex-package-x86_64-unknown-linux-musl.tar.gz"));
 					return 0;
 				}, Map.of("EMPTY_INPUT", "", "ImageOS", "", "ImageVersion", "different-image", "CODEX_TOOLING_BASH",
-					RUNNER_BASH), Map.of(), "Linux");
+					RUNNER_BASH, "CODEX_PACKAGE_PYTHON", PACKAGE_PYTHON, "PATH", "/usr/bin"), Map.of(), "Linux");
 			Path archive = recipe.build(release(), state, source, null);
 			List<String> recorder = commands.getLast();
 			requireThat(recorder.contains("--image-os"), "presentEmptyImageRecorded").isTrue();
@@ -107,6 +112,10 @@ public final class ReleaseReproductionRecipeTest
 				orElseThrow();
 			requireThat(runtimeBuild.subList(0, 4), "mavenLaunch").isEqualTo(List.of(RUNNER_BASH, "-c",
 				"exec mvn \"$@\"", "mvn"));
+			// The release packages with another Python than it builds the voice component with.
+			requireThat(searchPaths.get("voice-build"), "voicePath").isEqualTo("/usr/bin");
+			for (String stage : List.of("build-binaries", "archive-packages", "smoke-gzip", "smoke-zstd"))
+				requireThat(searchPaths.get(stage), stage + "Path").isEqualTo("/python 3.12/bin:/usr/bin");
 			// The voice script accepts only the shell's own form of a path, which on Windows differs from Java's.
 			List<String> voiceBuild = commands.stream().filter(command -> command.contains("voice-build")).findFirst().
 				orElseThrow();
@@ -295,7 +304,8 @@ public final class ReleaseReproductionRecipeTest
 					if (stage.equals("archive-packages"))
 						input(source.resolve("dist").resolve(DARWIN).resolve(ReleaseManifestSchema.packageName(DARWIN)));
 					return 0;
-				}, Map.of("RUNNER_ARCH", "X64", "RUSTY_V8_ARCHIVE", "/v8/archive.a"), Map.of(), "macOS");
+				}, Map.of("RUNNER_ARCH", "X64", "RUSTY_V8_ARCHIVE", "/v8/archive.a", "CODEX_PACKAGE_PYTHON", PACKAGE_PYTHON),
+				Map.of(), "macOS");
 			inputs(source, state);
 			recipe.build(release(DARWIN), state, source, compiled);
 			List<String> build = commands.stream().filter(command -> command.contains("build-binaries")).
@@ -307,6 +317,45 @@ public final class ReleaseReproductionRecipeTest
 				compiled.resolve("native-inputs.json").toString());
 			requireThat(recorder, "packagingRecorder").contains("--archive-result").
 				doesNotContain("--configured-v8-archive");
+		}
+		finally
+		{
+			PathUtils.deleteDirectory(root);
+		}
+	}
+
+	/**
+	 * Prepends the packaging Python to the variable that Windows names {@code Path}, without adding a second variable.
+	 *
+	 * @throws IOException if fixture operations fail
+	 */
+	@Test
+	public void packagingPythonJoinsWindowsPath() throws IOException
+	{
+		Path root = Files.createTempDirectory("reproduction-windows-path-");
+		try (DefaultToolingScope scope = new DefaultToolingScope())
+		{
+			String target = "x86_64-pc-windows-msvc";
+			ReleaseReproductionState state = ReleaseReproductionState.allocate(scope, root, "a".repeat(64), target);
+			Path source = Files.createDirectory(root.resolve("source"));
+			Map<String, Map<String, String>> environments = new HashMap<>();
+			ReleaseReproductionRecipe recipe = new ReleaseReproductionRecipe(scope, capture(),
+				(command, directory, environment, log) ->
+				{
+					String stage = log.getFileName().toString().replace(".log", "");
+					environments.put(stage, Map.copyOf(environment));
+					if (stage.equals("recorded-runtime"))
+						input(state.root().resolve("scratch/tooling/build/runtime/bin/codex-tooling"));
+					if (stage.equals("archive-packages"))
+						input(source.resolve("dist").resolve(target).resolve(ReleaseManifestSchema.packageName(target)));
+					return 0;
+				}, Map.of("CODEX_PACKAGE_PYTHON", PACKAGE_PYTHON, "Path", "C:\\tools", "VOICE_WINDOWS_SYSTEM_ROOT",
+					"C:\\Windows", "VOICE_WINDOWS_HOST_ARCH", "AMD64"), Map.of(), "Windows");
+			inputs(source, state);
+			recipe.build(release(target), state, source, null);
+			Map<String, String> packaging = environments.get("archive-packages");
+			requireThat(packaging.get("Path"), "packagingPath").isEqualTo("/python 3.12/bin;C:\\tools");
+			requireThat(packaging.containsKey("PATH"), "secondPathVariable").isFalse();
 		}
 		finally
 		{

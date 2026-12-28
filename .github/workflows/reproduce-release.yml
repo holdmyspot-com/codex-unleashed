@@ -208,7 +208,8 @@ jobs:
             --target "$TARGET" --workspace "$GITHUB_WORKSPACE" --output-dir "$REPRODUCTION_OUTPUT")"
           printf 'state=%s\n' "$state" >> "$GITHUB_OUTPUT"
           printf 'REPRODUCTION_FORK=%s/%s/fork_checkout\n' "$REPRODUCTION_ROOT" "${state%/state.json}" >> "$GITHUB_ENV"
-      # Each release is rebuilt with the Python and Zig that its own release workflow named, not today's.
+      # Each release is rebuilt with the Python and Zig that its own release workflow named, not today's. The release
+      # packages with the Python of its packaging action, which differs from the one that builds the voice component.
       - name: Read the release's build tool versions
         id: tools
         run: |
@@ -216,8 +217,16 @@ jobs:
           workflow="$REPRODUCTION_FORK/.github/workflows/upstream-auto-release.yml"
           python="$(awk -F"'" '/^ *python-version:/ {print $2; exit}' "$workflow")"
           zig="$(awk '/uses: mlugg\/setup-zig@/ {found = 1} found && /^ *version:/ {print $2; exit}' "$workflow")"
-          [[ "$python" =~ ^[0-9]+(\.[0-9]+)+$ && "$zig" =~ ^[0-9]+(\.[0-9]+)+$ ]]
-          printf 'python=%s\nzig=%s\n' "$python" "$zig" | tee -a "$GITHUB_OUTPUT"
+          action="$GITHUB_WORKSPACE/.github/actions/build-codex-packages/action.yml"
+          package_python="$(awk -F'"' '/^ *python-version:/ {print $2; exit}' "$action")"
+          version='^[0-9]+(\.[0-9]+)+$'
+          [[ "$python" =~ $version && "$zig" =~ $version && "$package_python" =~ $version ]]
+          printf 'python=%s\nzig=%s\npackage_python=%s\n' "$python" "$zig" "$package_python" | tee -a "$GITHUB_OUTPUT"
+      # Set up first, so that the program search still finds the workflow's Python until a packaging step.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: package-python
+        with:
+          python-version: ${{ steps.tools.outputs.package_python }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ steps.tools.outputs.python }}
@@ -314,6 +323,7 @@ jobs:
       - name: Run shared recorded recipe and compare compressed archive
         env:
           PREPARED_STATE: ${{ steps.prepare.outputs.state }}
+          CODEX_PACKAGE_PYTHON: ${{ steps.package-python.outputs.python-path }}
           SPLIT: ${{ needs.compile.outputs.split }}
         run: |
           set -euo pipefail
