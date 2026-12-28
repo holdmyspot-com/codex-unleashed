@@ -187,6 +187,7 @@ The release applies these patches in this order:
 173. [flaky-tests/v2-discovery-helper-copy.patch](holdmyspot-com/codex-unleashed/flaky-tests/v2-discovery-helper-copy.patch)
 174. [windows-sandbox-helper-copy/helper-copy-large-chunks.patch](holdmyspot-com/codex-unleashed/windows-sandbox-helper-copy/helper-copy-large-chunks.patch)
 175. [dependency-upgrades/zbus-advisory.patch](holdmyspot-com/codex-unleashed/dependency-upgrades/zbus-advisory.patch)
+176. [release-reproduction/windows-link-stamps.patch](holdmyspot-com/codex-unleashed/release-reproduction/windows-link-stamps.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 

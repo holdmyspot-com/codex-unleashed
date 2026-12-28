@@ -158,6 +158,15 @@ binary holds.
 RED PROVEN. With `features = ["deterministic-timestamps"]` removed, `cargo test --profile ci-test -p codex-secrets
 embedded_files` fails on our build server; with the patch it passes (run 51946880030, Linux x86_64).
 
+`windows-link-stamps.patch` is queue entry 176. The Windows linkers stamp each program and library with the time of the
+link and, with it, a debug ID, so a rebuild of a published release differed in those bytes (run 52270817837). `/Brepro`
+derives both from the content. The Rust programs get it from the MSVC `rustflags` in `codex-rs/.cargo/config.toml`, and
+the voice libraries, which `link.exe` links, from the `_LINK_` variable that `third_party/voice/build_native.py` sets.
+
+Tests: `windows_programs_are_linked_reproducibly` reads its own test program and requires the debug entry that marks a
+content-derived stamp, and `test_windows_linker_derives_binary_stamps_from_content` checks the voice build's linker
+setting. The second fails without the change (local run, `KeyError: '_LINK_'`).
+
 ## Workspace lockfile versions
 
 Earlier queues carried `workspace_package_versions.patch`, which changed 171 `version = "0.0.0"` lines in `codex-rs/Cargo.lock` to `0.167.0`. It fixed one release version and broke the test and lint workflows, which rewrite `workspace.package.version` to `0.0.0` before applying the queue. The patch is retired, and the release workflow performs the same edit after the last patch with `codex-tooling align-workspace-lock --source-root ROOT`, taking the version from `codex-rs/Cargo.toml`, and commits it with fixed author, message and dates so that the recorded source commit and tree are reproducible. It makes no commit when the lockfile already matches. For 0.167.0 the resulting lockfile is byte-identical to the one the retired patch produced. See [package identity](../../../../docs/package-identity.md).

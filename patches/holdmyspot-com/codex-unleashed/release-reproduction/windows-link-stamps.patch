@@ -1,0 +1,113 @@
+From e9dd0a35e693c0343ad469d272c42f80340e4479 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Mon, 28 Dec 2026 07:15:03 -0500
+Subject: [PATCH] Link Windows programs reproducibly
+
+The Windows linkers stamp each program and library with the time of the link and,
+with it, a debug ID, so two builds of the same source differed (release
+reproduction run 52270817837).
+
+/Brepro derives both from the content. Cargo passes it through the MSVC rustflags,
+and the voice build passes it to link.exe through _LINK_.
+---
+ codex-rs/.cargo/config.toml                   |  3 +-
+ .../cargo-bin/tests/reproducible_link.rs      | 40 +++++++++++++++++++
+ third_party/voice/build_native.py             |  3 ++
+ third_party/voice/test_build_native.py        |  8 ++++
+ 4 files changed, 53 insertions(+), 1 deletion(-)
+ create mode 100644 codex-rs/utils/cargo-bin/tests/reproducible_link.rs
+
+diff --git a/codex-rs/.cargo/config.toml b/codex-rs/.cargo/config.toml
+index 91c41b6..fc86851 100644
+--- a/codex-rs/.cargo/config.toml
++++ b/codex-rs/.cargo/config.toml
+@@ -8,8 +8,9 @@ CFLAGS_aarch64_pc_windows_msvc = "-DCURL_ENABLE_NTLM"
+ CFLAGS_x86_64_pc_windows_gnullvm = "-DCURL_ENABLE_NTLM"
+ CFLAGS_x86_64_pc_windows_msvc = "-DCURL_ENABLE_NTLM"
+ 
++# /Brepro derives link timestamps and debug IDs from content, so a release can be rebuilt byte for byte.
+ [target.'cfg(all(windows, target_env = "msvc"))']
+-rustflags = ["-C", "link-arg=/STACK:8388608", "-C", "target-feature=+crt-static"]
++rustflags = ["-C", "link-arg=/STACK:8388608", "-C", "target-feature=+crt-static", "-C", "link-arg=/Brepro"]
+ 
+ # MSVC emits a warning about code that may trip "Cortex-A53 MPCore processor bug #843419" (see
+ # https://developer.arm.com/documentation/epm048406/latest) which is sometimes emitted by LLVM.
+diff --git a/codex-rs/utils/cargo-bin/tests/reproducible_link.rs b/codex-rs/utils/cargo-bin/tests/reproducible_link.rs
+new file mode 100644
+index 0000000..38f4ce2
+--- /dev/null
++++ b/codex-rs/utils/cargo-bin/tests/reproducible_link.rs
+@@ -0,0 +1,40 @@
++//! Checks that Windows programs can be rebuilt byte for byte.
++
++#![cfg(all(windows, target_env = "msvc"))]
++
++/// The debug directory entry that a linker writes when it derives the link
++/// timestamp and debug ID from the program's content instead of the clock.
++const DEBUG_TYPE_REPRO: u32 = 16;
++
++#[test]
++fn windows_programs_are_linked_reproducibly() {
++    let image = std::fs::read(std::env::current_exe().expect("test program path"))
++        .expect("read the test program");
++    let word = |at: usize| u16::from_le_bytes([image[at], image[at + 1]]) as usize;
++    let long = |at: usize| {
++        u32::from_le_bytes([image[at], image[at + 1], image[at + 2], image[at + 3]]) as usize
++    };
++    // Offsets of a 64-bit PE image: the headers, then one 40-byte entry per section.
++    let header = long(0x3c);
++    let optional = header + 24;
++    let sections = optional + word(header + 20);
++    let debug_address = long(optional + 160);
++    let debug_size = long(optional + 164);
++    let debug = (0..word(header + 6))
++        .map(|index| sections + index * 40)
++        .find(|&section| {
++            (long(section + 12)..long(section + 12) + long(section + 8)).contains(&debug_address)
++        })
++        .map(|section| debug_address - long(section + 12) + long(section + 20))
++        .expect("section holding the debug directory");
++
++    let types: Vec<u32> = (debug..debug + debug_size)
++        .step_by(28)
++        .map(|entry| long(entry + 12) as u32)
++        .collect();
++
++    assert!(
++        types.contains(&DEBUG_TYPE_REPRO),
++        "the linker stamped this program with the time of the build; debug entry types: {types:?}"
++    );
++}
+diff --git a/third_party/voice/build_native.py b/third_party/voice/build_native.py
+index 9e695f5..cd68215 100644
+--- a/third_party/voice/build_native.py
++++ b/third_party/voice/build_native.py
+@@ -162,6 +162,9 @@ class NativeBuild:
+         }
+         if windows_inputs is not None:
+             self.environment.pop("LIBPATH", None)
++        if self.windows:
++            # Derive link timestamps and debug IDs from content, not the clock.
++            self.environment["_LINK_"] = "/Brepro"
+         paths = [str(self.tools / "bin")]
+         if not self.windows:
+             # GLib generators use /usr/bin/env python3 even when Meson runs under Bazel.
+diff --git a/third_party/voice/test_build_native.py b/third_party/voice/test_build_native.py
+index 5db27d4..7de5987 100644
+--- a/third_party/voice/test_build_native.py
++++ b/third_party/voice/test_build_native.py
+@@ -706,3 +706,11 @@ class NativeBuildTests(unittest.TestCase):
+             build.record["windows_build_inputs"], {"target": self.args.target}
+         )
+         self.assertFalse(build.output.exists())
++
++    def test_windows_linker_derives_binary_stamps_from_content(self):
++        # link.exe appends _LINK_ to its command line. Without /Brepro it stamps
++        # each library with the link time, so no two builds match.
++        self.args.target = "x86_64-pc-windows-msvc"
++        with patch("build_native.validate_target"):
++            build = NativeBuild(self.args, self.environment)
++        self.assertEqual(build.environment["_LINK_"], "/Brepro")
+-- 
+2.43.0
+
