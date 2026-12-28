@@ -1,0 +1,75 @@
+From aa728fc60ce4c23ce03597115c5ec085c80ef24b Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Mon, 28 Dec 2026 18:33:26 -0500
+Subject: [PATCH] Build the Windows voice program without a PDB
+
+Bazel links codex-voice-host.exe through rustc, which leaves the random name of its
+temporary folder in the PDB, so /Brepro derived a different debug ID and link
+stamps for every build (reproduction run 52402295678). No PDB of this program is
+published.
+
+Strip its symbols on MSVC, and patch rules_rust to declare no PDB output for a
+target that does.
+---
+ MODULE.bazel                                  |  2 ++
+ codex-rs/voice-host/BUILD.bazel               |  8 ++++++++
+ patches/rules_rust_msvc_stripped_binary.patch | 15 +++++++++++++++
+ 3 files changed, 25 insertions(+)
+ create mode 100644 patches/rules_rust_msvc_stripped_binary.patch
+
+diff --git a/MODULE.bazel b/MODULE.bazel
+index 16e5d3f..77598fa 100644
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -241,6 +241,8 @@ rules_rust.patch(
+         "//patches:rules_rust_process_wrapper_param_file.patch",
+         "//patches:rules_rust_windows_execroot_separators.patch",
+         "//patches:rules_rust_compiler_thp.patch",
++        # A Windows binary that strips its symbols has no PDB to declare.
++        "//patches:rules_rust_msvc_stripped_binary.patch",
+     ],
+     strip = 1,
+ )
+diff --git a/codex-rs/voice-host/BUILD.bazel b/codex-rs/voice-host/BUILD.bazel
+index 4c64888..c5a03a1 100644
+--- a/codex-rs/voice-host/BUILD.bazel
++++ b/codex-rs/voice-host/BUILD.bazel
+@@ -3,6 +3,14 @@ load("//:defs.bzl", "codex_rust_crate")
+ codex_rust_crate(
+     name = "voice-host",
+     binaries_with_build_commit = ["codex-voice-host"],
++    # A PDB records the random name of the temporary folder rustc links in, and /Brepro then derives a
++    # different debug ID and link stamps for every build. No PDB of this program is published.
++    binary_rustc_flags_extra = {
++        "codex-voice-host": select({
++            "@llvm//constraints/windows/abi:msvc": ["-Cstrip=symbols"],
++            "//conditions:default": [],
++        }),
++    },
+     binary_unit_test_windows_runtime = select({
+         "@llvm//constraints/windows/abi:msvc": "//third_party/voice:native_runtime",
+         "//conditions:default": None,
+diff --git a/patches/rules_rust_msvc_stripped_binary.patch b/patches/rules_rust_msvc_stripped_binary.patch
+new file mode 100644
+index 0000000..4e6b972
+--- /dev/null
++++ b/patches/rules_rust_msvc_stripped_binary.patch
+@@ -0,0 +1,15 @@
++diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
++index 62951bd..24278e8 100644
++--- a/rust/private/rustc.bzl
+++++ b/rust/private/rustc.bzl
++@@ -2446,7 +2446,9 @@ def rustc_compile(
++         dsym_folder = ctx.actions.declare_directory(crate_info.output.basename + ".dSYM", sibling = crate_info.output)
++ 
++     if crate_info.type in ("cdylib", "bin") and not use_cc_common_link:
++-        if rust_toolchain.target_abi == "msvc" and compilation_mode.strip_level == "none":
+++        # A target that strips its own symbols links with /DEBUG:NONE, which writes no PDB.
+++        strips_symbols = "-Cstrip=symbols" in getattr(attr, "rustc_flags", [])
+++        if rust_toolchain.target_abi == "msvc" and compilation_mode.strip_level == "none" and not strips_symbols:
++             pdb_file = ctx.actions.declare_file(crate_info.output.basename[:-len(crate_info.output.extension)] + "pdb", sibling = crate_info.output)
++             action_outputs.append(pdb_file)
++         elif dsym_folder:
+-- 
+2.43.0
+

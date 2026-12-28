@@ -2,7 +2,7 @@
 
 - Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`, after the 60 patches selected before this patch.
 - Prerequisites: all 60 earlier patches in `patches/README.md`.
-- Patch: `deterministic-archives.patch` (queue entry 61).
+- Patch: `deterministic-archives.patch` (queue entry 58).
 
 ## Intent
 
@@ -19,7 +19,7 @@ The focused tests compare gzip and zstd SHA-256 for separately staged equivalent
 ## Shared package operations
 
 - Applies after upstream tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`, the 60 earlier selected patches, and queue entry 61 (`deterministic-archives.patch`).
-- Patch: `shared-package-builder.patch` (queue entry 62).
+- Patch: `shared-package-builder.patch` (queue entry 59).
 
 The Cargo package action and package assembly action use `.github/scripts/codex-package-operations.sh` for binary selection, profile setup, Cargo builds, symbol/PDB preparation, and both package variants. The standalone caller can invoke the same operations and receives the same fixed binary list, ordered Cargo arguments, platform branches, and package arguments. Rust setup, platform tool setup, Bazel builds, Python/uv setup, and smoke tests remain in their existing action steps.
 
@@ -42,7 +42,7 @@ git diff --check
 
 ## Archive command
 
-`archive-command.patch` is queue entry 63 and requires entries 1–62. It exposes the existing package archive writer to release tooling through a module command. Archive creation uses the same gzip and zstd compression arguments and normalized tar bytes as direct calls to `write_archive`.
+`archive-command.patch` is queue entry 60 and requires entries 1–62. It exposes the existing package archive writer to release tooling through a module command. Archive creation uses the same gzip and zstd compression arguments and normalized tar bytes as direct calls to `write_archive`.
 
 From the patched upstream checkout, write a package archive:
 
@@ -70,7 +70,7 @@ CODEX_REPO_ROOT="$PWD" python3 scripts/codex_package/test_archive.py ArchiveModu
 
 ## Code-mode symbol validation
 
-`code-mode-symbol-validation.patch` is queue entry 70 and requires entries 1–69 on upstream
+`code-mode-symbol-validation.patch` is queue entry 67 and requires entries 1–69 on upstream
 tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`.
 
 Before stripping `codex-code-mode-host` on Linux or macOS, the symbols archive command requires exactly one defined,
@@ -94,7 +94,7 @@ symbol archives.
 
 ## Dev Drive volume classification
 
-`dev-drive-volume-predicate.patch` is queue entry 79 and requires entries 1–78.
+`dev-drive-volume-predicate.patch` is queue entry 76 and requires entries 1–78.
 The setup command classifies non-ReFS volumes as ordinary volumes. For ReFS, it opens the filesystem root
 and queries the Dev Volume flag through the Windows API; query failures stop setup. Trust status is separate
 from volume classification. The compiled helper must resolve to exactly one expected type.
@@ -112,7 +112,7 @@ the exact attached BFS instance, and publication of one build-root entry while p
 
 ## MSVC environment reuse
 
-`msvc-environment-reuse.patch` is queue entry 85 and requires entries 1–84.
+`msvc-environment-reuse.patch` is queue entry 83 and requires entries 1–84.
 The Windows package job configures the Visual Studio developer environment in `prepare-bazel-ci`, in the MSVC setup
 step, and again when the Cargo package build repeats its setup. Every `VsDevCmd.bat` run prepends the same tool
 directories, about 2,100 characters, to `PATH`, and the next run passes that `PATH` to `cmd.exe`, which rejects a line
@@ -133,7 +133,7 @@ directory and a missing directory.
 
 ## Package build memory limiter
 
-`package-build-limiter.patch` is queue entry 153 and requires entries 1–152.
+`package-build-limiter.patch` is queue entry 137 and requires entries 1–152.
 The package action builds with `cargo build` inside `codex-package-operations.sh`, so a workflow step cannot wrap
 the build in `.github/scripts/run-memory-limited.sh`, and a job that ran out of memory lost its runner without a log
 (job 145255754290). When `CODEX_PACKAGE_BUILD_LIMITER` names a Bash script, `run_recorded` runs each `cargo` command
@@ -146,7 +146,7 @@ Cargo builds run through it, no other tool does, the record omits it, and a fail
 
 ## Embedded file times
 
-`embedded-file-times.patch` is queue entry 172. `age` embeds its translation files with rust-embed, which records each
+`embedded-file-times.patch` is queue entry 171. `age` embeds its translation files with rust-embed, which records each
 file's modification and creation time in release builds. The creation time is when the build machine unpacked the crate,
 so a rebuild of a published release differed in those bytes (run 51932420976). `codex-secrets`, the only workspace crate
 that depends on `age`, turns on rust-embed's `deterministic-timestamps` feature, which records zero for both.
@@ -158,7 +158,7 @@ binary holds.
 RED PROVEN. With `features = ["deterministic-timestamps"]` removed, `cargo test --profile ci-test -p codex-secrets
 embedded_files` fails on our build server; with the patch it passes (run 51946880030, Linux x86_64).
 
-`windows-link-stamps.patch` is queue entry 176. The Windows linkers stamp each program and library with the time of the
+`windows-link-stamps.patch` is queue entry 175. The Windows linkers stamp each program and library with the time of the
 link and, with it, a debug ID, so a rebuild of a published release differed in those bytes (run 52270817837). `/Brepro`
 derives both from the content. It does not by itself make two builds identical: the Rust compiler writes `symbols.o`
 into a temporary folder with a random name, the PDB records that path, and the debug ID is derived from the PDB. Two clean
@@ -177,7 +177,7 @@ setting. Both fail without the change: the first with the linker setting removed
 
 ## Windows linker temporary paths
 
-- Patch: `windows-link-temporary-paths.patch` (queue entry 179).
+- Patch: `windows-link-temporary-paths.patch` (queue entry 178).
 
 Upstream's `setup-msvc-env` action already linked ARM64 programs through a small forwarding wrapper. Every MSVC link
 with an `lld` linker now goes through it. The wrapper copies rustc's temporary folder to a folder beside the output whose
@@ -195,7 +195,7 @@ x86_64 runner. No release build made with this patch has been compared yet.
 
 ## Zig header paths
 
-- Patch: `zig-header-paths.patch` (queue entry 177).
+- Patch: `zig-header-paths.patch` (queue entry 176).
 
 The x86_64 Linux debug files of `0.174.0+7` and of its rebuild (run 52283782968) differ only in the debug line
 tables, which name Zig's headers below a folder that the setup action names at random on each run. The compiler scripts
@@ -216,7 +216,7 @@ Earlier queues carried `workspace_package_versions.patch`, which changed 171 `ve
 ## Rebase onto rust-v0.171.0
 
 - `shared-package-builder.patch`: `rust-v0.171.0` adds the `codex-windows-sandbox-service` Windows binary, so `.github/scripts/codex-package-operations.sh` selects it and `test-codex-package-operations.sh` expects it in both Windows packages; that test passes. The musl link flags stay upstream's `CODEX_MUSL_RELEASE_LINK_FLAGS`.
-- `aws-lc-c-standard.patch` (queue entry 74): upstream moved to `aws-lc` 5.1.0.bcr.3 and `rules_rs` 0.2.3. The `single_version_override` now targets bcr.3, and `patches/aws_lc_c_standard.patch` is regenerated against the bcr.3 overlay `BUILD.bazel`, which still selects C11 explicitly. `patches/BUILD.bazel` no longer exports the zstd-sys patch that upstream deleted. A local Bazel 9.3.3 run of `//tools/aws-lc-standard:standard_tests` passes all three tests with the patch and fails `crypto_standard_test` and `ssl_standard_test` without the `single_version_override`; it has not run under hosted Bazel.
+- `aws-lc-c-standard.patch` (queue entry 71): upstream moved to `aws-lc` 5.1.0.bcr.3 and `rules_rs` 0.2.3. The `single_version_override` now targets bcr.3, and `patches/aws_lc_c_standard.patch` is regenerated against the bcr.3 overlay `BUILD.bazel`, which still selects C11 explicitly. `patches/BUILD.bazel` no longer exports the zstd-sys patch that upstream deleted. A local Bazel 9.3.3 run of `//tools/aws-lc-standard:standard_tests` passes all three tests with the patch and fails `crypto_standard_test` and `ssl_standard_test` without the `single_version_override`; it has not run under hosted Bazel.
 - No native build or test has run on the rebased queue.
 
 ## Red phase
@@ -236,3 +236,20 @@ Each patch's red phase result follows. A control is upstream's version, or upstr
 - `reuse-prepared-musl-package-tools.patch`: EXEMPT (CI action configuration). No hosted job fails without it (GitHub only warns about the unexpected input). A static check, `check-prepared-musl.py`, fails on the queue through entry 86 with five errors (input undeclared in both actions, both install steps still run, no verify step) and passes on the queue with the patch; the check is not carried in the queue.
 - `reuse-verified-package-executables.patch`: RED PROVEN. Red phase: with this patch's non-test files restored to their state before it, `bash .github/scripts/test-codex-package-operations.sh` fails ('Unknown option: --restored-final-outputs' (exit 2)); with the patch it passes (probe run 48482744826, job 148934090787).
 - `package-build-limiter.patch`: RED PROVEN. Red phase: with this patch's non-test files restored to their state before it, `bash .github/scripts/test-codex-package-operations.sh` fails (limiter log is never written: expected 'cargo build --target x86_64-unknown-linux-musl --release --timings --bin bwrap | cargo build ... --bin codex --bin codex-app-server', actual empty); with the patch it passes (probe run 48482744826, job 148934090927).
+
+## Windows voice program without a PDB
+
+- Patch: `windows-voice-host-symbols.patch` (queue entry 179).
+
+Bazel builds `codex-voice-host.exe` with the Rust compiler's linker, so it has the `symbols.o` problem described for
+`windows-link-stamps.patch`, and the wrapper that `windows-link-temporary-paths.patch` adds covers Cargo builds only.
+With `/Brepro` alone, two voice builds of one commit still differed in 20 bytes of the Windows x86_64 and ARM64 program:
+its link stamps and debug ID (run 52402295678). The patch builds the program with `-Cstrip=symbols` on MSVC, so the
+linker writes no PDB to derive those bytes from. No PDB of this program is published.
+
+The pinned `rules_rust` declares a PDB output for every MSVC program and would fail the build for the missing file, so
+the patch also adds `rules_rust_msvc_stripped_binary.patch`, which declares none for a target that sets
+`-Cstrip=symbols`.
+
+Test: `.github/workflows/voice-reproducibility.yml` builds the voice runtime twice per target; comparing the two
+artifacts fails without the patch (run 52402295678). The result with the patch is not recorded yet.
