@@ -189,6 +189,7 @@ The release applies these patches in this order:
 175. [dependency-upgrades/zbus-advisory.patch](holdmyspot-com/codex-unleashed/dependency-upgrades/zbus-advisory.patch)
 176. [release-reproduction/windows-link-stamps.patch](holdmyspot-com/codex-unleashed/release-reproduction/windows-link-stamps.patch)
 177. [release-reproduction/zig-header-paths.patch](holdmyspot-com/codex-unleashed/release-reproduction/zig-header-paths.patch)
+178. [dependency-upgrades/package-tool-versions.patch](holdmyspot-com/codex-unleashed/dependency-upgrades/package-tool-versions.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 

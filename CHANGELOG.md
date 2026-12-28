@@ -9,6 +9,7 @@ existing ones.
 
 ### Patches changed
 
+- `dependency-upgrades/package-tool-versions.patch` (new): release packaging uses Python 3.15, uv 0.14.0 and Zig 0.17.1, so the Linux programs are compiled with Zig 0.17.1 instead of 0.14.0.
 - `release-reproduction/zig-header-paths.patch` (new): the Linux debug files no longer record the randomly named folder Zig was installed in, which differed between builds of the same source.
 - `release-reproduction/windows-link-stamps.patch` (new): the Windows programs and libraries no longer record the time they were linked, which differed between builds of the same source.
 - `release-reproduction/embedded-file-times.patch` (new): the programs no longer record the file times of the translation files that the `age` library embeds, which differed between builds of the same source.

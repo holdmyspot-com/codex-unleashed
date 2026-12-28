@@ -92,6 +92,12 @@ Moves `etherparse` from 0.21.1 to 0.21.2 in the `codex-linux-sandbox` manifest, 
 
 The patch changes only the `etherparse` lock entries. It was written by hand from the crates.io index entry, because `cargo update` also rewrites the version of every workspace crate in upstream's lockfile.
 
+### package-tool-versions.patch
+
+Moves upstream's packaging actions from Python 3.12 to 3.15, uv 0.13.5 to 0.14.0 and Zig 0.14.0 to 0.17.1. The release workflow installs Zig 0.17.1 itself, but the package action installed Zig 0.14.0 again for the compile, so `0.174.0+7`'s Linux programs were compiled with 0.14.0. The smoke tests locked `zstandard 0.25.0`, which has no Python 3.15 wheel, so the lock moves to 0.26.0.
+
+`.github/scripts/test-package-smoke-dependencies.sh` installs the locked smoke test dependencies on Python 3.15 without building zstd from source. It failed with the 0.25.0 lock (`can't be installed because it is marked as --no-build but has no binary distribution`) and passed with 0.26.0, run locally with Python 3.15.2. The Python, uv and Zig version pins have no test of their own; only a release rehearsal shows that the packages build with them.
+
 ## Held back
 
 | Dependency | Kept at | Constraint |
