@@ -239,17 +239,22 @@ Each patch's red phase result follows. A control is upstream's version, or upstr
 
 ## Windows voice program without a PDB
 
-- Patch: `windows-voice-host-symbols.patch` (queue entry 179).
+- Patch: `windows-voice-host-pdb.patch` (queue entry 179).
 
 Bazel builds `codex-voice-host.exe` with the Rust compiler's linker, so it has the `symbols.o` problem described for
 `windows-link-stamps.patch`, and the wrapper that `windows-link-temporary-paths.patch` adds covers Cargo builds only.
 With `/Brepro` alone, two voice builds of one commit still differed in 20 bytes of the Windows x86_64 and ARM64 program:
-its link stamps and debug ID (run 52402295678). The patch builds the program with `-Cstrip=symbols` on MSVC, so the
-linker writes no PDB to derive those bytes from. No PDB of this program is published.
+its link stamps and debug ID (run 52402295678). The patch passes `/DEBUG:NONE` to the linker on MSVC, so the linker
+writes no PDB to derive those bytes from. No PDB of this program is published.
+
+`-Cstrip=symbols` does not do this: rustc 1.99.1 passes `/DEBUG` to an MSVC linker whatever the strip setting is, and
+the program still differed (run 52409356791).
 
 The pinned `rules_rust` declares a PDB output for every MSVC program and would fail the build for the missing file, so
-the patch also adds `rules_rust_msvc_stripped_binary.patch`, which declares none for a target that sets
-`-Cstrip=symbols`.
+the patch also adds `rules_rust_msvc_binary_without_pdb.patch`, which declares none for a target that passes
+`/DEBUG:NONE`.
 
 Test: `.github/workflows/voice-reproducibility.yml` builds the voice runtime twice per target; comparing the two
-artifacts fails without the patch (run 52402295678). The result with the patch is not recorded yet.
+artifacts fails without the patch (run 52402295678). On a Windows x86_64 runner of run 52410270785, two relinks of the
+program with `/DEBUG:NONE` were identical and two without it differed. The two-build comparison with the patch is not
+recorded yet.

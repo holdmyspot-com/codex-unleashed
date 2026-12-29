@@ -1,4 +1,4 @@
-From aa728fc60ce4c23ce03597115c5ec085c80ef24b Mon Sep 17 00:00:00 2001
+From 1e4a00b476f56a93d0e986eeb68f2fd0a4b81d0b Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Mon, 28 Dec 2026 18:33:26 -0500
 Subject: [PATCH] Build the Windows voice program without a PDB
@@ -8,33 +8,34 @@ temporary folder in the PDB, so /Brepro derived a different debug ID and link
 stamps for every build (reproduction run 52402295678). No PDB of this program is
 published.
 
-Strip its symbols on MSVC, and patch rules_rust to declare no PDB output for a
-target that does.
+Link it with /DEBUG:NONE on MSVC, and patch rules_rust to declare no PDB output for
+a target that does. -Cstrip=symbols is not enough: rustc 1.99.1 passes /DEBUG to
+an MSVC linker whatever the strip setting is (run 52409356791).
 ---
- MODULE.bazel                                  |  2 ++
- codex-rs/voice-host/BUILD.bazel               |  8 ++++++++
- patches/rules_rust_msvc_stripped_binary.patch | 15 +++++++++++++++
- 3 files changed, 25 insertions(+)
- create mode 100644 patches/rules_rust_msvc_stripped_binary.patch
+ MODULE.bazel                                     |  2 ++
+ codex-rs/voice-host/BUILD.bazel                  |  9 +++++++++
+ patches/rules_rust_msvc_binary_without_pdb.patch | 15 +++++++++++++++
+ 3 files changed, 26 insertions(+)
+ create mode 100644 patches/rules_rust_msvc_binary_without_pdb.patch
 
 diff --git a/MODULE.bazel b/MODULE.bazel
-index 16e5d3f..77598fa 100644
+index 16e5d3f..cfaca68 100644
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
 @@ -241,6 +241,8 @@ rules_rust.patch(
          "//patches:rules_rust_process_wrapper_param_file.patch",
          "//patches:rules_rust_windows_execroot_separators.patch",
          "//patches:rules_rust_compiler_thp.patch",
-+        # A Windows binary that strips its symbols has no PDB to declare.
-+        "//patches:rules_rust_msvc_stripped_binary.patch",
++        # A Windows binary that is linked without a PDB has none to declare.
++        "//patches:rules_rust_msvc_binary_without_pdb.patch",
      ],
      strip = 1,
  )
 diff --git a/codex-rs/voice-host/BUILD.bazel b/codex-rs/voice-host/BUILD.bazel
-index 4c64888..c5a03a1 100644
+index 4c64888..aa7645e 100644
 --- a/codex-rs/voice-host/BUILD.bazel
 +++ b/codex-rs/voice-host/BUILD.bazel
-@@ -3,6 +3,14 @@ load("//:defs.bzl", "codex_rust_crate")
+@@ -3,6 +3,15 @@ load("//:defs.bzl", "codex_rust_crate")
  codex_rust_crate(
      name = "voice-host",
      binaries_with_build_commit = ["codex-voice-host"],
@@ -42,18 +43,19 @@ index 4c64888..c5a03a1 100644
 +    # different debug ID and link stamps for every build. No PDB of this program is published.
 +    binary_rustc_flags_extra = {
 +        "codex-voice-host": select({
-+            "@llvm//constraints/windows/abi:msvc": ["-Cstrip=symbols"],
++            # rustc passes /DEBUG to the linker whatever its strip setting is; the later option wins.
++            "@llvm//constraints/windows/abi:msvc": ["-Clink-arg=/DEBUG:NONE"],
 +            "//conditions:default": [],
 +        }),
 +    },
      binary_unit_test_windows_runtime = select({
          "@llvm//constraints/windows/abi:msvc": "//third_party/voice:native_runtime",
          "//conditions:default": None,
-diff --git a/patches/rules_rust_msvc_stripped_binary.patch b/patches/rules_rust_msvc_stripped_binary.patch
+diff --git a/patches/rules_rust_msvc_binary_without_pdb.patch b/patches/rules_rust_msvc_binary_without_pdb.patch
 new file mode 100644
-index 0000000..4e6b972
+index 0000000..e8b2f2c
 --- /dev/null
-+++ b/patches/rules_rust_msvc_stripped_binary.patch
++++ b/patches/rules_rust_msvc_binary_without_pdb.patch
 @@ -0,0 +1,15 @@
 +diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 +index 62951bd..24278e8 100644
@@ -64,9 +66,9 @@ index 0000000..4e6b972
 + 
 +     if crate_info.type in ("cdylib", "bin") and not use_cc_common_link:
 +-        if rust_toolchain.target_abi == "msvc" and compilation_mode.strip_level == "none":
-++        # A target that strips its own symbols links with /DEBUG:NONE, which writes no PDB.
-++        strips_symbols = "-Cstrip=symbols" in getattr(attr, "rustc_flags", [])
-++        if rust_toolchain.target_abi == "msvc" and compilation_mode.strip_level == "none" and not strips_symbols:
+++        # A target that passes /DEBUG:NONE to its linker gets no PDB from it.
+++        links_without_pdb = "-Clink-arg=/DEBUG:NONE" in getattr(attr, "rustc_flags", [])
+++        if rust_toolchain.target_abi == "msvc" and compilation_mode.strip_level == "none" and not links_without_pdb:
 +             pdb_file = ctx.actions.declare_file(crate_info.output.basename[:-len(crate_info.output.extension)] + "pdb", sibling = crate_info.output)
 +             action_outputs.append(pdb_file)
 +         elif dsym_folder:
