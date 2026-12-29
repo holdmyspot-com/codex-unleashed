@@ -2,7 +2,7 @@
 
 - Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`.
 - Prerequisites: every earlier patch in the queue, through `rust-toolchain/rust-1.99.patch` (patch 25). (On `rust-v0.174.0` `advisory-fixes.patch` is dropped, because upstream already contains its changes.)
-- Patches, in order: `compatible-updates.patch`, `latest-releases-1.patch`, `latest-releases-2.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`, and `etherparse-advisory.patch` and `zbus-advisory.patch` near and at the end of the queue. `advisory-fixes.patch` is dropped on `rust-v0.174.0`; the description below applies to the earlier queues.
+- Patches, in order: `compatible-updates.patch`, `latest-releases-1.patch`, `latest-releases-2.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`, `etherparse-advisory.patch`, `zbus-advisory.patch` and `tiny-http-advisory.patch` near and at the end of the queue. `advisory-fixes.patch` is dropped on `rust-v0.174.0`; the description below applies to the earlier queues.
 
 ## Intent
 
@@ -165,3 +165,7 @@ Each patch's red phase result follows. A control is upstream's version, or upstr
 
 Moves the `codex-tui` manifest's `zbus` from 6.6.0 to 6.9.0 in `Cargo.toml`, `Cargo.lock` and `MODULE.bazel.lock`, which adds `zocket` and `zoter` from the same publisher. RUSTSEC-2026-0724 covers every `zbus` before 6.9.0. The test is the `cargo-deny` job of `baseline-repo-checks.yml`: without the patch it reports the advisory on 6.6.0 and on 4.4.0, and with it the job passes. `keyring` 3.6 requires `zbus` 4.4.0, for which no fixed release is listed, so the patch also ignores the advisory in `deny.toml` and `audit.toml` (owner decision, 2026-12-27). Remove the exception when `keyring` no longer requires `zbus` 4; while it stands, it also hides this advisory for any other `zbus`. `MODULE.bazel.lock` is not updated.
 
+
+### tiny-http-advisory.patch
+
+Moves `tiny_http` from 0.12.0 to 0.12.2 in `Cargo.lock` and `MODULE.bazel.lock`. RUSTSEC-2026-0729 and RUSTSEC-2026-0730 cover 0.12.0 and are fixed from 0.12.2, which crates.io published on 2026-12-28. Upstream `rust-v0.174.0` locks 0.12.0. The test is the `cargo-deny` job of `baseline-repo-checks.yml`: without the patch it fails on both advisories (job `162512142198` of run `52526896284`).
