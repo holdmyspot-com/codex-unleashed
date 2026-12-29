@@ -269,3 +269,5 @@ without it.
 - Cause: unknown. A trace of `codex exec` against a local server showed connections to `127.0.0.1` only.
 - Change: the timeout error of `run_cli_command` says whether the process was still running or had exited with its
 	output still open, and holds its stdout and stderr. The failing test runs the CLI with `RUST_LOG=info`.
+- Verification: with the reporting removed, both new tests failed on Windows x64 (run 52480674849). With the patch,
+	the 11 `cli_stream` tests passed on Windows x64 (that run) and Linux x64 (run 52480641056).
