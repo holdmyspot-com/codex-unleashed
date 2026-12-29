@@ -27,12 +27,6 @@ Treat a delegated change as unverified until its report lists the local checks i
 tooling Maven suite with CI's profile, each changed script's test, actionlint and the blob-size check. Before pushing
 or dispatching on a delegated change, confirm those results; if a check is missing, run it or send the work back.
 
-Before any full release rehearsal, prove each new or changed piece of CI infrastructure, such as a cache script, a
-memory wrapper, a lockfile regeneration or a build-environment change, in a focused run on every runner OS it touches:
-one job per OS that exercises the change (a single build, a single voice build, a script self-test, or a test-only
-nextest run from an earlier compiled archive), dispatched in parallel. A full rehearsal must not be the first run of
-any change.
-
 Workflow inputs that control whether a run uses its caches default to using them. When dispatching a focused run,
 state whether it starts cold or from cache and why: start cold only when cold behavior is what the run tests, such as
 a build's peak memory or a clean-build cache entry, and pass the cache input explicitly either way.
@@ -162,6 +156,11 @@ job that runs out of memory fails with a diagnosable error instead of losing the
 the runner with the repository's resource-fitting scripts and run each job's main commands under
 `.github/scripts/run-memory-limited.sh` or the memory sampler. Add the protection when adding a job, and keep the
 repository check that rejects a job without it passing.
+
+To find or verify the cause of a difference between two builds of a release, build only the program or component that
+differed, twice, on one retained machine, and compare the two there. Run the whole release reproduction only after those
+match. A workflow that compares builds compares each output as soon as it is built, so a difference fails the run then
+instead of after the last output.
 
 When a test fails under load or on a slow runner, including when it fails on pristine upstream as well, fix its
 readiness logic rather than its timeout: replace a fixed sleep or a check that races the work with a wait on the

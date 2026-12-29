@@ -31,6 +31,14 @@ serve a decision.
 
 Reuse the built test archive and dispatch the variants of one question together. When a question needs several runs of an unchanged tree (an observed run and a control run, or a repeat to see whether a failure recurs), build the test archive once and pass its run id as `archive_run_id` to every later run, so each takes about 25 minutes instead of 45 to 110, and dispatch all the variants in one step. Put a debug key in at most one of them; the others are the control. A holding debug joiner runs one script that creates the readiness file, starts the sampler and stays running until the tests end, because a second script after the first lets the runner's shell log the session out as idle.
 
+Before dispatching a release rehearsal, for all targets or only some, list every change since the last rehearsal that
+passed to the CI infrastructure, such as a build or cache script, a memory wrapper, a lockfile regeneration, a tool
+version or another build-environment setting. For each change, name the focused run that exercises it on every runner OS
+it touches: one job per OS (a single build, a single voice build, a script self-test, or a test-only nextest run from an
+earlier compiled archive), dispatched in parallel. Dispatch the rehearsal only when every listed run has passed or is
+running, and cancel the rehearsal if one of them fails. A rehearsal must not be the first run of any change. Write the
+list, with each run's id, as a comment in `dispatch.sh`.
+
 Check a dispatch before you send it, and check the world before you blame the code. A run that fails for a wrong input
 costs as much as one that tests something. Before every dispatch of a workflow:
 - build the patch list from `patches/README.md`, never by hand;
