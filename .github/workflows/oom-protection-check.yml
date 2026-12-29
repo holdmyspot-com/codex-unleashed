@@ -2,7 +2,7 @@ name: oom-protection-check
 
 # Fails when a job in any workflow lacks protection against runner memory exhaustion (see
 # VerifyOomProtection.java in tooling/cli), so a new or edited job cannot lose its runner to an out-of-memory condition
-# with no log. It is a separate, one-job workflow because every workflow edit triggers it, and tooling-ci runs six
+# with no log. It is a separate, one-job workflow because every workflow edit triggers it, and tooling-ci runs four
 # Maven jobs.
 
 on:
