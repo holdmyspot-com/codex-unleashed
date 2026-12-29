@@ -169,3 +169,7 @@ Moves the `codex-tui` manifest's `zbus` from 6.6.0 to 6.9.0 in `Cargo.toml`, `Ca
 ### tiny-http-advisory.patch
 
 Moves `tiny_http` from 0.12.0 to 0.12.2 in `Cargo.lock` and adds the 0.12.2 entry to `MODULE.bazel.lock`. RUSTSEC-2026-0729 and RUSTSEC-2026-0730 cover 0.12.0 and are fixed from 0.12.2, which crates.io published on 2026-12-28. Upstream `rust-v0.174.0` locks 0.12.0. `MODULE.bazel.lock` keeps its `tiny_http_0.12.0` entry beside the new one: the `wasm_bindgen` tool lockfile inside Bazel's `rules_rs` still lists 0.12.0, so without the entry Bazel writes it back and the voice build fails its unchanged-checkout check (run `52533139504`). That tool is not part of the published programs. The test is the `cargo-deny` job of `baseline-repo-checks.yml`: without the patch it fails on both advisories (job `162512142198` of run `52526896284`).
+
+### eventsource-stream-bom.patch
+
+`eventsource-stream` 0.2.3 panics on a server-sent event stream that starts with a byte order mark (RUSTSEC-2026-0733), and crates.io lists no fixed release. Codex reads model responses with it. The patch points `[patch.crates-io]` at the one commit that [jpopesculian/eventsource-stream#10](https://github.com/jpopesculian/eventsource-stream/pull/10) adds to 0.2.3, pinned by revision, and allows that repository in `deny.toml`. Remove it once a release contains the fix. The test is `byte_order_mark_before_the_first_event_is_skipped` in `codex-api`.
