@@ -256,3 +256,16 @@ made it fail with the same assertion, and the server's request log showed the co
 
 Measurement with the patch: on the same runner both cases of the test passed 5 of 5 runs with the delay and 5 of 5
 without it.
+
+## Timed-out CLI process output
+
+`cli-timeout-output.patch` (patch 180) does not fix a failure. It makes the next one show its cause.
+
+- Failure: `codex-core` `suite::cli_stream::responses_mode_stream_cli_supports_openai_base_url_config_override` reported
+	`process timed out` after about 30 seconds on both tries on Windows x64 (release run 52458419111). It took 1.5
+	seconds in rehearsal 52410270785.
+- Reproduction: not reproduced. All four Windows x64 shards passed in run 52470460124, and on one of its runners the
+	9 `cli_stream` tests passed 150 of 150 repetitions on 8 test threads.
+- Cause: unknown. A trace of `codex exec` against a local server showed connections to `127.0.0.1` only.
+- Change: the timeout error of `run_cli_command` says whether the process was still running or had exited with its
+	output still open, and holds its stdout and stderr. The failing test runs the CLI with `RUST_LOG=info`.

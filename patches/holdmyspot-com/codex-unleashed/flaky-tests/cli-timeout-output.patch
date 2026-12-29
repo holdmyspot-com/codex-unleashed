@@ -1,0 +1,220 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Tue, 29 Dec 2026 03:17:13 -0500
+Subject: [PATCH] Report a timed-out CLI test process's output
+
+`responses_mode_stream_cli_supports_openai_base_url_config_override` ran past
+its 30 second limit on both tries on a Windows x64 runner, and the failure said
+only "process timed out", so it showed neither what `codex exec` had done nor
+whether it was still running.
+
+`run_cli_command` now reads stdout and stderr as they arrive. Its timeout error
+says whether the process was still running or had exited with its output still
+open, and holds what it had written. The failing test runs the CLI with
+`RUST_LOG=info`, so that the output includes its log.
+---
+ codex-rs/core/tests/suite/cli_stream.rs | 144 ++++++++++++++++++++++--
+ 1 file changed, 137 insertions(+), 7 deletions(-)
+
+diff --git a/codex-rs/core/tests/suite/cli_stream.rs b/codex-rs/core/tests/suite/cli_stream.rs
+index 305fe3e..116c798 100644
+--- a/codex-rs/core/tests/suite/cli_stream.rs
++++ b/codex-rs/core/tests/suite/cli_stream.rs
+@@ -8,14 +8,19 @@ use core_test_support::responses;
+ use core_test_support::skip_if_no_network;
+ use pretty_assertions::assert_eq;
+ use std::io;
++use std::io::Read;
+ #[cfg(unix)]
+ use std::os::unix::process::CommandExt as _;
+ use std::process::Command;
+ use std::process::Output;
+ use std::process::Stdio;
++use std::sync::Arc;
++use std::sync::Mutex;
++use std::sync::PoisonError;
+ use std::sync::mpsc;
+ use std::thread;
+ use std::time::Duration;
++use std::time::Instant;
+ use tempfile::TempDir;
+ use uuid::Uuid;
+ use wiremock::Mock;
+@@ -114,10 +119,69 @@ impl Drop for ChildProcessCleanupGuard {
+     }
+ }
+ 
++/// Reads one output pipe of a child process, keeping what has arrived while the pipe is still open.
++struct PipeCapture {
++    bytes: Arc<Mutex<Vec<u8>>>,
++    closed: mpsc::Receiver<io::Result<()>>,
++}
++
++impl PipeCapture {
++    fn start(pipe: Option<impl Read + Send + 'static>) -> Self {
++        let bytes = Arc::new(Mutex::new(Vec::new()));
++        let (sender, closed) = mpsc::sync_channel(1);
++        let written = Arc::clone(&bytes);
++        let _reader = thread::spawn(move || {
++            let result = pipe.map_or(Ok(()), |mut pipe| {
++                let mut chunk = [0; 4096];
++                loop {
++                    match pipe.read(&mut chunk) {
++                        Ok(0) => return Ok(()),
++                        Ok(length) => written
++                            .lock()
++                            .unwrap_or_else(PoisonError::into_inner)
++                            .extend_from_slice(&chunk[..length]),
++                        Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
++                        Err(err) => return Err(err),
++                    }
++                }
++            });
++            let _ = sender.send(result);
++        });
++        Self { bytes, closed }
++    }
++
++    fn written(&self) -> Vec<u8> {
++        self.bytes
++            .lock()
++            .unwrap_or_else(PoisonError::into_inner)
++            .clone()
++    }
++}
++
++fn timed_out(state: &str, stdout: &PipeCapture, stderr: &PipeCapture) -> io::Error {
++    io::Error::new(
++        io::ErrorKind::TimedOut,
++        format!(
++            "process timed out: {state}\nstdout:\n{}\nstderr:\n{}",
++            String::from_utf8_lossy(&stdout.written()),
++            String::from_utf8_lossy(&stderr.written())
++        ),
++    )
++}
++
+ // Use this for new `codex exec` subprocess tests in this file. These commands
+ // can spawn shell/Python grandchildren, so the timeout path must reap the whole
+ // process group instead of only the direct CLI child.
+ fn run_cli_command(command: &mut Command) -> io::Result<Output> {
++    run_cli_command_within(command, CLI_TIMEOUT)
++}
++
++/// Runs `command` and returns its exit status and output after it has exited and closed its output.
++///
++/// When that takes longer than `timeout`, the error has the kind `TimedOut`, says whether the
++/// process was still running or had exited with its output still open, and holds what it had written
++/// to stdout and stderr by then.
++fn run_cli_command_within(command: &mut Command, timeout: Duration) -> io::Result<Output> {
+     #[cfg(unix)]
+     command.process_group(0);
+ 
+@@ -128,22 +192,86 @@ fn run_cli_command(command: &mut Command) -> io::Result<Output> {
+         .stdout(Stdio::piped())
+         .stderr(Stdio::piped());
+ 
+-    let child = command.spawn()?;
++    let deadline = Instant::now() + timeout;
++    let mut child = command.spawn()?;
+     let _cleanup = ChildProcessCleanupGuard(child.id());
++    let stdout = PipeCapture::start(child.stdout.take());
++    let stderr = PipeCapture::start(child.stderr.take());
+     let (sender, receiver) = mpsc::sync_channel(1);
+     let _waiter = thread::spawn(move || {
+-        let _ = sender.send(child.wait_with_output());
++        let _ = sender.send(child.wait());
+     });
+ 
+-    match receiver.recv_timeout(CLI_TIMEOUT) {
+-        Ok(output) => output,
++    let status = match receiver.recv_timeout(timeout) {
++        Ok(status) => status?,
+         Err(mpsc::RecvTimeoutError::Timeout) => {
+-            Err(io::Error::new(io::ErrorKind::TimedOut, "process timed out"))
++            return Err(timed_out("it was still running", &stdout, &stderr));
+         }
+         Err(mpsc::RecvTimeoutError::Disconnected) => {
+-            Err(io::Error::other("process output reader thread exited"))
++            return Err(io::Error::other("process wait thread exited"));
++        }
++    };
++    for capture in [&stdout, &stderr] {
++        let remaining = deadline.saturating_duration_since(Instant::now());
++        match capture.closed.recv_timeout(remaining) {
++            Ok(read) => read?,
++            Err(mpsc::RecvTimeoutError::Timeout) => {
++                let state = format!("it had exited ({status}) but its output was still open");
++                return Err(timed_out(&state, &stdout, &stderr));
++            }
++            Err(mpsc::RecvTimeoutError::Disconnected) => {
++                return Err(io::Error::other("process output reader thread exited"));
++            }
+         }
+     }
++
++    Ok(Output {
++        status,
++        stdout: stdout.written(),
++        stderr: stderr.written(),
++    })
++}
++
++fn shell_command(unix_script: &str, windows_script: &str) -> Command {
++    let (shell, flag, script) = if cfg!(windows) {
++        ("cmd", "/C", windows_script)
++    } else {
++        ("sh", "-c", unix_script)
++    };
++    let mut command = Command::new(shell);
++    command.args([flag, script]);
++    command
++}
++
++#[test]
++fn timed_out_cli_command_reports_the_output_of_the_running_process() {
++    let mut command = shell_command(
++        "echo cli-output-marker >&2; sleep 30",
++        "echo cli-output-marker 1>&2 && ping -n 30 127.0.0.1 >NUL",
++    );
++
++    let err = run_cli_command_within(&mut command, Duration::from_secs(10)).unwrap_err();
++
++    assert_eq!(err.kind(), io::ErrorKind::TimedOut);
++    let message = err.to_string();
++    assert!(message.contains("it was still running"), "{message}");
++    assert!(message.contains("cli-output-marker"), "{message}");
++}
++
++#[test]
++fn timed_out_cli_command_reports_output_held_open_after_exit() {
++    // The background process outlives the shell and keeps the shell's stderr open.
++    let mut command = shell_command(
++        "echo cli-output-marker >&2; sleep 15 &",
++        "echo cli-output-marker 1>&2 && start /b ping -n 15 127.0.0.1 >NUL",
++    );
++
++    let err = run_cli_command_within(&mut command, Duration::from_secs(10)).unwrap_err();
++
++    assert_eq!(err.kind(), io::ErrorKind::TimedOut);
++    let message = err.to_string();
++    assert!(message.contains("it had exited"), "{message}");
++    assert!(message.contains("cli-output-marker"), "{message}");
+ }
+ 
+ #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+@@ -279,8 +407,10 @@ async fn responses_mode_stream_cli_supports_openai_base_url_config_override() {
+         .arg(format!("openai_base_url=\"{}/v1\"", server.uri()))
+         .current_dir(cwd.path())
+         .arg("hello?");
++    // A timeout reports the CLI's stderr, which then holds its log up to the point where it stopped.
+     cmd.env("CODEX_HOME", home.path())
+-        .env("OPENAI_API_KEY", "dummy");
++        .env("OPENAI_API_KEY", "dummy")
++        .env("RUST_LOG", "info");
+ 
+     let output = run_cli_command(&mut cmd).unwrap();
+     assert!(output.status.success());
+-- 
+2.43.0
+

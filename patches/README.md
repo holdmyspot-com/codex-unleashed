@@ -191,6 +191,7 @@ The release applies these patches in this order:
 177. [dependency-upgrades/package-tool-versions.patch](holdmyspot-com/codex-unleashed/dependency-upgrades/package-tool-versions.patch)
 178. [release-reproduction/windows-link-temporary-paths.patch](holdmyspot-com/codex-unleashed/release-reproduction/windows-link-temporary-paths.patch)
 179. [release-reproduction/windows-voice-host-pdb.patch](holdmyspot-com/codex-unleashed/release-reproduction/windows-voice-host-pdb.patch)
+180. [flaky-tests/cli-timeout-output.patch](holdmyspot-com/codex-unleashed/flaky-tests/cli-timeout-output.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 
