@@ -466,6 +466,8 @@ public final class CheckTestSkips
 			Verdict.MISSING_SETUP, "a required address, port or Unix socket could not be bound"));
 		rules.add(rule("python(?:3)? (?:not found|not installed)|PowerShell 7 is not installed", Verdict.MISSING_SETUP,
 			"a required Windows test tool is not installed", platforms(Platform.WINDOWS), null, null));
+		rules.add(rule("Skipping the background server update because", Verdict.ALLOWED,
+			"the update daemon's diagnostic output, which its tests print; no test is skipped"));
 		rules.add(rule("WSL|WSLg", Verdict.ALLOWED, "WSL-only test; the runner is not WSL"));
 		rules.add(rule("root metadata test as namespace UID 0: nested UID map refused", Verdict.ALLOWED,
 			"the host refuses a nested UID map for namespace UID 0; the test's caller-identity pass still runs"));

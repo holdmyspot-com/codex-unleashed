@@ -187,6 +187,18 @@ public final class CheckTestSkipsTest
 			CheckTestSkips.Environment.LOCAL).verdict(), "linux").isEqualTo(CheckTestSkips.Verdict.UNCLASSIFIED);
 	}
 
+	/** The update daemon's own "Skipping" diagnostic is program output, not a skipped test. */
+	@Test public void backgroundUpdateDiagnosticIsAllowedOnEveryPlatform()
+	{
+		var skip = new CheckTestSkips.Skip(Path.of("junit.xml"), "test", "Skipping the background server update " +
+			"because the installed version is pinned or outside the stable channel.");
+		for (CheckTestSkips.Platform platform : CheckTestSkips.Platform.values())
+		{
+			requireThat(CheckTestSkips.classify(skip, platform, CheckTestSkips.Runner.NEXTEST,
+				CheckTestSkips.Environment.LOCAL).verdict(), platform.name()).isEqualTo(CheckTestSkips.Verdict.ALLOWED);
+		}
+	}
+
 	/** Owns temporary XML and log reports. */
 	private static final class Fixture implements AutoCloseable
 	{
