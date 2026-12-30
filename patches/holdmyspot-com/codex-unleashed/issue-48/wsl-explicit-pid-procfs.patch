@@ -12,30 +12,27 @@ On WSL the interop and WSLg masks added a tmpfs over /proc whenever no fresh pro
  3 files changed, 46 insertions(+), 3 deletions(-)
 
 diff --git a/codex-rs/linux-sandbox/src/bwrap.rs b/codex-rs/linux-sandbox/src/bwrap.rs
-index 56ec97d..cf2f2e6 100644
+index 62f67ac7..1b4bc102 100644
 --- a/codex-rs/linux-sandbox/src/bwrap.rs
 +++ b/codex-rs/linux-sandbox/src/bwrap.rs
-@@ -816,9 +816,14 @@ fn create_filesystem_args(
+@@ -1068,9 +1068,11 @@ pub(crate) fn create_filesystem_plan(
              synthetic_roots.push(Path::new(WSL_INTEROP_DIR));
          }
      }
--    if (options.mask_wsl_interop || options.mask_wslg_distro) && !options.mount_proc {
-+    if (options.mask_wsl_interop || options.mask_wslg_distro)
-+        && !options.mount_proc
-+        && !options.inherit_pid_namespace
-+    {
+-    if mask_proc && !options.mount_proc {
++    if mask_proc && !options.mount_proc && !options.inherit_pid_namespace {
          // Without a fresh procfs, the root bind retains the host procfs.
          // Hide it so host process roots cannot restore the masked WSL views.
 +        // Explicit PID inheritance keeps procfs; its user namespace still
 +        // blocks foreign root, cwd and fd links.
-         bwrap_args.args.push("--tmpfs".to_string());
-         bwrap_args.args.push("/proc".to_string());
+         bwrap_args.mounts.push(Op::Tmpfs(None).at("/proc"));
+         bwrap_args.proc_self_fd_access = ProcAccess::Hidden;
          if restricted_reads {
 diff --git a/codex-rs/linux-sandbox/src/bwrap_wslg_tests.rs b/codex-rs/linux-sandbox/src/bwrap_wslg_tests.rs
-index f656ec7..21561e9 100644
+index 77ae3e01..b849e623 100644
 --- a/codex-rs/linux-sandbox/src/bwrap_wslg_tests.rs
 +++ b/codex-rs/linux-sandbox/src/bwrap_wslg_tests.rs
-@@ -85,6 +85,34 @@ fn wslg_mask_follows_filesystem_grants_and_denials(root_access: FileSystemAccess
+@@ -86,6 +86,34 @@ fn wslg_mask_follows_filesystem_grants_and_denials(root_access: FileSystemAccess
      }
  }
  
@@ -71,7 +68,7 @@ index f656ec7..21561e9 100644
  fn wslg_mask_is_omitted_when_policy_already_hides_an_ancestor() {
      for denied in ["/mnt", "/mnt/wslg", WSLG_DISTRO_ROOT] {
 diff --git a/codex-rs/linux-sandbox/tests/suite/managed_proxy.rs b/codex-rs/linux-sandbox/tests/suite/managed_proxy.rs
-index a3a945a..6567cae 100644
+index a3a945ad..6567caef 100644
 --- a/codex-rs/linux-sandbox/tests/suite/managed_proxy.rs
 +++ b/codex-rs/linux-sandbox/tests/suite/managed_proxy.rs
 @@ -389,6 +389,10 @@ if (printf changed > "$CODEX_TEST_PROTECTED_FILE") 2>/dev/null; then exit 1; fi
@@ -109,6 +106,3 @@ index a3a945a..6567cae 100644
          env.insert(
              "CODEX_TEST_PROTECTED_FILE".to_string(),
              protected_file.display().to_string(),
--- 
-2.43.0
-

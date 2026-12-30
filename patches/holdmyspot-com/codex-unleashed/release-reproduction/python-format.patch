@@ -12,10 +12,10 @@ Base source manifest: 179c13555d250ced53dddd9a9eb4d3f2230720f482f4a63888cb8f3421
  2 files changed, 7 insertions(+), 5 deletions(-)
 
 diff --git a/scripts/codex_package/archive.py b/scripts/codex_package/archive.py
-index 60ef6ff12f..b5f1feba71 100644
+index db1f050c..a217efc8 100644
 --- a/scripts/codex_package/archive.py
 +++ b/scripts/codex_package/archive.py
-@@ -88,9 +88,7 @@ def write_tar_archive(package_dir: Path, archive_path: Path, *, mode: str) -> No
+@@ -101,9 +101,7 @@ def write_tar_archive(
              add_normalized_archive_entries(archive, package_dir)
  
  
@@ -27,10 +27,10 @@ index 60ef6ff12f..b5f1feba71 100644
          archive.add(
              path,
 diff --git a/scripts/codex_package/test_archive.py b/scripts/codex_package/test_archive.py
-index fe1bcbd80d..d05b7051b2 100644
+index 95c91384..86c6fa93 100644
 --- a/scripts/codex_package/test_archive.py
 +++ b/scripts/codex_package/test_archive.py
-@@ -141,7 +141,9 @@ class WriteArchiveTest(unittest.TestCase):
+@@ -168,7 +168,9 @@ class WriteArchiveTest(unittest.TestCase):
              with self.assertRaises(RuntimeError):
                  write_archive(package_dir, root / "package.tar.gz", force=False)
  
@@ -41,7 +41,7 @@ index fe1bcbd80d..d05b7051b2 100644
          with tempfile.TemporaryDirectory() as temp_dir:
              root = Path(temp_dir)
              package_dir = root / "package"
-@@ -274,7 +276,9 @@ class ArchiveModuleCommandTest(unittest.TestCase):
+@@ -301,14 +303,18 @@ class ArchiveModuleCommandTest(unittest.TestCase):
                  self.assertEqual(result.returncode, 0, result.stderr)
                  self.assertEqual(result.stdout, "")
                  self.assertEqual(result.stderr, "")
@@ -50,8 +50,15 @@ index fe1bcbd80d..d05b7051b2 100644
 +                    module_archive.read_bytes(), direct_archive.read_bytes()
 +                )
  
-     def test_resolve_zstd_prints_existing_resolver_argv_as_json(self) -> None:
-         result = self.run_archive_command("resolve-zstd")
--- 
-2.43.0
-
+     def test_module_fast_compression_matches_direct_writer(self) -> None:
+         with tempfile.TemporaryDirectory() as temp_dir:
+             root = Path(temp_dir)
+             package_dir = root / "package"
+             package_dir.mkdir()
+-            (package_dir / "payload.txt").write_bytes(b"module archive payload\n" * 1000)
++            (package_dir / "payload.txt").write_bytes(
++                b"module archive payload\n" * 1000
++            )
+             direct_archive = root / "direct.tar.gz"
+             module_archive = root / "module.tar.gz"
+             write_archive(

@@ -13,7 +13,7 @@ Fixture checks reproduce three boundary failures before the change and pass all 
  2 files changed, 161 insertions(+), 16 deletions(-)
 
 diff --git a/codex-rs/core/tests/common/test_codex.rs b/codex-rs/core/tests/common/test_codex.rs
-index 4cd0e760cc..6a2a8d1e6e 100644
+index c617b160..936fada6 100644
 --- a/codex-rs/core/tests/common/test_codex.rs
 +++ b/codex-rs/core/tests/common/test_codex.rs
 @@ -423,6 +423,7 @@ pub struct TestCodexBuilder {
@@ -41,7 +41,7 @@ index 4cd0e760cc..6a2a8d1e6e 100644
      pub fn with_thread_store(mut self, thread_store: Arc<dyn ThreadStore>) -> Self {
          self.thread_store = Some(thread_store);
          self
-@@ -810,6 +821,12 @@ impl TestCodexBuilder {
+@@ -820,6 +831,12 @@ impl TestCodexBuilder {
          test_env: TestEnv,
          include_local_environment: bool,
      ) -> anyhow::Result<TestCodex> {
@@ -54,7 +54,7 @@ index 4cd0e760cc..6a2a8d1e6e 100644
          let (config, fallback_cwd) = self
              .prepare_config(base_url, &home, test_env.cwd().clone())
              .await?;
-@@ -845,9 +862,18 @@ impl TestCodexBuilder {
+@@ -855,9 +872,18 @@ impl TestCodexBuilder {
          let mut workspace_setups = vec![];
          swap(&mut self.workspace_setups, &mut workspace_setups);
          for setup in workspace_setups {
@@ -75,13 +75,17 @@ index 4cd0e760cc..6a2a8d1e6e 100644
          Box::pin(self.build_from_config(
              config,
              cwd,
-@@ -999,19 +1025,8 @@ impl TestCodexBuilder {
+@@ -1021,23 +1047,14 @@ impl TestCodexBuilder {
                  .await?
              }
              (None, None) => {
 -                let environment_requests = if test_env.selection().cwd.infer_path_convention()
 -                    == Some(PathConvention::Windows)
 -                    && PathUri::from_abs_path(&config.cwd) != test_env.selection().cwd
+-                    // Fixtures can disable execution even when the runner provides a Windows cwd.
+-                    && environment_manager
+-                        .get_environment(&test_env.selection().environment_id)
+-                        .is_some()
 -                {
 -                    let cwd = executor_path_uri(&config.cwd)?;
 -                    let mut selection = test_env.selection().clone();
@@ -92,18 +96,25 @@ index 4cd0e760cc..6a2a8d1e6e 100644
 -                } else {
 -                    None
 -                };
-+                let environment_requests =
-+                    self.initial_environment_requests(&config, &mut test_env)?;
++                let executor_is_registered = environment_manager
++                    .get_environment(&test_env.selection().environment_id)
++                    .is_some();
++                let environment_requests = self.initial_environment_requests(
++                    &config,
++                    executor_is_registered,
++                    &mut test_env,
++                )?;
                  Box::pin(thread_manager.start_thread(StartThreadOptions {
                      request_country: self.request_country.clone(),
                      history_mode: self.history_mode,
-@@ -1036,6 +1051,30 @@ impl TestCodexBuilder {
+@@ -1062,6 +1079,33 @@ impl TestCodexBuilder {
          })
      }
  
 +    fn initial_environment_requests(
 +        &self,
 +        config: &Config,
++        executor_is_registered: bool,
 +        test_env: &mut TestEnv,
 +    ) -> anyhow::Result<Option<Vec<TurnEnvironmentRequest>>> {
 +        if self.separate_host_cwd {
@@ -112,6 +123,8 @@ index 4cd0e760cc..6a2a8d1e6e 100644
 +        let requests = if test_env.selection().cwd.infer_path_convention()
 +            == Some(PathConvention::Windows)
 +            && PathUri::from_abs_path(&config.cwd) != test_env.selection().cwd
++            // Fixtures can disable execution even when the runner provides a Windows cwd.
++            && executor_is_registered
 +        {
 +            let cwd = executor_path_uri(&config.cwd)?;
 +            let mut selection = test_env.selection().clone();
@@ -128,7 +141,7 @@ index 4cd0e760cc..6a2a8d1e6e 100644
      async fn prepare_config(
          &mut self,
          base_url: String,
-@@ -1061,7 +1100,11 @@ impl TestCodexBuilder {
+@@ -1087,7 +1131,11 @@ impl TestCodexBuilder {
          // Keep generic tests stable when the bundled catalog default changes. Tests that need a
          // specific model can still override this with a config mutator.
          config.model = Some("gpt-5.5".to_string());
@@ -141,7 +154,7 @@ index 4cd0e760cc..6a2a8d1e6e 100644
          config.model_provider = model_provider;
          if let Ok(path) = codex_utils_cargo_bin::cargo_bin("codex") {
              config.codex_self_exe = Some(path);
-@@ -1625,6 +1668,7 @@ pub fn test_codex() -> TestCodexBuilder {
+@@ -1667,6 +1715,7 @@ pub fn test_codex() -> TestCodexBuilder {
          cloud_config_bundle: None,
          user_shell_override: None,
          exec_server_url: None,
@@ -149,7 +162,7 @@ index 4cd0e760cc..6a2a8d1e6e 100644
          extensions: empty_extension_registry(),
          thread_extension_init: ExtensionDataInit::default(),
          user_instructions_provider: None,
-@@ -1672,6 +1716,104 @@ mod tests {
+@@ -1714,6 +1763,112 @@ mod tests {
      use pretty_assertions::assert_eq;
      use serde_json::json;
  
@@ -175,7 +188,11 @@ index 4cd0e760cc..6a2a8d1e6e 100644
 +        let builder = test_codex().with_separate_host_cwd();
 +        let config = load_default_config_for_test(&home).await;
 +        let expected = test_env.request();
-+        let requests = builder.initial_environment_requests(&config, &mut test_env)?;
++        let requests = builder.initial_environment_requests(
++            &config,
++            /*executor_is_registered*/ true,
++            &mut test_env,
++        )?;
 +
 +        assert_eq!(requests, Some(vec![expected]));
 +        Ok(())
@@ -192,7 +209,11 @@ index 4cd0e760cc..6a2a8d1e6e 100644
 +        let builder = test_codex().with_separate_host_cwd();
 +        let config = load_default_config_for_test(&home).await;
 +        let expected = test_env.request();
-+        let requests = builder.initial_environment_requests(&config, &mut test_env)?;
++        let requests = builder.initial_environment_requests(
++            &config,
++            /*executor_is_registered*/ true,
++            &mut test_env,
++        )?;
 +
 +        assert_eq!(requests, Some(vec![expected]));
 +        assert_eq!(
@@ -255,7 +276,7 @@ index 4cd0e760cc..6a2a8d1e6e 100644
      fn custom_tool_call_output_text_returns_output_text() {
          let bodies = vec![json!({
 diff --git a/codex-rs/core/tests/suite/interrupt_hooks.rs b/codex-rs/core/tests/suite/interrupt_hooks.rs
-index 5f39f6884c..9befd10cf3 100644
+index 5f39f688..9befd10c 100644
 --- a/codex-rs/core/tests/suite/interrupt_hooks.rs
 +++ b/codex-rs/core/tests/suite/interrupt_hooks.rs
 @@ -89,6 +89,7 @@ fn read_interrupt_hook_inputs(home: &Path) -> Result<Vec<Value>> {

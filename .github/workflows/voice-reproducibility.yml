@@ -20,8 +20,8 @@ permissions:
 
 env:
   # The upstream release that patches/README.md queues its patches on.
-  UPSTREAM_TAG: rust-v0.174.0
-  UPSTREAM_COMMIT: 2d42293d1d32079068f1e4ed8aa70fdbf146ec01
+  UPSTREAM_TAG: rust-v0.180.0
+  UPSTREAM_COMMIT: cc8ab2ea5654c15673ca3095fee461c88429a0c3
 
 jobs:
   build:

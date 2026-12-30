@@ -5,215 +5,56 @@ Subject: [PATCH] Adapt tests and runtime behavior to the upgraded releases
 
 Fix what the upgraded releases change at run time or in test expectations: rtc 0.21's interceptor API, tokio-util's Bytes requirement, jsonwebtoken 11's crypto backend, pulldown-cmark 0.13's task list output, opentelemetry-proto 0.33's string-encoded integers, the OpenTelemetry SDK's export error events, schemars 1's web.run schema hashes, and opentelemetry-otlp 0.33's retries, which need the real HTTP status. Two test servers now read the request before answering, which hyper requires under reqwest 0.13. unicode-width stays at 0.2.2, because ratatui-core 0.1.2 compensates for 0.2.2's zero-width halfwidth sound marks and would count them twice under 0.2.3.
 ---
- codex-rs/Cargo.lock                           | 24 ++++----
- codex-rs/Cargo.toml                           |  6 +-
+ codex-rs/Cargo.toml                           |  6 ++-
  .../protocol/v2/model_provider_error_tests.rs |  3 +-
- .../remote_control/server_api_tests.rs        | 19 +++++-
- .../tests/suite/v2/git_attribution.rs         |  7 +--
+ .../remote_control/server_api_tests.rs        | 19 ++++++++-
+ .../tests/suite/v2/git_attribution.rs         |  7 +---
  .../tests/suite/v2/plugin_runtime_auth.rs     |  2 +-
  .../app-server/tests/suite/v2/rate_limits.rs  |  4 +-
- .../tests/suite/v2/realtime_conversation.rs   | 14 ++---
- ...ample__sample_inherits_parent_context.snap | 12 ++--
+ .../tests/suite/v2/realtime_conversation.rs   | 14 +++----
  .../tests/suite/v2/turn_cost_otel.rs          |  2 +-
- ..._server_help_documents_remote_options.snap |  8 +--
- codex-rs/cli/tests/worktree.rs                |  6 +-
+ ..._server_help_documents_remote_options.snap |  7 ++--
+ codex-rs/cli/tests/daemon_telemetry.rs        |  2 +-
+ codex-rs/cli/tests/worktree.rs                |  6 +--
  .../src/ui/transport_tests.rs                 |  2 +-
- codex-rs/code-mode-runtime/src/ui/workers.rs  |  7 ++-
- codex-rs/core/tests/common/runtime_auth.rs    | 14 +++++
- .../tests/suite/realtime_sideband_endpoint.rs |  7 +--
- .../request_plugin_install_runtime_auth.rs    |  6 +-
- ...s__astra_active_environment_selection.snap |  4 +-
- ...tra_async_compaction_with_live_suffix.snap | 12 ++--
- ...rios__astra_async_question_and_answer.snap |  4 +-
- ...cenarios__astra_code_mode_call_timing.snap |  4 +-
- ...arios__astra_disabled_executor_skills.snap |  4 +-
- ..._astra_executor_plugin_policy_refresh.snap |  4 +-
- ...rios__astra_input_interrupts_response.snap |  4 +-
- ...os__astra_input_yields_code_mode_cell.snap |  4 +-
- ...tra_kickoff_remote_compaction_windows.snap |  8 +--
- ...a_plugin_policy_limits_visible_skills.snap |  4 +-
- ...gin_policy_without_skill_descriptions.snap |  4 +-
- ...efresh_simplified_selection_hints_off.snap |  4 +-
- ...refresh_simplified_selection_hints_on.snap |  4 +-
- ...ra_settings_release_check_tool_shapes.snap |  4 +-
- ...reserves_model_context_on_cold_resume.snap |  8 +--
- ..._host_budget_context_after_compaction.snap |  8 +--
- ...etion_wakes_parent_after_final_answer.snap |  8 +--
- ...scenarios__code_mode_catalog_messages.snap |  4 +-
- ...e_mode_catalog_messages_ranked_search.snap |  4 +-
- ...ed_helpers__code_mode_settled_helpers.snap |  4 +-
- ...essions__command_sessions_world_state.snap | 12 ++--
- ...ios__compaction__remote_slash_compact.snap | 12 ++--
- ...ves_pending_calls_and_survives_resume.snap |  8 +--
- ...s_with_named_executor_request_history.snap |  4 +-
- ...animation_and_replays_a_still_preview.snap |  4 +-
- ...__catalog_indirect_namespace_prefixes.snap |  8 +--
- ...ailure_preserves_ordinary_mcp_history.snap |  4 +-
- ..._preserves_history_and_ordinary_tools.snap |  6 +-
- ...ource_messages__mcp_resource_messages.snap |  4 +-
- ...arios__multi_agent_catalog_parameters.snap |  4 +-
- ...artial_answers__preserved_answer_fork.snap |  8 +--
- ...es_context_above_compaction_threshold.snap |  4 +-
- ...ilities__custom_provider_capabilities.snap |  4 +-
- ...tained_tool_output_retention_disabled.snap | 12 ++--
- ...output_survives_compaction_and_resume.snap |  8 +--
- ...catalog_dedup__dedup_before_budgeting.snap |  4 +-
- ...log_dedup__dedup_without_descriptions.snap |  4 +-
- ...l_catalog_dedup__skill_catalog_deltas.snap | 16 ++---
- ...installation_recovery_request_history.snap |  4 +-
- ...sline_mention_loads_the_bundled_skill.snap |  4 +-
- ...3p_cache__strict_3p_mcp_catalog_cache.snap |  2 +-
- ...e_rechecked_without_rewriting_history.snap |  8 +--
- ...eb_search__literature_search_and_open.snap |  4 +-
- ...rch__literature_search_web_run_schema.snap | 12 ++--
- ...prefix__extension_window_prefix_local.snap | 12 ++--
- ...refix__extension_window_prefix_remote.snap | 12 ++--
- .../src/noise_relay/harness_tests.rs          | 29 ++++++++--
- codex-rs/exec-server/src/remote.rs            |  6 ++
- .../model-provider/tests/runtime_catalog.rs   |  7 +++
+ codex-rs/code-mode-runtime/src/ui/workers.rs  |  7 +++-
+ codex-rs/core/tests/common/runtime_auth.rs    | 14 +++++++
+ .../tests/suite/realtime_sideband_endpoint.rs |  7 +---
+ .../request_plugin_install_runtime_auth.rs    |  6 +--
+ ...animation_and_replays_a_still_preview.snap |  2 +-
+ ...rch__literature_search_web_run_schema.snap | 12 +++---
+ .../src/noise_relay/harness_tests.rs          | 29 ++++++++++---
+ codex-rs/exec-server/src/remote.rs            |  6 +++
+ .../model-provider/tests/runtime_catalog.rs   |  7 ++++
  codex-rs/otel/src/metrics/client.rs           |  2 +
- codex-rs/otel/src/network_policy.rs           |  6 +-
- codex-rs/otel/src/otlp.rs                     | 11 ++++
+ codex-rs/otel/src/network_policy.rs           |  6 ++-
+ codex-rs/otel/src/otlp.rs                     | 11 +++++
  codex-rs/otel/src/provider.rs                 |  4 ++
- .../tests/fixtures/plugin_process.rs          |  8 ++-
- codex-rs/state/src/log_db.rs                  | 11 ++++
+ .../tests/fixtures/plugin_process.rs          |  8 ++--
+ codex-rs/state/src/log_db.rs                  | 11 +++++
  codex-rs/state/src/log_db_filter_tests.rs     |  1 +
- ...ask_list_tests__lists_preserve_layout.snap | 10 ++--
+ ...ask_list_tests__lists_preserve_layout.snap | 10 ++---
  ...me_picker__tests__resume_picker_table.snap |  2 +-
  codex-rs/utils/cargo-bin/Cargo.toml           |  1 -
- codex-rs/utils/cargo-bin/src/lib.rs           | 41 +++++++------
- .../voice-host/src/capture_worker_tests.rs    | 58 ++++++++++++++-----
- 78 files changed, 366 insertions(+), 262 deletions(-)
+ codex-rs/utils/cargo-bin/src/lib.rs           | 41 +++++++++----------
+ 32 files changed, 169 insertions(+), 92 deletions(-)
 
-diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
-index d225b669ea..44723a398f 100644
---- a/codex-rs/Cargo.lock
-+++ b/codex-rs/Cargo.lock
-@@ -232,7 +232,7 @@ checksum = "0258346f92c78dbc5b336b9a5b27c64447aa10643bc64e651db2edb145361564"
- dependencies = [
-  "anstyle",
-  "memchr",
-- "unicode-width 0.2.3",
-+ "unicode-width 0.2.2",
- ]
- 
- [[package]]
-@@ -2931,7 +2931,7 @@ dependencies = [
-  "tracing",
-  "tracing-subscriber",
-  "unicode-segmentation",
-- "unicode-width 0.2.3",
-+ "unicode-width 0.2.2",
-  "uuid",
-  "wiremock",
- ]
-@@ -4525,7 +4525,7 @@ version = "0.0.0"
- dependencies = [
-  "insta",
-  "pretty_assertions",
-- "unicode-width 0.2.3",
-+ "unicode-width 0.2.2",
- ]
- 
- [[package]]
-@@ -5664,7 +5664,7 @@ dependencies = [
-  "unicode-bidi",
-  "unicode-linebreak",
-  "unicode-segmentation",
-- "unicode-width 0.2.3",
-+ "unicode-width 0.2.2",
-  "url",
-  "urlencoding",
-  "uuid",
-@@ -5795,7 +5795,6 @@ dependencies = [
- name = "codex-utils-cargo-bin"
- version = "0.0.0"
- dependencies = [
-- "assert_cmd",
-  "runfiles",
-  "thiserror 2.0.21",
- ]
-@@ -10616,6 +10615,7 @@ version = "11.1.0"
- source = "registry+https://github.com/rust-lang/crates.io-index"
- checksum = "e75fe14a82d81e5f5af639997db37d8b96045938a7ac6ab18cdbe1c7467e05e1"
- dependencies = [
-+ "aws-lc-rs",
-  "base64 0.22.1",
-  "getrandom 0.2.17",
-  "js-sys",
-@@ -13744,7 +13744,7 @@ dependencies = [
-  "thiserror 2.0.21",
-  "unicode-segmentation",
-  "unicode-truncate",
-- "unicode-width 0.2.3",
-+ "unicode-width 0.2.2",
- ]
- 
- [[package]]
-@@ -13818,7 +13818,7 @@ dependencies = [
-  "strum",
-  "time",
-  "unicode-segmentation",
-- "unicode-width 0.2.3",
-+ "unicode-width 0.2.2",
- ]
- 
- [[package]]
-@@ -16573,7 +16573,7 @@ checksum = "c13547615a44dc9c452a8a534638acdf07120d4b6847c8178705da06306a3057"
- dependencies = [
-  "smawk",
-  "unicode-linebreak",
-- "unicode-width 0.2.3",
-+ "unicode-width 0.2.2",
- ]
- 
- [[package]]
-@@ -17531,7 +17531,7 @@ checksum = "16b380a1238663e5f8a691f9039c73e1cdae598a30e9855f541d29b08b53e9a5"
- dependencies = [
-  "itertools 0.14.0",
-  "unicode-segmentation",
-- "unicode-width 0.2.3",
-+ "unicode-width 0.2.2",
- ]
- 
- [[package]]
-@@ -17542,9 +17542,9 @@ checksum = "7dd6e30e90baa6f72411720665d41d89b9a3d039dc45b8faea1ddd07f617f6af"
- 
- [[package]]
- name = "unicode-width"
--version = "0.2.3"
-+version = "0.2.2"
- source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
-+checksum = "b4ac048d71ede7ee76d585517add45da530660ef4390e49b098733c6e897f254"
- 
- [[package]]
- name = "unicode-xid"
-@@ -17724,7 +17724,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
- checksum = "eb05cdd19ae8707bf6a0a269972c07e6358103a7079faec749dec318a5b3dc23"
- dependencies = [
-  "itoa",
-- "unicode-width 0.2.3",
-+ "unicode-width 0.2.2",
-  "vte 0.15.0",
- ]
- 
 diff --git a/codex-rs/Cargo.toml b/codex-rs/Cargo.toml
-index 1df038f8d0..e7e2cc4ecf 100644
+index 53ab32ad..e82c51e1 100644
 --- a/codex-rs/Cargo.toml
 +++ b/codex-rs/Cargo.toml
-@@ -444,7 +444,7 @@ insta = "1.46.3"
+@@ -445,7 +445,7 @@ insta = "1.46.3"
  inventory = "0.3.19"
  itertools = "0.15.0"
  jsonptr = { version = "0.8.2", default-features = false }
 -jsonwebtoken = "11.1.0"
 +jsonwebtoken = { version = "11.1.0", features = ["aws_lc_rs"] }
  keyring = { version = "3.6", default-features = false }
- landlock = "0.4.4"
  lazy_static = "1"
-@@ -586,7 +586,9 @@ unicode-bidi = "0.3.18"
- unicode-linebreak = "0.1.5"
+ libc = "0.2.182"
+@@ -589,7 +589,9 @@ unicode-linebreak = "0.1.5"
  unicode-normalization = "0.1.25"
+ unicode-general-category = "1.1"
  unicode-segmentation = "1.12.0"
 -unicode-width = "0.2"
 +# ratatui-core 0.1.2 adds one cell for each halfwidth sound mark (U+FF9E, U+FF9F) because unicode-width
@@ -223,7 +64,7 @@ index 1df038f8d0..e7e2cc4ecf 100644
  urlencoding = "2.1"
  uuid = "1"
 diff --git a/codex-rs/app-server-protocol/src/protocol/v2/model_provider_error_tests.rs b/codex-rs/app-server-protocol/src/protocol/v2/model_provider_error_tests.rs
-index 0537ec6a21..fe4dc159e7 100644
+index 0537ec6a..fe4dc159 100644
 --- a/codex-rs/app-server-protocol/src/protocol/v2/model_provider_error_tests.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/v2/model_provider_error_tests.rs
 @@ -25,7 +25,8 @@ fn provider_error_schema_matches_wire_fields() -> anyhow::Result<()> {
@@ -237,7 +78,7 @@ index 0537ec6a21..fe4dc159e7 100644
          let wire_fields: BTreeSet<_> = wire
              .as_object()
 diff --git a/codex-rs/app-server-transport/src/transport/remote_control/server_api_tests.rs b/codex-rs/app-server-transport/src/transport/remote_control/server_api_tests.rs
-index a871b696e8..bb2dffa453 100644
+index a871b696..bb2dffa4 100644
 --- a/codex-rs/app-server-transport/src/transport/remote_control/server_api_tests.rs
 +++ b/codex-rs/app-server-transport/src/transport/remote_control/server_api_tests.rs
 @@ -3,7 +3,9 @@ use crate::transport::remote_control::protocol::normalize_remote_control_url;
@@ -276,10 +117,10 @@ index a871b696e8..bb2dffa453 100644
                  .write_all(partial_response)
                  .await
 diff --git a/codex-rs/app-server/tests/suite/v2/git_attribution.rs b/codex-rs/app-server/tests/suite/v2/git_attribution.rs
-index 73456974e9..90971d18ef 100644
+index 681fa27c..4ddd9018 100644
 --- a/codex-rs/app-server/tests/suite/v2/git_attribution.rs
 +++ b/codex-rs/app-server/tests/suite/v2/git_attribution.rs
-@@ -171,14 +171,9 @@ async fn git_attribution_runtime_auth_uses_request_destination(
+@@ -172,14 +172,9 @@ async fn git_attribution_runtime_auth_uses_request_destination(
          .expect(1)
          .mount(&server)
          .await;
@@ -296,10 +137,10 @@ index 73456974e9..90971d18ef 100644
      )
      .await?;
 diff --git a/codex-rs/app-server/tests/suite/v2/plugin_runtime_auth.rs b/codex-rs/app-server/tests/suite/v2/plugin_runtime_auth.rs
-index 0732ffb615..f65d4000b2 100644
+index 81cca450..d510943e 100644
 --- a/codex-rs/app-server/tests/suite/v2/plugin_runtime_auth.rs
 +++ b/codex-rs/app-server/tests/suite/v2/plugin_runtime_auth.rs
-@@ -155,7 +155,7 @@ async fn direct_mutation_initializes_runtime_after_config_reload(
+@@ -158,7 +158,7 @@ async fn direct_mutation_initializes_runtime_after_config_reload(
          .await;
      run_harness_through_proxy(
          &server,
@@ -309,10 +150,10 @@ index 0732ffb615..f65d4000b2 100644
      ).await?;
      let requests = server
 diff --git a/codex-rs/app-server/tests/suite/v2/rate_limits.rs b/codex-rs/app-server/tests/suite/v2/rate_limits.rs
-index fa9c341330..758ca1185f 100644
+index dd1bfef4..2f298e43 100644
 --- a/codex-rs/app-server/tests/suite/v2/rate_limits.rs
 +++ b/codex-rs/app-server/tests/suite/v2/rate_limits.rs
-@@ -923,9 +923,7 @@ async fn account_requests_share_runtime_and_rotate_on_restart(mode: &str) -> Res
+@@ -1019,9 +1019,7 @@ async fn account_requests_share_runtime_and_rotate_on_restart(mode: &str) -> Res
          .await;
      run_harness_through_proxy(
          &server,
@@ -324,10 +165,10 @@ index fa9c341330..758ca1185f 100644
      )
      .await?;
 diff --git a/codex-rs/app-server/tests/suite/v2/realtime_conversation.rs b/codex-rs/app-server/tests/suite/v2/realtime_conversation.rs
-index 747528b790..7122802dba 100644
+index f01552a3..c3ef64f1 100644
 --- a/codex-rs/app-server/tests/suite/v2/realtime_conversation.rs
 +++ b/codex-rs/app-server/tests/suite/v2/realtime_conversation.rs
-@@ -4844,16 +4844,12 @@ async fn realtime_requests_use_runtime_auth(transport: &str, mode: &str) -> Resu
+@@ -4842,16 +4842,12 @@ async fn realtime_requests_use_runtime_auth(transport: &str, mode: &str) -> Resu
      .await;
      let target =
          url::Url::parse(realtime.uri())?.socket_addrs(/*default_port_number*/ || None)?[0];
@@ -349,66 +190,8 @@ index 747528b790..7122802dba 100644
          async {
              assert!(
                  realtime
-diff --git a/codex-rs/app-server/tests/suite/v2/snapshots/all__suite__v2__thread_sample__sample_inherits_parent_context.snap b/codex-rs/app-server/tests/suite/v2/snapshots/all__suite__v2__thread_sample__sample_inherits_parent_context.snap
-index 3851d88777..9f71839bc9 100644
---- a/codex-rs/app-server/tests/suite/v2/snapshots/all__suite__v2__thread_sample__sample_inherits_parent_context.snap
-+++ b/codex-rs/app-server/tests/suite/v2/snapshots/all__suite__v2__thread_sample__sample_inherits_parent_context.snap
-@@ -17,7 +17,7 @@ Settings:
-   stream_options: {"reasoning_summary_delivery":"sequential_cutoff"}
-   tool_choice: "auto"
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=9445912cf18299ef):
-+00:additional_tools/developer (3; hash=8ffa3228eaf69f69):
-         - namespace/functions; hash=5fbfd3cadf9e76ac
-           - function/exec_command
-           - function/write_stdin
-@@ -34,7 +34,7 @@ Settings:
-           - function/send_input
-           - function/spawn_agent
-           - function/wait_agent
--        - namespace/web: Tools in the web namespace.; hash=f73e9a1a8be647ee
-+        - namespace/web: Tools in the web namespace.; hash=9957585f88798e94
-           - function/run
- 01:message/developer:
-     Retain these base instructions.
-@@ -78,7 +78,7 @@ Settings:
- ## Window 2 (after request 2: input repeated)
- Settings: same as window 1
- -- request 3 (turn) --
--00:additional_tools/developer (3; hash=9445912cf18299ef):
-+00:additional_tools/developer (3; hash=8ffa3228eaf69f69):
-         - namespace/functions; hash=5fbfd3cadf9e76ac
-           - function/exec_command
-           - function/write_stdin
-@@ -95,7 +95,7 @@ Settings: same as window 1
-           - function/send_input
-           - function/spawn_agent
-           - function/wait_agent
--        - namespace/web: Tools in the web namespace.; hash=f73e9a1a8be647ee
-+        - namespace/web: Tools in the web namespace.; hash=9957585f88798e94
-           - function/run
- 01:message/developer:
-     Retain these base instructions.
-@@ -138,7 +138,7 @@ Settings: same as window 1
- ## Window 3 (after request 3: input repeated)
- Settings: same as window 1
- -- request 4 (turn) --
--00:additional_tools/developer (3; hash=9445912cf18299ef):
-+00:additional_tools/developer (3; hash=8ffa3228eaf69f69):
-         - namespace/functions; hash=5fbfd3cadf9e76ac
-           - function/exec_command
-           - function/write_stdin
-@@ -155,7 +155,7 @@ Settings: same as window 1
-           - function/send_input
-           - function/spawn_agent
-           - function/wait_agent
--        - namespace/web: Tools in the web namespace.; hash=f73e9a1a8be647ee
-+        - namespace/web: Tools in the web namespace.; hash=9957585f88798e94
-           - function/run
- 01:message/developer:
-     Retain these base instructions.
 diff --git a/codex-rs/app-server/tests/suite/v2/turn_cost_otel.rs b/codex-rs/app-server/tests/suite/v2/turn_cost_otel.rs
-index 5f5c5f173e..9ee1c92031 100644
+index 5f5c5f17..9ee1c920 100644
 --- a/codex-rs/app-server/tests/suite/v2/turn_cost_otel.rs
 +++ b/codex-rs/app-server/tests/suite/v2/turn_cost_otel.rs
 @@ -269,7 +269,7 @@ metrics_exporter = {{ otlp-http = {{ endpoint = "{}/metrics", protocol = "json"
@@ -421,10 +204,10 @@ index 5f5c5f173e..9ee1c92031 100644
          .as_array()
          .expect("attributes")
 diff --git a/codex-rs/cli/src/snapshots/codex__exec_server_args_tests__exec_server_help_documents_remote_options.snap b/codex-rs/cli/src/snapshots/codex__exec_server_args_tests__exec_server_help_documents_remote_options.snap
-index 1176a1d692..3c0ca5626f 100644
+index 34d59c33..d2fc526a 100644
 --- a/codex-rs/cli/src/snapshots/codex__exec_server_args_tests__exec_server_help_documents_remote_options.snap
 +++ b/codex-rs/cli/src/snapshots/codex__exec_server_args_tests__exec_server_help_documents_remote_options.snap
-@@ -35,6 +35,10 @@ Options:
+@@ -33,6 +33,10 @@ Options:
  
            [default: isolate]
  
@@ -435,22 +218,34 @@ index 1176a1d692..3c0ca5626f 100644
        --linux-sandbox-transparent-tcp
            Route managed Linux sandbox TCP through the SOCKS proxy
  
-@@ -42,10 +46,6 @@ Options:
+@@ -40,9 +44,6 @@ Options:
            Require this HTTP CONNECT proxy for raw TCP from the managed SOCKS
            listener
  
 -      --disable <FEATURE>
--          Disable a feature (repeatable). Equivalent to `-c
--          features.<name>=false`
+-          Disable a feature (repeatable)
 -
        --proxy-private-ips-via-upstream
            Allow permitted private IP destinations to use the configured upstream
            proxy. If no valid upstream proxy applies to the request protocol,
+diff --git a/codex-rs/cli/tests/daemon_telemetry.rs b/codex-rs/cli/tests/daemon_telemetry.rs
+index c5b456d8..3d919fa1 100644
+--- a/codex-rs/cli/tests/daemon_telemetry.rs
++++ b/codex-rs/cli/tests/daemon_telemetry.rs
+@@ -71,7 +71,7 @@ async fn foreground_update_honors_metrics_exporter_and_reports_unconfirmed() ->
+             .flat_map(|metric| metric["sum"]["dataPoints"].as_array().into_iter().flatten())
+             .collect::<Vec<_>>();
+         assert_eq!(updates.len(), 1);
+-        assert_eq!(updates[0]["asInt"], 1);
++        assert_eq!(updates[0]["asInt"], "1");
+         assert!(
+             updates[0]["attributes"]
+                 .as_array()
 diff --git a/codex-rs/cli/tests/worktree.rs b/codex-rs/cli/tests/worktree.rs
-index 0eba7bfd92..6d34cb84e6 100644
+index 59428831..6b630ddf 100644
 --- a/codex-rs/cli/tests/worktree.rs
 +++ b/codex-rs/cli/tests/worktree.rs
-@@ -672,7 +672,7 @@ trust_level = "trusted"
+@@ -725,7 +725,7 @@ trust_level = "trusted"
                      .find(|metric| metric["name"] == "codex.daemon.update")
                      .context("handoff metric")?;
                  let update_point = &update["sum"]["dataPoints"][0];
@@ -459,7 +254,7 @@ index 0eba7bfd92..6d34cb84e6 100644
              }
              let point = exported
                  .iter()
-@@ -680,7 +680,7 @@ trust_level = "trusted"
+@@ -733,7 +733,7 @@ trust_level = "trusted"
                  .flat_map(|metric| metric["sum"]["dataPoints"].as_array().into_iter().flatten())
                  .next()
                  .context("codex.tui.start data point")?;
@@ -468,7 +263,7 @@ index 0eba7bfd92..6d34cb84e6 100644
              let tags = point["attributes"]
                  .as_array()
                  .context("codex.tui.start attributes")?
-@@ -733,7 +733,7 @@ trust_level = "trusted"
+@@ -786,7 +786,7 @@ trust_level = "trusted"
                  .collect::<Vec<_>>();
              assert_eq!(observations.len(), 2);
              for observation in observations {
@@ -478,7 +273,7 @@ index 0eba7bfd92..6d34cb84e6 100644
                      .as_array()
                      .context("observation attributes")?
 diff --git a/codex-rs/code-mode-runtime/src/ui/transport_tests.rs b/codex-rs/code-mode-runtime/src/ui/transport_tests.rs
-index c2e9f19319..431c67e5e5 100644
+index c2e9f193..431c67e5 100644
 --- a/codex-rs/code-mode-runtime/src/ui/transport_tests.rs
 +++ b/codex-rs/code-mode-runtime/src/ui/transport_tests.rs
 @@ -59,7 +59,7 @@ fn blocking_transport_preserves_wire_format_and_buffered_frames() -> io::Result<
@@ -491,7 +286,7 @@ index c2e9f19319..431c67e5e5 100644
      }
      assert_eq!(bytes, b"\x03\0\0\0abc\0\0\0\0\x03\0\0\0hi\0");
 diff --git a/codex-rs/code-mode-runtime/src/ui/workers.rs b/codex-rs/code-mode-runtime/src/ui/workers.rs
-index d2636e0cb7..4b16de9c22 100644
+index d2636e0c..4b16de9c 100644
 --- a/codex-rs/code-mode-runtime/src/ui/workers.rs
 +++ b/codex-rs/code-mode-runtime/src/ui/workers.rs
 @@ -51,7 +51,9 @@ pub(super) fn run() -> io::Result<()> {
@@ -516,12 +311,12 @@ index d2636e0cb7..4b16de9c22 100644
                      }
                  }
 diff --git a/codex-rs/core/tests/common/runtime_auth.rs b/codex-rs/core/tests/common/runtime_auth.rs
-index 55b8af9d91..ec9e5f1a68 100644
+index 9312bc52..4877f0ca 100644
 --- a/codex-rs/core/tests/common/runtime_auth.rs
 +++ b/codex-rs/core/tests/common/runtime_auth.rs
-@@ -50,6 +50,14 @@ pub async fn run_harness_through_proxy_until(
+@@ -63,6 +63,14 @@ async fn run_probe(
+     test_name: &str,
      environment: &[(&str, Option<&str>)],
-     observer_completion: impl Future<Output = Result<()>>,
  ) -> Result<()> {
 +    // Parameterized tests are generated by `test-case`, whose generated names changed between
 +    // releases (`{case}` became `test_case_{n}_{case}`). The running test thread carries the real
@@ -531,24 +326,24 @@ index 55b8af9d91..ec9e5f1a68 100644
 +        Some(name) if name.starts_with(test_name) => name,
 +        _ => test_name,
 +    };
-     with_harness_proxy(server, realtime_target, async |mut command| {
-         command
-             .args(["--exact", test_name, "--nocapture"])
-@@ -67,6 +75,12 @@ pub async fn run_harness_through_proxy_until(
-             String::from_utf8_lossy(&output.stdout),
-             String::from_utf8_lossy(&output.stderr)
-         );
-+        // An exact filter that matches nothing also exits successfully.
-+        assert!(
-+            String::from_utf8_lossy(&output.stdout).contains("running 1 test"),
-+            "harness subprocess did not run `{test_name}`\n{}",
-+            String::from_utf8_lossy(&output.stdout)
-+        );
-         observer_completion.await
-     })
-     .await
+     command
+         .args(["--exact", test_name, "--nocapture"])
+         .kill_on_drop(true);
+@@ -79,6 +87,12 @@ async fn run_probe(
+         String::from_utf8_lossy(&output.stdout),
+         String::from_utf8_lossy(&output.stderr)
+     );
++    // An exact filter that matches nothing also exits successfully.
++    assert!(
++        String::from_utf8_lossy(&output.stdout).contains("running 1 test"),
++        "harness subprocess did not run `{test_name}`\n{}",
++        String::from_utf8_lossy(&output.stdout)
++    );
+     Ok(())
+ }
+ 
 diff --git a/codex-rs/core/tests/suite/realtime_sideband_endpoint.rs b/codex-rs/core/tests/suite/realtime_sideband_endpoint.rs
-index 059d0a461e..085c8a19d6 100644
+index 059d0a46..085c8a19 100644
 --- a/codex-rs/core/tests/suite/realtime_sideband_endpoint.rs
 +++ b/codex-rs/core/tests/suite/realtime_sideband_endpoint.rs
 @@ -257,14 +257,9 @@ async fn existing_call_runtime_auth_reconnects_and_stops(external_headers: bool)
@@ -568,7 +363,7 @@ index 059d0a461e..085c8a19d6 100644
          &[],
          async move {
 diff --git a/codex-rs/core/tests/suite/request_plugin_install_runtime_auth.rs b/codex-rs/core/tests/suite/request_plugin_install_runtime_auth.rs
-index eb0e51ece2..a2f7f6ea1f 100644
+index eb0e51ec..a2f7f6ea 100644
 --- a/codex-rs/core/tests/suite/request_plugin_install_runtime_auth.rs
 +++ b/codex-rs/core/tests/suite/request_plugin_install_runtime_auth.rs
 @@ -205,13 +205,9 @@ async fn resumed_plugin_install_uses_the_threads_account(mode: RuntimeAuthMode)
@@ -586,1285 +381,21 @@ index eb0e51ece2..a2f7f6ea1f 100644
          /*realtime_target*/ None,
      ).await?;
      let requests = server
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_active_environment_selection.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_active_environment_selection.snap
-index fb0b40caf7..1434a2b331 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_active_environment_selection.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_active_environment_selection.snap
-@@ -6,7 +6,7 @@ Scenario: Astra sees two environments with different permissions. Only the secon
- 
- ## Window 1
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=7aafbac510cab352):
-+00:additional_tools/developer (3; hash=99d29dba1f990740):
-         - namespace/functions; hash=ebc92fe078f78ade
-           - custom/exec
-           - function/wait
-@@ -14,7 +14,7 @@ Scenario: Astra sees two environments with different permissions. Only the secon
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_live_suffix.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_live_suffix.snap
-index a858bcd113..82743057bc 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_live_suffix.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_live_suffix.snap
-@@ -6,7 +6,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
- 
- ## Window 1
- -- request 1 (request) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -14,7 +14,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -44,7 +44,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
- 
- ## Window 2 (after request 2: input diverged at item 10)
- -- request 3 (request) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -52,7 +52,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -86,7 +86,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
- 
- ## Window 3 (after request 3: input diverged at item 02)
- -- request 4 (request) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -94,7 +94,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_question_and_answer.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_question_and_answer.snap
-index 1fb4ace9c3..756a39dbfd 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_question_and_answer.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_question_and_answer.snap
-@@ -6,7 +6,7 @@ Scenario: Astra uses the catalog question schema to ask who a launch update is f
- 
- ## Window 1
- -- request 1 (request) --
--00:additional_tools/developer (3; hash=1575ec6449565e60):
-+00:additional_tools/developer (3; hash=89e82078e4ca719a):
-         - namespace/functions; hash=1f321c5169dfcdc0
-           - custom/exec
-           - function/wait
-@@ -14,7 +14,7 @@ Scenario: Astra uses the catalog question schema to ask who a launch update is f
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_code_mode_call_timing.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_code_mode_call_timing.snap
-index 651068c837..8a153f1e4c 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_code_mode_call_timing.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_code_mode_call_timing.snap
-@@ -6,7 +6,7 @@ Scenario: Astra reads code-mode timings and the collector notice even at zero to
- 
- ## Window 1
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -14,7 +14,7 @@ Scenario: Astra reads code-mode timings and the collector notice even at zero to
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_disabled_executor_skills.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_disabled_executor_skills.snap
-index b5b68cd105..44a945a9c8 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_disabled_executor_skills.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_disabled_executor_skills.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (request) --
--00:additional_tools/developer (3; hash=39cb3ee73f2e1987):
-+00:additional_tools/developer (3; hash=364d11ba672d5b61):
-         - namespace/functions; hash=c4874773c24012ab
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_executor_plugin_policy_refresh.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_executor_plugin_policy_refresh.snap
-index 6cd489cf70..3b7c06bee4 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_executor_plugin_policy_refresh.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_executor_plugin_policy_refresh.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (request) --
--00:additional_tools/developer (3; hash=39cb3ee73f2e1987):
-+00:additional_tools/developer (3; hash=364d11ba672d5b61):
-         - namespace/functions; hash=c4874773c24012ab
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_interrupts_response.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_interrupts_response.snap
-index 7a045679f3..fd374d1239 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_interrupts_response.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_interrupts_response.snap
-@@ -6,7 +6,7 @@ Scenario: Astra receives new user input after its unfinished response is interru
- 
- ## Window 1
- -- request 1 (request) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -14,7 +14,7 @@ Scenario: Astra receives new user input after its unfinished response is interru
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_yields_code_mode_cell.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_yields_code_mode_cell.snap
-index 50624c72af..de805ac476 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_yields_code_mode_cell.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_yields_code_mode_cell.snap
-@@ -6,7 +6,7 @@ Scenario: Astra continues after new user input yields a running code cell, then
- 
- ## Window 1
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=6f23592af0082595):
-+00:additional_tools/developer (3; hash=9519f0e79721378b):
-         - namespace/functions; hash=d55357e79b53812d
-           - custom/exec
-           - function/wait
-@@ -14,7 +14,7 @@ Scenario: Astra continues after new user input yields a running code cell, then
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_kickoff_remote_compaction_windows.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_kickoff_remote_compaction_windows.snap
-index 32c9da54bf..d3f0aeaf86 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_kickoff_remote_compaction_windows.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_kickoff_remote_compaction_windows.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -172,7 +172,7 @@ Settings:
- ## Window 2 (after request 3: input diverged at item 02)
- Settings: same as window 1
- -- request 4 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -180,7 +180,7 @@ Settings: same as window 1
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_limits_visible_skills.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_limits_visible_skills.snap
-index 61e38088f0..a117d2c461 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_limits_visible_skills.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_limits_visible_skills.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_without_skill_descriptions.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_without_skill_descriptions.snap
-index 089bd614e2..e53ec4ef4b 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_without_skill_descriptions.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_without_skill_descriptions.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_off.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_off.snap
-index 5ead9c41b1..4ac0662467 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_off.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_off.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_on.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_on.snap
-index b03501555c..572daac587 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_on.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_on.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_settings_release_check_tool_shapes.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_settings_release_check_tool_shapes.snap
-index 10905dc86a..260b79e4c9 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_settings_release_check_tool_shapes.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_settings_release_check_tool_shapes.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__attached_side_chat_preserves_model_context_on_cold_resume.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__attached_side_chat_preserves_model_context_on_cold_resume.snap
-index 76448cb143..b15e0b7e52 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__attached_side_chat_preserves_model_context_on_cold_resume.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__attached_side_chat_preserves_model_context_on_cold_resume.snap
-@@ -6,7 +6,7 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn,
- 
- ## Window 1
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -14,7 +14,7 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn,
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -92,7 +92,7 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn,
- 
- ## Window 2 (after request 1: settings changed (prompt_cache_key))
- -- request 2 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -100,7 +100,7 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn,
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__budget_context__host_budget_context_after_compaction.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__budget_context__host_budget_context_after_compaction.snap
-index e6e316ef30..1c0f7e1334 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__budget_context__host_budget_context_after_compaction.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__budget_context__host_budget_context_after_compaction.snap
-@@ -6,7 +6,7 @@ Scenario: Core renders the host's roster with native World State cadence. Compac
- 
- ## Window 1
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -14,7 +14,7 @@ Scenario: Core renders the host's roster with native World State cadence. Compac
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -62,7 +62,7 @@ Scenario: Core renders the host's roster with native World State cadence. Compac
- 
- ## Window 2 (after request 4: input diverged at item 02)
- -- request 5 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -70,7 +70,7 @@ Scenario: Core renders the host's roster with native World State cadence. Compac
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__child_completion_wakes_parent_after_final_answer.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__child_completion_wakes_parent_after_final_answer.snap
-index 051946c3cd..7d613b953d 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__child_completion_wakes_parent_after_final_answer.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__child_completion_wakes_parent_after_final_answer.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=2cefe21beec1e2d2):
-+00:additional_tools/developer (3; hash=527bfb370f01b2c0):
-         - namespace/functions; hash=1377b145cdccf5b4
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -53,14 +53,14 @@ Settings:
- ## Window 2 (after request 3: input diverged at item 00)
- Settings: same as window 1
- -- request 4 (turn) --
--00:additional_tools/developer (3; hash=72728edaee929e95):
-+00:additional_tools/developer (3; hash=0e879378700f788b):
-         - namespace/functions; hash=d0883eefc88509b7
-           - custom/exec
-           - function/wait
-           - function/request_user_input
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages.snap
-index 2c4a4520d1..8ed405249a 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages.snap
-@@ -15,14 +15,14 @@ Settings:
-   stream: true
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
--  tools (7; hash=4d27bfb639149cfb):
-+  tools (7; hash=f036e4cdc5619ded):
-     - custom/exec: Catalog exec instructions. Default yield: 1234 ms. `image(imageUrlOrItem: string | { image_url: s...; hash=26fc765b2c6fa4eb
-     - function/wait: Catalog wait instructions: resume the yielded cell.; args=[cell_id, max_tokens, terminate, yield_time_ms]; hash=67bc0f04da3505b3
-     - function/request_user_input: Request user input for one to three short questions and wait for the response. This tool is only ...; args=[questions]; hash=64a729b25c424fc6
-     - function/request_user_input_async: Ask the user one or more questions during ongoing work. Use this tool only to request missing inf...; args=[questions]; hash=d6d74f33db330162
-     - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-       - function/sleep
--    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-       - function/followup_task
-       - function/interrupt_agent
-       - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages_ranked_search.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages_ranked_search.snap
-index bb37f0105c..e8be8386a4 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages_ranked_search.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages_ranked_search.snap
-@@ -15,14 +15,14 @@ Settings:
-   stream: true
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
--  tools (7; hash=a2dd9deb36b0b574):
-+  tools (7; hash=7c5cf1922af16d72):
-     - custom/exec: Catalog exec instructions. Default yield: 1234 ms. `image(imageUrlOrItem: string | { image_url: s...; hash=043d7068a7445992
-     - function/wait: Catalog wait instructions: resume the yielded cell.; args=[cell_id, max_tokens, terminate, yield_time_ms]; hash=67bc0f04da3505b3
-     - function/request_user_input: Request user input for one to three short questions and wait for the response. This tool is only ...; args=[questions]; hash=64a729b25c424fc6
-     - function/request_user_input_async: Ask the user one or more questions during ongoing work. Use this tool only to request missing inf...; args=[questions]; hash=d6d74f33db330162
-     - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-       - function/sleep
--    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-       - function/followup_task
-       - function/interrupt_agent
-       - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_settled_helpers__code_mode_settled_helpers.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_settled_helpers__code_mode_settled_helpers.snap
-index 41e5943f45..02bc6d6f7a 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_settled_helpers__code_mode_settled_helpers.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_settled_helpers__code_mode_settled_helpers.snap
-@@ -6,7 +6,7 @@ Scenario: Settlement helpers deliver fulfilled and rejected records with input i
- 
- ## Window 1
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -14,7 +14,7 @@ Scenario: Settlement helpers deliver fulfilled and rejected records with input i
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__command_sessions__command_sessions_world_state.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__command_sessions__command_sessions_world_state.snap
-index ce928ae13b..b10ca8b1b6 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__command_sessions__command_sessions_world_state.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__command_sessions__command_sessions_world_state.snap
-@@ -6,7 +6,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
- 
- ## Window 1
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=08fdf601acba9636):
-+00:additional_tools/developer (3; hash=fceb97bf2037c7c0):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -14,7 +14,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=132d0256c7f80203
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=1afdedcd529bf939
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -53,7 +53,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
- 
- ## Window 2 (after request 3: settings changed (model))
- -- request 4 (turn) --
--00:additional_tools/developer (3; hash=08fdf601acba9636):
-+00:additional_tools/developer (3; hash=fceb97bf2037c7c0):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -61,7 +61,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=132d0256c7f80203
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=1afdedcd529bf939
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -118,7 +118,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
- 
- ## Window 3 (after request 5: input diverged at item 00, settings changed (model))
- -- request 6 (turn) --
--00:additional_tools/developer (3; hash=d5796ee97b1e1527):
-+00:additional_tools/developer (3; hash=9d4a95aca94e5031):
-         - namespace/functions; hash=f6f779209c4af0f3
-           - custom/exec
-           - function/wait
-@@ -126,7 +126,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=132d0256c7f80203
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=1afdedcd529bf939
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__compaction__remote_slash_compact.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__compaction__remote_slash_compact.snap
-index 2047a3c206..fd702251c1 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__compaction__remote_slash_compact.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__compaction__remote_slash_compact.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn; Before /compact) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -96,7 +96,7 @@ Settings:
- ## Window 2 (after request 2: input diverged at item 07)
- Settings: same as window 1
- -- request 3 (compaction; Repeated /compact after resume) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -104,7 +104,7 @@ Settings: same as window 1
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -173,7 +173,7 @@ Settings: same as window 1
- ## Window 3 (after request 3: input diverged at item 02)
- Settings: same as window 1
- -- request 4 (turn; First turn after /compact) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -181,7 +181,7 @@ Settings: same as window 1
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__dynamic_tools__dynamic_tools_update_preserves_pending_calls_and_survives_resume.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__dynamic_tools__dynamic_tools_update_preserves_pending_calls_and_survives_resume.snap
-index 927a4ad769..23ea792b8e 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__dynamic_tools__dynamic_tools_update_preserves_pending_calls_and_survives_resume.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__dynamic_tools__dynamic_tools_update_preserves_pending_calls_and_survives_resume.snap
-@@ -15,7 +15,7 @@ Settings:
-   stream: true
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
--  tools (10; hash=926cde2726c284b6):
-+  tools (10; hash=4ecc96370f860720):
-     - function/exec_command: Runs a command in a PTY, returning output or a session ID for ongoing interaction.; args=[cmd, justification, login, max_output_tokens, prefix_rule, sandbox_permissions, shell, tty, workdir, yield_time_ms]; hash=24f4b6739dd5d940
-     - function/write_stdin: Writes characters to an existing unified exec session and returns recent output.; args=[chars, max_output_tokens, session_id, yield_time_ms]; hash=7fb62d8a3e2df4e2
-     - function/request_user_input: Request user input for one to three short questions and wait for the response. This tool is only ...; args=[questions]; hash=64a729b25c424fc6
-@@ -25,7 +25,7 @@ Settings:
-       - function/sleep
-     - custom/apply_patch: The `apply_patch` tool can be used to edit files. This is a FREEFORM tool, so do not wrap the pat...; hash=dea9f12b0111a4ba
-     - function/view_image: View a local image file from the filesystem when visual inspection is needed. Use this for images...; args=[path]; hash=1908de9c0be7118a
--    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-       - function/followup_task
-       - function/interrupt_agent
-       - function/list_agents
-@@ -49,7 +49,7 @@ Settings:
- 
- ## Window 2 (after request 1)
- Settings: relative to window 1
--  tools (10; hash=7e8f038920b8f08a):
-+  tools (10; hash=b2c2e04cb9d658a4):
-     - removed function/release
-     + function/deployment: Check deployment.; args=[]; hash=2e9a71e9a20e43ad
- -- request 2 (turn) --
-@@ -78,7 +78,7 @@ Settings: relative to window 1
- 
- ## Window 3 (after request 4)
- Settings: relative to window 2
--  tools (9; hash=9b8b6e1eb2dae92e):
-+  tools (9; hash=75be4956319317d4):
-     - removed function/deployment
- -- request 5 (turn) --
- 00:message/developer:
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__frozen_cloud_skills__frozen_cloud_skills_with_named_executor_request_history.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__frozen_cloud_skills__frozen_cloud_skills_with_named_executor_request_history.snap
-index 1716843011..fd15ad06f5 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__frozen_cloud_skills__frozen_cloud_skills_with_named_executor_request_history.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__frozen_cloud_skills__frozen_cloud_skills_with_named_executor_request_history.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (request) --
--00:additional_tools/developer (3; hash=8f90f1c7f4fce935):
-+00:additional_tools/developer (3; hash=2149b8d88ed97feb):
-         - namespace/functions; hash=3eb85b1b397a4861
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__gif_generation_preserves_animation_and_replays_a_still_preview.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__gif_generation_preserves_animation_and_replays_a_still_preview.snap
-index 780ffe2d73..d340c8a2bc 100644
+index 6020ab40..20064c8e 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__gif_generation_preserves_animation_and_replays_a_still_preview.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__gif_generation_preserves_animation_and_replays_a_still_preview.snap
-@@ -16,14 +16,14 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=97553b6375920580):
-+00:additional_tools/developer (3; hash=7c18558afd860478):
-         - namespace/functions; hash=aca887ef399aebba
-           - function/exec_command
-           - function/write_stdin
-           - function/request_user_input
+@@ -23,7 +23,7 @@ Settings:
            - custom/apply_patch
            - function/view_image
+           - function/list_agent_models
 -        - namespace/image_gen: Tools in the image_gen namespace.; hash=7f9a214246396279
 +        - namespace/image_gen: Tools in the image_gen namespace.; hash=78bb13806b67ff91
            - function/imagegen
          - tool_search: # Tool discovery  Searches over deferred tool metadata with BM25 and exposes matching tools for t...; args=[limit, query]; hash=b573ed69c0b0e6c7
  01:message/developer:
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__indirect_namespace_prefixes__catalog_indirect_namespace_prefixes.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__indirect_namespace_prefixes__catalog_indirect_namespace_prefixes.snap
-index 989a39912a..86bdcc1af5 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__indirect_namespace_prefixes__catalog_indirect_namespace_prefixes.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__indirect_namespace_prefixes__catalog_indirect_namespace_prefixes.snap
-@@ -15,8 +15,8 @@ Settings:
-   stream: true
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
--  tools (4; hash=3d58097fa37447f7):
--    - custom/exec: Exec guidance.  Run JavaScript code to orchestrate/compose tool calls - Evaluates the provided Ja...; hash=4bcf84c8dca427a8
-+  tools (4; hash=228cdb0d11a4ec9f):
-+    - custom/exec: Exec guidance.  Run JavaScript code to orchestrate/compose tool calls - Evaluates the provided Ja...; hash=e82d1b8e343db900
-     - function/wait: Waits on a yielded `exec` cell and returns new output or completion. - Use `wait` only after `exe...; args=[cell_id, max_tokens, terminate, yield_time_ms]; hash=6692d8f6c55be489
-     - function/request_user_input: Request user input for one to three short questions and wait for the response. This tool is only ...; args=[questions]; hash=64a729b25c424fc6
-     - web_search; hash=e214d4db1bc49e89
-@@ -49,8 +49,8 @@ Settings:
- ## Window 2 (after request 2)
- Settings: relative to window 1
-   model: "prefixes-cleared"
--  tools (4; hash=ed90d9cc94ab1f37):
--    ~ custom/exec: Run JavaScript code to orchestrate/compose tool calls - Evaluates the provided JavaScript code in...; hash=c9e960ab9bd58048
-+  tools (4; hash=2a46ad2babb4ea6f):
-+    ~ custom/exec: Run JavaScript code to orchestrate/compose tool calls - Evaluates the provided JavaScript code in...; hash=e57b4580470d6d20
- -- request 3 (turn) --
- 00:message/developer:
-     <MODEL_INSTRUCTIONS>
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_failure_preserves_ordinary_mcp_history.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_failure_preserves_ordinary_mcp_history.snap
-index 7a667cffa5..b3b812bb3a 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_failure_preserves_ordinary_mcp_history.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_failure_preserves_ordinary_mcp_history.snap
-@@ -15,7 +15,7 @@ Settings:
-   stream: true
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
--  tools (13; hash=ec9204e933ea40da):
-+  tools (13; hash=825dca787bb455d0):
-     - function/exec_command: Runs a command in a PTY, returning output or a session ID for ongoing interaction.; args=[cmd, justification, login, max_output_tokens, prefix_rule, sandbox_permissions, shell, tty, workdir, yield_time_ms]; hash=24f4b6739dd5d940
-     - function/write_stdin: Writes characters to an existing unified exec session and returns recent output.; args=[chars, max_output_tokens, session_id, yield_time_ms]; hash=7fb62d8a3e2df4e2
-     - function/list_mcp_resources: Lists resources provided by MCP servers. Resources allow servers to share data that provides cont...; args=[cursor, server]; hash=6792edaff13561bd
-@@ -28,7 +28,7 @@ Settings:
-       - function/sleep
-     - custom/apply_patch: The `apply_patch` tool can be used to edit files. This is a FREEFORM tool, so do not wrap the pat...; hash=dea9f12b0111a4ba
-     - function/view_image: View a local image file from the filesystem when visual inspection is needed. Use this for images...; args=[path]; hash=1908de9c0be7118a
--    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-       - function/followup_task
-       - function/interrupt_agent
-       - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_revocation_preserves_history_and_ordinary_tools.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_revocation_preserves_history_and_ordinary_tools.snap
-index 353d068038..53629684ed 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_revocation_preserves_history_and_ordinary_tools.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_revocation_preserves_history_and_ordinary_tools.snap
-@@ -15,7 +15,7 @@ Settings:
-   stream: true
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
--  tools (14; hash=07d10df366aa7fc5):
-+  tools (14; hash=b7a9bdf84d22615f):
-     - function/exec_command: Runs a command in a PTY, returning output or a session ID for ongoing interaction.; args=[cmd, justification, login, max_output_tokens, prefix_rule, sandbox_permissions, shell, tty, workdir, yield_time_ms]; hash=24f4b6739dd5d940
-     - function/write_stdin: Writes characters to an existing unified exec session and returns recent output.; args=[chars, max_output_tokens, session_id, yield_time_ms]; hash=7fb62d8a3e2df4e2
-     - function/list_mcp_resources: Lists resources provided by MCP servers. Resources allow servers to share data that provides cont...; args=[cursor, server]; hash=6792edaff13561bd
-@@ -28,7 +28,7 @@ Settings:
-       - function/sleep
-     - custom/apply_patch: The `apply_patch` tool can be used to edit files. This is a FREEFORM tool, so do not wrap the pat...; hash=dea9f12b0111a4ba
-     - function/view_image: View a local image file from the filesystem when visual inspection is needed. Use this for images...; args=[path]; hash=1908de9c0be7118a
--    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-       - function/followup_task
-       - function/interrupt_agent
-       - function/list_agents
-@@ -66,7 +66,7 @@ Settings:
- 
- ## Window 2 (after request 2)
- Settings: relative to window 1
--  tools (13; hash=ec9204e933ea40da):
-+  tools (13; hash=825dca787bb455d0):
-     - removed namespace/mcp__enterprise
- -- request 3 (turn) --
- 00:message/developer:
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_resource_messages__mcp_resource_messages.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_resource_messages__mcp_resource_messages.snap
-index 6b58eef9a4..a0c5508bb3 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_resource_messages__mcp_resource_messages.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_resource_messages__mcp_resource_messages.snap
-@@ -15,13 +15,13 @@ Settings:
-   stream: true
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
--  tools (6; hash=d843621dc36edf6d):
-+  tools (6; hash=3197fbfe84ea9aa3):
-     - custom/exec: Run JavaScript code to orchestrate/compose tool calls - Evaluates the provided JavaScript code in...; hash=c00e260794631906
-     - function/wait: Waits on a yielded `exec` cell and returns new output or completion. - Use `wait` only after `exe...; args=[cell_id, max_tokens, terminate, yield_time_ms]; hash=6692d8f6c55be489
-     - function/request_user_input: Request user input for one to three short questions and wait for the response. This tool is only ...; args=[questions]; hash=64a729b25c424fc6
-     - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-       - function/sleep
--    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-       - function/followup_task
-       - function/interrupt_agent
-       - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__multi_agent_catalog_parameters.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__multi_agent_catalog_parameters.snap
-index d0dde9e883..273b834212 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__multi_agent_catalog_parameters.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__multi_agent_catalog_parameters.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=66d05cb35c31b776):
-+00:additional_tools/developer (3; hash=51340dd083735eac):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=617bfb6a066417b3
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=3caf782182377e85
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__partial_answers__preserved_answer_fork.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__partial_answers__preserved_answer_fork.snap
-index 7ea0b7a34a..b6e7b502c7 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__partial_answers__preserved_answer_fork.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__partial_answers__preserved_answer_fork.snap
-@@ -6,13 +6,13 @@ Scenario: A worker inherits the parent prefix, then receives its own window hint
- 
- ## Window 1
- -- request 1 (turn) --
--00:additional_tools/developer (2; hash=2c5684dede3a1a9c):
-+00:additional_tools/developer (2; hash=a8e72861f221f07e):
-         - namespace/functions; hash=c0e72eb3b93fb0da
-           - custom/exec
-           - function/wait
-           - function/request_user_input
-           - function/new_context
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -60,13 +60,13 @@ Scenario: A worker inherits the parent prefix, then receives its own window hint
- 
- ## Window 2 (after request 3: input diverged at item 13)
- -- request 4 (turn) --
--00:additional_tools/developer (2; hash=2c5684dede3a1a9c):
-+00:additional_tools/developer (2; hash=a8e72861f221f07e):
-         - namespace/functions; hash=c0e72eb3b93fb0da
-           - custom/exec
-           - function/wait
-           - function/request_user_input
-           - function/new_context
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__prediction_fork_preserves_context_above_compaction_threshold.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__prediction_fork_preserves_context_above_compaction_threshold.snap
-index 19ebf0c5e8..01d3d43bbd 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__prediction_fork_preserves_context_above_compaction_threshold.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__prediction_fork_preserves_context_above_compaction_threshold.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=f98b02bc44103876):
-+00:additional_tools/developer (3; hash=013cb9b7976efdbc):
-         - namespace/functions; hash=a1243ae7ec163900
-           - custom/exec
-           - function/wait
-@@ -25,7 +25,7 @@ Settings:
-           - function/new_context
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__provider_capabilities__custom_provider_capabilities.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__provider_capabilities__custom_provider_capabilities.snap
-index a3a27e6f92..3f50428fc6 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__provider_capabilities__custom_provider_capabilities.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__provider_capabilities__custom_provider_capabilities.snap
-@@ -15,12 +15,12 @@ Settings:
-   stream: true
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
--  tools (6; hash=966a568a1aee5ba4):
-+  tools (6; hash=be9a467eec86a34a):
-     - function/exec_command: Runs a command in a PTY, returning output or a session ID for ongoing interaction.; args=[cmd, justification, login, max_output_tokens, prefix_rule, sandbox_permissions, shell, tty, workdir, yield_time_ms]; hash=24f4b6739dd5d940
-     - function/write_stdin: Writes characters to an existing unified exec session and returns recent output.; args=[chars, max_output_tokens, session_id, yield_time_ms]; hash=7fb62d8a3e2df4e2
-     - function/request_user_input: Request user input for one to three short questions and wait for the response. This tool is only ...; args=[questions]; hash=64a729b25c424fc6
-     - function/view_image: View a local image file from the filesystem when visual inspection is needed. Use this for images...; args=[path]; hash=1908de9c0be7118a
--    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=3cbf715dc154e1b7
-+    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=5435f35452c107cd
-       - function/followup_task
-       - function/interrupt_agent
-       - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_retention_disabled.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_retention_disabled.snap
-index 8670ae0067..9415bdd6aa 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_retention_disabled.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_retention_disabled.snap
-@@ -6,7 +6,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
- 
- ## Window 1
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -14,7 +14,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -44,7 +44,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
- 
- ## Window 2 (after request 3: input diverged at item 11)
- -- request 4 (compaction) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -52,7 +52,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -82,7 +82,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
- 
- ## Window 3 (after request 4: input diverged at item 06)
- -- request 5 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -90,7 +90,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_survives_compaction_and_resume.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_survives_compaction_and_resume.snap
-index b3319f304b..fb26b01f7a 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_survives_compaction_and_resume.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_survives_compaction_and_resume.snap
-@@ -6,7 +6,7 @@ Scenario: Retained thread instructions stop emergency tool-output trimming. Comp
- 
- ## Window 1
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -14,7 +14,7 @@ Scenario: Retained thread instructions stop emergency tool-output trimming. Comp
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -47,7 +47,7 @@ Scenario: Retained thread instructions stop emergency tool-output trimming. Comp
- 
- ## Window 2 (after request 4: input diverged at item 06)
- -- request 5 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -55,7 +55,7 @@ Scenario: Retained thread instructions stop emergency tool-output trimming. Comp
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_before_budgeting.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_before_budgeting.snap
-index 0119aed51f..0aed77f1f1 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_before_budgeting.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_before_budgeting.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=39cb3ee73f2e1987):
-+00:additional_tools/developer (3; hash=364d11ba672d5b61):
-         - namespace/functions; hash=c4874773c24012ab
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_without_descriptions.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_without_descriptions.snap
-index 69fbcc93e9..4db08161ca 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_without_descriptions.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_without_descriptions.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=39cb3ee73f2e1987):
-+00:additional_tools/developer (3; hash=364d11ba672d5b61):
-         - namespace/functions; hash=c4874773c24012ab
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__skill_catalog_deltas.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__skill_catalog_deltas.snap
-index 00f81eeee0..e28c768728 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__skill_catalog_deltas.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__skill_catalog_deltas.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -144,7 +144,7 @@ Settings:
- ## Window 2 (after request 7: input diverged at item 02)
- Settings: same as window 1
- -- request 8 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -152,7 +152,7 @@ Settings: same as window 1
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -263,7 +263,7 @@ Settings: same as window 1
- ## Window 3 (after request 11: input diverged at item 07)
- Settings: same as window 1
- -- request 12 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -271,7 +271,7 @@ Settings: same as window 1
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -388,7 +388,7 @@ Settings: same as window 1
- ## Window 4 (after request 18: input diverged at item 10)
- Settings: same as window 1
- -- request 19 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -396,7 +396,7 @@ Settings: same as window 1
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_read_installation_recovery_request_history.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_read_installation_recovery_request_history.snap
-index cb1ec81a6f..4766fb2d64 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_read_installation_recovery_request_history.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_read_installation_recovery_request_history.snap
-@@ -6,7 +6,7 @@ Scenario: Astra loads the explicitly selected env-04 skill, reads Cloud instruct
- 
- ## Window 1
- -- request 1 (request) --
--00:additional_tools/developer (3; hash=8f90f1c7f4fce935):
-+00:additional_tools/developer (3; hash=2149b8d88ed97feb):
-         - namespace/functions; hash=3eb85b1b397a4861
-           - custom/exec
-           - function/wait
-@@ -14,7 +14,7 @@ Scenario: Astra loads the explicitly selected env-04 skill, reads Cloud instruct
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__statusline_authoring__explicit_statusline_mention_loads_the_bundled_skill.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__statusline_authoring__explicit_statusline_mention_loads_the_bundled_skill.snap
-index 336043088c..ffe70adb3a 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__statusline_authoring__explicit_statusline_mention_loads_the_bundled_skill.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__statusline_authoring__explicit_statusline_mention_loads_the_bundled_skill.snap
-@@ -6,7 +6,7 @@ Scenario: A user requests the bundled statusline skill by name.
- 
- ## Window 1
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -14,7 +14,7 @@ Scenario: A user requests the bundled statusline skill by name.
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__strict_3p_cache__strict_3p_mcp_catalog_cache.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__strict_3p_cache__strict_3p_mcp_catalog_cache.snap
-index 3f64b62f85..0df031d418 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__strict_3p_cache__strict_3p_mcp_catalog_cache.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__strict_3p_cache__strict_3p_mcp_catalog_cache.snap
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__unavailable_images_are_rechecked_without_rewriting_history.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__unavailable_images_are_rechecked_without_rewriting_history.snap
-index 1fa4448d10..aca4fc64d2 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__unavailable_images_are_rechecked_without_rewriting_history.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__unavailable_images_are_rechecked_without_rewriting_history.snap
-@@ -6,7 +6,7 @@ Scenario: Available file references pass through. A later request replaces missi
- 
- ## Window 1
- -- request 1 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -14,7 +14,7 @@ Scenario: Available file references pass through. A later request replaces missi
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -41,7 +41,7 @@ Scenario: Available file references pass through. A later request replaces missi
- 
- ## Window 2 (after request 1: input diverged at item 06)
- -- request 2 (turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -49,7 +49,7 @@ Scenario: Available file references pass through. A later request replaces missi
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_and_open.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_and_open.snap
-index 79628eab46..4a15dbb074 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_and_open.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_and_open.snap
-@@ -15,13 +15,13 @@ Settings:
-   stream: true
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
--  tools (7; hash=f22e689d0a5a1304):
-+  tools (7; hash=38b4590581e684ce):
-     - function/exec_command: Runs a command in a PTY, returning output or a session ID for ongoing interaction.; args=[cmd, justification, login, max_output_tokens, prefix_rule, sandbox_permissions, shell, tty, workdir, yield_time_ms]; hash=24f4b6739dd5d940
-     - function/write_stdin: Writes characters to an existing unified exec session and returns recent output.; args=[chars, max_output_tokens, session_id, yield_time_ms]; hash=7fb62d8a3e2df4e2
-     - function/request_user_input: Request user input for one to three short questions and wait for the response. This tool is only ...; args=[questions]; hash=64a729b25c424fc6
-     - custom/apply_patch: The `apply_patch` tool can be used to edit files. This is a FREEFORM tool, so do not wrap the pat...; hash=dea9f12b0111a4ba
-     - function/view_image: View a local image file from the filesystem when visual inspection is needed. Use this for images...; args=[path]; hash=1908de9c0be7118a
--    - namespace/web: Tools in the web namespace.; hash=5c6d22785615522d
-+    - namespace/web: Tools in the web namespace.; hash=8521f95992c7be9f
-       - function/run
-     - tool_search: # Tool discovery  Searches over deferred tool metadata with BM25 and exposes matching tools for t...; args=[limit, query]; hash=b573ed69c0b0e6c7
- -- request 1 (turn) --
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_web_run_schema.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_web_run_schema.snap
-index 66517ac2c6..e00cc7015a 100644
+index 653088f6..280d4394 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_web_run_schema.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_web_run_schema.snap
 @@ -18,8 +18,8 @@ expression: "serde_json::to_string_pretty(&parameters)?"
@@ -1878,7 +409,7 @@ index 66517ac2c6..e00cc7015a 100644
          ],
          "type": "object"
        },
-@@ -70,8 +70,8 @@ expression: "serde_json::to_string_pretty(&parameters)?"
+@@ -39,8 +39,8 @@ expression: "serde_json::to_string_pretty(&parameters)?"
            }
          },
          "required": [
@@ -1889,7 +420,7 @@ index 66517ac2c6..e00cc7015a 100644
          ],
          "type": "object"
        },
-@@ -174,8 +174,8 @@ expression: "serde_json::to_string_pretty(&parameters)?"
+@@ -143,8 +143,8 @@ expression: "serde_json::to_string_pretty(&parameters)?"
            }
          },
          "required": [
@@ -1900,124 +431,8 @@ index 66517ac2c6..e00cc7015a 100644
          ],
          "type": "object"
        },
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_local.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_local.snap
-index 2261c45a32..b863e5efbb 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_local.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_local.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn; Initial policy A) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -116,7 +116,7 @@ Settings:
- ## Window 2 (after request 4: input diverged at item 02)
- Settings: unavailable (items only)
- -- request 5 (items; Stored replacement before next turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -124,7 +124,7 @@ Settings: unavailable (items only)
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -197,7 +197,7 @@ Settings: unavailable (items only)
- ## Window 3 (after request 5)
- Settings: same as window 1
- -- request 6 (turn; Unchanged policy C after compaction) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -205,7 +205,7 @@ Settings: same as window 1
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_remote.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_remote.snap
-index 6ffdb6195c..6b8fddccd2 100644
---- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_remote.snap
-+++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_remote.snap
-@@ -16,7 +16,7 @@ Settings:
-   text: {"verbosity":"low"}
-   tool_choice: "auto"
- -- request 1 (turn; Initial policy A) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -24,7 +24,7 @@ Settings:
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -107,7 +107,7 @@ Settings:
- ## Window 2 (after request 4: input diverged at item 02)
- Settings: unavailable (items only)
- -- request 5 (items; Stored replacement before next turn) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -115,7 +115,7 @@ Settings: unavailable (items only)
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
-@@ -186,7 +186,7 @@ Settings: unavailable (items only)
- ## Window 3 (after request 5)
- Settings: same as window 1
- -- request 6 (turn; Unchanged policy C after compaction) --
--00:additional_tools/developer (3; hash=a7c46a0959d54866):
-+00:additional_tools/developer (3; hash=a661361002a50b0c):
-         - namespace/functions; hash=81846de5bc4e7474
-           - custom/exec
-           - function/wait
-@@ -194,7 +194,7 @@ Settings: same as window 1
-           - function/request_user_input_async
-         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-           - function/sleep
--        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
-+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=48ffe58ac866461d
-           - function/followup_task
-           - function/interrupt_agent
-           - function/list_agents
 diff --git a/codex-rs/exec-server/src/noise_relay/harness_tests.rs b/codex-rs/exec-server/src/noise_relay/harness_tests.rs
-index 4c2d77d2d4..c028540d15 100644
+index 4c2d77d2..c028540d 100644
 --- a/codex-rs/exec-server/src/noise_relay/harness_tests.rs
 +++ b/codex-rs/exec-server/src/noise_relay/harness_tests.rs
 @@ -636,13 +636,21 @@ impl futures::Stream for ControlledWebSocket {
@@ -2072,10 +487,10 @@ index 4c2d77d2d4..c028540d15 100644
          }) {
              fields.0.insert("trace_id".to_owned(), trace_id.to_string());
 diff --git a/codex-rs/exec-server/src/remote.rs b/codex-rs/exec-server/src/remote.rs
-index 33c42bd3ae..6a9f2eb4e9 100644
+index 784ec9ec..4eaa112a 100644
 --- a/codex-rs/exec-server/src/remote.rs
 +++ b/codex-rs/exec-server/src/remote.rs
-@@ -1784,6 +1784,12 @@ mod tests {
+@@ -1855,6 +1855,12 @@ mod tests {
                  .accept()
                  .await
                  .expect("registry request should connect");
@@ -2089,7 +504,7 @@ index 33c42bd3ae..6a9f2eb4e9 100644
                  .write_all(
                      b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 256\r\n\r\n{",
 diff --git a/codex-rs/model-provider/tests/runtime_catalog.rs b/codex-rs/model-provider/tests/runtime_catalog.rs
-index d65745cbeb..681f2b07dc 100644
+index d65745cb..681f2b07 100644
 --- a/codex-rs/model-provider/tests/runtime_catalog.rs
 +++ b/codex-rs/model-provider/tests/runtime_catalog.rs
 @@ -244,10 +244,17 @@ fn tls_config() -> (String, Arc<rustls::ServerConfig>) {
@@ -2111,10 +526,10 @@ index d65745cbeb..681f2b07dc 100644
      let cert = leaf.signed_by(&key, &ca).unwrap();
      let config = rustls::ServerConfig::builder()
 diff --git a/codex-rs/otel/src/metrics/client.rs b/codex-rs/otel/src/metrics/client.rs
-index 86127ce49f..951138a63f 100644
+index dd520604..94f39e9f 100644
 --- a/codex-rs/otel/src/metrics/client.rs
 +++ b/codex-rs/otel/src/metrics/client.rs
-@@ -722,6 +722,7 @@ fn build_otlp_metric_exporter<E: ExporterScope>(
+@@ -792,6 +792,7 @@ fn build_otlp_metric_exporter<E: ExporterScope>(
  
              opentelemetry_otlp::MetricExporter::builder()
                  .with_tonic()
@@ -2122,7 +537,7 @@ index 86127ce49f..951138a63f 100644
                  .with_endpoint(endpoint)
                  .with_temporality(temporality)
                  .with_metadata(MetadataMap::from_headers(header_map))
-@@ -744,6 +745,7 @@ fn build_otlp_metric_exporter<E: ExporterScope>(
+@@ -819,6 +820,7 @@ fn build_otlp_metric_exporter<E: ExporterScope>(
  
              let mut exporter_builder = opentelemetry_otlp::MetricExporter::builder()
                  .with_http()
@@ -2131,35 +546,35 @@ index 86127ce49f..951138a63f 100644
                  .with_temporality(temporality)
                  .with_protocol(protocol)
 diff --git a/codex-rs/otel/src/network_policy.rs b/codex-rs/otel/src/network_policy.rs
-index ca8ea51a56..193f32b5b4 100644
+index 75ae2bd6..0546d7ef 100644
 --- a/codex-rs/otel/src/network_policy.rs
 +++ b/codex-rs/otel/src/network_policy.rs
-@@ -116,8 +116,10 @@ impl opentelemetry_http::HttpClient for RuntimeHttpClient {
-                         .body(body)
-                         .timeout(timeout)
-                         .send()
--                        .await?
--                        .error_for_status()?;
-+                        .await?;
+@@ -212,8 +212,10 @@ impl opentelemetry_http::HttpClient for RuntimeHttpClient {
+                         Some(auth) => auth.send(&client, request, timeout).await?,
+                         None => send_request(&client, request, timeout).await?,
+                     };
+-                    let response = response.error_for_status()?;
+-                    if !response.status().is_success() {
 +                    // The OTLP exporter classifies the status itself and retries only
 +                    // throttling and gateway responses; an Err here would count as a
 +                    // network failure, which it always retries.
++                    if response.status().is_redirection() {
+                         return Err("unexpected OTLP redirect".into());
+                     }
                      let mut builder = http::Response::builder().status(response.status());
-                     if let Some(headers) = builder.headers_mut() {
-                         *headers = response.headers().clone();
 diff --git a/codex-rs/otel/src/otlp.rs b/codex-rs/otel/src/otlp.rs
-index 2e24c6ca5d..59d37b2574 100644
+index aa85c0d4..fb9116ca 100644
 --- a/codex-rs/otel/src/otlp.rs
 +++ b/codex-rs/otel/src/otlp.rs
-@@ -4,6 +4,7 @@ use codex_utils_absolute_path::AbsolutePathBuf;
+@@ -6,6 +6,7 @@ use codex_utils_absolute_path::AbsolutePathBuf;
  use http::Uri;
  use opentelemetry_otlp::OTEL_EXPORTER_OTLP_TIMEOUT;
  use opentelemetry_otlp::OTEL_EXPORTER_OTLP_TIMEOUT_DEFAULT;
 +use opentelemetry_otlp::RetryPolicy;
+ use opentelemetry_otlp::WithHttpConfig;
  use opentelemetry_otlp::tonic_types::transport::Certificate as TonicCertificate;
  use opentelemetry_otlp::tonic_types::transport::ClientTlsConfig;
- use opentelemetry_otlp::tonic_types::transport::Identity as TonicIdentity;
-@@ -21,6 +22,16 @@ use std::path::PathBuf;
+@@ -24,6 +25,16 @@ use std::path::PathBuf;
  use std::sync::Arc;
  use std::time::Duration;
  
@@ -2177,10 +592,10 @@ index 2e24c6ca5d..59d37b2574 100644
      let mut header_map = HeaderMap::new();
      for (key, value) in headers {
 diff --git a/codex-rs/otel/src/provider.rs b/codex-rs/otel/src/provider.rs
-index 015e91e8ae..ff4f0914c2 100644
+index c93e226f..9883072a 100644
 --- a/codex-rs/otel/src/provider.rs
 +++ b/codex-rs/otel/src/provider.rs
-@@ -560,6 +560,7 @@ fn build_logger(
+@@ -577,6 +577,7 @@ fn build_logger(
  
              let exporter = LogExporter::builder()
                  .with_tonic()
@@ -2188,32 +603,32 @@ index 015e91e8ae..ff4f0914c2 100644
                  .with_endpoint(endpoint)
                  .with_metadata(MetadataMap::from_headers(header_map))
                  .with_tls_config(tls_config)
-@@ -585,6 +586,7 @@ fn build_logger(
- 
-             let mut exporter_builder = LogExporter::builder()
-                 .with_http()
-+                .with_retry_policy(crate::otlp::export_retry_policy())
-                 .with_endpoint(endpoint)
-                 .with_protocol(protocol)
-                 .with_headers(headers);
-@@ -649,6 +651,7 @@ fn build_tracer_provider<E: ExporterScope>(
- 
-             SpanExporter::builder()
-                 .with_tonic()
-+                .with_retry_policy(crate::otlp::export_retry_policy())
-                 .with_endpoint(endpoint)
-                 .with_metadata(MetadataMap::from_headers(header_map))
-                 .with_tls_config(tls_config)
-@@ -669,6 +672,7 @@ fn build_tracer_provider<E: ExporterScope>(
- 
-             let mut exporter_builder = SpanExporter::builder()
+@@ -604,6 +605,7 @@ fn build_logger(
+             let (exporter_builder, unsupported_sdk_policy) = crate::otlp::configure_http_exporter(
+                 LogExporter::builder()
+                     .with_http()
++                    .with_retry_policy(crate::otlp::export_retry_policy())
+                     .with_endpoint(endpoint)
+                     .with_protocol(protocol)
+                     .with_headers(headers),
+@@ -660,6 +662,7 @@ fn build_tracer_provider<E: ExporterScope>(
+             PolicyExporter {
+                 exporter: SpanExporter::builder()
+                     .with_tonic()
++                    .with_retry_policy(crate::otlp::export_retry_policy())
+                     .with_endpoint(endpoint)
+                     .with_metadata(MetadataMap::from_headers(header_map))
+                     .with_tls_config(tls_config)
+@@ -682,6 +685,7 @@ fn build_tracer_provider<E: ExporterScope>(
+             };
+             let exporter_builder = SpanExporter::builder()
                  .with_http()
 +                .with_retry_policy(crate::otlp::export_retry_policy())
                  .with_endpoint(endpoint)
                  .with_protocol(protocol)
                  .with_headers(headers);
 diff --git a/codex-rs/plugin-host/tests/fixtures/plugin_process.rs b/codex-rs/plugin-host/tests/fixtures/plugin_process.rs
-index 25c7b1c399..ed8f93a8be 100644
+index 25c7b1c3..ed8f93a8 100644
 --- a/codex-rs/plugin-host/tests/fixtures/plugin_process.rs
 +++ b/codex-rs/plugin-host/tests/fixtures/plugin_process.rs
 @@ -6,6 +6,7 @@ use futures::StreamExt;
@@ -2250,7 +665,7 @@ index 25c7b1c399..ed8f93a8be 100644
      let mut descendants = Vec::new();
      while let Some(message) = block_on(input.next()) {
 diff --git a/codex-rs/state/src/log_db.rs b/codex-rs/state/src/log_db.rs
-index ef03ad8573..ca7a631139 100644
+index ef03ad85..ca7a6311 100644
 --- a/codex-rs/state/src/log_db.rs
 +++ b/codex-rs/state/src/log_db.rs
 @@ -317,6 +317,17 @@ where
@@ -2272,7 +687,7 @@ index ef03ad8573..ca7a631139 100644
          event.record(&mut visitor);
          // OTLP gRPC connections run on their own task, so an unsolicited PING
 diff --git a/codex-rs/state/src/log_db_filter_tests.rs b/codex-rs/state/src/log_db_filter_tests.rs
-index 3f04e1049c..6c9bc12bd8 100644
+index 3f04e104..6c9bc12b 100644
 --- a/codex-rs/state/src/log_db_filter_tests.rs
 +++ b/codex-rs/state/src/log_db_filter_tests.rs
 @@ -31,6 +31,7 @@ async fn sqlite_sink_filters_noisy_targets_without_dropping_useful_diagnostics()
@@ -2284,7 +699,7 @@ index 3f04e1049c..6c9bc12bd8 100644
      tracing::warn!(target: "sqlx::pool::acquire", "dropped-slow-acquire-warning");
      tracing::warn!(target: "sqlx::other", "dropped-sqlx-warning");
 diff --git a/codex-rs/tui/src/markdown_render/snapshots/codex_tui__markdown_render__task_list_tests__lists_preserve_layout.snap b/codex-rs/tui/src/markdown_render/snapshots/codex_tui__markdown_render__task_list_tests__lists_preserve_layout.snap
-index 636eba47d2..8f3113db08 100644
+index 636eba47..8f3113db 100644
 --- a/codex-rs/tui/src/markdown_render/snapshots/codex_tui__markdown_render__task_list_tests__lists_preserve_layout.snap
 +++ b/codex-rs/tui/src/markdown_render/snapshots/codex_tui__markdown_render__task_list_tests__lists_preserve_layout.snap
 @@ -32,8 +32,8 @@ expression: "stages.join(\"\\n\\n---\\n\\n\")"
@@ -2319,7 +734,7 @@ index 636eba47d2..8f3113db08 100644
  ☑ <div>done</div>
  ---
 diff --git a/codex-rs/tui/src/snapshots/codex_tui__resume_picker__tests__resume_picker_table.snap b/codex-rs/tui/src/snapshots/codex_tui__resume_picker__tests__resume_picker_table.snap
-index 8854246e1e..41a13e7e98 100644
+index 8854246e..41a13e7e 100644
 --- a/codex-rs/tui/src/snapshots/codex_tui__resume_picker__tests__resume_picker_table.snap
 +++ b/codex-rs/tui/src/snapshots/codex_tui__resume_picker__tests__resume_picker_table.snap
 @@ -2,7 +2,7 @@
@@ -2332,7 +747,7 @@ index 8854246e1e..41a13e7e98 100644
  
  › ● Investigate lazy pagination cap                                             
 diff --git a/codex-rs/utils/cargo-bin/Cargo.toml b/codex-rs/utils/cargo-bin/Cargo.toml
-index a56e575830..d7788d79c0 100644
+index a56e5758..d7788d79 100644
 --- a/codex-rs/utils/cargo-bin/Cargo.toml
 +++ b/codex-rs/utils/cargo-bin/Cargo.toml
 @@ -8,7 +8,6 @@ license.workspace = true
@@ -2344,7 +759,7 @@ index a56e575830..d7788d79c0 100644
  thiserror = { workspace = true }
  
 diff --git a/codex-rs/utils/cargo-bin/src/lib.rs b/codex-rs/utils/cargo-bin/src/lib.rs
-index 32a2329838..6321cfde18 100644
+index 32a23298..6321cfde 100644
 --- a/codex-rs/utils/cargo-bin/src/lib.rs
 +++ b/codex-rs/utils/cargo-bin/src/lib.rs
 @@ -40,7 +40,6 @@ pub enum CargoBinError {
@@ -2404,107 +819,6 @@ index 32a2329838..6321cfde18 100644
      }
  }
  
-diff --git a/codex-rs/voice-host/src/capture_worker_tests.rs b/codex-rs/voice-host/src/capture_worker_tests.rs
-index 0d85153769..e15a7d9b8d 100644
---- a/codex-rs/voice-host/src/capture_worker_tests.rs
-+++ b/codex-rs/voice-host/src/capture_worker_tests.rs
-@@ -7,13 +7,12 @@ use codex_realtime_webrtc::AudioControls;
- use futures::future::BoxFuture;
- use pretty_assertions::assert_eq;
- use rtc::interceptor::Interceptor;
--use rtc::interceptor::NoopInterceptor;
- use rtc::interceptor::Packet;
- use rtc::interceptor::StreamInfo;
- use rtc::interceptor::TaggedPacket;
--use rtc::interceptor::interceptor;
- use rtc::sansio;
- use rtc::shared::error::Error;
-+use std::collections::VecDeque;
- use std::time::Duration;
- use tokio::sync::Notify;
- use tokio::sync::mpsc;
-@@ -26,22 +25,47 @@ use webrtc::peer_connection::RTCSessionDescription;
- 
- // Consume remote RTP before the upstream track queue: receipt proves the packet
- // traversed negotiation, encryption, the loopback socket, and remote decryption.
--#[derive(Interceptor)]
- struct RemoteRtp {
--    #[next]
--    next: NoopInterceptor,
-+    write_queue: VecDeque<TaggedPacket>,
-     sender: mpsc::Sender<rtc::rtp::packet::Packet>,
- }
- 
--#[interceptor]
--impl RemoteRtp {
--    #[overrides]
-+impl sansio::Protocol<TaggedPacket, TaggedPacket, ()> for RemoteRtp {
-+    type Rout = TaggedPacket;
-+    type Wout = TaggedPacket;
-+    type Eout = ();
-+    type Error = Error;
-+    type Time = Instant;
-+
-     fn handle_read(&mut self, message: TaggedPacket) -> Result<(), Self::Error> {
--        if let Packet::Rtp(packet) = message.message {
-+        if let Packet::Rtp(packet) = message.message.packet {
-             self.sender.try_send(packet).unwrap();
-         }
-         Ok(())
-     }
-+
-+    fn poll_read(&mut self) -> Option<Self::Rout> {
-+        None
-+    }
-+
-+    fn handle_write(&mut self, message: TaggedPacket) -> Result<(), Self::Error> {
-+        self.write_queue.push_back(message);
-+        Ok(())
-+    }
-+
-+    fn poll_write(&mut self) -> Option<Self::Wout> {
-+        self.write_queue.pop_front()
-+    }
-+}
-+
-+impl Interceptor for RemoteRtp {
-+    fn bind_local_stream(&mut self, _info: &StreamInfo) {}
-+
-+    fn unbind_local_stream(&mut self, _info: &StreamInfo) {}
-+
-+    fn bind_remote_stream(&mut self, _info: &StreamInfo) {}
-+
-+    fn unbind_remote_stream(&mut self, _info: &StreamInfo) {}
- }
- 
- struct Gathered(Arc<Notify>);
-@@ -188,16 +212,20 @@ async fn capture_reaches_remote_rtp_and_mute_discards_queued_and_partial_audio()
-         let (sender, mut received) = mpsc::channel(/*buffer*/ 32);
-         let gathered = Arc::new(Notify::new());
-         let (media, _) = AudioTrack::new().unwrap();
--        let mut settings = webrtc::peer_connection::SettingEngine::default();
--        settings.set_lite(/*lite*/ true);
-+        let settings = webrtc::peer_connection::SettingEngineBuilder::new()
-+            .with_lite(/*lite*/ true)
-+            .build();
-         let remote = PeerConnectionBuilder::new()
-             .with_media_engine(media)
-             .with_setting_engine(settings)
-             .with_handler(Arc::new(Gathered(gathered.clone())))
--            .with_interceptor_registry(rtc::interceptor::Registry::from(RemoteRtp {
--                next: NoopInterceptor::new(),
--                sender,
--            }))
-+            .with_interceptor_registry(rtc::interceptor::Registry::new().with(
-+                rtc::interceptor::Slot::JitterBuffer,
-+                RemoteRtp {
-+                    write_queue: VecDeque::new(),
-+                    sender,
-+                },
-+            ))
-             .with_udp_addrs(vec!["0.0.0.0:0"])
-             .build()
-             .await
 -- 
 2.43.0
 

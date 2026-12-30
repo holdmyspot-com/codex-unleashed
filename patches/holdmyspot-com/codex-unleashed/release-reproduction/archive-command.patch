@@ -11,26 +11,40 @@ Release tooling needs a direct process boundary to the existing archive writer s
  3 files changed, 190 insertions(+), 9 deletions(-)
 
 diff --git a/.github/scripts/archive-release-symbols-and-strip-binaries.sh b/.github/scripts/archive-release-symbols-and-strip-binaries.sh
-index b3c00c0b03..4f0d0cb682 100755
+index 5886123d..c449b736 100755
 --- a/.github/scripts/archive-release-symbols-and-strip-binaries.sh
 +++ b/.github/scripts/archive-release-symbols-and-strip-binaries.sh
-@@ -118,12 +118,5 @@ esac
+@@ -115,22 +115,12 @@ case "$target" in
+     ;;
+ esac
+ 
++symbols_archive_arguments=(--package-dir "$symbols_root" --archive-output "$archive_path" --force)
++# The smoke tests read fast-compressed symbols locally; those are never shipped.
++if [[ "${FAST_SYMBOL_COMPRESSION:-false}" == true ]]; then
++  symbols_archive_arguments+=(--fast-compression)
++fi
  repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
  PYTHONPATH="${repo_root}/scripts${PYTHONPATH:+:${PYTHONPATH}}" \
  CODEX_REPO_ROOT="$repo_root" \
 -python3 - "$symbols_root" "$archive_path" <<'PY'
+-import os
 -import sys
 -from pathlib import Path
 -
 -from codex_package.archive import write_archive
 -
 -
--write_archive(Path(sys.argv[1]), Path(sys.argv[2]), force=True)
+-# The smoke tests read fast-compressed symbols locally; those are never shipped.
+-write_archive(
+-    Path(sys.argv[1]),
+-    Path(sys.argv[2]),
+-    force=True,
+-    fast_compression=os.environ.get("FAST_SYMBOL_COMPRESSION") == "true",
+-)
 -PY
-+python3 -m codex_package.archive write \
-+  --package-dir "$symbols_root" --archive-output "$archive_path" --force
++python3 -m codex_package.archive write "${symbols_archive_arguments[@]}"
 diff --git a/scripts/codex_package/archive.py b/scripts/codex_package/archive.py
-index 50b771dce3..60ef6ff12f 100644
+index 95614739..db1f050c 100644
 --- a/scripts/codex_package/archive.py
 +++ b/scripts/codex_package/archive.py
 @@ -1,8 +1,12 @@
@@ -46,7 +60,7 @@ index 50b771dce3..60ef6ff12f 100644
  import tarfile
  import tempfile
  import zipfile
-@@ -170,3 +174,60 @@ def package_entries(package_dir: Path) -> list[Path]:
+@@ -186,3 +190,69 @@ def package_entries(package_dir: Path) -> list[Path]:
          package_dir.rglob("*"),
          key=lambda path: path.relative_to(package_dir).as_posix(),
      )
@@ -67,6 +81,7 @@ index 50b771dce3..60ef6ff12f 100644
 +    write = commands.add_parser("write", help="Write an archive from a package tree.")
 +    write.add_argument("--package-dir", type=Path, required=True)
 +    write.add_argument("--archive-output", type=Path, required=True)
++    write.add_argument("--fast-compression", action="store_true")
 +    write.add_argument("--force", action="store_true")
 +    commands.add_parser("resolve-zstd", help="Print the resolved zstd argument vector.")
 +    args = parser.parse_args()
@@ -74,7 +89,10 @@ index 50b771dce3..60ef6ff12f 100644
 +    try:
 +        if args.command == "write":
 +            write_archive_silently(
-+                args.package_dir, args.archive_output, force=args.force
++                args.package_dir,
++                args.archive_output,
++                force=args.force,
++                fast_compression=args.fast_compression,
 +            )
 +        else:
 +            print(json.dumps(resolve_zstd_command()))
@@ -85,7 +103,7 @@ index 50b771dce3..60ef6ff12f 100644
 +
 +
 +def write_archive_silently(
-+    package_dir: Path, archive_path: Path, *, force: bool
++    package_dir: Path, archive_path: Path, *, force: bool, fast_compression: bool
 +) -> None:
 +    """Keep compressor progress off the module command's successful output."""
 +    sys.stdout.flush()
@@ -96,7 +114,12 @@ index 50b771dce3..60ef6ff12f 100644
 +    try:
 +        os.dup2(null_output, sys.stdout.fileno())
 +        os.dup2(null_output, sys.stderr.fileno())
-+        write_archive(package_dir, archive_path, force=force)
++        write_archive(
++            package_dir,
++            archive_path,
++            force=force,
++            fast_compression=fast_compression,
++        )
 +    finally:
 +        os.dup2(saved_stdout, sys.stdout.fileno())
 +        os.dup2(saved_stderr, sys.stderr.fileno())
@@ -108,18 +131,18 @@ index 50b771dce3..60ef6ff12f 100644
 +if __name__ == "__main__":
 +    sys.exit(main())
 diff --git a/scripts/codex_package/test_archive.py b/scripts/codex_package/test_archive.py
-index 6d835fa0f0..fe1bcbd80d 100644
+index fcf69d24..95c91384 100644
 --- a/scripts/codex_package/test_archive.py
 +++ b/scripts/codex_package/test_archive.py
-@@ -1,6 +1,7 @@
- #!/usr/bin/env python3
+@@ -2,6 +2,7 @@
  
+ import gzip
  import hashlib
 +import json
  import os
  from pathlib import Path
  import subprocess
-@@ -230,6 +231,132 @@ class SymbolsArchiveBoundaryTest(unittest.TestCase):
+@@ -257,6 +258,156 @@ class SymbolsArchiveBoundaryTest(unittest.TestCase):
                  )
  
  
@@ -167,6 +190,30 @@ index 6d835fa0f0..fe1bcbd80d 100644
 +                self.assertEqual(result.stdout, "")
 +                self.assertEqual(result.stderr, "")
 +                self.assertEqual(module_archive.read_bytes(), direct_archive.read_bytes())
++
++    def test_module_fast_compression_matches_direct_writer(self) -> None:
++        with tempfile.TemporaryDirectory() as temp_dir:
++            root = Path(temp_dir)
++            package_dir = root / "package"
++            package_dir.mkdir()
++            (package_dir / "payload.txt").write_bytes(b"module archive payload\n" * 1000)
++            direct_archive = root / "direct.tar.gz"
++            module_archive = root / "module.tar.gz"
++            write_archive(
++                package_dir, direct_archive, force=False, fast_compression=True
++            )
++
++            result = self.run_archive_command(
++                "write",
++                "--package-dir",
++                str(package_dir),
++                "--archive-output",
++                str(module_archive),
++                "--fast-compression",
++            )
++
++            self.assertEqual(result.returncode, 0, result.stderr)
++            self.assertEqual(module_archive.read_bytes(), direct_archive.read_bytes())
 +
 +    def test_resolve_zstd_prints_existing_resolver_argv_as_json(self) -> None:
 +        result = self.run_archive_command("resolve-zstd")
@@ -252,6 +299,3 @@ index 6d835fa0f0..fe1bcbd80d 100644
  class ResolveZstdCommandTest(unittest.TestCase):
      def test_prefers_zstd_from_path(self) -> None:
          def which(name: str) -> str | None:
--- 
-2.43.0
-

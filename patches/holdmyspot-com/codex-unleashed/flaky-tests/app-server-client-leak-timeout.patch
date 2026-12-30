@@ -10,10 +10,10 @@ The in-process tests start a real app-server whose plugin startup tasks run `git
  1 file changed, 13 insertions(+), 4 deletions(-)
 
 diff --git a/codex-rs/app-server-client/src/lib.rs b/codex-rs/app-server-client/src/lib.rs
-index f307763fce..301cace433 100644
+index 64e92d10..8be4e0d5 100644
 --- a/codex-rs/app-server-client/src/lib.rs
 +++ b/codex-rs/app-server-client/src/lib.rs
-@@ -860,16 +860,20 @@ mod tests {
+@@ -936,16 +936,20 @@ mod tests {
          }
      }
  
@@ -36,21 +36,20 @@ index f307763fce..301cace433 100644
              )
              .await
              .expect("default config should load"),
-@@ -900,7 +904,12 @@ mod tests {
-         channel_capacity: usize,
+@@ -977,7 +981,11 @@ mod tests {
+         enabled_features: &[Feature],
      ) -> TestClient {
          let codex_home = TempDir::new().expect("temp dir");
--        let config = Arc::new(build_test_config_for_codex_home(codex_home.path()).await);
+-        let mut config = build_test_config_for_codex_home(codex_home.path()).await;
 +        // Keep the plugin repository sync's `git ls-remote` out of these in-process tests. It can outlive
 +        // the test process and hold its output pipes open.
 +        let cli_overrides = vec![("features.plugins".to_string(), TomlValue::Boolean(false))];
-+        let config = Arc::new(
-+            build_test_config_for_codex_home(codex_home.path(), cli_overrides.clone()).await,
-+        );
-         let state_db = init_state_db(config.as_ref())
-             .await
-             .expect("state db should initialize for in-process test");
-@@ -908,7 +917,7 @@ mod tests {
++        let mut config =
++            build_test_config_for_codex_home(codex_home.path(), cli_overrides.clone()).await;
+         for &feature in enabled_features {
+             config.features.enable(feature).unwrap();
+         }
+@@ -989,7 +997,7 @@ mod tests {
              required_human_approval: false,
              arg0_paths: Arg0DispatchPaths::default(),
              config,
@@ -59,6 +58,3 @@ index f307763fce..301cace433 100644
              loader_overrides: LoaderOverrides::default(),
              strict_config: false,
              cloud_config_bundle: CloudConfigBundleLoader::default(),
--- 
-2.43.0
-

@@ -16,47 +16,27 @@ Base: rust-v0.163.0 (83086188ae0614bd882818ff1aa23f3194962012).
  2 files changed, 8 insertions(+), 2 deletions(-)
 
 diff --git a/codex-rs/core/tests/suite/mcp_subagent_elicitation.rs b/codex-rs/core/tests/suite/mcp_subagent_elicitation.rs
-index 06a0bb3310..3743bdc3d3 100644
+index d8c177fd..3743bdc3 100644
 --- a/codex-rs/core/tests/suite/mcp_subagent_elicitation.rs
 +++ b/codex-rs/core/tests/suite/mcp_subagent_elicitation.rs
-@@ -110,7 +110,9 @@ pub(super) async fn mcp_server_elicitation_scenario(
-     request_kind: RequestKind,
- ) -> Result<Vec<ResponsesRequest>> {
-     let server = responses::start_mock_server().await;
--    let test = test_codex().build_with_auto_env(&server).await?;
-+    let test = test_codex()
-+        .build_with_remote_and_local_env(&server)
-+        .await?;
-     let mut elicitation = json!({
-         "mode": "form",
-         "message": "Provide the requested input.",
-@@ -146,6 +148,7 @@ pub(super) async fn mcp_server_elicitation_scenario(
+@@ -148,7 +148,7 @@ pub(super) async fn mcp_server_elicitation_scenario(
      config.mcp_servers.set(serde_json::from_value(json!({
          "elicitation": {
              "command": if cfg!(windows) { "python" } else { "python3" },
+-            "cwd": std::env::current_dir()?,
 +            "cwd": config.codex_home,
              "args": ["-u", "-c", SERVER, elicitation.to_string()],
              "default_tools_approval_mode": "approve"
          }
 diff --git a/codex-rs/core/tests/suite/mcp_user_verification.rs b/codex-rs/core/tests/suite/mcp_user_verification.rs
-index 9fbb641a30..c4558ff5db 100644
+index 8b792581..c4558ff5 100644
 --- a/codex-rs/core/tests/suite/mcp_user_verification.rs
 +++ b/codex-rs/core/tests/suite/mcp_user_verification.rs
-@@ -72,7 +72,9 @@ async fn mcp_user_verification_rejects_configured_servers(source: CapabilitySour
-     skip_if_no_network!(Ok(()));
-     skip_if_wine_exec!(Ok(()), "the MCP fixture requires a host Python interpreter");
-     let server = responses::start_mock_server().await;
--    let test = test_codex().build_with_auto_env(&server).await?;
-+    let test = test_codex()
-+        .build_with_remote_and_local_env(&server)
-+        .await?;
-     let declarations = HashMap::from([(
-         OPENAI_ELICITATION_EXTENSION_ID.to_string(),
-         json!({"userVerification": {}}),
-@@ -89,6 +91,7 @@ async fn mcp_user_verification_rejects_configured_servers(source: CapabilitySour
+@@ -91,7 +91,7 @@ async fn mcp_user_verification_rejects_configured_servers(source: CapabilitySour
      config.mcp_servers.set(serde_json::from_value(json!({
          "verification": {
              "command": if cfg!(windows) { "python" } else { "python3" },
+-            "cwd": std::env::current_dir()?,
 +            "cwd": config.codex_home,
              "args": ["-u", "-c", SERVER], "default_tools_approval_mode": "approve"
          }

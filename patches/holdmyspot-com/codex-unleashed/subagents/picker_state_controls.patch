@@ -10,10 +10,10 @@ Subagent filters need to retain selection and query state and accept filter shor
  1 file changed, 242 insertions(+), 21 deletions(-)
 
 diff --git a/codex-rs/tui/src/bottom_pane/list_selection_view.rs b/codex-rs/tui/src/bottom_pane/list_selection_view.rs
-index eeea1342e4..f38580a826 100644
+index 84fcb2a1..0d842cbd 100644
 --- a/codex-rs/tui/src/bottom_pane/list_selection_view.rs
 +++ b/codex-rs/tui/src/bottom_pane/list_selection_view.rs
-@@ -125,6 +125,11 @@ pub(crate) enum SelectionRowDisplay {
+@@ -128,6 +128,11 @@ pub(crate) enum SelectionRowDisplay {
  pub(crate) type SelectionAction = Box<dyn Fn(&AppEventSender) + Send + Sync>;
  pub(crate) type SelectionKeyAction = Box<dyn Fn(&AppEventSender, KeyBinding) + Send + Sync>;
  
@@ -25,7 +25,7 @@ index eeea1342e4..f38580a826 100644
  /// A second way to accept the highlighted row, sharing its dismissal behavior.
  pub(crate) struct SelectionSecondaryAction {
      pub key: KeyBinding,
-@@ -156,6 +161,9 @@ pub(crate) struct SelectionToggleState {
+@@ -159,6 +164,9 @@ pub(crate) struct SelectionToggleState {
  pub(crate) type OnSelectionChangedCallback =
      Option<Box<dyn Fn(usize, &AppEventSender) + Send + Sync>>;
  
@@ -35,7 +35,7 @@ index eeea1342e4..f38580a826 100644
  /// Callback invoked when the picker is dismissed without accepting (Esc or
  /// Ctrl+C).  Used by the theme picker to restore the pre-open theme.
  pub(crate) type OnCancelCallback = Option<Box<dyn Fn(&AppEventSender) + Send + Sync>>;
-@@ -277,6 +285,10 @@ pub(crate) struct SelectionViewParams {
+@@ -284,6 +292,10 @@ pub(crate) struct SelectionViewParams {
      /// Called when the highlighted item changes (navigation, filter, number-key).
      /// Receives the *actual* item index, not the filtered/visible index.
      pub on_selection_changed: OnSelectionChangedCallback,
@@ -46,7 +46,7 @@ index eeea1342e4..f38580a826 100644
  
      /// Whether cancellation keys can dismiss the picker.
      pub allow_cancel: bool,
-@@ -323,6 +335,8 @@ impl Default for SelectionViewParams {
+@@ -332,6 +344,8 @@ impl Default for SelectionViewParams {
              stacked_side_content: None,
              preserve_side_content_bg: false,
              on_selection_changed: None,
@@ -55,7 +55,7 @@ index eeea1342e4..f38580a826 100644
              allow_cancel: true,
              on_cancel: None,
          }
-@@ -387,6 +401,8 @@ pub(crate) struct ListSelectionView {
+@@ -398,6 +412,8 @@ pub(crate) struct ListSelectionView {
  
      /// Called when the highlighted item changes (navigation, filter, number-key).
      on_selection_changed: OnSelectionChangedCallback,
@@ -64,7 +64,7 @@ index eeea1342e4..f38580a826 100644
  
      allow_cancel: bool,
  
-@@ -546,6 +562,8 @@ impl ListSelectionView {
+@@ -559,6 +575,8 @@ impl ListSelectionView {
              stacked_side_content: params.stacked_side_content,
              preserve_side_content_bg: params.preserve_side_content_bg,
              on_selection_changed: params.on_selection_changed,
@@ -73,25 +73,32 @@ index eeea1342e4..f38580a826 100644
              allow_cancel: params.allow_cancel,
              on_cancel: params.on_cancel,
              keymap,
-@@ -1283,28 +1301,18 @@ impl ListSelectionView {
+@@ -1302,45 +1320,18 @@ impl ListSelectionView {
      }
  }
  
 -impl BottomPaneView for ListSelectionView {
+-    fn cancel_vim_count(&mut self) {
+-        if self.search_field_visible()
+-            && let Some(editor) = &mut self.search_editor
+-        {
+-            editor.cancel_vim_count();
+-        }
+-    }
+-
 -    fn presentation(&self) -> super::ViewPresentation {
 -        self.presentation
 -    }
 -
--    fn keymap_contexts(&self) -> crate::keymap::KeymapContextSet {
--        crate::keymap::KeymapContextSet::new(crate::keymap::KeymapContext::List)
--    }
--
--    fn accepts_input_when_disconnected(&self) -> bool {
--        self.allow_input_when_disconnected
--    }
--
--    fn handle_key_event(&mut self, key_event: KeyEvent) {
--        self.handle_key_event_with_activation_key(key_event, /*activation_key*/ None);
+-    fn keymap_contexts(&self) -> KeymapContextSet {
+-        if self.search_field_visible()
+-            && let Some(editor) = &self.search_editor
+-        {
+-            let contexts = KeymapContextSet::new(editor.keymap_context());
+-            if editor.is_vim_operator_pending() {
+-                return contexts;
+-            }
+-            return contexts.with(KeymapContext::List);
 +impl ListSelectionView {
 +    fn notify_state_changed(&self) {
 +        if let Some(callback) = &self.on_state_changed {
@@ -100,7 +107,16 @@ index eeea1342e4..f38580a826 100644
 +                self.selected_actual_idx(),
 +                &self.app_event_tx,
 +            );
-+        }
+         }
+-        KeymapContextSet::new(KeymapContext::List)
+-    }
+-
+-    fn accepts_input_when_disconnected(&self) -> bool {
+-        self.allow_input_when_disconnected
+-    }
+-
+-    fn handle_key_event(&mut self, key_event: KeyEvent) {
+-        self.handle_key_event_with_activation_key(key_event, /*activation_key*/ None);
      }
  
 -    fn handle_key_event_with_activation_key(
@@ -109,10 +125,10 @@ index eeea1342e4..f38580a826 100644
 -        activation_key: Option<KeyBinding>,
 -    ) {
 +    fn handle_key_event_inner(&mut self, key_event: KeyEvent, activation_key: Option<KeyBinding>) {
-         let key = activation_key.unwrap_or_else(|| KeyBinding::from_event(key_event));
-         // An active search reserves printable keys for the query. On-demand search leaves the
-         // configured list bindings untouched until its shortcut is pressed.
-@@ -1464,7 +1472,7 @@ impl BottomPaneView for ListSelectionView {
+         if self.require_full_confirmation && self.rendered_item_count.get() == 0 {
+             if self.allow_cancel && self.keymap.cancel.is_pressed(key_event) {
+                 self.on_ctrl_c();
+@@ -1525,7 +1516,7 @@ impl BottomPaneView for ListSelectionView {
          }
      }
  
@@ -121,19 +137,36 @@ index eeea1342e4..f38580a826 100644
          if !self.search_field_visible() {
              return false;
          }
-@@ -1474,6 +1482,47 @@ impl BottomPaneView for ListSelectionView {
-         self.edit_search_query(|query| query.push_str(&pasted));
+@@ -1541,6 +1532,64 @@ impl BottomPaneView for ListSelectionView {
+         }
          true
      }
 +}
 +
 +impl BottomPaneView for ListSelectionView {
++    fn cancel_vim_count(&mut self) {
++        if self.search_field_visible()
++            && let Some(editor) = &mut self.search_editor
++        {
++            editor.cancel_vim_count();
++        }
++    }
++
 +    fn presentation(&self) -> super::ViewPresentation {
 +        self.presentation
 +    }
 +
-+    fn keymap_contexts(&self) -> crate::keymap::KeymapContextSet {
-+        crate::keymap::KeymapContextSet::new(crate::keymap::KeymapContext::List)
++    fn keymap_contexts(&self) -> KeymapContextSet {
++        if self.search_field_visible()
++            && let Some(editor) = &self.search_editor
++        {
++            let contexts = KeymapContextSet::new(editor.keymap_context());
++            if editor.is_vim_operator_pending() {
++                return contexts;
++            }
++            return contexts.with(KeymapContext::List);
++        }
++        KeymapContextSet::new(KeymapContext::List)
 +    }
 +
 +    fn accepts_input_when_disconnected(&self) -> bool {
@@ -169,9 +202,9 @@ index eeea1342e4..f38580a826 100644
  
      fn is_complete(&self) -> bool {
          self.completion.is_some()
-@@ -1950,6 +1999,178 @@ mod tests {
-     use ratatui::style::Style;
-     use tokio::sync::mpsc::unbounded_channel;
+@@ -2096,6 +2145,178 @@ mod tests {
+         assert_eq!(view.search_editor.as_ref().unwrap().text(), "Xthree");
+     }
  
 +    #[test]
 +    fn agent_picker_state_default_configuration_preserves_list_key_behavior() {
@@ -348,6 +381,3 @@ index eeea1342e4..f38580a826 100644
      struct MarkerRenderable {
          marker: &'static str,
          height: u16,
--- 
-2.43.0
-

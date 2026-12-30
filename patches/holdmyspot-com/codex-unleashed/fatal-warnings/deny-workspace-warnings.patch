@@ -31,7 +31,7 @@ address-significant without a warning. Rust objects keep their tables.
  4 files changed, 28 insertions(+), 5 deletions(-)
 
 diff --git a/.bazelrc b/.bazelrc
-index 1f804fcd9f..c6d9f2b61f 100644
+index 1f804fcd..c6d9f2b6 100644
 --- a/.bazelrc
 +++ b/.bazelrc
 @@ -24,6 +24,12 @@ common --experimental_platform_in_output_dir
@@ -48,10 +48,10 @@ index 1f804fcd9f..c6d9f2b61f 100644
  build:windows --workspace_status_command=./scripts/workspace-status.cmd
  
 diff --git a/.github/scripts/install-musl-build-tools.sh b/.github/scripts/install-musl-build-tools.sh
-index da8d3e31a1..663dab3401 100644
+index dd1af445..6f6dd267 100644
 --- a/.github/scripts/install-musl-build-tools.sh
 +++ b/.github/scripts/install-musl-build-tools.sh
-@@ -240,8 +240,23 @@ if [[ -n "${sysroot}" && "${sysroot}" != "/" ]]; then
+@@ -246,8 +246,23 @@ if [[ -n "${sysroot}" && "${sysroot}" != "/" ]]; then
    echo "${boring_sysroot_var}=${sysroot}" >> "$GITHUB_ENV"
  fi
  
@@ -75,7 +75,7 @@ index da8d3e31a1..663dab3401 100644
  if [[ "${TARGET}" == "aarch64-unknown-linux-musl" ]]; then
    # BoringSSL enables -Wframe-larger-than=25344 under clang and treats warnings as errors.
    cflags="${cflags} -Wno-error=frame-larger-than"
-@@ -261,8 +276,8 @@ target_cxx_var="CXX_${TARGET}"
+@@ -267,8 +282,8 @@ target_cxx_var="CXX_${TARGET}"
  target_cxx_var="${target_cxx_var//-/_}"
  echo "${target_cxx_var}=${cxx}" >> "$GITHUB_ENV"
  
@@ -87,10 +87,10 @@ index da8d3e31a1..663dab3401 100644
    echo "RUSTFLAGS=${RUSTFLAGS:+$RUSTFLAGS }${link_flags[*]}" >> "$GITHUB_ENV"
  fi
 diff --git a/codex-rs/Cargo.toml b/codex-rs/Cargo.toml
-index 01d075adec..baefbc2f5a 100644
+index befcebb4..0fa44a73 100644
 --- a/codex-rs/Cargo.toml
 +++ b/codex-rs/Cargo.toml
-@@ -599,6 +599,11 @@ zeroize = "1.8.2"
+@@ -624,6 +624,11 @@ zeroize = "1.8.2"
  
  [workspace.lints.rust]
  unexpected_cfgs = { level = "warn", check-cfg = ['cfg(codex_bazel)'] }
@@ -102,35 +102,3 @@ index 01d075adec..baefbc2f5a 100644
  
  [workspace.lints.clippy]
  await_holding_invalid_type = "deny"
-diff --git a/codex-rs/app-server/tests/suite/v2/sleep.rs b/codex-rs/app-server/tests/suite/v2/sleep.rs
-index 66e5d7ea01..4fa5bae1cb 100644
---- a/codex-rs/app-server/tests/suite/v2/sleep.rs
-+++ b/codex-rs/app-server/tests/suite/v2/sleep.rs
-@@ -5,11 +5,8 @@ use codex_app_server_protocol::ClientRequest;
- use codex_app_server_protocol::ItemStartedNotification;
- use codex_app_server_protocol::ThreadItemPayload;
- use codex_app_server_protocol::ThreadStartParams;
--use codex_app_server_protocol::ThreadStartResponse;
--use codex_app_server_protocol::TurnCompletedNotification;
- use codex_app_server_protocol::TurnStartParams;
- use codex_app_server_protocol::TurnStartResponse;
--use codex_app_server_protocol::TurnStatus;
- use codex_app_server_protocol::UserInput as V2UserInput;
- use core_test_support::responses;
- use pretty_assertions::assert_eq;
-diff --git a/codex-rs/core/src/responses_metadata.rs b/codex-rs/core/src/responses_metadata.rs
-index 25e03bf6b2..a552b81b87 100644
---- a/codex-rs/core/src/responses_metadata.rs
-+++ b/codex-rs/core/src/responses_metadata.rs
-@@ -358,7 +358,7 @@ impl CodexResponsesMetadata {
-         serde_json::to_value(self.turn_metadata_payload()).ok()
-     }
- 
--    pub(crate) fn client_metadata(&self, include_internal: bool) -> HashMap<String, String> {
-+    pub(crate) fn client_metadata(&self, _include_internal: bool) -> HashMap<String, String> {
-         let mut client_metadata = HashMap::from([
-             (
-                 X_CODEX_INSTALLATION_ID_HEADER.to_string(),
--- 
-2.43.0
-

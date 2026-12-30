@@ -16,7 +16,7 @@ table so the schema fixture test keeps matching.
  4 files changed, 62 insertions(+)
 
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
-index c485a2e614..69962b96cb 100644
+index b876e305..a2bcb79d 100644
 --- a/codex-rs/config/src/config_toml.rs
 +++ b/codex-rs/config/src/config_toml.rs
 @@ -171,10 +171,20 @@ pub struct RolloutTraceToml {
@@ -41,10 +41,10 @@ index c485a2e614..69962b96cb 100644
      pub model: Option<String>,
      /// Default Daybreak preference for new threads and non-interactive turns.
 diff --git a/codex-rs/config/src/types_tests.rs b/codex-rs/config/src/types_tests.rs
-index 5a78075bfe..e844413670 100644
+index cefa2f3c..9da355f1 100644
 --- a/codex-rs/config/src/types_tests.rs
 +++ b/codex-rs/config/src/types_tests.rs
-@@ -82,6 +82,19 @@ fn mouse_scroll_speed_rejects_nonpositive_and_nonfinite_values() {
+@@ -100,6 +100,19 @@ fn mouse_scroll_speed_rejects_nonpositive_and_nonfinite_values() {
      }
  }
  
@@ -64,42 +64,11 @@ index 5a78075bfe..e844413670 100644
  #[test]
  fn deserialize_skill_config_with_name_selector() {
      let cfg: SkillConfig = toml::from_str(
-diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
-index b99d4360b0..39432025f0 100644
---- a/codex-rs/core/config.schema.json
-+++ b/codex-rs/core/config.schema.json
-@@ -722,6 +722,11 @@
-       },
-       "type": "object"
-     },
-+    "CodexUnleashedToml": {
-+      "additionalProperties": false,
-+      "description": "Project settings for Codex Unleashed features.",
-+      "type": "object"
-+    },
-     "ComputerUseConfigToml": {
-       "additionalProperties": false,
-       "properties": {
-@@ -8036,6 +8041,14 @@
-       ],
-       "description": "Code Mode session settings."
-     },
-+    "codex_unleashed": {
-+      "allOf": [
-+        {
-+          "$ref": "#/definitions/CodexUnleashedToml"
-+        }
-+      ],
-+      "description": "Project settings for Codex Unleashed features."
-+    },
-     "compact_prompt": {
-       "description": "Compact prompt used for history compaction.",
-       "type": "string"
 diff --git a/codex-rs/core/src/config/config_loader_tests.rs b/codex-rs/core/src/config/config_loader_tests.rs
-index 71c3728646..634b773d48 100644
+index 0476d5b8..1b6f4501 100644
 --- a/codex-rs/core/src/config/config_loader_tests.rs
 +++ b/codex-rs/core/src/config/config_loader_tests.rs
-@@ -4173,6 +4173,32 @@ wire_api = "responses"
+@@ -794,6 +794,32 @@ async fn loads_compact_prompt_from_file() -> std::io::Result<()> {
      Ok(())
  }
  
@@ -131,7 +100,4 @@ index 71c3728646..634b773d48 100644
 +
  #[cfg(unix)]
  #[tokio::test]
- async fn project_trust_does_not_match_configured_alias_for_canonical_cwd() -> std::io::Result<()> {
--- 
-2.43.0
-
+ async fn active_project_preserves_cwd_alias_and_repo_root_precedence() -> anyhow::Result<()> {

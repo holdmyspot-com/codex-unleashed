@@ -15,7 +15,7 @@ Automatic goal continuation no longer starts a parent turn while a V2 child is s
 
 diff --git a/codex-rs/app-server/tests/suite/v2/background_subagent_tests.rs b/codex-rs/app-server/tests/suite/v2/background_subagent_tests.rs
 new file mode 100644
-index 0000000000..77f5fe01c6
+index 00000000..77f5fe01
 --- /dev/null
 +++ b/codex-rs/app-server/tests/suite/v2/background_subagent_tests.rs
 @@ -0,0 +1,294 @@
@@ -314,10 +314,10 @@ index 0000000000..77f5fe01c6
 +    Ok(())
 +}
 diff --git a/codex-rs/app-server/tests/suite/v2/turn_start.rs b/codex-rs/app-server/tests/suite/v2/turn_start.rs
-index e1a8c7a301..2381375f6d 100644
+index 722cff50..b4bbcd2a 100644
 --- a/codex-rs/app-server/tests/suite/v2/turn_start.rs
 +++ b/codex-rs/app-server/tests/suite/v2/turn_start.rs
-@@ -123,6 +123,9 @@ use super::analytics::mount_analytics_capture;
+@@ -127,6 +127,9 @@ use super::analytics::mount_analytics_capture;
  use super::analytics::wait_for_analytics_event;
  use super::analytics::wait_for_matching_analytics_event;
  
@@ -328,10 +328,10 @@ index e1a8c7a301..2381375f6d 100644
  const DEFAULT_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(25);
  #[cfg(not(windows))]
 diff --git a/codex-rs/core/src/codex_thread.rs b/codex-rs/core/src/codex_thread.rs
-index 0f5bad9b16..6fbe62c7ba 100644
+index 51203f9d..b014c4dd 100644
 --- a/codex-rs/core/src/codex_thread.rs
 +++ b/codex-rs/core/src/codex_thread.rs
-@@ -1668,6 +1668,45 @@ impl CodexThread {
+@@ -1702,6 +1702,45 @@ impl CodexThread {
          })
      }
  
@@ -378,10 +378,10 @@ index 0f5bad9b16..6fbe62c7ba 100644
      pub async fn conversation_history_snapshot(&self) -> Arc<dyn ConversationHistorySnapshot> {
          self.session.conversation_history_snapshot().await
 diff --git a/codex-rs/core/tests/suite/background_subagent_tests.rs b/codex-rs/core/tests/suite/background_subagent_tests.rs
-index 9cdc27d87c..7ba359315b 100644
+index 929a5aa3..948f6759 100644
 --- a/codex-rs/core/tests/suite/background_subagent_tests.rs
 +++ b/codex-rs/core/tests/suite/background_subagent_tests.rs
-@@ -218,6 +218,7 @@ async fn background_subagent_guidance_reaches_model_only_with_wakeup_enabled(
+@@ -222,6 +222,7 @@ async fn background_subagent_guidance_reaches_model_only_with_wakeup_enabled(
          .build_with_auto_env(&server)
          .await?;
  
@@ -389,7 +389,7 @@ index 9cdc27d87c..7ba359315b 100644
      test.submit_turn("Inspect the available tools.").await?;
      let request = response.single_request();
      let tools = request.body_json()["tools"].clone();
-@@ -381,6 +382,10 @@ async fn background_subagent_completion_coordinates_parent_turns(
+@@ -385,6 +386,10 @@ async fn background_subagent_completion_coordinates_parent_turns(
      let child = test.thread_manager.get_thread(child_id).await?;
      wait_for_event(&child, |event| matches!(event, EventMsg::TurnStarted(_))).await;
      assert_eq!(child.agent_status().await, AgentStatus::Running,);
@@ -400,7 +400,7 @@ index 9cdc27d87c..7ba359315b 100644
      if matches!(
          parent_state,
          BackgroundScenario::Answering | BackgroundScenario::ParentInterrupted
-@@ -698,5 +703,6 @@ async fn background_subagent_simultaneous_results_serialize_parent_turns() -> Re
+@@ -706,5 +711,6 @@ async fn background_subagent_simultaneous_results_serialize_parent_turns() -> Re
          }
      })
      .await?;
@@ -408,10 +408,10 @@ index 9cdc27d87c..7ba359315b 100644
      Ok(())
  }
 diff --git a/codex-rs/ext/goal/src/runtime.rs b/codex-rs/ext/goal/src/runtime.rs
-index 193bded1c4..4f76a1c15e 100644
+index fd96ea47..fe1ae83e 100644
 --- a/codex-rs/ext/goal/src/runtime.rs
 +++ b/codex-rs/ext/goal/src/runtime.rs
-@@ -557,6 +557,14 @@ impl GoalRuntimeHandle {
+@@ -480,6 +480,14 @@ impl GoalRuntimeHandle {
              self.inner.accounting_state.clear_active_goal();
              return Ok(());
          }
@@ -423,9 +423,6 @@ index 193bded1c4..4f76a1c15e 100644
 +            return Ok(());
 +        }
 +
-         let mut start_options = thread
+         let start_options = thread
              .thread_extension_data()
              .get::<TurnStartOptions>()
--- 
-2.43.0
-

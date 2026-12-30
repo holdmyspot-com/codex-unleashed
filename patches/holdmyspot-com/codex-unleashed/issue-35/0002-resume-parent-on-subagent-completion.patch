@@ -26,7 +26,7 @@ A child's completion or failure now starts a turn on an idle parent, unless the 
  create mode 100644 codex-rs/core/tests/suite/background_subagent_tests.rs
 
 diff --git a/codex-rs/app-server/tests/suite/v2/agent_message_board.rs b/codex-rs/app-server/tests/suite/v2/agent_message_board.rs
-index 7447624603..a45c5751e1 100644
+index 74476246..a45c5751 100644
 --- a/codex-rs/app-server/tests/suite/v2/agent_message_board.rs
 +++ b/codex-rs/app-server/tests/suite/v2/agent_message_board.rs
 @@ -60,6 +60,8 @@ async fn board_tools_share_multi_agent_namespace(
@@ -39,7 +39,7 @@ index 7447624603..a45c5751e1 100644
          .disable_feature(Feature::CodeModeOnly)
          .with_extra_config(&format!(
 diff --git a/codex-rs/app-server/tests/suite/v2/guardian_goal_tests.rs b/codex-rs/app-server/tests/suite/v2/guardian_goal_tests.rs
-index fb6e707a70..51b397b654 100644
+index fb6e707a..51b397b6 100644
 --- a/codex-rs/app-server/tests/suite/v2/guardian_goal_tests.rs
 +++ b/codex-rs/app-server/tests/suite/v2/guardian_goal_tests.rs
 @@ -5,6 +5,8 @@ use codex_app_server_protocol::ThreadGoalSetResponse;
@@ -83,7 +83,7 @@ index fb6e707a70..51b397b654 100644
              }],
              ..Default::default()
 diff --git a/codex-rs/app-server/tests/suite/v2/guardian_v2.rs b/codex-rs/app-server/tests/suite/v2/guardian_v2.rs
-index e978df5aae..bfbb42480c 100644
+index cc0690d7..607d4b9b 100644
 --- a/codex-rs/app-server/tests/suite/v2/guardian_v2.rs
 +++ b/codex-rs/app-server/tests/suite/v2/guardian_v2.rs
 @@ -209,6 +209,9 @@ struct MockResponsesState {
@@ -96,7 +96,7 @@ index e978df5aae..bfbb42480c 100644
      root_user_restriction: bool,
      root_user_input_restriction: bool,
      compact_root_after_answer: bool,
-@@ -399,6 +402,21 @@ async fn wait_for_guardian_reviews(state: &MockResponsesState, expected: usize)
+@@ -400,6 +403,21 @@ async fn wait_for_guardian_reviews(state: &MockResponsesState, expected: usize)
      Ok(())
  }
  
@@ -118,7 +118,7 @@ index e978df5aae..bfbb42480c 100644
  async fn parent_response(
      State(state): State<Arc<MockResponsesState>>,
      Json(request): Json<Value>,
-@@ -483,18 +501,21 @@ async fn parent_response(
+@@ -484,18 +502,21 @@ async fn parent_response(
                      .any(|item| item["call_id"] == "guardian-user-input")
              );
          }
@@ -150,7 +150,7 @@ index e978df5aae..bfbb42480c 100644
                  let (call_id, tool_name, arguments) = if root_request == 0 {
                      (
                          "guardian-spawn-worker",
-@@ -950,7 +971,8 @@ async fn guardian_v2_routes_scoped_tool_approvals(
+@@ -969,7 +990,8 @@ max_section_entry_tokens = 8000"#
      if lifecycle.uses_root_worker() {
          mock_config = mock_config
              .enable_feature(Feature::Collab)
@@ -161,10 +161,10 @@ index e978df5aae..bfbb42480c 100644
      if matches!(lifecycle, ThreadLifecycle::RootUserInputCompaction) {
          mock_config = mock_config
 diff --git a/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs b/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs
-index 23a80277f8..739f439248 100644
+index 802fbe86..70c99365 100644
 --- a/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs
 +++ b/codex-rs/app-server/tests/suite/v2/thread_unsubscribe.rs
-@@ -634,6 +634,7 @@ async fn v2_child_idle_eviction_preserves_mail_and_followup_context() -> Result<
+@@ -583,6 +583,7 @@ async fn v2_child_idle_eviction_preserves_mail_and_followup_context() -> Result<
          .enable_feature(Feature::MultiAgentV2)
          .enable_feature(Feature::CodeMode)
          .enable_feature(Feature::CodeModeHost)
@@ -172,7 +172,7 @@ index 23a80277f8..739f439248 100644
          .with_root_config("thread_unload_delay_secs = 0")
          .with_extra_config(&format!(
              r#"[mcp_servers.fails_once]
-@@ -654,6 +655,16 @@ enabled_tools = []
+@@ -603,6 +604,16 @@ enabled_tools = []
          .await?;
      let parent = mcp.start_thread(ThreadStartParams::default()).await?.thread;
      let mut child_id = None;
@@ -189,7 +189,7 @@ index 23a80277f8..739f439248 100644
  
      for (tool, args) in [
          (
-@@ -672,9 +683,27 @@ enabled_tools = []
+@@ -621,9 +632,27 @@ enabled_tools = []
          ),
      ] {
          let call_id = format!("idle-eviction-{tool}");
@@ -218,7 +218,7 @@ index 23a80277f8..739f439248 100644
              responses::sse(vec![
                  responses::ev_function_call_with_namespace(
                      &call_id,
-@@ -686,14 +715,6 @@ enabled_tools = []
+@@ -635,14 +664,6 @@ enabled_tools = []
              ]),
          )
          .await;
@@ -233,7 +233,7 @@ index 23a80277f8..739f439248 100644
          if tool != "send_message" {
              let exec_call_id = format!("child-exec-{tool}");
              let parent_id = parent.id.clone();
-@@ -728,7 +749,7 @@ enabled_tools = []
+@@ -677,7 +698,7 @@ enabled_tools = []
              )
              .await;
          }
@@ -242,7 +242,7 @@ index 23a80277f8..739f439248 100644
              DEFAULT_READ_TIMEOUT,
              mcp.start_turn_and_wait_for_completion(TurnStartParams {
                  thread_id: parent.id.clone(),
-@@ -740,6 +761,10 @@ enabled_tools = []
+@@ -689,6 +710,10 @@ enabled_tools = []
              }),
          )
          .await??;
@@ -253,51 +253,27 @@ index 23a80277f8..739f439248 100644
  
          if tool != "send_message" {
              let completed = timeout(
-diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
-index c0db380d41..b5a733c3b9 100644
---- a/codex-rs/core/config.schema.json
-+++ b/codex-rs/core/config.schema.json
-@@ -1534,6 +1534,9 @@
-             "unleashed_agent_fast_switching": {
-               "type": "boolean"
-             },
-+            "unleashed_background_subagents": {
-+              "type": "boolean"
-+            },
-             "unleashed_collapsed_tool_activity": {
-               "type": "boolean"
-             },
-@@ -9029,6 +9032,9 @@
-         "unleashed_agent_fast_switching": {
-           "type": "boolean"
-         },
-+        "unleashed_background_subagents": {
-+          "type": "boolean"
-+        },
-         "unleashed_collapsed_tool_activity": {
-           "type": "boolean"
-         },
 diff --git a/codex-rs/core/src/agent/control/completion.rs b/codex-rs/core/src/agent/control/completion.rs
-index ef64a6096d..0b44318fe2 100644
+index 62d1fad9..990e98db 100644
 --- a/codex-rs/core/src/agent/control/completion.rs
 +++ b/codex-rs/core/src/agent/control/completion.rs
 @@ -1,6 +1,6 @@
- //! Delivers terminal child results and completion activity to the agent tree.
+ //! Delivers completion activity and errors. V2 also forwards successful results.
  //!
 -//! Sessions capture terminal state; the controller owns routing and queue-only delivery.
 +//! Sessions capture terminal state; the controller owns routing and parent wakeup policy.
  //! Unconsumed results remain available to the source writer through graceful suspension.
  
  use super::LocalAgentControl;
-@@ -10,6 +10,7 @@ use crate::agent_communication::AgentCommunicationContext;
- use crate::agent_communication::AgentCommunicationKind;
+@@ -11,6 +11,7 @@ use crate::agent_communication::AgentCommunicationKind;
+ use crate::agent_communication::SamplingPredecessor;
  use crate::session_prefix::format_guardian_interruption_message;
  use crate::session_prefix::format_inter_agent_completion_message;
 +use codex_features::Feature;
  use codex_protocol::AgentPath;
  use codex_protocol::ResponseItemId;
  use codex_protocol::items::SubAgentActivityItem;
-@@ -107,15 +108,34 @@ impl LocalAgentControl {
+@@ -113,18 +114,37 @@ impl LocalAgentControl {
          let Some(message) = message else {
              return;
          };
@@ -327,6 +303,9 @@ index ef64a6096d..0b44318fe2 100644
 +            trigger_turn,
          );
          communication.id = Some(ResponseItemId::with_suffix("amsg", uuid::Uuid::now_v7()));
+         let mut context =
+             AgentCommunicationContext::new(AgentCommunicationKind::Result, outcome.thread_id);
+         context.predecessor = Some(SamplingPredecessor(completed_response_id));
 +        if trigger_turn {
 +            communication.wake_policy = codex_protocol::MailboxWakePolicy::UnlessInterrupted;
 +        }
@@ -334,10 +313,10 @@ index ef64a6096d..0b44318fe2 100644
              .send_inter_agent_communication(
                  parent_thread_id,
 diff --git a/codex-rs/core/src/tools/handlers/multi_agents_tests.rs b/codex-rs/core/src/tools/handlers/multi_agents_tests.rs
-index ebf6ac9af7..1ff0c449cc 100644
+index 69d5572b..0894e9d7 100644
 --- a/codex-rs/core/src/tools/handlers/multi_agents_tests.rs
 +++ b/codex-rs/core/src/tools/handlers/multi_agents_tests.rs
-@@ -1903,12 +1903,20 @@ async fn multi_agent_v2_send_message_rejects_interrupt_parameter() {
+@@ -1947,12 +1947,20 @@ async fn multi_agent_v2_send_message_rejects_interrupt_parameter() {
      )));
  }
  
@@ -359,7 +338,7 @@ index ebf6ac9af7..1ff0c449cc 100644
      set_turn_config(&mut turn, config);
      let root = manager
          .start_thread(StartThreadOptions::new((*turn.config).clone()))
-@@ -2033,7 +2041,7 @@ async fn multi_agent_v2_followup_task_completion_notifies_parent_on_every_turn()
+@@ -2079,7 +2087,7 @@ async fn multi_agent_v2_followup_task_completion_notifies_parent_on_every_turn()
                                  if communication.author == worker_path
                                      && communication.recipient == AgentPath::root()
                                      && communication.other_recipients.is_empty()
@@ -369,29 +348,30 @@ index ebf6ac9af7..1ff0c449cc 100644
                                  Some(communication.content)
                              }
 diff --git a/codex-rs/core/src/tools/spec_plan.rs b/codex-rs/core/src/tools/spec_plan.rs
-index 0705e45002..82d4bcfd1d 100644
+index cf59a01c..4d1dbd6b 100644
 --- a/codex-rs/core/src/tools/spec_plan.rs
 +++ b/codex-rs/core/src/tools/spec_plan.rs
-@@ -1467,6 +1467,18 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
-                 agent_type_description(turn_context, context.default_agent_type_description);
-             let hide_spawn_agent_metadata =
-                 turn_context.config.multi_agent_v2.hide_spawn_agent_metadata;
-+            let mut usage_hint_text = turn_context.config.multi_agent_v2.usage_hint_text.clone();
-+            if turn_context
-+                .config
-+                .features
-+                .enabled(Feature::UnleashedBackgroundSubagents)
-+            {
-+                let background_guidance = "You may finish your current turn while delegated work is still running. Keep ownership of the delegated task and tell the user which work remains pending; do not report it complete. A child turn's completion or failure automatically resumes an idle parent. During an active user turn, its result is delivered at a supported input boundary. Use wait_agent only when you need a result for your next step. A child turn's completion does not establish completion of background shells it still owns.";
-+                usage_hint_text = Some(match usage_hint_text {
-+                    Some(hint) => format!("{background_guidance}\n{hint}"),
-+                    None => background_guidance.to_string(),
-+                });
-+            }
-             registry.register_trusted_with_native_review(
-                 multi_agent_v2_handler(
+@@ -1911,6 +1911,19 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
+                 {
+                     registry.add_with_exposure(ListAgentModelsHandler, exposure);
+                 }
++                let mut usage_hint_text =
++                    turn_context.config.multi_agent_v2.usage_hint_text.clone();
++                if turn_context
++                    .config
++                    .features
++                    .enabled(Feature::UnleashedBackgroundSubagents)
++                {
++                    let background_guidance = "You may finish your current turn while delegated work is still running. Keep ownership of the delegated task and tell the user which work remains pending; do not report it complete. A child turn's completion or failure automatically resumes an idle parent. During an active user turn, its result is delivered at a supported input boundary. Use wait_agent only when you need a result for your next step. A child turn's completion does not establish completion of background shells it still owns.";
++                    usage_hint_text = Some(match usage_hint_text {
++                        Some(hint) => format!("{background_guidance}\n{hint}"),
++                        None => background_guidance.to_string(),
++                    });
++                }
+                 let spawn = multi_agent_v2_handler(
                      SpawnAgentHandlerV2::new(
-@@ -1485,11 +1497,7 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
+                         SpawnAgentToolOptions {
+@@ -1933,11 +1946,7 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
                                  .config
                                  .multi_agent_v2
                                  .expose_spawn_agent_model_overrides,
@@ -402,13 +382,13 @@ index 0705e45002..82d4bcfd1d 100644
 -                                .clone(),
 +                            usage_hint_text,
                          },
-                         spawn_agent_description.map(str::to_owned),
+                         description("spawn_agent").map(str::to_owned),
                      ),
 diff --git a/codex-rs/core/tests/common/test_codex.rs b/codex-rs/core/tests/common/test_codex.rs
-index 4cd0e760cc..bac3157d99 100644
+index d7fc2991..c617b160 100644
 --- a/codex-rs/core/tests/common/test_codex.rs
 +++ b/codex-rs/core/tests/common/test_codex.rs
-@@ -1108,6 +1108,11 @@ pub fn configure_scenario_catalog(config: &mut Config) {
+@@ -1134,6 +1134,11 @@ pub fn configure_scenario_catalog(config: &mut Config) {
      .with_cloud_config_binding(stack.cloud_config_binding().cloned());
      config.model_catalog = Some(bundled_models_response().expect("bundled model catalog"));
      config.cloud_skill_enabled = false;
@@ -420,7 +400,7 @@ index 4cd0e760cc..bac3157d99 100644
  }
  
  fn ensure_test_model_catalog(config: &mut Config) -> Result<()> {
-@@ -1616,6 +1621,12 @@ pub fn test_codex() -> TestCodexBuilder {
+@@ -1647,6 +1652,12 @@ pub fn test_codex() -> TestCodexBuilder {
                  .features
                  .disable(Feature::ShellSnapshot)
                  .expect("test config should allow ShellSnapshot override");
@@ -435,7 +415,7 @@ index 4cd0e760cc..bac3157d99 100644
          analytics_events_client: None,
 diff --git a/codex-rs/core/tests/suite/background_subagent_tests.rs b/codex-rs/core/tests/suite/background_subagent_tests.rs
 new file mode 100644
-index 0000000000..929a5aa327
+index 00000000..929a5aa3
 --- /dev/null
 +++ b/codex-rs/core/tests/suite/background_subagent_tests.rs
 @@ -0,0 +1,710 @@
@@ -1150,10 +1130,10 @@ index 0000000000..929a5aa327
 +    Ok(())
 +}
 diff --git a/codex-rs/core/tests/suite/scenarios.rs b/codex-rs/core/tests/suite/scenarios.rs
-index 82c5a16fff..af587c10dd 100644
+index 68b7a864..f9a08872 100644
 --- a/codex-rs/core/tests/suite/scenarios.rs
 +++ b/codex-rs/core/tests/suite/scenarios.rs
-@@ -4441,6 +4441,7 @@ async fn astra_async_compaction_keeps_work_added_after_its_snapshot(
+@@ -5455,6 +5455,7 @@ async fn astra_async_compaction_keeps_work_added_after_its_snapshot(
          let positions = input
              .iter()
              .enumerate()
@@ -1161,7 +1141,7 @@ index 82c5a16fff..af587c10dd 100644
              .filter_map(|(i, item)| item.to_string().contains(text).then_some(i))
              .collect::<Vec<_>>();
          assert_eq!(positions.len(), 1, "{text}");
-@@ -4810,10 +4811,7 @@ async fn async_compaction_reuses_pending_work(
+@@ -5910,10 +5911,7 @@ async fn async_compaction_reuses_pending_work(
      const BACKGROUND_TOKENS: i64 = 3_001;
  
      skip_if_no_network!(Ok(()));
@@ -1172,12 +1152,12 @@ index 82c5a16fff..af587c10dd 100644
 +    let over_budget = matches!(outcome, PendingCompactionOutcome::SuccessOverBudget);
      let retained_output = format!("LATE_OUTPUT {}", "x ".repeat(12_000));
      let manual = matches!(trigger, CompactionTrigger::Manual);
-     let has_background = outcome != PendingCompactionOutcome::Absent;
+     let before_input = outcome == PendingCompactionOutcome::InterruptedBeforeInput;
 diff --git a/codex-rs/core/tests/suite/scenarios_agent_eviction_tests.rs b/codex-rs/core/tests/suite/scenarios_agent_eviction_tests.rs
-index 685f5e8ea7..f2e356bbd2 100644
+index 87cb04cc..28b33e22 100644
 --- a/codex-rs/core/tests/suite/scenarios_agent_eviction_tests.rs
 +++ b/codex-rs/core/tests/suite/scenarios_agent_eviction_tests.rs
-@@ -35,6 +35,11 @@ async fn idle_eviction_preserves_worker_context_for_followup(
+@@ -50,6 +50,11 @@ async fn idle_eviction_preserves_worker_context_for_followup(
                  .features
                  .enable(Feature::SubagentThreadEnvironments)
                  .expect("enable configured environment inheritance");
@@ -1190,10 +1170,10 @@ index 685f5e8ea7..f2e356bbd2 100644
                  .features
                  .enable(Feature::Collab)
 diff --git a/codex-rs/core/tests/suite/scenarios_agent_message_board.rs b/codex-rs/core/tests/suite/scenarios_agent_message_board.rs
-index 258da2debd..0c69a3b9d8 100644
+index 69eeef1c..0d39a29a 100644
 --- a/codex-rs/core/tests/suite/scenarios_agent_message_board.rs
 +++ b/codex-rs/core/tests/suite/scenarios_agent_message_board.rs
-@@ -80,6 +80,11 @@ fn done() -> String {
+@@ -78,6 +78,11 @@ fn done() -> String {
  
  fn configure(config: &mut codex_core::config::Config) {
      super::configure_scenario_catalog(config);
@@ -1206,10 +1186,10 @@ index 258da2debd..0c69a3b9d8 100644
          .features
          .enable(Feature::AgentMessageBoard)
 diff --git a/codex-rs/core/tests/suite/scenarios_compaction_tests.rs b/codex-rs/core/tests/suite/scenarios_compaction_tests.rs
-index 5e13972b03..5fdd85d3ec 100644
+index 11436b4b..0a621ffa 100644
 --- a/codex-rs/core/tests/suite/scenarios_compaction_tests.rs
 +++ b/codex-rs/core/tests/suite/scenarios_compaction_tests.rs
-@@ -90,6 +90,10 @@ async fn interrupt_during_remote_compaction_preserves_summary_on_resume() -> Res
+@@ -148,6 +148,10 @@ async fn interrupt_during_remote_compaction_preserves_summary_on_resume() -> Res
                  .features
                  .disable(Feature::WakeOnAgentMessages)
                  .unwrap();
@@ -1221,7 +1201,7 @@ index 5e13972b03..5fdd85d3ec 100644
                  .features
                  .disable(Feature::EnableRequestCompression)
 diff --git a/codex-rs/core/tests/suite/scenarios_encrypted_hooks.rs b/codex-rs/core/tests/suite/scenarios_encrypted_hooks.rs
-index 5d4fbee029..99ed3c6187 100644
+index 5ae3c3c0..2014637c 100644
 --- a/codex-rs/core/tests/suite/scenarios_encrypted_hooks.rs
 +++ b/codex-rs/core/tests/suite/scenarios_encrypted_hooks.rs
 @@ -35,6 +35,11 @@ async fn encrypted_session_start_context_survives_resume() -> Result<()> {
@@ -1237,23 +1217,23 @@ index 5d4fbee029..99ed3c6187 100644
          servers.insert(
              "memory".to_string(),
 diff --git a/codex-rs/core/tests/suite/subagent_notifications.rs b/codex-rs/core/tests/suite/subagent_notifications.rs
-index 3ec8736dca..a2b73f2d33 100644
+index 945a0587..611e6f6b 100644
 --- a/codex-rs/core/tests/suite/subagent_notifications.rs
 +++ b/codex-rs/core/tests/suite/subagent_notifications.rs
-@@ -103,6 +103,8 @@ use super::direct_tool_metadata::tool_call_metadata;
+@@ -109,6 +109,8 @@ use super::direct_tool_metadata::tool_call_metadata;
  #[path = "spawn_settings_tests.rs"]
  mod spawn_settings_tests;
  
 +#[path = "background_subagent_tests.rs"]
 +mod background_subagent_tests;
- #[path = "guardian_subagent_notification_tests.rs"]
- mod guardian_subagent_notification_tests;
+ #[path = "collab_local_media_tests.rs"]
+ mod collab_local_media_tests;
  
 diff --git a/codex-rs/features/src/lib.rs b/codex-rs/features/src/lib.rs
-index 0d17426f82..22e58226e7 100644
+index 9994331a..8ce61b79 100644
 --- a/codex-rs/features/src/lib.rs
 +++ b/codex-rs/features/src/lib.rs
-@@ -284,6 +284,8 @@ pub enum Feature {
+@@ -309,6 +309,8 @@ pub enum Feature {
      SubagentThreadEnvironments,
      /// Use each subagent model's default context window and auto-compaction threshold.
      SubagentDefaultContextLimits,
@@ -1262,19 +1242,17 @@ index 0d17426f82..22e58226e7 100644
      /// Keep sampling through reasoning and commentary boundaries when agent mail arrives.
      /// Pending mail is delivered at the next normal input boundary instead.
      DeferMailboxPreemption,
-@@ -1862,6 +1864,12 @@ pub const FEATURES: &[FeatureSpec] = &[
+@@ -2089,6 +2091,13 @@ pub const FEATURES: &[FeatureSpec] = &[
          stage: Stage::UnderDevelopment,
          default_enabled: false,
      },
 +    FeatureSpec {
 +        id: Feature::UnleashedBackgroundSubagents,
++        audience: Audience::General,
 +        key: "unleashed_background_subagents",
 +        stage: Stage::Stable,
 +        default_enabled: true,
 +    },
      FeatureSpec {
          id: Feature::AgentMessageBoard,
-         key: "agent_message_board",
--- 
-2.43.0
-
+         audience: Audience::General,

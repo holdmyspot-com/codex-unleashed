@@ -27,26 +27,27 @@ answers DA1 after the other queries.
  2 files changed, 45 insertions(+), 11 deletions(-)
 
 diff --git a/codex-rs/tui/src/terminal_capabilities/terminal_probe.rs b/codex-rs/tui/src/terminal_capabilities/terminal_probe.rs
-index a31b083..a6a1d41 100644
+index 3ce8dbe2..a88f8593 100644
 --- a/codex-rs/tui/src/terminal_capabilities/terminal_probe.rs
 +++ b/codex-rs/tui/src/terminal_capabilities/terminal_probe.rs
-@@ -332,11 +332,13 @@ mod imp {
+@@ -361,12 +361,14 @@ mod imp {
              // Query a single inline RGB pixel without storing or displaying an image.
              query.extend_from_slice(b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\");
          }
 -        // DA1 finishes keyboard detection and establishes whether we can use it at exit.
--        query.extend_from_slice(b"\x1B[c\x1B[6n\x1B]10;?\x1B\\\x1B]11;?\x1B\\");
-+        query.extend_from_slice(b"\x1B[6n\x1B]10;?\x1B\\\x1B]11;?\x1B\\");
+-        query.extend_from_slice(b"\x1B[c\x1B[6n");
++        query.extend_from_slice(b"\x1B[6n");
+         query.extend_from_slice(crate::terminal_palette::DEFAULT_COLOR_QUERY);
          if query_identity {
              query.extend_from_slice(b"\x1B[>c");
          }
 +        // DA1 goes last. Terminals answer in order, so its reply ends the probe, finishes keyboard
 +        // detection and establishes whether we can use DA1 at exit.
 +        query.extend_from_slice(b"\x1B[c");
+         let color_reply_deadline = Instant::now() + Duration::from_secs(/*secs*/ 2);
          tty.write_all(&query)?;
  
-         let mut buffer = Vec::new();
-@@ -415,8 +417,12 @@ mod imp {
+@@ -454,8 +456,12 @@ mod imp {
              {
                  return Ok(probe);
              }
@@ -60,7 +61,7 @@ index a31b083..a6a1d41 100644
                  finish_startup_probe(&mut probe, keyboard_probe, saw_supported_keyboard);
                  return Ok(probe);
              }
-@@ -829,6 +835,32 @@ mod imp {
+@@ -868,6 +874,32 @@ mod imp {
              insta::assert_snapshot!(format!("{fill:?}"), @"(54, 54, 54)");
          }
  
@@ -94,10 +95,10 @@ index a31b083..a6a1d41 100644
          fn startup_probe_finds_responses_after_large_typeahead() {
              let mut input = vec![b'x'; 2_048];
 diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
-index 4623a84..d2de40e 100644
+index 16eec14e..62d8fb06 100644
 --- a/codex-rs/tui/tests/suite/focus_palette.rs
 +++ b/codex-rs/tui/tests/suite/focus_palette.rs
-@@ -588,14 +588,6 @@ impl PtyCodex {
+@@ -617,14 +617,6 @@ impl PtyCodex {
              self.cursor_answered = true;
          }
  
@@ -112,7 +113,7 @@ index 4623a84..d2de40e 100644
          if !self.palette_answered
              && contains_bytes(&self.output, b"\x1b]10;?")
              && contains_bytes(&self.output, b"\x1b]11;?")
-@@ -604,6 +596,16 @@ impl PtyCodex {
+@@ -633,6 +625,16 @@ impl PtyCodex {
              self.palette_answered = true;
          }
  
@@ -129,6 +130,3 @@ index 4623a84..d2de40e 100644
          Ok(())
      }
  
--- 
-2.43.0
-

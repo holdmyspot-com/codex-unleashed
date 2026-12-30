@@ -27,10 +27,10 @@ Interrupting or replacing an automatic parent turn before its task registers no 
  create mode 100644 codex-rs/protocol/src/mailbox_wake_tests.rs
 
 diff --git a/codex-rs/core/src/agent_communication.rs b/codex-rs/core/src/agent_communication.rs
-index 2bcbdb88ad..d927fdc539 100644
+index d364f95c..85f4020f 100644
 --- a/codex-rs/core/src/agent_communication.rs
 +++ b/codex-rs/core/src/agent_communication.rs
-@@ -169,6 +169,11 @@ impl PendingAgentMessage {
+@@ -209,6 +209,11 @@ impl PendingAgentMessage {
      pub(crate) fn consumed(&self, recipient: ThreadId) -> Option<ResultWrite> {
          self.delivery.as_ref()?.consumed(recipient)
      }
@@ -41,12 +41,12 @@ index 2bcbdb88ad..d927fdc539 100644
 +    }
  }
  
- /// Only a confirmed append releases a terminal result. Dropping this receipt
+ /// Only a confirmed append releases a tracked report. Dropping this receipt
 diff --git a/codex-rs/core/src/session/handlers.rs b/codex-rs/core/src/session/handlers.rs
-index 7ddcba6dce..f4ba692130 100644
+index 5ae05303..2bb4c2f8 100644
 --- a/codex-rs/core/src/session/handlers.rs
 +++ b/codex-rs/core/src/session/handlers.rs
-@@ -162,7 +162,9 @@ impl PendingDeclines {
+@@ -161,7 +161,9 @@ impl PendingDeclines {
  }
  
  pub async fn interrupt(sess: &Arc<Session>) {
@@ -58,10 +58,10 @@ index 7ddcba6dce..f4ba692130 100644
  
  pub async fn clean_background_terminals(sess: &Arc<Session>) {
 diff --git a/codex-rs/core/src/session/inject.rs b/codex-rs/core/src/session/inject.rs
-index 3ca95f3a1f..3cf5ae8e91 100644
+index d694db75..bc1ff01e 100644
 --- a/codex-rs/core/src/session/inject.rs
 +++ b/codex-rs/core/src/session/inject.rs
-@@ -50,6 +50,7 @@ pub(crate) fn plaintext_agent_messages<'a>(
+@@ -55,6 +55,7 @@ pub(crate) fn plaintext_agent_messages<'a>(
                  internal_chat_message_metadata_passthrough:
                      internal_chat_message_metadata_passthrough.clone(),
                  trigger_turn: false,
@@ -70,22 +70,30 @@ index 3ca95f3a1f..3cf5ae8e91 100644
          })
          .collect()
 diff --git a/codex-rs/core/src/session/input_queue.rs b/codex-rs/core/src/session/input_queue.rs
-index bf7d16ff9d..8033bcf5f6 100644
+index 37859b36..9f1ee85f 100644
 --- a/codex-rs/core/src/session/input_queue.rs
 +++ b/codex-rs/core/src/session/input_queue.rs
-@@ -185,6 +185,11 @@ impl PendingMailboxCommunication {
+@@ -1,5 +1,6 @@
+ use crate::agent::api::AgentControl;
+ use crate::agent_communication::PENDING_MAILBOX_MESSAGES;
++use crate::session::prompts::Prompts;
+ use crate::state::ActiveTurn;
+ use crate::state::MailboxDeliveryPhase;
+ use crate::state::TurnState;
+@@ -203,6 +204,12 @@ impl PendingMailboxCommunication {
      }
  }
  
-+enum PendingInputDisposition {
-+    Discard,
++enum PendingInputDisposition<'a> {
++    /// The turn's input ends with it, along with its pending prompts and waiters.
++    Discard(&'a Prompts),
 +    Preserve,
 +}
 +
  impl InputQueue {
      pub(crate) fn new() -> Self {
          let (activity_tx, _) = watch::channel(InputQueueActivity::Mailbox);
-@@ -349,6 +354,32 @@ impl InputQueue {
+@@ -380,6 +387,32 @@ impl InputQueue {
          pending.drain(..).collect()
      }
  
@@ -108,17 +116,17 @@ index bf7d16ff9d..8033bcf5f6 100644
 +
 +    /// Returns whether queued mail holds a wake that an interrupt must cancel.
 +    pub(crate) async fn has_interruptible_mailbox_wake(&self) -> bool {
-+        let mut mails = self.mailbox_pending_mails.lock().await;
-+        self.read_mailbox(&mut mails);
++        // Controller mail never triggers a turn. Leave it for the session that takes delivery.
++        let mails = self.mailbox_pending_mails.lock().await;
 +        mails.iter().any(|mail| {
 +            mail.communication.wake_policy == codex_protocol::MailboxWakePolicy::UnlessInterrupted
 +        })
 +    }
 +
      pub(crate) async fn pending_wake_options(&self) -> Option<TurnStartOptions> {
-         let mut mails = self.mailbox_pending_mails.lock().await;
-         self.read_mailbox(&mut mails);
-@@ -441,35 +472,88 @@ impl InputQueue {
+         // Controller mail never triggers a turn. Leave it for the session that takes delivery.
+         let mails = self.mailbox_pending_mails.lock().await;
+@@ -483,33 +516,95 @@ impl InputQueue {
          })))
      }
  
@@ -127,7 +135,7 @@ index bf7d16ff9d..8033bcf5f6 100644
      pub(crate) async fn clear_pending(&self, active_turn: &ActiveTurn) {
 +        self.cleanup_pending_input(
 +            active_turn.turn_state.as_ref(),
-+            PendingInputDisposition::Discard,
++            PendingInputDisposition::Discard(&active_turn.prompts),
 +        )
 +        .await;
 +    }
@@ -142,58 +150,21 @@ index bf7d16ff9d..8033bcf5f6 100644
 +    async fn cleanup_pending_input(
 +        &self,
 +        turn_state: &Mutex<TurnState>,
-+        disposition: PendingInputDisposition,
++        disposition: PendingInputDisposition<'_>,
 +    ) {
          // Pending mail can own extension attachments whose destructors need the lock released.
 -        let pending_input = {
 -            let mut turn_state = active_turn.turn_state.lock().await;
+-            active_turn.prompts.clear();
 -            turn_state.clear_pending_waiters();
--            std::mem::take(&mut turn_state.pending_input)
+-            std::mem::take(&mut turn_state.pending_input).items
 -        };
 -        // A terminal result still in the queue has no writer yet. Keep it available
 -        // to the next turn or to the source writer during a graceful drain.
 -        let results: Vec<_> = pending_input
--            .items
 -            .into_iter()
 -            .filter_map(|entry| match entry.input {
--                TurnInput::InterAgentCommunication(message) if message.is_terminal_result() => {
--                    Some(message)
-+        let (results, start_options, _discarded) = {
-+            let mut turn_state = turn_state.lock().await;
-+            if matches!(disposition, PendingInputDisposition::Discard) {
-+                turn_state.clear_pending_waiters();
-+            }
-+            let pending = std::mem::take(&mut turn_state.pending_input);
-+            if matches!(disposition, PendingInputDisposition::Preserve) {
-+                turn_state.pending_input.notified_activity = pending.notified_activity;
-+            }
-+            let mut results = Vec::new();
-+            let mut discarded = Vec::new();
-+            for entry in pending.items {
-+                match entry.input {
-+                    // A terminal result still in the queue has no writer yet. Keep it available
-+                    // to the next turn or to the source writer during a graceful drain.
-+                    TurnInput::InterAgentCommunication(mut communication)
-+                        if matches!(disposition, PendingInputDisposition::Preserve)
-+                            || communication.is_terminal_result()
-+                            || communication.wake_policy
-+                                == codex_protocol::MailboxWakePolicy::UnlessInterrupted =>
-+                    {
-+                        if communication.wake_policy
-+                            == codex_protocol::MailboxWakePolicy::UnlessInterrupted
-+                        {
-+                            communication.clear_trigger_turn();
-+                        }
-+                        results.push(communication);
-+                    }
-+                    input if matches!(disposition, PendingInputDisposition::Preserve) => {
-+                        turn_state.pending_input.items.push(InputQueueEntry {
-+                            input,
-+                            additional_context: entry.additional_context,
-+                        });
-+                    }
-+                    input => discarded.push(input),
-                 }
+-                TurnInput::InterAgentCommunication(message) => message.into_unread_result(),
 -                _ => None,
 -            })
 -            .collect();
@@ -204,8 +175,51 @@ index bf7d16ff9d..8033bcf5f6 100644
 -                    communication,
 -                    TurnStartOptions::default(),
 -                ));
++        let (results, start_options, _discarded) = {
++            let mut turn_state = turn_state.lock().await;
++            let items = match disposition {
++                PendingInputDisposition::Discard(prompts) => {
++                    prompts.clear();
++                    turn_state.clear_pending_waiters();
++                    std::mem::take(&mut turn_state.pending_input).items
++                }
++                // Keep the queue's activity state with the turn that retains its input.
++                PendingInputDisposition::Preserve => {
++                    std::mem::take(&mut turn_state.pending_input.items)
++                }
++            };
++            let preserve = matches!(disposition, PendingInputDisposition::Preserve);
++            let mut results = Vec::new();
++            let mut discarded = Vec::new();
++            for entry in items {
++                match entry.input {
++                    // A terminal result still in the queue has no writer yet. Keep it available
++                    // to the next turn or to the source writer during a graceful drain.
++                    TurnInput::InterAgentCommunication(mut communication)
++                        if preserve
++                            || communication.awaits_result_write()
++                            || communication.wake_policy
++                                == codex_protocol::MailboxWakePolicy::UnlessInterrupted =>
++                    {
++                        // A turn that ran already used the wake of a result it retains.
++                        if !preserve
++                            || communication.wake_policy
++                                == codex_protocol::MailboxWakePolicy::UnlessInterrupted
++                        {
++                            communication.clear_trigger_turn();
++                        }
++                        results.push(communication);
++                    }
++                    input if preserve => {
++                        turn_state.pending_input.items.push(InputQueueEntry {
++                            input,
++                            additional_context: entry.additional_context,
++                        });
++                    }
++                    input => discarded.push(input),
++                }
              }
-+            let start_options = if matches!(disposition, PendingInputDisposition::Preserve) {
++            let start_options = if preserve {
 +                turn_state
 +                    .reserved_mailbox_start_options
 +                    .clone()
@@ -231,7 +245,7 @@ index bf7d16ff9d..8033bcf5f6 100644
      }
  
      pub(crate) async fn defer_mailbox_delivery_to_next_turn(
-@@ -629,6 +713,18 @@ impl TurnInputQueue {
+@@ -682,6 +777,18 @@ impl TurnInputQueue {
          self.items.is_empty()
      }
  
@@ -250,7 +264,7 @@ index bf7d16ff9d..8033bcf5f6 100644
      fn pending_activity(&self) -> Option<InputQueueActivity> {
          if self.notified_activity == Some(InputQueueActivity::Steer) {
              return self.notified_activity;
-@@ -642,6 +738,10 @@ impl TurnInputQueue {
+@@ -695,6 +802,10 @@ impl TurnInputQueue {
      }
  }
  
@@ -263,7 +277,7 @@ index bf7d16ff9d..8033bcf5f6 100644
      use super::*;
 diff --git a/codex-rs/core/src/session/mailbox_retention_tests.rs b/codex-rs/core/src/session/mailbox_retention_tests.rs
 new file mode 100644
-index 0000000000..c14960ffe1
+index 00000000..c14960ff
 --- /dev/null
 +++ b/codex-rs/core/src/session/mailbox_retention_tests.rs
 @@ -0,0 +1,65 @@
@@ -332,8 +346,32 @@ index 0000000000..c14960ffe1
 +    assert!(!result.trigger_turn);
 +    assert!(queue.drain_mailbox_input_items().await.0.is_empty());
 +}
+diff --git a/codex-rs/core/src/session/prompts.rs b/codex-rs/core/src/session/prompts.rs
+index 118d35bf..d94732e8 100644
+--- a/codex-rs/core/src/session/prompts.rs
++++ b/codex-rs/core/src/session/prompts.rs
+@@ -179,6 +179,10 @@ impl QueuedAnswer {
+ }
+ 
+ impl Session {
++    #[expect(
++        clippy::await_holding_invalid_type,
++        reason = "the admission guard moves into the abort, which records the cause before releasing it"
++    )]
+     pub(super) async fn reject_permission_paths(self: &Arc<Self>, id: Uuid, message: String) {
+         let (interrupt, request) = {
+             let active = self.active_turn.lock().await;
+@@ -203,7 +207,7 @@ impl Session {
+             if !interrupt {
+                 return;
+             }
+-            (self.interrupt_task(active), request)
++            (self.interrupt_task(active).await, request)
+         };
+         interrupt.await;
+         // Let the task observe cancellation before dropping its reply sender.
 diff --git a/codex-rs/core/src/session/sampling_interrupt.rs b/codex-rs/core/src/session/sampling_interrupt.rs
-index 199f6bb699..5032884e1a 100644
+index 199f6bb6..5032884e 100644
 --- a/codex-rs/core/src/session/sampling_interrupt.rs
 +++ b/codex-rs/core/src/session/sampling_interrupt.rs
 @@ -75,6 +75,10 @@ impl SamplingInterrupt {
@@ -357,32 +395,32 @@ index 199f6bb699..5032884e1a 100644
          };
          match action {
 diff --git a/codex-rs/core/src/session/turn_input.rs b/codex-rs/core/src/session/turn_input.rs
-index e342ce344a..1ab98300b9 100644
+index 421852af..c1dd04fe 100644
 --- a/codex-rs/core/src/session/turn_input.rs
 +++ b/codex-rs/core/src/session/turn_input.rs
-@@ -927,6 +927,9 @@ impl Session {
+@@ -973,6 +973,9 @@ impl Session {
          if active_turn.is_some() || self.turn_starts_closed() {
              return None;
          }
 +        if self.is_interrupted() && !self.input_queue.suppress_interrupted_wakeups().await {
 +            return None;
 +        }
-         if !self.input_queue.has_pending_mailbox_items().await {
+         let from_recorded_mail = !self.input_queue.has_pending_mailbox_items().await;
+         if from_recorded_mail {
              let mut state = self.state.lock().await;
-             // An intervening turn may already have sampled the durable injection.
 diff --git a/codex-rs/core/src/state/turn.rs b/codex-rs/core/src/state/turn.rs
-index 7bc06b2a21..66823d82d4 100644
+index 063fcd42..9701c0e1 100644
 --- a/codex-rs/core/src/state/turn.rs
 +++ b/codex-rs/core/src/state/turn.rs
-@@ -13,6 +13,7 @@ use tokio_util::task::task_tracker::TaskTrackerToken;
- 
+@@ -15,6 +15,7 @@ use tokio_util::task::task_tracker::TaskTrackerToken;
  use codex_diagnostics::GaugeGuard;
+ use codex_protocol::ResponseItemId;
  use codex_protocol::dynamic_tools::DynamicToolCallResult;
 +use codex_protocol::protocol::TurnAbortReason;
- use codex_protocol::request_permissions::RequestPermissionProfile;
- use codex_protocol::request_permissions::RequestPermissionsResponse;
  use codex_rmcp_client::ElicitationResponse;
-@@ -131,6 +132,8 @@ pub(crate) struct TurnState {
+ use rmcp::model::RequestId;
+ use tokio::sync::oneshot;
+@@ -135,6 +136,8 @@ pub(crate) struct TurnState {
      pending_elicitations: HashMap<(String, RequestId), oneshot::Sender<ElicitationResponse>>,
      pending_dynamic_tools: HashMap<String, oneshot::Sender<DynamicToolCallResult>>,
      pub(crate) pending_input: TurnInputQueue,
@@ -393,7 +431,7 @@ index 7bc06b2a21..66823d82d4 100644
      pub(crate) has_memory_citation: bool,
 diff --git a/codex-rs/core/src/tasks/mailbox_wake_tests.rs b/codex-rs/core/src/tasks/mailbox_wake_tests.rs
 new file mode 100644
-index 0000000000..05cb070577
+index 00000000..05cb0705
 --- /dev/null
 +++ b/codex-rs/core/src/tasks/mailbox_wake_tests.rs
 @@ -0,0 +1,248 @@
@@ -646,132 +684,79 @@ index 0000000000..05cb070577
 +    );
 +}
 diff --git a/codex-rs/core/src/tasks/mod.rs b/codex-rs/core/src/tasks/mod.rs
-index bf5b44e41e..bd6c2b4622 100644
+index 6e4f6c31..0e9bb6d4 100644
 --- a/codex-rs/core/src/tasks/mod.rs
 +++ b/codex-rs/core/src/tasks/mod.rs
-@@ -44,6 +44,7 @@ use crate::session::turn_context::TurnContext;
- use crate::state::ActiveTurn;
- use crate::state::RunningTask;
- use crate::state::TaskKind;
-+use crate::state::TurnState;
- use crate::turn_diff_tracker::TurnDiffTracker;
- use crate::turn_milestones::TurnMilestoneWatches;
- use codex_analytics::IncompleteReason;
-@@ -309,16 +310,34 @@ impl Session {
-         self.start_task(turn_context, input, task).await
-     }
+@@ -253,7 +253,7 @@ impl Session {
  
-+    pub(crate) async fn start_task<T: SessionTask>(
-+        self: &Arc<Self>,
-+        turn_context: Arc<TurnContext>,
-+        input: Vec<TurnInput>,
-+        task: T,
-+    ) -> TurnInputSubmission {
-+        self.start_task_with_reservation(turn_context, input, task, /*reservation*/ None)
-+            .await
-+    }
-+
      #[expect(
          clippy::await_holding_invalid_type,
 -        reason = "register the turn and its pending input atomically with the suspension fence"
 +        reason = "register the turn, its pending input and its reservation atomically with the suspension fence"
      )]
--    pub(crate) async fn start_task<T: SessionTask>(
-+    async fn start_task_with_reservation<T: SessionTask>(
+     pub(crate) async fn register_task<T: SessionTask>(
          self: &Arc<Self>,
-         turn_context: Arc<TurnContext>,
-         input: Vec<TurnInput>,
-         task: T,
-+        reservation: Option<Arc<Mutex<TurnState>>>,
-     ) -> TurnInputSubmission {
-+        let reservation_matches = |active: &Option<ActiveTurn>| {
-+            reservation.as_ref().is_none_or(|expected| {
-+                active
-+                    .as_ref()
-+                    .is_some_and(|turn| Arc::ptr_eq(&turn.turn_state, expected))
-+            })
-+        };
-         self.activate_plugin_selection(&turn_context).await;
-         // Inherited or recovered roots are applied before task start. Otherwise this
-         // task owns its turn, including background work. Later mail cannot change it.
-@@ -353,6 +372,15 @@ impl Session {
-                     reason: NotSubmittedReason::ServerDraining,
-                 };
-             }
-+            // Do not recreate a turn whose reservation an interrupt or replacement took.
-+            if !reservation_matches(&active) {
-+                drop(active);
-+                self.finish_cancelled_task_start(&turn_context, reservation.as_deref())
-+                    .await;
-+                return TurnInputSubmission::NotSubmitted {
-+                    reason: NotSubmittedReason::Superseded,
-+                };
-+            }
-             let turn = active.get_or_insert_with(ActiveTurn::default);
-             if turn.turn_id.is_some() || turn.task.is_some() || turn.finishing.is_some() {
-                 return TurnInputSubmission::NotSubmitted {
-@@ -393,6 +421,9 @@ impl Session {
-             .as_mut()
-             .filter(|turn| Arc::ptr_eq(&turn.turn_state, &turn_state))
-         else {
-+            drop(active);
-+            self.finish_cancelled_task_start(&turn_context, reservation.as_deref())
+@@ -270,6 +270,8 @@ impl Session {
+         // Context construction can outlive the wake. Don't apply its plugin selection
+         // to a replacement turn. Setup can also yield, so check again at registration.
+         if reservation.is_some() && superseded(self.active_turn.lock().await.as_ref()) {
++            self.finish_cancelled_task_start(&turn_context, reservation.map(Arc::as_ref))
 +                .await;
              return TurnInputSubmission::NotSubmitted {
                  reason: NotSubmittedReason::Superseded,
              };
-@@ -617,6 +648,8 @@ impl Session {
+@@ -309,7 +311,11 @@ impl Session {
+                     reason: NotSubmittedReason::ServerDraining,
+                 };
+             }
++            // Do not recreate a turn whose reservation an interrupt or replacement took.
+             if superseded(active.as_ref()) {
++                drop(active);
++                self.finish_cancelled_task_start(&turn_context, reservation.map(Arc::as_ref))
++                    .await;
+                 return TurnInputSubmission::NotSubmitted {
+                     reason: NotSubmittedReason::Superseded,
+                 };
+@@ -354,6 +360,9 @@ impl Session {
+             .as_mut()
+             .filter(|turn| Arc::ptr_eq(&turn.turn_state, &turn_state))
+         else {
++            drop(active);
++            self.finish_cancelled_task_start(&turn_context, reservation.map(Arc::as_ref))
++                .await;
+             return TurnInputSubmission::NotSubmitted {
+                 reason: NotSubmittedReason::Superseded,
+             };
+@@ -529,6 +538,8 @@ impl Session {
          let wake_options = self.input_queue.pending_wake_options().await;
          let triggered = wake_options.is_some();
          let start_options = wake_options.unwrap_or(previous_options);
 +        // An abandoned start returns turn-local mail to the queue with these options.
 +        turn_state.lock().await.reserved_mailbox_start_options = Some(start_options.clone());
          let options = NewTurnContextOptions {
+             client_turn_id: None,
              direct_only_tool_namespaces: start_options.direct_only_tool_namespaces,
-             final_output_json_schema: start_options.final_output_json_schema,
-@@ -652,28 +685,42 @@ impl Session {
-             );
-         self.maybe_emit_model_warnings_for_turn(turn_context.as_ref())
-             .await;
--        // Context construction can outlive an interrupt or replacement. Do not let
--        // start_task recreate a turn whose reservation is no longer ours.
--        if self
--            .active_turn
--            .lock()
--            .await
--            .as_ref()
--            .is_none_or(|turn| !Arc::ptr_eq(&turn.turn_state, &turn_state))
--        {
-+        // Context construction can outlive an interrupt or replacement. The reservation
-+        // check keeps start_task from recreating a turn that is no longer ours.
-+        self.start_task_with_reservation(
-+            turn_context,
-+            Vec::new(),
-+            RegularTask::new(),
-+            Some(turn_state),
-+        )
-+        .await;
-+    }
-+
+@@ -573,13 +584,31 @@ impl Session {
+         .await;
+     }
+ 
+-    pub(crate) fn interrupt_task(
 +    async fn finish_cancelled_task_start(
 +        &self,
 +        turn_context: &TurnContext,
 +        reservation: Option<&Mutex<TurnState>>,
 +    ) {
 +        let Some(reservation) = reservation else {
-             return;
++            return;
 +        };
 +        self.input_queue.recover_unstarted_input(reservation).await;
 +        let reason = reservation.lock().await.task_start_abort_reason.clone();
 +        if let Some(reason) = reason {
 +            self.emit_turn_abort_lifecycle(reason, turn_context.extension_data.as_ref())
 +                .await;
-         }
--        self.start_task(turn_context, Vec::new(), RegularTask::new())
--            .await;
-     }
- 
--    pub(crate) fn interrupt_task(
++        }
++    }
++
 +    pub(crate) async fn interrupt_task(
          self: &Arc<Self>,
          active: MutexGuard<'_, Option<ActiveTurn>>,
@@ -785,7 +770,7 @@ index bf5b44e41e..bd6c2b4622 100644
          let session = Arc::clone(self);
          async move {
              let had_active_turn = turn.is_some();
-@@ -687,7 +734,9 @@ impl Session {
+@@ -593,7 +622,9 @@ impl Session {
      }
  
      pub async fn abort_all_tasks(self: &Arc<Self>, reason: TurnAbortReason) {
@@ -796,7 +781,7 @@ index bf5b44e41e..bd6c2b4622 100644
          self.abort_taken_tasks(active, reason).await;
      }
  
-@@ -713,6 +762,10 @@ impl Session {
+@@ -620,6 +651,10 @@ impl Session {
              }
              if aborted_turn {
                  active_turn_to_clear = Some(active_turn);
@@ -807,7 +792,7 @@ index bf5b44e41e..bd6c2b4622 100644
              }
          }
  
-@@ -721,6 +774,9 @@ impl Session {
+@@ -628,6 +663,9 @@ impl Session {
              // in-flight approval wait can surface as a model-visible rejection before TurnAborted.
              self.input_queue.clear_pending(&active_turn).await;
          }
@@ -817,7 +802,7 @@ index bf5b44e41e..bd6c2b4622 100644
          if reason == TurnAbortReason::Interrupted && aborted_turn {
              self.maybe_start_turn_for_pending_work().await;
          }
-@@ -1152,21 +1208,38 @@ impl Session {
+@@ -1092,21 +1130,38 @@ impl Session {
          }
      }
  
@@ -862,10 +847,10 @@ index bf5b44e41e..bd6c2b4622 100644
          }
          active.take()
 diff --git a/codex-rs/core/src/tasks/mod_tests.rs b/codex-rs/core/src/tasks/mod_tests.rs
-index bfae5c87a7..1ddeeacc56 100644
+index a3c4e249..5e243f70 100644
 --- a/codex-rs/core/src/tasks/mod_tests.rs
 +++ b/codex-rs/core/src/tasks/mod_tests.rs
-@@ -985,3 +985,6 @@ async fn turn_critical_path_metrics_count_each_capture_once() {
+@@ -987,3 +987,6 @@ async fn turn_critical_path_metrics_count_each_capture_once() {
          }
      }
  }
@@ -873,7 +858,7 @@ index bfae5c87a7..1ddeeacc56 100644
 +#[path = "mailbox_wake_tests.rs"]
 +mod mailbox_wake_tests;
 diff --git a/codex-rs/protocol/src/lib.rs b/codex-rs/protocol/src/lib.rs
-index f35c46ae1e..1189fa9b9d 100644
+index f35c46ae..1189fa9b 100644
 --- a/codex-rs/protocol/src/lib.rs
 +++ b/codex-rs/protocol/src/lib.rs
 @@ -3,6 +3,7 @@ mod agent_path;
@@ -894,7 +879,7 @@ index f35c46ae1e..1189fa9b9d 100644
  pub use response_item_id::ResponseItemId;
 diff --git a/codex-rs/protocol/src/mailbox_wake.rs b/codex-rs/protocol/src/mailbox_wake.rs
 new file mode 100644
-index 0000000000..5d58afd2eb
+index 00000000..5d58afd2
 --- /dev/null
 +++ b/codex-rs/protocol/src/mailbox_wake.rs
 @@ -0,0 +1,19 @@
@@ -919,7 +904,7 @@ index 0000000000..5d58afd2eb
 +}
 diff --git a/codex-rs/protocol/src/mailbox_wake_tests.rs b/codex-rs/protocol/src/mailbox_wake_tests.rs
 new file mode 100644
-index 0000000000..4f294a2d2c
+index 00000000..4f294a2d
 --- /dev/null
 +++ b/codex-rs/protocol/src/mailbox_wake_tests.rs
 @@ -0,0 +1,45 @@
@@ -969,10 +954,10 @@ index 0000000000..4f294a2d2c
 +    assert!(serde_json::from_value::<InterAgentCommunication>(value).is_err());
 +}
 diff --git a/codex-rs/protocol/src/protocol.rs b/codex-rs/protocol/src/protocol.rs
-index 4255f93e05..92568b00d1 100644
+index fbbd0679..25c75156 100644
 --- a/codex-rs/protocol/src/protocol.rs
 +++ b/codex-rs/protocol/src/protocol.rs
-@@ -997,6 +997,8 @@ pub struct InterAgentCommunication {
+@@ -985,6 +985,8 @@ pub struct InterAgentCommunication {
      #[ts(optional)]
      pub internal_chat_message_metadata_passthrough: Option<InternalChatMessageMetadataPassthrough>,
      pub trigger_turn: bool,
@@ -981,7 +966,7 @@ index 4255f93e05..92568b00d1 100644
  }
  
  impl InterAgentCommunication {
-@@ -1016,6 +1018,7 @@ impl InterAgentCommunication {
+@@ -1004,6 +1006,7 @@ impl InterAgentCommunication {
              encrypted_content: None,
              internal_chat_message_metadata_passthrough: None,
              trigger_turn,
@@ -989,7 +974,7 @@ index 4255f93e05..92568b00d1 100644
          }
      }
  
-@@ -1035,6 +1038,7 @@ impl InterAgentCommunication {
+@@ -1023,6 +1026,7 @@ impl InterAgentCommunication {
              encrypted_content: Some(encrypted_content),
              internal_chat_message_metadata_passthrough: None,
              trigger_turn,
@@ -997,7 +982,7 @@ index 4255f93e05..92568b00d1 100644
          }
      }
  
-@@ -5004,6 +5008,10 @@ pub struct CollabResumeEndEvent {
+@@ -5086,6 +5090,10 @@ pub struct CollabResumeEndEvent {
  #[path = "conversation_start_params_tests.rs"]
  mod conversation_start_params_tests;
  
@@ -1008,7 +993,7 @@ index 4255f93e05..92568b00d1 100644
  #[cfg(test)]
  mod tests {
      use super::*;
-@@ -5216,6 +5224,7 @@ mod tests {
+@@ -5300,6 +5308,7 @@ mod tests {
              encrypted_content: None,
              internal_chat_message_metadata_passthrough: None,
              trigger_turn: true,
@@ -1016,6 +1001,3 @@ index 4255f93e05..92568b00d1 100644
          };
          communication.set_turn_id_if_missing("turn-1");
          let mut serialized_communication = communication.clone();
--- 
-2.43.0
-

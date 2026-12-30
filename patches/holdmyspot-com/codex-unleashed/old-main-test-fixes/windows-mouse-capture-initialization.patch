@@ -10,11 +10,11 @@ restore a mode that does not exist. ANSI capture still arms cleanup before a
 partial write can enable reporting.
 ---
  codex-rs/tui/src/tui/alternate_screen.rs      | 26 ++++++++++---
- codex-rs/tui/src/tui/windows_console_tests.rs | 39 +++++++++++++++++--
- 2 files changed, 56 insertions(+), 9 deletions(-)
+ codex-rs/tui/src/tui/windows_console_tests.rs | 38 +++++++++++++++++--
+ 2 files changed, 55 insertions(+), 9 deletions(-)
 
 diff --git a/codex-rs/tui/src/tui/alternate_screen.rs b/codex-rs/tui/src/tui/alternate_screen.rs
-index d30f88f3ed..2a1fd9d2e2 100644
+index 9a0a7210..2454e2ef 100644
 --- a/codex-rs/tui/src/tui/alternate_screen.rs
 +++ b/codex-rs/tui/src/tui/alternate_screen.rs
 @@ -57,16 +57,25 @@ pub(super) struct AlternateScreen {
@@ -46,7 +46,7 @@ index d30f88f3ed..2a1fd9d2e2 100644
      }
  
      #[cfg(windows)]
-@@ -140,9 +149,14 @@ impl AlternateScreen {
+@@ -144,9 +153,14 @@ impl AlternateScreen {
              .store(/*val*/ false, Ordering::Relaxed);
          self.scroll_dirty.store(/*val*/ true, Ordering::Relaxed);
          let result = if capture_mouse && !self.mouse_capture_disabled.load(Ordering::Relaxed) {
@@ -65,18 +65,10 @@ index d30f88f3ed..2a1fd9d2e2 100644
                  // reports so ConPTY can translate them into mouse records instead.
                  writer.write_all(b"\x1b[?1006h")?;
 diff --git a/codex-rs/tui/src/tui/windows_console_tests.rs b/codex-rs/tui/src/tui/windows_console_tests.rs
-index 6c54f7144e..ff317a0f23 100644
+index 2b7e0029..c6d4da29 100644
 --- a/codex-rs/tui/src/tui/windows_console_tests.rs
 +++ b/codex-rs/tui/src/tui/windows_console_tests.rs
-@@ -6,6 +6,7 @@ use crate::terminal_capabilities::terminal_probe::release_may_be_queued;
- use pretty_assertions::assert_eq;
- use std::fs::File;
- use std::fs::OpenOptions;
-+use std::io::Write;
- use std::os::windows::io::AsRawHandle;
- use std::os::windows::process::CommandExt;
- use std::process::Command;
-@@ -111,8 +112,34 @@ fn mouse_capture_restores_console_mode_and_encoding() {
+@@ -132,8 +132,34 @@ fn mouse_capture_restores_console_mode_and_encoding() {
      assert_ne!(result, 0, "{}", std::io::Error::last_os_error());
      let original_mode = console_mode(&input);
      assert_eq!(original_mode & ENABLE_MOUSE_INPUT, 0);
@@ -112,7 +104,7 @@ index 6c54f7144e..ff317a0f23 100644
      let mut terminal = vt100::Parser::new(
          std::num::NonZeroU16::new(24).expect("rows"),
          std::num::NonZeroU16::new(80).expect("cols"),
-@@ -122,7 +149,13 @@ fn mouse_capture_restores_console_mode_and_encoding() {
+@@ -143,7 +169,13 @@ fn mouse_capture_restores_console_mode_and_encoding() {
      screen
          .configure_input(&mut output, /*capture_mouse*/ true)
          .unwrap();
@@ -127,7 +119,7 @@ index 6c54f7144e..ff317a0f23 100644
      assert_ne!(console_mode(&input) & ENABLE_MOUSE_INPUT, 0);
      assert_eq!(
          terminal.screen().mouse_protocol_encoding(),
-@@ -132,7 +165,7 @@ fn mouse_capture_restores_console_mode_and_encoding() {
+@@ -153,7 +185,7 @@ fn mouse_capture_restores_console_mode_and_encoding() {
      screen
          .configure_input(&mut output, /*capture_mouse*/ false)
          .unwrap();
@@ -136,3 +128,6 @@ index 6c54f7144e..ff317a0f23 100644
      assert_eq!(
          (
              console_mode(&input),
+-- 
+2.43.0
+

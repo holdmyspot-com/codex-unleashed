@@ -14,7 +14,7 @@ ancestors are still left ungranted, and a protected path that does not exist yet
  2 files changed, 378 insertions(+), 10 deletions(-)
 
 diff --git a/codex-rs/mxc-sandbox/src/policy.rs b/codex-rs/mxc-sandbox/src/policy.rs
-index ef16ed3..b302231 100644
+index 4866732c..4745ab06 100644
 --- a/codex-rs/mxc-sandbox/src/policy.rs
 +++ b/codex-rs/mxc-sandbox/src/policy.rs
 @@ -76,6 +76,12 @@ pub enum PolicyError {
@@ -30,7 +30,7 @@ index ef16ed3..b302231 100644
      #[error(transparent)]
      Path(#[from] std::io::Error),
      #[error(transparent)]
-@@ -312,8 +318,22 @@ pub(super) fn build_request(
+@@ -316,8 +322,22 @@ pub(super) fn build_request(
      // BaseContainer owns alias precedence for the emitted paths. Do not call
      // MXC's object normalizer: its metadata preflight rejects usable SMB grants
      // and inaccessible deny paths before the native API can evaluate them.
@@ -55,8 +55,8 @@ index ef16ed3..b302231 100644
      // Resolve equal-path write overrides before reaching MXC so the native
      // API receives one effective access mode for each path identity.
      read.retain(|key, _| !write.contains_key(key) && !deny.contains_key(key));
-@@ -619,6 +639,108 @@ fn can_generate_link_grant(link: &Path, restricted: &[&Path], writable: &[&Path]
-     true
+@@ -641,6 +661,108 @@ pub(super) fn argv0_deny_prefix(program: &str, deny: &NativePaths) -> &'static s
+     }
  }
  
 +/// Split every writable grant that is an ancestor of an existing protected object (a denied path or
@@ -165,7 +165,7 @@ index ef16ed3..b302231 100644
      paths
          .into_iter()
 diff --git a/codex-rs/mxc-sandbox/src/policy_tests.rs b/codex-rs/mxc-sandbox/src/policy_tests.rs
-index 707cdba..df62334 100644
+index 5bd36088..01d01515 100644
 --- a/codex-rs/mxc-sandbox/src/policy_tests.rs
 +++ b/codex-rs/mxc-sandbox/src/policy_tests.rs
 @@ -1,6 +1,7 @@
@@ -176,15 +176,15 @@ index 707cdba..df62334 100644
  use std::path::Path;
  use std::path::PathBuf;
  
-@@ -29,6 +30,7 @@ use crate::create_command_args;
- use crate::policy::PolicyError;
+@@ -30,6 +31,7 @@ use crate::policy::PolicyError;
+ use crate::policy::argv0_deny_prefix;
  use crate::policy::build_request;
  use crate::policy::materialize_volume_roots;
 +use crate::policy::partition_guarded_directory;
  
  #[test]
- fn symbolic_root_precedence_is_independent_of_drive_and_cwd() -> Result<()> {
-@@ -255,6 +257,7 @@ fn native_grants_preserve_denies_and_read_only_carveouts() -> Result<()> {
+ fn launch_failures_preserve_only_known_sdk_diagnostics() {
+@@ -297,6 +299,7 @@ fn native_grants_preserve_denies_and_read_only_carveouts() -> Result<()> {
      let request = build_request(&command(&profile, root), root, Vec::new(), &[], &[])?;
      let request = request.filesystem.unwrap();
      let mut expected_read = [
@@ -192,7 +192,7 @@ index 707cdba..df62334 100644
          root.join(".agents"),
          root.join(".aws"),
          root.join(".codex"),
-@@ -273,10 +276,8 @@ fn native_grants_preserve_denies_and_read_only_carveouts() -> Result<()> {
+@@ -315,10 +318,8 @@ fn native_grants_preserve_denies_and_read_only_carveouts() -> Result<()> {
              request.denied_paths
          ),
          (
@@ -205,7 +205,7 @@ index 707cdba..df62334 100644
              expected_read
                  .iter()
                  .map(|path| path.to_str().unwrap().to_owned())
-@@ -313,9 +314,10 @@ fn volume_expansion_does_not_turn_read_only_child_writable() -> Result<()> {
+@@ -355,9 +356,10 @@ fn volume_expansion_does_not_turn_read_only_child_writable() -> Result<()> {
          &[],
      )?;
      let request = request.filesystem.unwrap();
@@ -218,7 +218,7 @@ index 707cdba..df62334 100644
          assert!(denied.parent().unwrap().is_dir());
          assert!(!denied.exists());
          for directory in [&missing, &missing.join("parent")] {
-@@ -330,6 +332,7 @@ fn volume_expansion_does_not_turn_read_only_child_writable() -> Result<()> {
+@@ -372,6 +374,7 @@ fn volume_expansion_does_not_turn_read_only_child_writable() -> Result<()> {
      assert_eq!(
          request.readonly_paths,
          vec![
@@ -226,7 +226,7 @@ index 707cdba..df62334 100644
              root.join(".agents").to_str().unwrap(),
              root.join(".aws").to_str().unwrap(),
              root.join(".codex").to_str().unwrap(),
-@@ -374,7 +377,6 @@ fn volume_expansion_skips_broken_links_and_preserves_other_grants() -> Result<()
+@@ -416,7 +419,6 @@ fn volume_expansion_skips_broken_links_and_preserves_other_grants() -> Result<()
          (request.readwrite_paths, request.denied_paths),
          (
              vec![
@@ -234,7 +234,7 @@ index 707cdba..df62334 100644
                  alias.to_str().unwrap().to_owned(),
                  hardlink.to_str().unwrap().to_owned(),
                  readable.to_str().unwrap().to_owned()
-@@ -644,7 +646,19 @@ fn deny_globs_expand_files_and_directories_before_launch() -> Result<()> {
+@@ -686,7 +688,19 @@ fn deny_globs_expand_files_and_directories_before_launch() -> Result<()> {
          assert!(missing.parent().unwrap().is_dir());
          assert!(!missing.exists());
      }
@@ -255,7 +255,7 @@ index 707cdba..df62334 100644
      let mut expected = [file, directory, missing];
      expected.sort();
      assert_eq!(
-@@ -1114,3 +1128,235 @@ fn non_unicode_paths_fail_before_launch() -> Result<()> {
+@@ -1156,3 +1170,235 @@ fn non_unicode_paths_fail_before_launch() -> Result<()> {
      }
      Ok(())
  }
@@ -490,7 +490,4 @@ index 707cdba..df62334 100644
 +        gone.display()
 +    )));
 +    Ok(())
-+}
--- 
-2.43.0
 +}

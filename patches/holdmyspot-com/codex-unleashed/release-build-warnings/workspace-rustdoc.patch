@@ -91,968 +91,8 @@ schemas copy these doc comments, so they are regenerated with upstream's generat
  .../src/openai_codex/generated/v2_all.py      | 10 +++---
  82 files changed, 179 insertions(+), 178 deletions(-)
 
-diff --git a/codex-rs/app-server-protocol/schema/json/ClientRequest.json b/codex-rs/app-server-protocol/schema/json/ClientRequest.json
-index 13febb1f25..30cb1641db 100644
---- a/codex-rs/app-server-protocol/schema/json/ClientRequest.json
-+++ b/codex-rs/app-server-protocol/schema/json/ClientRequest.json
-@@ -2119,7 +2119,7 @@
-           "type": "object"
-         },
-         {
--          "description": "[UNSTABLE] FOR OPENAI INTERNAL USE ONLY - DO NOT USE. The access token must contain the same scopes that Codex-managed ChatGPT auth tokens have.",
-+          "description": "\\[UNSTABLE\\] FOR OPENAI INTERNAL USE ONLY - DO NOT USE. The access token must contain the same scopes that Codex-managed ChatGPT auth tokens have.",
-           "properties": {
-             "accessToken": {
-               "description": "Access token (JWT) supplied by the client. This token is used for backend API requests and email extraction.",
-@@ -2153,7 +2153,7 @@
-           "type": "object"
-         },
-         {
--          "description": "[UNSTABLE] Managed Amazon Bedrock login is experimental.",
-+          "description": "\\[UNSTABLE\\] Managed Amazon Bedrock login is experimental.",
-           "properties": {
-             "apiKey": {
-               "type": "string"
-@@ -2189,7 +2189,7 @@
-           "type": "object"
-         },
-         {
--          "description": "[UNSTABLE] Managed Amazon Bedrock AWS access key login is experimental.",
-+          "description": "\\[UNSTABLE\\] Managed Amazon Bedrock AWS access key login is experimental.",
-           "properties": {
-             "accessKeyId": {
-               "type": "string"
-@@ -3283,7 +3283,7 @@
-       ]
-     },
-     "ReasoningSummary": {
--      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries",
-+      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See <https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries>",
-       "oneOf": [
-         {
-           "enum": [
-diff --git a/codex-rs/app-server-protocol/schema/json/FileChangeRequestApprovalParams.json b/codex-rs/app-server-protocol/schema/json/FileChangeRequestApprovalParams.json
-index f17388aa53..54c91cc0ab 100644
---- a/codex-rs/app-server-protocol/schema/json/FileChangeRequestApprovalParams.json
-+++ b/codex-rs/app-server-protocol/schema/json/FileChangeRequestApprovalParams.json
-@@ -2,7 +2,7 @@
-   "$schema": "http://json-schema.org/draft-07/schema#",
-   "properties": {
-     "grantRoot": {
--      "description": "[UNSTABLE] When set, the agent is asking the user to allow writes under this root for the remainder of the session (unclear if this is honored today).",
-+      "description": "\\[UNSTABLE\\] When set, the agent is asking the user to allow writes under this root for the remainder of the session (unclear if this is honored today).",
-       "type": [
-         "string",
-         "null"
-diff --git a/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchResponse.json b/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchResponse.json
-index 3c91a79c69..6980a3b639 100644
---- a/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchResponse.json
-+++ b/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchResponse.json
-@@ -9,7 +9,7 @@
-       "type": "string"
-     },
-     "FuzzyFileSearchResult": {
--      "description": "Superset of [`codex_file_search::FileMatch`]",
-+      "description": "Superset of `codex_file_search::FileMatch`",
-       "properties": {
-         "file_name": {
-           "type": "string"
-diff --git a/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchSessionUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchSessionUpdatedNotification.json
-index b69ad9b288..1486188bfc 100644
---- a/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchSessionUpdatedNotification.json
-+++ b/codex-rs/app-server-protocol/schema/json/FuzzyFileSearchSessionUpdatedNotification.json
-@@ -9,7 +9,7 @@
-       "type": "string"
-     },
-     "FuzzyFileSearchResult": {
--      "description": "Superset of [`codex_file_search::FileMatch`]",
-+      "description": "Superset of `codex_file_search::FileMatch`",
-       "properties": {
-         "file_name": {
-           "type": "string"
-diff --git a/codex-rs/app-server-protocol/schema/json/ServerNotification.json b/codex-rs/app-server-protocol/schema/json/ServerNotification.json
-index 2c5639eef4..25ebd77bc8 100644
---- a/codex-rs/app-server-protocol/schema/json/ServerNotification.json
-+++ b/codex-rs/app-server-protocol/schema/json/ServerNotification.json
-@@ -746,7 +746,7 @@
-           "type": "string"
-         },
-         {
--          "description": "[UNSTABLE] FOR OPENAI INTERNAL USE ONLY - DO NOT USE.\n\nChatGPT auth tokens are supplied by an external host app and are only stored in memory. Token refresh must be handled by the external host app.",
-+          "description": "\\[UNSTABLE\\] FOR OPENAI INTERNAL USE ONLY - DO NOT USE.\n\nChatGPT auth tokens are supplied by an external host app and are only stored in memory. Token refresh must be handled by the external host app.",
-           "enum": [
-             "chatgptAuthTokens"
-           ],
-@@ -813,7 +813,7 @@
-       "type": "object"
-     },
-     "AutoReviewDecisionSource": {
--      "description": "[UNSTABLE] Source that produced a terminal approval auto-review decision.",
-+      "description": "\\[UNSTABLE\\] Source that produced a terminal approval auto-review decision.",
-       "enum": [
-         "agent"
-       ],
-@@ -2133,7 +2133,7 @@
-       "type": "string"
-     },
-     "FuzzyFileSearchResult": {
--      "description": "Superset of [`codex_file_search::FileMatch`]",
-+      "description": "Superset of `codex_file_search::FileMatch`",
-       "properties": {
-         "file_name": {
-           "type": "string"
-@@ -2274,7 +2274,7 @@
-       "type": "object"
-     },
-     "GuardianApprovalReview": {
--      "description": "[UNSTABLE] Temporary approval auto-review payload used by `item/autoApprovalReview/*` notifications. This shape is expected to change soon.",
-+      "description": "\\[UNSTABLE\\] Temporary approval auto-review payload used by `item/autoApprovalReview/*` notifications. This shape is expected to change soon.",
-       "properties": {
-         "rationale": {
-           "type": [
-@@ -2541,7 +2541,7 @@
-       ]
-     },
-     "GuardianApprovalReviewStatus": {
--      "description": "[UNSTABLE] Lifecycle state for an approval auto-review.",
-+      "description": "\\[UNSTABLE\\] Lifecycle state for an approval auto-review.",
-       "enum": [
-         "inProgress",
-         "approved",
-@@ -2559,7 +2559,7 @@
-       "type": "string"
-     },
-     "GuardianRiskLevel": {
--      "description": "[UNSTABLE] Risk level assigned by approval auto-review.",
-+      "description": "\\[UNSTABLE\\] Risk level assigned by approval auto-review.",
-       "enum": [
-         "low",
-         "medium",
-@@ -2569,7 +2569,7 @@
-       "type": "string"
-     },
-     "GuardianUserAuthorization": {
--      "description": "[UNSTABLE] Authorization level assigned by approval auto-review.",
-+      "description": "\\[UNSTABLE\\] Authorization level assigned by approval auto-review.",
-       "enum": [
-         "unknown",
-         "low",
-@@ -2925,7 +2925,7 @@
-       "type": "object"
-     },
-     "ItemGuardianApprovalReviewCompletedNotification": {
--      "description": "[UNSTABLE] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-+      "description": "\\[UNSTABLE\\] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-       "properties": {
-         "action": {
-           "$ref": "#/definitions/GuardianApprovalReviewAction"
-@@ -2977,7 +2977,7 @@
-       "type": "object"
-     },
-     "ItemGuardianApprovalReviewStartedNotification": {
--      "description": "[UNSTABLE] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-+      "description": "\\[UNSTABLE\\] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-       "properties": {
-         "action": {
-           "$ref": "#/definitions/GuardianApprovalReviewAction"
-@@ -3985,7 +3985,7 @@
-       "type": "string"
-     },
-     "ReasoningSummary": {
--      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries",
-+      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See <https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries>",
-       "oneOf": [
-         {
-           "enum": [
-@@ -4660,7 +4660,7 @@
-           ]
-         },
-         "path": {
--          "description": "[UNSTABLE] Path to the thread on disk.",
-+          "description": "\\[UNSTABLE\\] Path to the thread on disk.",
-           "type": [
-             "string",
-             "null"
-diff --git a/codex-rs/app-server-protocol/schema/json/ServerRequest.json b/codex-rs/app-server-protocol/schema/json/ServerRequest.json
-index 55836a050c..3b6601cc38 100644
---- a/codex-rs/app-server-protocol/schema/json/ServerRequest.json
-+++ b/codex-rs/app-server-protocol/schema/json/ServerRequest.json
-@@ -640,7 +640,7 @@
-     "FileChangeRequestApprovalParams": {
-       "properties": {
-         "grantRoot": {
--          "description": "[UNSTABLE] When set, the agent is asking the user to allow writes under this root for the remainder of the session (unclear if this is honored today).",
-+          "description": "\\[UNSTABLE\\] When set, the agent is asking the user to allow writes under this root for the remainder of the session (unclear if this is honored today).",
-           "type": [
-             "string",
-             "null"
-diff --git a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.schemas.json b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.schemas.json
-index c407136679..fb395c45ce 100644
---- a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.schemas.json
-+++ b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.schemas.json
-@@ -3391,7 +3391,7 @@
-       "$schema": "http://json-schema.org/draft-07/schema#",
-       "properties": {
-         "grantRoot": {
--          "description": "[UNSTABLE] When set, the agent is asking the user to allow writes under this root for the remainder of the session (unclear if this is honored today).",
-+          "description": "\\[UNSTABLE\\] When set, the agent is asking the user to allow writes under this root for the remainder of the session (unclear if this is honored today).",
-           "type": [
-             "string",
-             "null"
-@@ -3491,7 +3491,7 @@
-       "type": "object"
-     },
-     "FuzzyFileSearchResult": {
--      "description": "Superset of [`codex_file_search::FileMatch`]",
-+      "description": "Superset of `codex_file_search::FileMatch`",
-       "properties": {
-         "file_name": {
-           "type": "string"
-@@ -8743,7 +8743,7 @@
-             "type": "string"
-           },
-           {
--            "description": "[UNSTABLE] FOR OPENAI INTERNAL USE ONLY - DO NOT USE.\n\nChatGPT auth tokens are supplied by an external host app and are only stored in memory. Token refresh must be handled by the external host app.",
-+            "description": "\\[UNSTABLE\\] FOR OPENAI INTERNAL USE ONLY - DO NOT USE.\n\nChatGPT auth tokens are supplied by an external host app and are only stored in memory. Token refresh must be handled by the external host app.",
-             "enum": [
-               "chatgptAuthTokens"
-             ],
-@@ -8831,7 +8831,7 @@
-         ]
-       },
-       "AutoReviewDecisionSource": {
--        "description": "[UNSTABLE] Source that produced a terminal approval auto-review decision.",
-+        "description": "\\[UNSTABLE\\] Source that produced a terminal approval auto-review decision.",
-         "enum": [
-           "agent"
-         ],
-@@ -10200,7 +10200,7 @@
-                 "type": "null"
-               }
-             ],
--            "description": "[UNSTABLE] Optional default for where approval requests are routed for review."
-+            "description": "\\[UNSTABLE\\] Optional default for where approval requests are routed for review."
-           },
-           "browser_use": {
-             "anyOf": [
-@@ -14098,7 +14098,7 @@
-         "type": "object"
-       },
-       "GuardianApprovalReview": {
--        "description": "[UNSTABLE] Temporary approval auto-review payload used by `item/autoApprovalReview/*` notifications. This shape is expected to change soon.",
-+        "description": "\\[UNSTABLE\\] Temporary approval auto-review payload used by `item/autoApprovalReview/*` notifications. This shape is expected to change soon.",
-         "properties": {
-           "rationale": {
-             "type": [
-@@ -14365,7 +14365,7 @@
-         ]
-       },
-       "GuardianApprovalReviewStatus": {
--        "description": "[UNSTABLE] Lifecycle state for an approval auto-review.",
-+        "description": "\\[UNSTABLE\\] Lifecycle state for an approval auto-review.",
-         "enum": [
-           "inProgress",
-           "approved",
-@@ -14383,7 +14383,7 @@
-         "type": "string"
-       },
-       "GuardianRiskLevel": {
--        "description": "[UNSTABLE] Risk level assigned by approval auto-review.",
-+        "description": "\\[UNSTABLE\\] Risk level assigned by approval auto-review.",
-         "enum": [
-           "low",
-           "medium",
-@@ -14393,7 +14393,7 @@
-         "type": "string"
-       },
-       "GuardianUserAuthorization": {
--        "description": "[UNSTABLE] Authorization level assigned by approval auto-review.",
-+        "description": "\\[UNSTABLE\\] Authorization level assigned by approval auto-review.",
-         "enum": [
-           "unknown",
-           "low",
-@@ -15100,7 +15100,7 @@
-       },
-       "ItemGuardianApprovalReviewCompletedNotification": {
-         "$schema": "http://json-schema.org/draft-07/schema#",
--        "description": "[UNSTABLE] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-+        "description": "\\[UNSTABLE\\] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-         "properties": {
-           "action": {
-             "$ref": "#/definitions/v2/GuardianApprovalReviewAction"
-@@ -15154,7 +15154,7 @@
-       },
-       "ItemGuardianApprovalReviewStartedNotification": {
-         "$schema": "http://json-schema.org/draft-07/schema#",
--        "description": "[UNSTABLE] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-+        "description": "\\[UNSTABLE\\] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-         "properties": {
-           "action": {
-             "$ref": "#/definitions/v2/GuardianApprovalReviewAction"
-@@ -15447,7 +15447,7 @@
-             "type": "object"
-           },
-           {
--            "description": "[UNSTABLE] FOR OPENAI INTERNAL USE ONLY - DO NOT USE. The access token must contain the same scopes that Codex-managed ChatGPT auth tokens have.",
-+            "description": "\\[UNSTABLE\\] FOR OPENAI INTERNAL USE ONLY - DO NOT USE. The access token must contain the same scopes that Codex-managed ChatGPT auth tokens have.",
-             "properties": {
-               "accessToken": {
-                 "description": "Access token (JWT) supplied by the client. This token is used for backend API requests and email extraction.",
-@@ -15481,7 +15481,7 @@
-             "type": "object"
-           },
-           {
--            "description": "[UNSTABLE] Managed Amazon Bedrock login is experimental.",
-+            "description": "\\[UNSTABLE\\] Managed Amazon Bedrock login is experimental.",
-             "properties": {
-               "apiKey": {
-                 "type": "string"
-@@ -15517,7 +15517,7 @@
-             "type": "object"
-           },
-           {
--            "description": "[UNSTABLE] Managed Amazon Bedrock AWS access key login is experimental.",
-+            "description": "\\[UNSTABLE\\] Managed Amazon Bedrock AWS access key login is experimental.",
-             "properties": {
-               "accessKeyId": {
-                 "type": "string"
-@@ -20491,7 +20491,7 @@
-         ]
-       },
-       "ReasoningSummary": {
--        "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries",
-+        "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See <https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries>",
-         "oneOf": [
-           {
-             "enum": [
-@@ -23147,7 +23147,7 @@
-             ]
-           },
-           "path": {
--            "description": "[UNSTABLE] Path to the thread on disk.",
-+            "description": "\\[UNSTABLE\\] Path to the thread on disk.",
-             "type": [
-               "string",
-               "null"
-diff --git a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
-index 75f7d4be6e..753267c526 100644
---- a/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
-+++ b/codex-rs/app-server-protocol/schema/json/codex_app_server_protocol.v2.schemas.json
-@@ -1733,7 +1733,7 @@
-           "type": "string"
-         },
-         {
--          "description": "[UNSTABLE] FOR OPENAI INTERNAL USE ONLY - DO NOT USE.\n\nChatGPT auth tokens are supplied by an external host app and are only stored in memory. Token refresh must be handled by the external host app.",
-+          "description": "\\[UNSTABLE\\] FOR OPENAI INTERNAL USE ONLY - DO NOT USE.\n\nChatGPT auth tokens are supplied by an external host app and are only stored in memory. Token refresh must be handled by the external host app.",
-           "enum": [
-             "chatgptAuthTokens"
-           ],
-@@ -1821,7 +1821,7 @@
-       ]
-     },
-     "AutoReviewDecisionSource": {
--      "description": "[UNSTABLE] Source that produced a terminal approval auto-review decision.",
-+      "description": "\\[UNSTABLE\\] Source that produced a terminal approval auto-review decision.",
-       "enum": [
-         "agent"
-       ],
-@@ -5880,7 +5880,7 @@
-               "type": "null"
-             }
-           ],
--          "description": "[UNSTABLE] Optional default for where approval requests are routed for review."
-+          "description": "\\[UNSTABLE\\] Optional default for where approval requests are routed for review."
-         },
-         "browser_use": {
-           "anyOf": [
-@@ -9331,7 +9331,7 @@
-       "type": "object"
-     },
-     "FuzzyFileSearchResult": {
--      "description": "Superset of [`codex_file_search::FileMatch`]",
-+      "description": "Superset of `codex_file_search::FileMatch`",
-       "properties": {
-         "file_name": {
-           "type": "string"
-@@ -9889,7 +9889,7 @@
-       "type": "object"
-     },
-     "GuardianApprovalReview": {
--      "description": "[UNSTABLE] Temporary approval auto-review payload used by `item/autoApprovalReview/*` notifications. This shape is expected to change soon.",
-+      "description": "\\[UNSTABLE\\] Temporary approval auto-review payload used by `item/autoApprovalReview/*` notifications. This shape is expected to change soon.",
-       "properties": {
-         "rationale": {
-           "type": [
-@@ -10156,7 +10156,7 @@
-       ]
-     },
-     "GuardianApprovalReviewStatus": {
--      "description": "[UNSTABLE] Lifecycle state for an approval auto-review.",
-+      "description": "\\[UNSTABLE\\] Lifecycle state for an approval auto-review.",
-       "enum": [
-         "inProgress",
-         "approved",
-@@ -10174,7 +10174,7 @@
-       "type": "string"
-     },
-     "GuardianRiskLevel": {
--      "description": "[UNSTABLE] Risk level assigned by approval auto-review.",
-+      "description": "\\[UNSTABLE\\] Risk level assigned by approval auto-review.",
-       "enum": [
-         "low",
-         "medium",
-@@ -10184,7 +10184,7 @@
-       "type": "string"
-     },
-     "GuardianUserAuthorization": {
--      "description": "[UNSTABLE] Authorization level assigned by approval auto-review.",
-+      "description": "\\[UNSTABLE\\] Authorization level assigned by approval auto-review.",
-       "enum": [
-         "unknown",
-         "low",
-@@ -10960,7 +10960,7 @@
-     },
-     "ItemGuardianApprovalReviewCompletedNotification": {
-       "$schema": "http://json-schema.org/draft-07/schema#",
--      "description": "[UNSTABLE] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-+      "description": "\\[UNSTABLE\\] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-       "properties": {
-         "action": {
-           "$ref": "#/definitions/GuardianApprovalReviewAction"
-@@ -11014,7 +11014,7 @@
-     },
-     "ItemGuardianApprovalReviewStartedNotification": {
-       "$schema": "http://json-schema.org/draft-07/schema#",
--      "description": "[UNSTABLE] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-+      "description": "\\[UNSTABLE\\] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-       "properties": {
-         "action": {
-           "$ref": "#/definitions/GuardianApprovalReviewAction"
-@@ -11307,7 +11307,7 @@
-           "type": "object"
-         },
-         {
--          "description": "[UNSTABLE] FOR OPENAI INTERNAL USE ONLY - DO NOT USE. The access token must contain the same scopes that Codex-managed ChatGPT auth tokens have.",
-+          "description": "\\[UNSTABLE\\] FOR OPENAI INTERNAL USE ONLY - DO NOT USE. The access token must contain the same scopes that Codex-managed ChatGPT auth tokens have.",
-           "properties": {
-             "accessToken": {
-               "description": "Access token (JWT) supplied by the client. This token is used for backend API requests and email extraction.",
-@@ -11341,7 +11341,7 @@
-           "type": "object"
-         },
-         {
--          "description": "[UNSTABLE] Managed Amazon Bedrock login is experimental.",
-+          "description": "\\[UNSTABLE\\] Managed Amazon Bedrock login is experimental.",
-           "properties": {
-             "apiKey": {
-               "type": "string"
-@@ -11377,7 +11377,7 @@
-           "type": "object"
-         },
-         {
--          "description": "[UNSTABLE] Managed Amazon Bedrock AWS access key login is experimental.",
-+          "description": "\\[UNSTABLE\\] Managed Amazon Bedrock AWS access key login is experimental.",
-           "properties": {
-             "accessKeyId": {
-               "type": "string"
-@@ -16351,7 +16351,7 @@
-       ]
-     },
-     "ReasoningSummary": {
--      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries",
-+      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See <https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries>",
-       "oneOf": [
-         {
-           "enum": [
-@@ -20769,7 +20769,7 @@
-           ]
-         },
-         "path": {
--          "description": "[UNSTABLE] Path to the thread on disk.",
-+          "description": "\\[UNSTABLE\\] Path to the thread on disk.",
-           "type": [
-             "string",
-             "null"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/AccountUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/AccountUpdatedNotification.json
-index 701ac842f3..6e944e77a6 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/AccountUpdatedNotification.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/AccountUpdatedNotification.json
-@@ -26,7 +26,7 @@
-           "type": "string"
-         },
-         {
--          "description": "[UNSTABLE] FOR OPENAI INTERNAL USE ONLY - DO NOT USE.\n\nChatGPT auth tokens are supplied by an external host app and are only stored in memory. Token refresh must be handled by the external host app.",
-+          "description": "\\[UNSTABLE\\] FOR OPENAI INTERNAL USE ONLY - DO NOT USE.\n\nChatGPT auth tokens are supplied by an external host app and are only stored in memory. Token refresh must be handled by the external host app.",
-           "enum": [
-             "chatgptAuthTokens"
-           ],
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ConfigReadResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ConfigReadResponse.json
-index 738cd41084..3b746076dc 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ConfigReadResponse.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ConfigReadResponse.json
-@@ -509,7 +509,7 @@
-               "type": "null"
-             }
-           ],
--          "description": "[UNSTABLE] Optional default for where approval requests are routed for review."
-+          "description": "\\[UNSTABLE\\] Optional default for where approval requests are routed for review."
-         },
-         "browser_use": {
-           "anyOf": [
-@@ -978,7 +978,7 @@
-       "type": "string"
-     },
-     "ReasoningSummary": {
--      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries",
-+      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See <https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries>",
-       "oneOf": [
-         {
-           "enum": [
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewCompletedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewCompletedNotification.json
-index f5d82d12ba..03e9c80dcb 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewCompletedNotification.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewCompletedNotification.json
-@@ -59,7 +59,7 @@
-       "type": "object"
-     },
-     "AutoReviewDecisionSource": {
--      "description": "[UNSTABLE] Source that produced a terminal approval auto-review decision.",
-+      "description": "\\[UNSTABLE\\] Source that produced a terminal approval auto-review decision.",
-       "enum": [
-         "agent"
-       ],
-@@ -270,7 +270,7 @@
-       ]
-     },
-     "GuardianApprovalReview": {
--      "description": "[UNSTABLE] Temporary approval auto-review payload used by `item/autoApprovalReview/*` notifications. This shape is expected to change soon.",
-+      "description": "\\[UNSTABLE\\] Temporary approval auto-review payload used by `item/autoApprovalReview/*` notifications. This shape is expected to change soon.",
-       "properties": {
-         "rationale": {
-           "type": [
-@@ -537,7 +537,7 @@
-       ]
-     },
-     "GuardianApprovalReviewStatus": {
--      "description": "[UNSTABLE] Lifecycle state for an approval auto-review.",
-+      "description": "\\[UNSTABLE\\] Lifecycle state for an approval auto-review.",
-       "enum": [
-         "inProgress",
-         "approved",
-@@ -555,7 +555,7 @@
-       "type": "string"
-     },
-     "GuardianRiskLevel": {
--      "description": "[UNSTABLE] Risk level assigned by approval auto-review.",
-+      "description": "\\[UNSTABLE\\] Risk level assigned by approval auto-review.",
-       "enum": [
-         "low",
-         "medium",
-@@ -565,7 +565,7 @@
-       "type": "string"
-     },
-     "GuardianUserAuthorization": {
--      "description": "[UNSTABLE] Authorization level assigned by approval auto-review.",
-+      "description": "\\[UNSTABLE\\] Authorization level assigned by approval auto-review.",
-       "enum": [
-         "unknown",
-         "low",
-@@ -613,7 +613,7 @@
-       "type": "object"
-     }
-   },
--  "description": "[UNSTABLE] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-+  "description": "\\[UNSTABLE\\] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-   "properties": {
-     "action": {
-       "$ref": "#/definitions/GuardianApprovalReviewAction"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewStartedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewStartedNotification.json
-index 869c6c899a..d92a9eb203 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewStartedNotification.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ItemGuardianApprovalReviewStartedNotification.json
-@@ -263,7 +263,7 @@
-       ]
-     },
-     "GuardianApprovalReview": {
--      "description": "[UNSTABLE] Temporary approval auto-review payload used by `item/autoApprovalReview/*` notifications. This shape is expected to change soon.",
-+      "description": "\\[UNSTABLE\\] Temporary approval auto-review payload used by `item/autoApprovalReview/*` notifications. This shape is expected to change soon.",
-       "properties": {
-         "rationale": {
-           "type": [
-@@ -530,7 +530,7 @@
-       ]
-     },
-     "GuardianApprovalReviewStatus": {
--      "description": "[UNSTABLE] Lifecycle state for an approval auto-review.",
-+      "description": "\\[UNSTABLE\\] Lifecycle state for an approval auto-review.",
-       "enum": [
-         "inProgress",
-         "approved",
-@@ -548,7 +548,7 @@
-       "type": "string"
-     },
-     "GuardianRiskLevel": {
--      "description": "[UNSTABLE] Risk level assigned by approval auto-review.",
-+      "description": "\\[UNSTABLE\\] Risk level assigned by approval auto-review.",
-       "enum": [
-         "low",
-         "medium",
-@@ -558,7 +558,7 @@
-       "type": "string"
-     },
-     "GuardianUserAuthorization": {
--      "description": "[UNSTABLE] Authorization level assigned by approval auto-review.",
-+      "description": "\\[UNSTABLE\\] Authorization level assigned by approval auto-review.",
-       "enum": [
-         "unknown",
-         "low",
-@@ -606,7 +606,7 @@
-       "type": "object"
-     }
-   },
--  "description": "[UNSTABLE] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-+  "description": "\\[UNSTABLE\\] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
-   "properties": {
-     "action": {
-       "$ref": "#/definitions/GuardianApprovalReviewAction"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/LoginAccountParams.json b/codex-rs/app-server-protocol/schema/json/v2/LoginAccountParams.json
-index 80ccaba0fc..1a7a4c6d19 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/LoginAccountParams.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/LoginAccountParams.json
-@@ -87,7 +87,7 @@
-       "type": "object"
-     },
-     {
--      "description": "[UNSTABLE] FOR OPENAI INTERNAL USE ONLY - DO NOT USE. The access token must contain the same scopes that Codex-managed ChatGPT auth tokens have.",
-+      "description": "\\[UNSTABLE\\] FOR OPENAI INTERNAL USE ONLY - DO NOT USE. The access token must contain the same scopes that Codex-managed ChatGPT auth tokens have.",
-       "properties": {
-         "accessToken": {
-           "description": "Access token (JWT) supplied by the client. This token is used for backend API requests and email extraction.",
-@@ -121,7 +121,7 @@
-       "type": "object"
-     },
-     {
--      "description": "[UNSTABLE] Managed Amazon Bedrock login is experimental.",
-+      "description": "\\[UNSTABLE\\] Managed Amazon Bedrock login is experimental.",
-       "properties": {
-         "apiKey": {
-           "type": "string"
-@@ -157,7 +157,7 @@
-       "type": "object"
-     },
-     {
--      "description": "[UNSTABLE] Managed Amazon Bedrock AWS access key login is experimental.",
-+      "description": "\\[UNSTABLE\\] Managed Amazon Bedrock AWS access key login is experimental.",
-       "properties": {
-         "accessKeyId": {
-           "type": "string"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadForkResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadForkResponse.json
-index d742afae5c..84c56cc544 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ThreadForkResponse.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadForkResponse.json
-@@ -1732,7 +1732,7 @@
-           ]
-         },
-         "path": {
--          "description": "[UNSTABLE] Path to the thread on disk.",
-+          "description": "\\[UNSTABLE\\] Path to the thread on disk.",
-           "type": [
-             "string",
-             "null"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadListResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadListResponse.json
-index 9c3df7a9e7..bea888b6de 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ThreadListResponse.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadListResponse.json
-@@ -1523,7 +1523,7 @@
-           ]
-         },
-         "path": {
--          "description": "[UNSTABLE] Path to the thread on disk.",
-+          "description": "\\[UNSTABLE\\] Path to the thread on disk.",
-           "type": [
-             "string",
-             "null"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadMetadataUpdateResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadMetadataUpdateResponse.json
-index 49d9e91254..3b0ad5b567 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ThreadMetadataUpdateResponse.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadMetadataUpdateResponse.json
-@@ -1523,7 +1523,7 @@
-           ]
-         },
-         "path": {
--          "description": "[UNSTABLE] Path to the thread on disk.",
-+          "description": "\\[UNSTABLE\\] Path to the thread on disk.",
-           "type": [
-             "string",
-             "null"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json
-index dc99327983..c8b295b08d 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadReadResponse.json
-@@ -1523,7 +1523,7 @@
-           ]
-         },
-         "path": {
--          "description": "[UNSTABLE] Path to the thread on disk.",
-+          "description": "\\[UNSTABLE\\] Path to the thread on disk.",
-           "type": [
-             "string",
-             "null"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json
-index dfcb4cfbd5..2457284a1f 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadResumeResponse.json
-@@ -1784,7 +1784,7 @@
-           ]
-         },
-         "path": {
--          "description": "[UNSTABLE] Path to the thread on disk.",
-+          "description": "\\[UNSTABLE\\] Path to the thread on disk.",
-           "type": [
-             "string",
-             "null"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadRevertResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadRevertResponse.json
-index 3f97da5d5e..4381d246ac 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ThreadRevertResponse.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadRevertResponse.json
-@@ -1523,7 +1523,7 @@
-           ]
-         },
-         "path": {
--          "description": "[UNSTABLE] Path to the thread on disk.",
-+          "description": "\\[UNSTABLE\\] Path to the thread on disk.",
-           "type": [
-             "string",
-             "null"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadSettingsUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadSettingsUpdatedNotification.json
-index ee890d3273..5c400514c1 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ThreadSettingsUpdatedNotification.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadSettingsUpdatedNotification.json
-@@ -157,7 +157,7 @@
-       "type": "string"
-     },
-     "ReasoningSummary": {
--      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries",
-+      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See <https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries>",
-       "oneOf": [
-         {
-           "enum": [
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadStartResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadStartResponse.json
-index b8db288d72..8d0f434ca9 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ThreadStartResponse.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadStartResponse.json
-@@ -1732,7 +1732,7 @@
-           ]
-         },
-         "path": {
--          "description": "[UNSTABLE] Path to the thread on disk.",
-+          "description": "\\[UNSTABLE\\] Path to the thread on disk.",
-           "type": [
-             "string",
-             "null"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadStartedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadStartedNotification.json
-index d6765c0c16..f2c9295368 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ThreadStartedNotification.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadStartedNotification.json
-@@ -1523,7 +1523,7 @@
-           ]
-         },
-         "path": {
--          "description": "[UNSTABLE] Path to the thread on disk.",
-+          "description": "\\[UNSTABLE\\] Path to the thread on disk.",
-           "type": [
-             "string",
-             "null"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadUnarchiveResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadUnarchiveResponse.json
-index 84e75c4d59..d1576441fa 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/ThreadUnarchiveResponse.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadUnarchiveResponse.json
-@@ -1523,7 +1523,7 @@
-           ]
-         },
-         "path": {
--          "description": "[UNSTABLE] Path to the thread on disk.",
-+          "description": "\\[UNSTABLE\\] Path to the thread on disk.",
-           "type": [
-             "string",
-             "null"
-diff --git a/codex-rs/app-server-protocol/schema/json/v2/TurnStartParams.json b/codex-rs/app-server-protocol/schema/json/v2/TurnStartParams.json
-index 488c18cf2d..37eb268de2 100644
---- a/codex-rs/app-server-protocol/schema/json/v2/TurnStartParams.json
-+++ b/codex-rs/app-server-protocol/schema/json/v2/TurnStartParams.json
-@@ -356,7 +356,7 @@
-       "type": "string"
-     },
-     "ReasoningSummary": {
--      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries",
-+      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See <https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries>",
-       "oneOf": [
-         {
-           "enum": [
-diff --git a/codex-rs/app-server-protocol/schema/typescript/FuzzyFileSearchResult.ts b/codex-rs/app-server-protocol/schema/typescript/FuzzyFileSearchResult.ts
-index 0ff6bf4516..ebb58d77be 100644
---- a/codex-rs/app-server-protocol/schema/typescript/FuzzyFileSearchResult.ts
-+++ b/codex-rs/app-server-protocol/schema/typescript/FuzzyFileSearchResult.ts
-@@ -4,6 +4,6 @@
- import type { FuzzyFileSearchMatchType } from "./FuzzyFileSearchMatchType";
- 
- /**
-- * Superset of [`codex_file_search::FileMatch`]
-+ * Superset of `codex_file_search::FileMatch`
-  */
- export type FuzzyFileSearchResult = { root: string, path: string, match_type: FuzzyFileSearchMatchType, file_name: string, score: number, indices: Array<number> | null, };
-diff --git a/codex-rs/app-server-protocol/schema/typescript/ReasoningEffort.ts b/codex-rs/app-server-protocol/schema/typescript/ReasoningEffort.ts
-index d40f5bd657..57baa51f12 100644
---- a/codex-rs/app-server-protocol/schema/typescript/ReasoningEffort.ts
-+++ b/codex-rs/app-server-protocol/schema/typescript/ReasoningEffort.ts
-@@ -3,6 +3,6 @@
- // This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
- 
- /**
-- * See https://platform.openai.com/docs/guides/reasoning?api-mode=responses#get-started-with-reasoning
-+ * See <https://platform.openai.com/docs/guides/reasoning?api-mode=responses#get-started-with-reasoning>
-  */
- export type ReasoningEffort = string;
-diff --git a/codex-rs/app-server-protocol/schema/typescript/ReasoningSummary.ts b/codex-rs/app-server-protocol/schema/typescript/ReasoningSummary.ts
-index d246ac12ec..52b861216b 100644
---- a/codex-rs/app-server-protocol/schema/typescript/ReasoningSummary.ts
-+++ b/codex-rs/app-server-protocol/schema/typescript/ReasoningSummary.ts
-@@ -5,6 +5,6 @@
- /**
-  * A summary of the reasoning performed by the model. This can be useful for
-  * debugging and understanding the model's reasoning process.
-- * See https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries
-+ * See <https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries>
-  */
- export type ReasoningSummary = "auto" | "concise" | "detailed" | "none";
-diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/AutoReviewDecisionSource.ts b/codex-rs/app-server-protocol/schema/typescript/v2/AutoReviewDecisionSource.ts
-index 8806981237..d9c087a3e1 100644
---- a/codex-rs/app-server-protocol/schema/typescript/v2/AutoReviewDecisionSource.ts
-+++ b/codex-rs/app-server-protocol/schema/typescript/v2/AutoReviewDecisionSource.ts
-@@ -3,6 +3,6 @@
- // This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
- 
- /**
-- * [UNSTABLE] Source that produced a terminal approval auto-review decision.
-+ * \[UNSTABLE\] Source that produced a terminal approval auto-review decision.
-  */
- export type AutoReviewDecisionSource = "agent";
-diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/Config.ts b/codex-rs/app-server-protocol/schema/typescript/v2/Config.ts
-index 4d0c409796..467b0c1f6c 100644
---- a/codex-rs/app-server-protocol/schema/typescript/v2/Config.ts
-+++ b/codex-rs/app-server-protocol/schema/typescript/v2/Config.ts
-@@ -19,7 +19,7 @@ import type { SandboxWorkspaceWrite } from "./SandboxWorkspaceWrite";
- import type { ToolsV2 } from "./ToolsV2";
- 
- export type Config = {model: string | null, review_model: string | null, model_context_window: bigint | null, model_auto_compact_token_limit: bigint | null, model_auto_compact_token_limit_scope: AutoCompactTokenLimitScope | null, model_provider: string | null, approval_policy: AskForApproval | null, /**
-- * [UNSTABLE] Optional default for where approval requests are routed for
-+ * \[UNSTABLE\] Optional default for where approval requests are routed for
-  * review.
-  */
- approvals_reviewer: ApprovalsReviewer | null, sandbox_mode: SandboxMode | null, sandbox_workspace_write: SandboxWorkspaceWrite | null, forced_chatgpt_workspace_id: ForcedChatgptWorkspaceIds | null, forced_login_method: ForcedLoginMethod | null, web_search: WebSearchMode | null, tools: ToolsV2 | null, instructions: string | null, developer_instructions: string | null, compact_prompt: string | null, model_reasoning_effort: ReasoningEffort | null, model_reasoning_summary: ReasoningSummary | null, model_verbosity: Verbosity | null, service_tier: string | null, analytics: AnalyticsConfig | null, browser_use: BrowserUseConfig | null, computer_use: ComputerUseConfig | null, desktop: { [key in string]?: JsonValue } | null} & ({ [key in string]?: number | string | boolean | Array<JsonValue> | { [key in string]?: JsonValue } | null });
-diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/FileChangeRequestApprovalParams.ts b/codex-rs/app-server-protocol/schema/typescript/v2/FileChangeRequestApprovalParams.ts
-index 2db7be9ec4..333766e132 100644
---- a/codex-rs/app-server-protocol/schema/typescript/v2/FileChangeRequestApprovalParams.ts
-+++ b/codex-rs/app-server-protocol/schema/typescript/v2/FileChangeRequestApprovalParams.ts
-@@ -12,7 +12,7 @@ startedAtMs: number,
-  */
- reason?: string | null,
- /**
-- * [UNSTABLE] When set, the agent is asking the user to allow writes under this root
-+ * \[UNSTABLE\] When set, the agent is asking the user to allow writes under this root
-  * for the remainder of the session (unclear if this is honored today).
-  */
- grantRoot?: string | null, };
-diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/GuardianApprovalReview.ts b/codex-rs/app-server-protocol/schema/typescript/v2/GuardianApprovalReview.ts
-index 11d797eb19..2424f42399 100644
---- a/codex-rs/app-server-protocol/schema/typescript/v2/GuardianApprovalReview.ts
-+++ b/codex-rs/app-server-protocol/schema/typescript/v2/GuardianApprovalReview.ts
-@@ -6,7 +6,7 @@ import type { GuardianRiskLevel } from "./GuardianRiskLevel";
- import type { GuardianUserAuthorization } from "./GuardianUserAuthorization";
- 
- /**
-- * [UNSTABLE] Temporary approval auto-review payload used by
-+ * \[UNSTABLE\] Temporary approval auto-review payload used by
-  * `item/autoApprovalReview/*` notifications. This shape is expected to change
-  * soon.
-  */
-diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/GuardianApprovalReviewStatus.ts b/codex-rs/app-server-protocol/schema/typescript/v2/GuardianApprovalReviewStatus.ts
-index ae892572f5..cba7ff68ac 100644
---- a/codex-rs/app-server-protocol/schema/typescript/v2/GuardianApprovalReviewStatus.ts
-+++ b/codex-rs/app-server-protocol/schema/typescript/v2/GuardianApprovalReviewStatus.ts
-@@ -3,6 +3,6 @@
- // This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
- 
- /**
-- * [UNSTABLE] Lifecycle state for an approval auto-review.
-+ * \[UNSTABLE\] Lifecycle state for an approval auto-review.
-  */
- export type GuardianApprovalReviewStatus = "inProgress" | "approved" | "denied" | "timedOut" | "aborted";
-diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/GuardianRiskLevel.ts b/codex-rs/app-server-protocol/schema/typescript/v2/GuardianRiskLevel.ts
-index 7734016aa8..9641a8d984 100644
---- a/codex-rs/app-server-protocol/schema/typescript/v2/GuardianRiskLevel.ts
-+++ b/codex-rs/app-server-protocol/schema/typescript/v2/GuardianRiskLevel.ts
-@@ -3,6 +3,6 @@
- // This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
- 
- /**
-- * [UNSTABLE] Risk level assigned by approval auto-review.
-+ * \[UNSTABLE\] Risk level assigned by approval auto-review.
-  */
- export type GuardianRiskLevel = "low" | "medium" | "high" | "critical";
-diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/GuardianUserAuthorization.ts b/codex-rs/app-server-protocol/schema/typescript/v2/GuardianUserAuthorization.ts
-index 936611f784..b203723a9f 100644
---- a/codex-rs/app-server-protocol/schema/typescript/v2/GuardianUserAuthorization.ts
-+++ b/codex-rs/app-server-protocol/schema/typescript/v2/GuardianUserAuthorization.ts
-@@ -3,6 +3,6 @@
- // This file was generated by [ts-rs](https://github.com/Aleph-Alpha/ts-rs). Do not edit this file manually.
- 
- /**
-- * [UNSTABLE] Authorization level assigned by approval auto-review.
-+ * \[UNSTABLE\] Authorization level assigned by approval auto-review.
-  */
- export type GuardianUserAuthorization = "unknown" | "low" | "medium" | "high";
-diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ItemGuardianApprovalReviewCompletedNotification.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ItemGuardianApprovalReviewCompletedNotification.ts
-index d28059d47a..345c3dadf8 100644
---- a/codex-rs/app-server-protocol/schema/typescript/v2/ItemGuardianApprovalReviewCompletedNotification.ts
-+++ b/codex-rs/app-server-protocol/schema/typescript/v2/ItemGuardianApprovalReviewCompletedNotification.ts
-@@ -6,7 +6,7 @@ import type { GuardianApprovalReview } from "./GuardianApprovalReview";
- import type { GuardianApprovalReviewAction } from "./GuardianApprovalReviewAction";
- 
- /**
-- * [UNSTABLE] Temporary notification payload for approval auto-review. This
-+ * \[UNSTABLE\] Temporary notification payload for approval auto-review. This
-  * shape is expected to change soon.
-  */
- export type ItemGuardianApprovalReviewCompletedNotification = { threadId: string, turnId: string,
-diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/ItemGuardianApprovalReviewStartedNotification.ts b/codex-rs/app-server-protocol/schema/typescript/v2/ItemGuardianApprovalReviewStartedNotification.ts
-index 79b548d935..e22bfc463e 100644
---- a/codex-rs/app-server-protocol/schema/typescript/v2/ItemGuardianApprovalReviewStartedNotification.ts
-+++ b/codex-rs/app-server-protocol/schema/typescript/v2/ItemGuardianApprovalReviewStartedNotification.ts
-@@ -5,7 +5,7 @@ import type { GuardianApprovalReview } from "./GuardianApprovalReview";
- import type { GuardianApprovalReviewAction } from "./GuardianApprovalReviewAction";
- 
- /**
-- * [UNSTABLE] Temporary notification payload for approval auto-review. This
-+ * \[UNSTABLE\] Temporary notification payload for approval auto-review. This
-  * shape is expected to change soon.
-  */
- export type ItemGuardianApprovalReviewStartedNotification = { threadId: string, turnId: string,
-diff --git a/codex-rs/app-server-protocol/schema/typescript/v2/Thread.ts b/codex-rs/app-server-protocol/schema/typescript/v2/Thread.ts
-index 9a0f865d7b..3d6147329b 100644
---- a/codex-rs/app-server-protocol/schema/typescript/v2/Thread.ts
-+++ b/codex-rs/app-server-protocol/schema/typescript/v2/Thread.ts
-@@ -65,7 +65,7 @@ recencyAt: number | null, /**
-  * Current runtime status for the thread.
-  */
- status: ThreadStatus, /**
-- * [UNSTABLE] Path to the thread on disk.
-+ * \[UNSTABLE\] Path to the thread on disk.
-  */
- path: string | null, /**
-  * Working directory captured for the thread.
 diff --git a/codex-rs/app-server-protocol/src/protocol/common.rs b/codex-rs/app-server-protocol/src/protocol/common.rs
-index 9f9349b377..9aa787555d 100644
+index 6517380f..6ebcb87d 100644
 --- a/codex-rs/app-server-protocol/src/protocol/common.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/common.rs
 @@ -29,7 +29,7 @@ pub enum AuthMode {
@@ -1064,7 +104,7 @@ index 9f9349b377..9aa787555d 100644
      ///
      /// ChatGPT auth tokens are supplied by an external host app and are only
      /// stored in memory. Token refresh must be handled by the external host app.
-@@ -2025,7 +2025,7 @@ pub struct FuzzyFileSearchParams {
+@@ -2092,7 +2092,7 @@ pub struct FuzzyFileSearchParams {
      pub cancellation_token: Option<String>,
  }
  
@@ -1074,10 +114,10 @@ index 9f9349b377..9aa787555d 100644
  pub struct FuzzyFileSearchResult {
      pub root: String,
 diff --git a/codex-rs/app-server-protocol/src/protocol/item_builders.rs b/codex-rs/app-server-protocol/src/protocol/item_builders.rs
-index 3f100534d7..05e2b0047a 100644
+index d3dfd0db..b4125e8c 100644
 --- a/codex-rs/app-server-protocol/src/protocol/item_builders.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/item_builders.rs
-@@ -185,9 +185,9 @@ fn command_actions_for_path_uri(parsed_cmd: &[ParsedCommand], cwd: &PathUri) ->
+@@ -188,9 +188,9 @@ fn command_actions_for_path_uri(parsed_cmd: &[ParsedCommand], cwd: &PathUri) ->
          .collect()
  }
  
@@ -1087,13 +127,13 @@ index 3f100534d7..05e2b0047a 100644
 -/// Currently this only synthesizes [`ThreadItem::CommandExecution`] for
 +/// Currently this only synthesizes `ThreadItem::CommandExecution` for
  /// [`GuardianAssessmentAction::Command`] and [`GuardianAssessmentAction::Execve`].
- /// Stdin reviews are child approvals and must not change the parent item lifecycle.
+ /// Stdin and sandbox retries review an existing command. Core supplies its result.
  pub fn build_item_from_guardian_event(
 diff --git a/codex-rs/app-server-protocol/src/protocol/v2/account.rs b/codex-rs/app-server-protocol/src/protocol/v2/account.rs
-index 8ac634d3bd..bc399e4080 100644
+index e70eec15..e61177a4 100644
 --- a/codex-rs/app-server-protocol/src/protocol/v2/account.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/v2/account.rs
-@@ -96,7 +96,7 @@ pub enum LoginAccountParams {
+@@ -97,7 +97,7 @@ pub enum LoginAccountParams {
      #[serde(rename = "chatgptDeviceCode")]
      #[ts(rename = "chatgptDeviceCode")]
      ChatgptDeviceCode,
@@ -1102,7 +142,7 @@ index 8ac634d3bd..bc399e4080 100644
      /// The access token must contain the same scopes that Codex-managed ChatGPT auth tokens have.
      #[experimental("account/login/start.chatgptAuthTokens")]
      #[serde(rename = "chatgptAuthTokens", rename_all = "camelCase")]
-@@ -114,7 +114,7 @@ pub enum LoginAccountParams {
+@@ -115,7 +115,7 @@ pub enum LoginAccountParams {
          #[ts(optional = nullable)]
          chatgpt_plan_type: Option<String>,
      },
@@ -1111,7 +151,7 @@ index 8ac634d3bd..bc399e4080 100644
      #[experimental("account/login/start.amazonBedrock")]
      #[serde(rename = "amazonBedrock", rename_all = "camelCase")]
      #[ts(rename = "amazonBedrock", rename_all = "camelCase")]
-@@ -125,7 +125,7 @@ pub enum LoginAccountParams {
+@@ -126,7 +126,7 @@ pub enum LoginAccountParams {
          #[ts(optional = nullable)]
          provider_id: Option<BedrockProviderId>,
      },
@@ -1121,7 +161,7 @@ index 8ac634d3bd..bc399e4080 100644
      #[serde(rename = "amazonBedrockAccessKeys", rename_all = "camelCase")]
      #[ts(rename = "amazonBedrockAccessKeys", rename_all = "camelCase")]
 diff --git a/codex-rs/app-server-protocol/src/protocol/v2/config.rs b/codex-rs/app-server-protocol/src/protocol/v2/config.rs
-index 7889c33f97..e3f7430d55 100644
+index a301cbc1..a8c08486 100644
 --- a/codex-rs/app-server-protocol/src/protocol/v2/config.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/v2/config.rs
 @@ -290,7 +290,7 @@ pub struct Config {
@@ -1134,10 +174,10 @@ index 7889c33f97..e3f7430d55 100644
      #[experimental("config/read.approvalsReviewer")]
      pub approvals_reviewer: Option<ApprovalsReviewer>,
 diff --git a/codex-rs/app-server-protocol/src/protocol/v2/item.rs b/codex-rs/app-server-protocol/src/protocol/v2/item.rs
-index df059fb9d5..9699866cb8 100644
+index fb3cfe83..f7517183 100644
 --- a/codex-rs/app-server-protocol/src/protocol/v2/item.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/v2/item.rs
-@@ -570,7 +570,7 @@ impl ThreadItemPayload {
+@@ -588,7 +588,7 @@ impl ThreadItemPayload {
  #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, JsonSchema, TS)]
  #[serde(rename_all = "camelCase")]
  #[ts(export_to = "v2/")]
@@ -1146,7 +186,7 @@ index df059fb9d5..9699866cb8 100644
  pub enum GuardianApprovalReviewStatus {
      InProgress,
      Approved,
-@@ -582,7 +582,7 @@ pub enum GuardianApprovalReviewStatus {
+@@ -600,7 +600,7 @@ pub enum GuardianApprovalReviewStatus {
  #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, JsonSchema, TS)]
  #[serde(rename_all = "camelCase")]
  #[ts(export_to = "v2/")]
@@ -1155,7 +195,7 @@ index df059fb9d5..9699866cb8 100644
  pub enum AutoReviewDecisionSource {
      Agent,
  }
-@@ -598,7 +598,7 @@ impl From<CoreGuardianAssessmentDecisionSource> for AutoReviewDecisionSource {
+@@ -616,7 +616,7 @@ impl From<CoreGuardianAssessmentDecisionSource> for AutoReviewDecisionSource {
  #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, JsonSchema, TS)]
  #[serde(rename_all = "lowercase")]
  #[ts(export_to = "v2/")]
@@ -1164,7 +204,7 @@ index df059fb9d5..9699866cb8 100644
  pub enum GuardianRiskLevel {
      Low,
      Medium,
-@@ -620,7 +620,7 @@ impl From<CoreGuardianRiskLevel> for GuardianRiskLevel {
+@@ -638,7 +638,7 @@ impl From<CoreGuardianRiskLevel> for GuardianRiskLevel {
  #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, JsonSchema, TS)]
  #[serde(rename_all = "lowercase")]
  #[ts(export_to = "v2/")]
@@ -1173,7 +213,7 @@ index df059fb9d5..9699866cb8 100644
  pub enum GuardianUserAuthorization {
      Unknown,
      Low,
-@@ -639,7 +639,7 @@ impl From<CoreGuardianUserAuthorization> for GuardianUserAuthorization {
+@@ -657,7 +657,7 @@ impl From<CoreGuardianUserAuthorization> for GuardianUserAuthorization {
      }
  }
  
@@ -1182,7 +222,7 @@ index df059fb9d5..9699866cb8 100644
  /// `item/autoApprovalReview/*` notifications. This shape is expected to change
  /// soon.
  #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, JsonSchema, TS)]
-@@ -1462,7 +1462,7 @@ impl ItemStartedNotification {
+@@ -1484,7 +1484,7 @@ impl ItemStartedNotification {
  #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, JsonSchema, TS)]
  #[serde(rename_all = "camelCase")]
  #[ts(export_to = "v2/")]
@@ -1191,7 +231,7 @@ index df059fb9d5..9699866cb8 100644
  /// shape is expected to change soon.
  pub struct ItemGuardianApprovalReviewStartedNotification {
      pub thread_id: String,
-@@ -1493,7 +1493,7 @@ pub struct ItemGuardianApprovalReviewStartedNotification {
+@@ -1515,7 +1515,7 @@ pub struct ItemGuardianApprovalReviewStartedNotification {
  #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, JsonSchema, TS)]
  #[serde(rename_all = "camelCase")]
  #[ts(export_to = "v2/")]
@@ -1200,7 +240,7 @@ index df059fb9d5..9699866cb8 100644
  /// shape is expected to change soon.
  pub struct ItemGuardianApprovalReviewCompletedNotification {
      pub thread_id: String,
-@@ -1782,7 +1782,7 @@ pub struct FileChangeRequestApprovalParams {
+@@ -1805,7 +1805,7 @@ pub struct FileChangeRequestApprovalParams {
      /// Optional explanatory reason (e.g. request for extra write access).
      #[ts(optional = nullable)]
      pub reason: Option<String>,
@@ -1210,11 +250,11 @@ index df059fb9d5..9699866cb8 100644
      #[ts(optional = nullable)]
      pub grant_root: Option<PathBuf>,
 diff --git a/codex-rs/app-server-protocol/src/protocol/v2/thread.rs b/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
-index 63637e3a69..95189491aa 100644
+index 0aada065..0c2de1e1 100644
 --- a/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
-@@ -380,14 +380,14 @@ pub struct ThreadSettingsUpdatedNotification {
- pub struct ThreadResumeParams {
+@@ -418,14 +418,14 @@ pub struct ThreadResumeParams {
+     pub use_search_mcp: Option<bool>,
      pub thread_id: String,
  
 -    /// [UNSTABLE] FOR CODEX CLOUD - DO NOT USE.
@@ -1230,7 +270,7 @@ index 63637e3a69..95189491aa 100644
      /// If specified for a non-running thread, the thread_id param will be ignored.
      /// If thread_id identifies a running thread, the path must match the active
      /// rollout path.
-@@ -604,7 +604,7 @@ pub struct ThreadForkParams {
+@@ -655,7 +655,7 @@ pub struct ThreadForkParams {
      #[ts(optional = nullable)]
      pub before_turn_id: Option<String>,
  
@@ -1240,7 +280,7 @@ index 63637e3a69..95189491aa 100644
      #[experimental("thread/fork.path")]
      #[serde(
 diff --git a/codex-rs/app-server-protocol/src/protocol/v2/thread_data.rs b/codex-rs/app-server-protocol/src/protocol/v2/thread_data.rs
-index 226decc13c..8b697d271a 100644
+index 319ade4a..d5e8ab45 100644
 --- a/codex-rs/app-server-protocol/src/protocol/v2/thread_data.rs
 +++ b/codex-rs/app-server-protocol/src/protocol/v2/thread_data.rs
 @@ -262,7 +262,7 @@ pub struct Thread {
@@ -1253,7 +293,7 @@ index 226decc13c..8b697d271a 100644
      /// Working directory captured for the thread.
      // Preserve the published SDK type for this server-native absolute path.
 diff --git a/codex-rs/app-server/src/in_process.rs b/codex-rs/app-server/src/in_process.rs
-index fdd932d305..43fdeb46e9 100644
+index 150c6cca..a5e7faf2 100644
 --- a/codex-rs/app-server/src/in_process.rs
 +++ b/codex-rs/app-server/src/in_process.rs
 @@ -1,6 +1,6 @@
@@ -1265,10 +305,10 @@ index fdd932d305..43fdeb46e9 100644
  //! channels. The intent is to preserve app-server semantics while avoiding a
  //! process boundary for CLI surfaces that run in the same process.
 diff --git a/codex-rs/apply-patch/src/lib.rs b/codex-rs/apply-patch/src/lib.rs
-index d72e8f2e9f..9e98d2ef0d 100644
+index 884ca757..c9bd0383 100644
 --- a/codex-rs/apply-patch/src/lib.rs
 +++ b/codex-rs/apply-patch/src/lib.rs
-@@ -42,7 +42,7 @@ pub use standalone_executable::main;
+@@ -43,7 +43,7 @@ pub use standalone_executable::main;
  
  use crate::invocation::ExtractHeredocError;
  
@@ -1278,10 +318,10 @@ index d72e8f2e9f..9e98d2ef0d 100644
  ///
  /// Although this constant lives in `codex-apply-patch` (to avoid forcing
 diff --git a/codex-rs/arg0/src/lib.rs b/codex-rs/arg0/src/lib.rs
-index 74d41d1c12..dc18c5cd4d 100644
+index cb626de5..957ac8b0 100644
 --- a/codex-rs/arg0/src/lib.rs
 +++ b/codex-rs/arg0/src/lib.rs
-@@ -187,7 +187,7 @@ fn prepare_path_env_var_with_aliases(
+@@ -222,7 +222,7 @@ fn prepare_path_env_var_with_aliases(
  /// 5.  Execute the provided async `main_fn` inside that runtime, forwarding any
  ///     error. Note that `main_fn` receives [`Arg0DispatchPaths`], which
  ///     contains the helper executable paths needed to construct
@@ -1291,7 +331,7 @@ index 74d41d1c12..dc18c5cd4d 100644
  /// This function should be used to wrap any `main()` function in binary crates
  /// in this workspace that depends on these helper CLIs.
 diff --git a/codex-rs/cli/src/lib.rs b/codex-rs/cli/src/lib.rs
-index 4fc840f48f..86a24396f5 100644
+index 4fc840f4..86a24396 100644
 --- a/codex-rs/cli/src/lib.rs
 +++ b/codex-rs/cli/src/lib.rs
 @@ -67,7 +67,7 @@ pub struct SeatbeltCommand {
@@ -1322,10 +362,10 @@ index 4fc840f48f..86a24396f5 100644
      pub config_profile: Option<ProfileV2Name>,
  
 diff --git a/codex-rs/cli/src/main.rs b/codex-rs/cli/src/main.rs
-index 19b400f17e..a2bc79c052 100644
+index 83ff1172..4e003f82 100644
 --- a/codex-rs/cli/src/main.rs
 +++ b/codex-rs/cli/src/main.rs
-@@ -185,10 +185,10 @@ enum Subcommand {
+@@ -181,10 +181,10 @@ enum Subcommand {
      /// Manage Codex plugins.
      Plugin(PluginCli),
  
@@ -1338,7 +378,7 @@ index 19b400f17e..a2bc79c052 100644
      RemoteControl(RemoteControlCommand),
  
      /// Launch the Desktop app (opens the app installer if missing).
-@@ -233,7 +233,7 @@ enum Subcommand {
+@@ -228,7 +228,7 @@ enum Subcommand {
      /// Inspect or migrate legacy local sessions to paginated thread history.
      MigrateRollouts(migrate_rollouts::MigrateRolloutsCommand),
  
@@ -1347,16 +387,7 @@ index 19b400f17e..a2bc79c052 100644
      MigrateNfsDb(migrate_nfs_db::MigrateNfsDbCommand),
  
      /// Unarchive a saved session by id or session name.
-@@ -242,7 +242,7 @@ enum Subcommand {
-     /// Fork a previous interactive session (picker by default; use --last to fork the most recent).
-     Fork(ForkCommand),
- 
--    /// [EXPERIMENTAL] Browse tasks from Codex Cloud and apply changes locally.
-+    #[command(about = "[EXPERIMENTAL] Browse tasks from Codex Cloud and apply changes locally", long_about = None)]
-     #[clap(name = "cloud", alias = "cloud-tasks")]
-     Cloud(CloudTasksCli),
- 
-@@ -250,7 +250,7 @@ enum Subcommand {
+@@ -241,7 +241,7 @@ enum Subcommand {
      #[clap(hide = true)]
      ResponsesApiProxy(ResponsesApiProxyArgs),
  
@@ -1365,7 +396,7 @@ index 19b400f17e..a2bc79c052 100644
      ExecServer(ExecServerCommand),
  
      /// Inspect feature flags.
-@@ -646,7 +646,7 @@ struct AppServerCommand {
+@@ -645,7 +645,7 @@ struct AppServerCommand {
      /// enabled = false
      /// ```
      ///
@@ -1374,7 +405,7 @@ index 19b400f17e..a2bc79c052 100644
      #[arg(long = "analytics-default-enabled")]
      analytics_default_enabled: bool,
  
-@@ -663,13 +663,13 @@ enum AppServerSubcommand {
+@@ -662,13 +662,13 @@ enum AppServerSubcommand {
      /// Proxy stdio bytes to the running app-server control socket.
      Proxy(AppServerProxyCommand),
  
@@ -1391,7 +422,7 @@ index 19b400f17e..a2bc79c052 100644
      #[clap(hide = true)]
      GenerateInternalJsonSchema(GenerateInternalJsonSchemaCommand),
  }
-@@ -713,7 +713,7 @@ enum AppServerDaemonSubcommand {
+@@ -712,7 +712,7 @@ enum AppServerDaemonSubcommand {
      /// Print local CLI and running app-server versions as JSON.
      Version,
  
@@ -1401,7 +432,7 @@ index 19b400f17e..a2bc79c052 100644
      PidUpdateLoop {
          /// Check support for daemon-owned packages without starting the updater.
 diff --git a/codex-rs/cli/src/marketplace_cmd.rs b/codex-rs/cli/src/marketplace_cmd.rs
-index e4584227f5..c4842911de 100644
+index e4584227..c4842911 100644
 --- a/codex-rs/cli/src/marketplace_cmd.rs
 +++ b/codex-rs/cli/src/marketplace_cmd.rs
 @@ -63,8 +63,7 @@ enum MarketplaceSubcommand {
@@ -1415,23 +446,23 @@ index e4584227f5..c4842911de 100644
  
      /// Git ref to fetch for Git marketplace sources.
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
-index 6e6c60e79b..fff9ee58f2 100644
+index 823edeee..23448944 100644
 --- a/codex-rs/config/src/config_toml.rs
 +++ b/codex-rs/config/src/config_toml.rs
 @@ -329,7 +329,7 @@ pub struct ConfigToml {
  
-     /// Preferred backend for storing MCP OAuth credentials.
+     /// Local MCP OAuth credential storage policy.
      /// keyring: Use an OS-specific keyring service.
 -    ///          https://github.com/openai/codex/blob/main/codex-rs/rmcp-client/src/oauth.rs#L2
 +    ///          <https://github.com/openai/codex/blob/main/codex-rs/rmcp-client/src/oauth.rs#L2>
      /// file: Use a file in the Codex home directory.
      /// auto (default): Use the OS-specific keyring service if available, otherwise use a file.
-     #[serde(default)]
+     /// disabled: Skip local credential reads, writes, deletes, and OAuth login.
 diff --git a/codex-rs/config/src/loader/mod.rs b/codex-rs/config/src/loader/mod.rs
-index 043077250a..decc7e8861 100644
+index 2ce5530c..a3b95a95 100644
 --- a/codex-rs/config/src/loader/mod.rs
 +++ b/codex-rs/config/src/loader/mod.rs
-@@ -147,7 +147,7 @@ const PROJECT_LOCAL_CONFIG_DENYLIST: &[&str] = &[
+@@ -208,7 +208,7 @@ const PROJECT_LOCAL_CONFIG_DENYLIST: &[&str] = &[
  ///
  /// (*) Only available on macOS via managed device profiles.
  ///
@@ -1441,10 +472,10 @@ index 043077250a..decc7e8861 100644
  /// When loading the config stack for a thread, there should be a `cwd`
  /// associated with it such that `cwd` should be `Some(...)`. Only for
 diff --git a/codex-rs/config/src/mcp_types.rs b/codex-rs/config/src/mcp_types.rs
-index 03ffd2041d..796176d1b8 100644
+index cda24cf9..8ebf49c5 100644
 --- a/codex-rs/config/src/mcp_types.rs
 +++ b/codex-rs/config/src/mcp_types.rs
-@@ -687,7 +687,7 @@ impl McpHttpHeadersHelper {
+@@ -694,7 +694,7 @@ impl McpHttpHeadersHelper {
  #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, JsonSchema)]
  #[serde(untagged, deny_unknown_fields, rename_all = "snake_case")]
  pub enum McpServerTransportConfig {
@@ -1453,7 +484,7 @@ index 03ffd2041d..796176d1b8 100644
      Stdio {
          command: String,
          #[serde(default)]
-@@ -699,7 +699,7 @@ pub enum McpServerTransportConfig {
+@@ -706,7 +706,7 @@ pub enum McpServerTransportConfig {
          #[serde(default, skip_serializing_if = "Option::is_none")]
          cwd: Option<LegacyAppPathString>,
      },
@@ -1463,7 +494,7 @@ index 03ffd2041d..796176d1b8 100644
          url: String,
          /// Name of the environment variable to read for an HTTP bearer token.
 diff --git a/codex-rs/config/src/profile_toml.rs b/codex-rs/config/src/profile_toml.rs
-index 53f32f3fba..1420323f64 100644
+index 53f32f3f..1420323f 100644
 --- a/codex-rs/config/src/profile_toml.rs
 +++ b/codex-rs/config/src/profile_toml.rs
 @@ -27,7 +27,7 @@ pub struct ConfigProfile {
@@ -1476,10 +507,10 @@ index 53f32f3fba..1420323f64 100644
      #[schemars(with = "Option<crate::schema::ConfigAskForApproval>")]
      pub approval_policy: Option<AskForApproval>,
 diff --git a/codex-rs/config/src/types.rs b/codex-rs/config/src/types.rs
-index 0dffb65de0..bfc9a57554 100644
+index c08278e7..ecbf51eb 100644
 --- a/codex-rs/config/src/types.rs
 +++ b/codex-rs/config/src/types.rs
-@@ -1077,7 +1077,7 @@ pub struct Tui {
+@@ -1145,7 +1145,7 @@ pub struct Tui {
  
      /// Pet id to preselect in the terminal pet picker.
      ///
@@ -1488,51 +519,11 @@ index 0dffb65de0..bfc9a57554 100644
      #[serde(default)]
      pub pet: Option<String>,
  
-diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
-index 8817a11b9c..58c4e8c268 100644
---- a/codex-rs/core/config.schema.json
-+++ b/codex-rs/core/config.schema.json
-@@ -1635,7 +1635,7 @@
-           "description": "Optional path to a file containing model instructions."
-         },
-         "model_provider": {
--          "description": "The key in the `model_providers` map identifying the [`ModelProviderInfo`] to use.",
-+          "description": "The key in the `model_providers` map identifying the `ModelProviderInfo` to use.",
-           "type": "string"
-         },
-         "model_reasoning_effort": {
-@@ -4880,7 +4880,7 @@
-       "type": "string"
-     },
-     "ReasoningSummary": {
--      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries",
-+      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See <https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries>",
-       "oneOf": [
-         {
-           "enum": [
-@@ -5955,7 +5955,7 @@
-         },
-         "pet": {
-           "default": null,
--          "description": "Pet id to preselect in the terminal pet picker.\n\nCustom pet ids resolve against CODEX_HOME/pets/<pet-id>/pet.json.",
-+          "description": "Pet id to preselect in the terminal pet picker.\n\nCustom pet ids resolve against `CODEX_HOME/pets/<pet-id>/pet.json`.",
-           "type": "string"
-         },
-         "pet_anchor": {
-@@ -9243,7 +9243,7 @@
-         }
-       ],
-       "default": null,
--      "description": "Preferred backend for storing MCP OAuth credentials. keyring: Use an OS-specific keyring service. https://github.com/openai/codex/blob/main/codex-rs/rmcp-client/src/oauth.rs#L2 file: Use a file in the Codex home directory. auto (default): Use the OS-specific keyring service if available, otherwise use a file."
-+      "description": "Preferred backend for storing MCP OAuth credentials. keyring: Use an OS-specific keyring service. <https://github.com/openai/codex/blob/main/codex-rs/rmcp-client/src/oauth.rs#L2> file: Use a file in the Codex home directory. auto (default): Use the OS-specific keyring service if available, otherwise use a file."
-     },
-     "mcp_optional_startup_grace_ms": {
-       "description": "Milliseconds to wait for optional MCP servers while building the initial tool catalog.\n\nDefaults to 1000. Set to 0 to disable the shared grace and wait for each server's configured `startup_timeout_sec` instead.",
 diff --git a/codex-rs/core/src/config/edit.rs b/codex-rs/core/src/config/edit.rs
-index a6fc78c904..d5f2dbd442 100644
+index 75bc3fd3..a14a4059 100644
 --- a/codex-rs/core/src/config/edit.rs
 +++ b/codex-rs/core/src/config/edit.rs
-@@ -99,7 +99,7 @@ pub fn syntax_theme_edit(name: &str) -> ConfigEdit {
+@@ -102,7 +102,7 @@ pub fn syntax_theme_edit(name: &str) -> ConfigEdit {
      }
  }
  
@@ -1542,10 +533,10 @@ index a6fc78c904..d5f2dbd442 100644
      ConfigEdit::SetPath {
          segments: vec!["tui".to_string(), "pet".to_string()],
 diff --git a/codex-rs/core/src/config/mod.rs b/codex-rs/core/src/config/mod.rs
-index e8c03783f5..8f117e831c 100644
+index c5861fc4..410fae62 100644
 --- a/codex-rs/core/src/config/mod.rs
 +++ b/codex-rs/core/src/config/mod.rs
-@@ -993,7 +993,7 @@ pub struct Config {
+@@ -1010,7 +1010,7 @@ pub struct Config {
      /// Preferred store for MCP OAuth credentials.
      /// keyring: Use an OS-specific keyring service.
      ///          Credentials stored in the keyring will only be readable by Codex unless the user explicitly grants access via OS-level keyring access.
@@ -1555,10 +546,10 @@ index e8c03783f5..8f117e831c 100644
      ///       This file will be readable to Codex and other applications running as the same user.
      /// auto (default): keyring if available, otherwise file.
 diff --git a/codex-rs/exec-server-cli/src/command.rs b/codex-rs/exec-server-cli/src/command.rs
-index 56f8813a76..6e91cf4da1 100644
+index d07ffa90..48d18873 100644
 --- a/codex-rs/exec-server-cli/src/command.rs
 +++ b/codex-rs/exec-server-cli/src/command.rs
-@@ -21,8 +21,8 @@ use crate::exec_server_credential::ExecutorCredentialPipe;
+@@ -22,8 +22,8 @@ use crate::exec_server_credential::ExecutorCredentialPipe;
  use crate::exec_server_telemetry;
  use crate::exec_server_telemetry::ParentLifetime;
  
@@ -1569,7 +560,7 @@ index 56f8813a76..6e91cf4da1 100644
      #[command(subcommand)]
      command: Option<ExecServerSubcommand>,
 diff --git a/codex-rs/ext/skills/src/host_service.rs b/codex-rs/ext/skills/src/host_service.rs
-index 105e360ff0..2b255c09ea 100644
+index 14f994a0..fb010694 100644
 --- a/codex-rs/ext/skills/src/host_service.rs
 +++ b/codex-rs/ext/skills/src/host_service.rs
 @@ -186,7 +186,7 @@ impl HostSkillsService {
@@ -1582,11 +573,11 @@ index 105e360ff0..2b255c09ea 100644
      ///
      /// This path uses a cache keyed by the effective skill-relevant config state rather than just
 diff --git a/codex-rs/feedback/src/lib.rs b/codex-rs/feedback/src/lib.rs
-index 5bcf4b06fe..f494306fca 100644
+index e923d103..a26f76d3 100644
 --- a/codex-rs/feedback/src/lib.rs
 +++ b/codex-rs/feedback/src/lib.rs
-@@ -622,7 +622,7 @@ impl FeedbackSnapshot {
-     /// Submit feedback to Sentry with whole attachments within a shared deadline.
+@@ -671,7 +671,7 @@ impl FeedbackSnapshot {
+     /// Calls `on_accepted` with the report ID once the event is accepted, before sending attachments.
      /// Success means HTTP acceptance, not durable attachment storage. Callers must
      /// retain their source files; errors can occur after part of a report is accepted.
 -    /// https://github.com/getsentry/relay/blob/master/relay-server/src/endpoints/common.rs
@@ -1595,7 +586,7 @@ index 5bcf4b06fe..f494306fca 100644
          &self,
          options: FeedbackUploadOptions<'_>,
 diff --git a/codex-rs/git-utils/src/fsmonitor.rs b/codex-rs/git-utils/src/fsmonitor.rs
-index b4902ec37d..1584d14445 100644
+index b4902ec3..1584d144 100644
 --- a/codex-rs/git-utils/src/fsmonitor.rs
 +++ b/codex-rs/git-utils/src/fsmonitor.rs
 @@ -5,8 +5,8 @@
@@ -1621,7 +612,7 @@ index b4902ec37d..1584d14445 100644
      runner: &mut impl FsmonitorProbeRunner,
  ) -> FsmonitorOverride {
 diff --git a/codex-rs/login/src/auth/default_client.rs b/codex-rs/login/src/auth/default_client.rs
-index 3ee8919f92..007249ed7f 100644
+index 4e3b4c67..d4a9a504 100644
 --- a/codex-rs/login/src/auth/default_client.rs
 +++ b/codex-rs/login/src/auth/default_client.rs
 @@ -1,7 +1,7 @@
@@ -1633,7 +624,7 @@ index 3ee8919f92..007249ed7f 100644
  //! workspace.
  
  use codex_http_client::BuildRouteAwareHttpClientError;
-@@ -31,7 +31,7 @@ use crate::outbound_proxy::AuthRouteConfig;
+@@ -33,7 +33,7 @@ use crate::outbound_proxy::AuthRouteConfig;
  /// However, future users of this should use this with caution as a result.
  /// In addition, we want to be confident that this value is used for ALL clients and doing that requires a
  /// lot of wiring and it's easy to miss code paths by doing so.
@@ -1643,7 +634,7 @@ index 3ee8919f92..007249ed7f 100644
  /// or having to set data that they already specified in the mcp initialize request somewhere else.
  ///
 diff --git a/codex-rs/login/src/test_support.rs b/codex-rs/login/src/test_support.rs
-index 09d6964d9b..212aa4ce34 100644
+index 09d6964d..212aa4ce 100644
 --- a/codex-rs/login/src/test_support.rs
 +++ b/codex-rs/login/src/test_support.rs
 @@ -1,6 +1,6 @@
@@ -1655,7 +646,7 @@ index 09d6964d9b..212aa4ce34 100644
  
  use crate::AuthManager;
 diff --git a/codex-rs/message-board/src/api.rs b/codex-rs/message-board/src/api.rs
-index 6ef6a28dc5..ef4587a7fe 100644
+index 27408773..25ff84c9 100644
 --- a/codex-rs/message-board/src/api.rs
 +++ b/codex-rs/message-board/src/api.rs
 @@ -38,7 +38,7 @@ const _: Option<&dyn AgentMessageBoard> = None;
@@ -1668,10 +659,10 @@ index 6ef6a28dc5..ef4587a7fe 100644
      fn identity(&self) -> SessionId;
  
 diff --git a/codex-rs/message-history/src/lib.rs b/codex-rs/message-history/src/lib.rs
-index 1eaece4c6b..71c56a1ac9 100644
+index 26b98a79..5c185020 100644
 --- a/codex-rs/message-history/src/lib.rs
 +++ b/codex-rs/message-history/src/lib.rs
-@@ -100,7 +100,7 @@ fn history_filepath(config: &HistoryConfig) -> PathBuf {
+@@ -98,7 +98,7 @@ fn history_filepath(config: &HistoryConfig) -> PathBuf {
  ///
  /// Returns an I/O error if the history file cannot be opened/created, the
  /// system clock is before the Unix epoch, or the exclusive lock cannot be
@@ -1681,7 +672,7 @@ index 1eaece4c6b..71c56a1ac9 100644
      text: &str,
      conversation_id: impl std::fmt::Display,
 diff --git a/codex-rs/protocol/src/config_types.rs b/codex-rs/protocol/src/config_types.rs
-index 10ac7e91d9..c80fd868f4 100644
+index 7bbf8d5b..8562174d 100644
 --- a/codex-rs/protocol/src/config_types.rs
 +++ b/codex-rs/protocol/src/config_types.rs
 @@ -68,7 +68,7 @@ pub enum AutoCompactTokenLimitScope {
@@ -1694,10 +685,10 @@ index 10ac7e91d9..c80fd868f4 100644
      Debug, Serialize, Deserialize, Default, Clone, Copy, PartialEq, Eq, Display, JsonSchema, TS,
  )]
 diff --git a/codex-rs/protocol/src/openai_models.rs b/codex-rs/protocol/src/openai_models.rs
-index 697aa75dc4..dcee222f27 100644
+index 14c8e74f..fe501682 100644
 --- a/codex-rs/protocol/src/openai_models.rs
 +++ b/codex-rs/protocol/src/openai_models.rs
-@@ -70,7 +70,7 @@ pub use guardian_v2::GuardianV2TranscriptModelConfig;
+@@ -73,7 +73,7 @@ pub use guardian_v2::GuardianV2TranscriptModelConfig;
  pub const MODEL_SPECIALTY_CYBER: &str = "cyber";
  pub const SPEED_TIER_FAST: &str = "fast";
  
@@ -1707,7 +698,7 @@ index 697aa75dc4..dcee222f27 100644
  #[ts(type = "string")]
  pub enum ReasoningEffort {
 diff --git a/codex-rs/protocol/src/review_format.rs b/codex-rs/protocol/src/review_format.rs
-index 6a5d447eea..454edf3785 100644
+index 6a5d447e..454edf37 100644
 --- a/codex-rs/protocol/src/review_format.rs
 +++ b/codex-rs/protocol/src/review_format.rs
 @@ -16,7 +16,7 @@ pub const REVIEW_FALLBACK_MESSAGE: &str = "Reviewer failed to output a response.
@@ -1720,7 +711,7 @@ index 6a5d447eea..454edf3785 100644
  /// - When `selection` is `None`, the marker is omitted and a simple bullet is
  ///   rendered ("- Title — path:start-end").
 diff --git a/codex-rs/responses-api-proxy/src/lib.rs b/codex-rs/responses-api-proxy/src/lib.rs
-index 8fb7a0c73e..7f1974ec3f 100644
+index 8fb7a0c7..7f1974ec 100644
 --- a/codex-rs/responses-api-proxy/src/lib.rs
 +++ b/codex-rs/responses-api-proxy/src/lib.rs
 @@ -47,7 +47,7 @@ pub struct Args {
@@ -1733,10 +724,10 @@ index 8fb7a0c73e..7f1974ec3f 100644
      pub server_info: Option<PathBuf>,
  
 diff --git a/codex-rs/rollout/src/lib.rs b/codex-rs/rollout/src/lib.rs
-index 123f22532b..ef4854938d 100644
+index 1958a4c4..491acaf5 100644
 --- a/codex-rs/rollout/src/lib.rs
 +++ b/codex-rs/rollout/src/lib.rs
-@@ -45,8 +45,8 @@ pub(crate) use codex_protocol::protocol;
+@@ -54,8 +54,8 @@ pub fn parse_rollout_item(json: &str) -> serde_json::Result<RolloutItem> {
  ///
  /// With `serde_json/arbitrary_precision`, Serde's generic buffer cannot replay
  /// floating-point values nested inside flattened or internally tagged fields:
@@ -1748,10 +739,10 @@ index 123f22532b..ef4854938d 100644
  /// Keep this JSON-specific workaround at the persistence boundary so history
  /// remains format-neutral and resume and projection use the same item decoder.
 diff --git a/codex-rs/sandboxing/src/manager.rs b/codex-rs/sandboxing/src/manager.rs
-index ec2dd71148..c42d7d6056 100644
+index 658432eb..e6207523 100644
 --- a/codex-rs/sandboxing/src/manager.rs
 +++ b/codex-rs/sandboxing/src/manager.rs
-@@ -168,7 +168,7 @@ impl<'a> SandboxNetwork<'a> {
+@@ -178,7 +178,7 @@ impl<'a> SandboxNetwork<'a> {
  pub enum SandboxExecutables<'a> {
      /// A caller supplies its backend launcher and needs no additional executable grants.
      Launcher(Option<&'a Path>),
@@ -1761,10 +752,10 @@ index ec2dd71148..c42d7d6056 100644
          codex: &'a AbsolutePathBuf,
          linux_sandbox: Option<&'a AbsolutePathBuf>,
 diff --git a/codex-rs/state/src/lib.rs b/codex-rs/state/src/lib.rs
-index 4ae3394ed6..bff3d19680 100644
+index 67002eaf..aa70c1cf 100644
 --- a/codex-rs/state/src/lib.rs
 +++ b/codex-rs/state/src/lib.rs
-@@ -148,13 +148,13 @@ pub const PINNED_THREAD_SECTION_NAME: &str = "Pinned";
+@@ -153,13 +153,13 @@ pub const PINNED_THREAD_SECTION_NAME: &str = "Pinned";
  /// Environment variable for overriding the SQLite state database home directory.
  pub const SQLITE_HOME_ENV: &str = "CODEX_SQLITE_HOME";
  
@@ -1782,7 +773,7 @@ index 4ae3394ed6..bff3d19680 100644
  pub const DB_CORRUPTION_METRIC: &str = "codex.sqlite.corruption.count";
  /// SQLite initialization attempts. Tags: [status, phase, db, error]
  pub const DB_INIT_METRIC: &str = "codex.sqlite.init.count";
-@@ -172,5 +172,5 @@ pub const LOG_WRITE_BYTES_METRIC: &str = "codex.sqlite.logs.write.bytes";
+@@ -177,5 +177,5 @@ pub const LOG_WRITE_BYTES_METRIC: &str = "codex.sqlite.logs.write.bytes";
  pub const LOG_WRITE_ENTRIES_METRIC: &str = "codex.sqlite.logs.write.entries";
  /// Largest estimated entry size in each SQLite log batch. Tags: [status, error]
  pub const LOG_WRITE_MAX_ENTRY_BYTES_METRIC: &str = "codex.sqlite.logs.write.max_entry_bytes";
@@ -1790,10 +781,10 @@ index 4ae3394ed6..bff3d19680 100644
 +/// SQLite log entries discarded before they can be queued. Tags: \[reason\]
  pub const LOG_QUEUE_DROPPED_METRIC: &str = "codex.sqlite.logs.queue.dropped";
 diff --git a/codex-rs/thread-store/src/live_thread.rs b/codex-rs/thread-store/src/live_thread.rs
-index 557bb52dcc..c306c57d5a 100644
+index c443fcd4..f102da75 100644
 --- a/codex-rs/thread-store/src/live_thread.rs
 +++ b/codex-rs/thread-store/src/live_thread.rs
-@@ -51,7 +51,7 @@ pub struct LiveThread {
+@@ -52,7 +52,7 @@ pub struct LiveThread {
  /// Owns persistence acquisition and its live thread while initialization is still fallible.
  ///
  /// If initialization returns early after persistence has been opened, dropping this guard discards
@@ -1803,7 +794,7 @@ index 557bb52dcc..c306c57d5a 100644
  /// owned by the guard: cleanup waits for it to finish before discarding any acquired writer.
  #[derive(Default)]
 diff --git a/codex-rs/tools/src/tool_spec.rs b/codex-rs/tools/src/tool_spec.rs
-index 69bd5845eb..20d9598367 100644
+index 69bd5845..20d95983 100644
 --- a/codex-rs/tools/src/tool_spec.rs
 +++ b/codex-rs/tools/src/tool_spec.rs
 @@ -77,7 +77,7 @@ impl From<LoadableToolSpec> for ToolSpec {
@@ -1816,10 +807,10 @@ index 69bd5845eb..20d9598367 100644
      tools: &[ToolSpec],
  ) -> Result<Vec<Value>, serde_json::Error> {
 diff --git a/codex-rs/tui/src/custom_terminal.rs b/codex-rs/tui/src/custom_terminal.rs
-index d2d4d689fc..1c97543859 100644
+index e2088cee..5c95c940 100644
 --- a/codex-rs/tui/src/custom_terminal.rs
 +++ b/codex-rs/tui/src/custom_terminal.rs
-@@ -202,7 +202,7 @@ where
+@@ -205,7 +205,7 @@ where
      B: Backend<Error = io::Error>,
      B: Write,
  {
@@ -1828,7 +819,7 @@ index d2d4d689fc..1c97543859 100644
      pub fn with_options(mut backend: B) -> io::Result<Self> {
          let screen_size = backend.size()?;
          let cursor_pos = backend.get_cursor_position().unwrap_or_else(|err| {
-@@ -356,7 +356,7 @@ where
+@@ -366,7 +366,7 @@ where
      /// This method will:
      ///
      /// - autoresize the terminal if necessary
@@ -1838,10 +829,10 @@ index d2d4d689fc..1c97543859 100644
      /// - move the cursor to the last known position if it was set during the rendering closure
      ///
 diff --git a/codex-rs/tui/src/markdown_render.rs b/codex-rs/tui/src/markdown_render.rs
-index 1fcd694534..4d3013f86d 100644
+index 55c8d850..6b0b4831 100644
 --- a/codex-rs/tui/src/markdown_render.rs
 +++ b/codex-rs/tui/src/markdown_render.rs
-@@ -426,7 +426,7 @@ struct TableColumnMetrics {
+@@ -428,7 +428,7 @@ struct TableColumnMetrics {
  ///
  /// Use this when the caller does not have a concrete render width yet (for
  /// example, snapshot tests or contexts that intentionally defer wrapping). If
@@ -1850,21 +841,8 @@ index 1fcd694534..4d3013f86d 100644
  /// table fallback and line wrapping decisions match the visible terminal.
  pub fn render_markdown_text(input: &str) -> Text<'static> {
      render_markdown_text_with_width(input, /*width*/ None)
-diff --git a/codex-rs/tui/src/public_widgets/composer_input.rs b/codex-rs/tui/src/public_widgets/composer_input.rs
-index dc443f260c..7b7c5097a2 100644
---- a/codex-rs/tui/src/public_widgets/composer_input.rs
-+++ b/codex-rs/tui/src/public_widgets/composer_input.rs
-@@ -84,7 +84,7 @@ impl ComposerInput {
-     }
- 
-     /// Override the footer hint items displayed under the composer.
--    /// Each tuple is rendered as "<key> <label>", with keys styled.
-+    /// Each tuple is rendered as `"<key> <label>"`, with keys styled.
-     pub fn set_hint_items(&mut self, items: Vec<(impl Into<String>, impl Into<String>)>) {
-         let mapped: Vec<(String, String)> = items
-             .into_iter()
 diff --git a/codex-rs/tui/src/tui/event_stream.rs b/codex-rs/tui/src/tui/event_stream.rs
-index dc75552be0..eb41253877 100644
+index b618ee18..9aaf9d32 100644
 --- a/codex-rs/tui/src/tui/event_stream.rs
 +++ b/codex-rs/tui/src/tui/event_stream.rs
 @@ -16,7 +16,7 @@
@@ -1877,10 +855,10 @@ index dc75552be0..eb41253877 100644
  use std::collections::VecDeque;
  use std::pin::Pin;
 diff --git a/codex-rs/utils/cli/src/shared_options.rs b/codex-rs/utils/cli/src/shared_options.rs
-index 5e525662d4..cc1f3d3ba8 100644
+index c4df2fff..a346bdb8 100644
 --- a/codex-rs/utils/cli/src/shared_options.rs
 +++ b/codex-rs/utils/cli/src/shared_options.rs
-@@ -31,7 +31,7 @@ pub struct SharedCliOptions {
+@@ -35,7 +35,7 @@ pub struct SharedCliOptions {
      #[arg(long = "local-provider")]
      pub oss_provider: Option<String>,
  
@@ -1890,7 +868,7 @@ index 5e525662d4..cc1f3d3ba8 100644
      pub config_profile_v2: Option<ProfileV2Name>,
  
 diff --git a/codex-rs/utils/plugins/src/plugin_namespace.rs b/codex-rs/utils/plugins/src/plugin_namespace.rs
-index d91b11d853..ba388b9128 100644
+index d91b11d8..ba388b91 100644
 --- a/codex-rs/utils/plugins/src/plugin_namespace.rs
 +++ b/codex-rs/utils/plugins/src/plugin_namespace.rs
 @@ -6,7 +6,7 @@ use std::path::PathBuf;
@@ -1902,48 +880,3 @@ index d91b11d853..ba388b9128 100644
  pub const AGENT_PLUGIN_SCHEMA_URI: &str =
      "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
  pub const SUPPORTED_AGENT_PLUGIN_SCHEMA_URIS: &[&str] = &[AGENT_PLUGIN_SCHEMA_URI];
-diff --git a/sdk/python/src/openai_codex/generated/v2_all.py b/sdk/python/src/openai_codex/generated/v2_all.py
-index 564c8163ff..78f33c0531 100644
---- a/sdk/python/src/openai_codex/generated/v2_all.py
-+++ b/sdk/python/src/openai_codex/generated/v2_all.py
-@@ -448,7 +448,7 @@ class AutoReviewDecisionSource(RootModel[Literal["agent"]]):
-     root: Annotated[
-         Literal["agent"],
-         Field(
--            description="[UNSTABLE] Source that produced a terminal approval auto-review decision."
-+            description="\\[UNSTABLE\\] Source that produced a terminal approval auto-review decision."
-         ),
-     ]
- 
-@@ -4237,7 +4237,7 @@ class ReasoningSummary(RootModel[ReasoningSummaryValue | Literal["none"]]):
-     root: Annotated[
-         ReasoningSummaryValue | Literal["none"],
-         Field(
--            description="A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries"
-+            description="A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See <https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries>"
-         ),
-     ]
- 
-@@ -12192,7 +12192,7 @@ class Config(BaseModel):
-     approvals_reviewer: Annotated[
-         ApprovalsReviewer | None,
-         Field(
--            description="[UNSTABLE] Optional default for where approval requests are routed for review."
-+            description="\\[UNSTABLE\\] Optional default for where approval requests are routed for review."
-         ),
-     ] = None
-     browser_use: BrowserUseConfig | None = None
-@@ -13705,7 +13705,9 @@ class Thread(BaseModel):
-             description="The ID of the parent thread. This will only be set if this thread is a subagent.",
-         ),
-     ] = None
--    path: Annotated[str | None, Field(description="[UNSTABLE] Path to the thread on disk.")] = None
-+    path: Annotated[str | None, Field(description="\\[UNSTABLE\\] Path to the thread on disk.")] = (
-+        None
-+    )
-     preview: Annotated[
-         str, Field(description="Usually the first user message in the thread, if available.")
-     ]
--- 
-2.43.0
-

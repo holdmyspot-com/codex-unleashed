@@ -11,29 +11,41 @@ Release archives inherited host timestamps and permissions, so equivalent packag
  3 files changed, 294 insertions(+), 10 deletions(-)
 
 diff --git a/.github/scripts/archive-release-symbols-and-strip-binaries.sh b/.github/scripts/archive-release-symbols-and-strip-binaries.sh
-index 3e5894bb99..b3c00c0b03 100755
+index 4dbc80ac..5886123d 100755
 --- a/.github/scripts/archive-release-symbols-and-strip-binaries.sh
 +++ b/.github/scripts/archive-release-symbols-and-strip-binaries.sh
-@@ -115,5 +115,15 @@ case "$target" in
+@@ -115,10 +115,22 @@ case "$target" in
      ;;
  esac
  
 -rm -f "$archive_path"
--tar -C "$symbols_root" -czf "$archive_path" "codex-symbols-${artifact_name}"
+-if [[ "${FAST_SYMBOL_COMPRESSION:-false}" == true ]]; then
+-  # These symbols are read locally by the smoke tests and never shipped.
+-  tar -C "$symbols_root" -cf - "codex-symbols-${artifact_name}" | gzip -1 > "$archive_path"
+-else
+-  tar -C "$symbols_root" -czf "$archive_path" "codex-symbols-${artifact_name}"
+-fi
 +repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 +PYTHONPATH="${repo_root}/scripts${PYTHONPATH:+:${PYTHONPATH}}" \
 +CODEX_REPO_ROOT="$repo_root" \
 +python3 - "$symbols_root" "$archive_path" <<'PY'
++import os
 +import sys
 +from pathlib import Path
 +
 +from codex_package.archive import write_archive
 +
 +
-+write_archive(Path(sys.argv[1]), Path(sys.argv[2]), force=True)
++# The smoke tests read fast-compressed symbols locally; those are never shipped.
++write_archive(
++    Path(sys.argv[1]),
++    Path(sys.argv[2]),
++    force=True,
++    fast_compression=os.environ.get("FAST_SYMBOL_COMPRESSION") == "true",
++)
 +PY
 diff --git a/scripts/codex_package/archive.py b/scripts/codex_package/archive.py
-index 85123cc01e..50b771dce3 100644
+index 1fd343fa..95614739 100644
 --- a/scripts/codex_package/archive.py
 +++ b/scripts/codex_package/archive.py
 @@ -1,5 +1,6 @@
@@ -51,13 +63,15 @@ index 85123cc01e..50b771dce3 100644
 +ARCHIVE_EPOCH = 0
 +
  
- def write_archive(package_dir: Path, archive_path: Path, *, force: bool) -> None:
-     if is_relative_to(archive_path, package_dir):
-@@ -59,14 +63,64 @@ def archive_format_for_path(path: Path) -> str:
- 
- 
- def write_tar_archive(package_dir: Path, archive_path: Path, *, mode: str) -> None:
--    options = {"compresslevel": 6} if mode == "w:gz" else {}
+ def write_archive(
+     package_dir: Path,
+@@ -71,15 +75,65 @@ def archive_format_for_path(path: Path) -> str:
+ def write_tar_archive(
+     package_dir: Path, archive_path: Path, *, mode: str, fast_compression: bool = False
+ ) -> None:
++    archive_format = tarfile.PAX_FORMAT
+     gzip_level = 1 if fast_compression else 6
+-    options = {"compresslevel": gzip_level} if mode == "w:gz" else {}
 -    with tarfile.open(archive_path, mode, **options) as archive:
 -        for path in package_entries(package_dir):
 -            archive.add(
@@ -65,7 +79,6 @@ index 85123cc01e..50b771dce3 100644
 -                arcname=path.relative_to(package_dir),
 -                recursive=False,
 -            )
-+    archive_format = tarfile.PAX_FORMAT
 +    if mode == "w:gz":
 +        with archive_path.open("wb") as output_file:
 +            with gzip.GzipFile(
@@ -73,7 +86,7 @@ index 85123cc01e..50b771dce3 100644
 +                filename="",
 +                mode="wb",
 +                mtime=ARCHIVE_EPOCH,
-+                compresslevel=6,
++                compresslevel=gzip_level,
 +            ) as compressed_file:
 +                with tarfile.open(
 +                    fileobj=compressed_file,
@@ -125,18 +138,19 @@ index 85123cc01e..50b771dce3 100644
 +    )
  
  
- def write_tar_zst_archive(package_dir: Path, archive_path: Path) -> None:
+ def write_tar_zst_archive(
 diff --git a/scripts/codex_package/test_archive.py b/scripts/codex_package/test_archive.py
-index ae3902e215..6d835fa0f0 100644
+index 7666f737..fcf69d24 100644
 --- a/scripts/codex_package/test_archive.py
 +++ b/scripts/codex_package/test_archive.py
-@@ -1,13 +1,233 @@
+@@ -1,10 +1,14 @@
  #!/usr/bin/env python3
  
+ import gzip
 +import hashlib
 +import os
  from pathlib import Path
-+import subprocess
+ import subprocess
  import sys
 +import tarfile
  import tempfile
@@ -144,11 +158,10 @@ index ae3902e215..6d835fa0f0 100644
  import unittest
  
  sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+@@ -39,6 +43,220 @@ class TarArchiveTest(unittest.TestCase):
+                     self.assertEqual(streams[0], streams[1])
  
- from codex_package.archive import resolve_zstd_command
-+from codex_package.archive import write_archive
-+
-+
+ 
 +class WriteArchiveTest(unittest.TestCase):
 +    def stage_package_tree(
 +        self, package_dir: Path, *, reverse_creation_order: bool
@@ -361,9 +374,8 @@ index ae3902e215..6d835fa0f0 100644
 +                    archive.extractfile("codex-symbols-windows/codex.pdb").read(),
 +                    b"symbols\n",
 +                )
- 
- 
++
++
  class ResolveZstdCommandTest(unittest.TestCase):
--- 
-2.43.0
-
+     def test_prefers_zstd_from_path(self) -> None:
+         def which(name: str) -> str | None:

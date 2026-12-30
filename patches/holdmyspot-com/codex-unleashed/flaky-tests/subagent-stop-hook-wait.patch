@@ -10,10 +10,10 @@ ResponseMock records every request it evaluates, including ones a later matcher 
  1 file changed, 12 insertions(+), 10 deletions(-)
 
 diff --git a/codex-rs/core/tests/suite/subagent_notifications.rs b/codex-rs/core/tests/suite/subagent_notifications.rs
-index eac016e..798525d 100644
+index 611e6f6b..d30b6818 100644
 --- a/codex-rs/core/tests/suite/subagent_notifications.rs
 +++ b/codex-rs/core/tests/suite/subagent_notifications.rs
-@@ -901,7 +901,7 @@ async fn subagent_stop_replaces_stop_and_skips_internal_subagents() -> Result<()
+@@ -835,7 +835,7 @@ async fn subagent_stop_replaces_stop_and_skips_internal_subagents() -> Result<()
      )
      .await;
  
@@ -22,7 +22,7 @@ index eac016e..798525d 100644
          &server,
          |req: &wiremock::Request| {
              body_contains(req, CHILD_PROMPT) && !body_contains(req, SPAWN_CALL_ID)
-@@ -913,7 +913,7 @@ async fn subagent_stop_replaces_stop_and_skips_internal_subagents() -> Result<()
+@@ -847,7 +847,7 @@ async fn subagent_stop_replaces_stop_and_skips_internal_subagents() -> Result<()
          ]),
      )
      .await;
@@ -31,14 +31,14 @@ index eac016e..798525d 100644
          &server,
          |req: &wiremock::Request| {
              body_contains(req, SUBAGENT_STOP_CONTINUATION) && !body_contains(req, SPAWN_CALL_ID)
-@@ -966,16 +966,18 @@ async fn subagent_stop_replaces_stop_and_skips_internal_subagents() -> Result<()
+@@ -900,16 +900,18 @@ async fn subagent_stop_replaces_stop_and_skips_internal_subagents() -> Result<()
          .build(&server)
          .await?;
  
 +    let mut created_threads = test.thread_manager.subscribe_thread_created();
      test.submit_turn(TURN_1_PROMPT).await?;
--    let _ = wait_for_requests(&first_child_request).await?;
--    let _ = wait_for_requests(&second_child_request).await?;
+-    wait_for_child_request(&first_child_request).await?;
+-    wait_for_child_request(&second_child_request).await?;
 +    let child_id = created_threads.try_recv().expect("spawn created a child");
 +    let child = test.thread_manager.get_thread(child_id).await?;
 +    // Both SubagentStop hooks run inside the child's turn, before its TurnComplete.
@@ -58,6 +58,3 @@ index eac016e..798525d 100644
      assert_eq!(subagent_stop_inputs.len(), 2);
      assert_eq!(
          subagent_stop_inputs
--- 
-2.43.0
-

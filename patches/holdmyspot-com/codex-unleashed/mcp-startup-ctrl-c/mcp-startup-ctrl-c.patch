@@ -25,7 +25,7 @@ status indicator shows the header, so Ctrl+C visibly interrupts their startup.
  7 files changed, 126 insertions(+), 18 deletions(-)
 
 diff --git a/codex-rs/tui/src/app/tests/mcp_startup.rs b/codex-rs/tui/src/app/tests/mcp_startup.rs
-index cf649b0cd0..bcecb1d541 100644
+index f911b501..b66e39f1 100644
 --- a/codex-rs/tui/src/app/tests/mcp_startup.rs
 +++ b/codex-rs/tui/src/app/tests/mcp_startup.rs
 @@ -292,9 +292,9 @@ async fn subagent_mcp_startup_settles_while_cached_servers_remain_deferred() {
@@ -41,7 +41,7 @@ index cf649b0cd0..bcecb1d541 100644
      ");
  }
 diff --git a/codex-rs/tui/src/chatwidget/mcp_startup.rs b/codex-rs/tui/src/chatwidget/mcp_startup.rs
-index f6ac519941..486ac4e86b 100644
+index f6ac5199..486ac4e8 100644
 --- a/codex-rs/tui/src/chatwidget/mcp_startup.rs
 +++ b/codex-rs/tui/src/chatwidget/mcp_startup.rs
 @@ -15,6 +15,7 @@ use codex_app_server_protocol::McpServerStartupState;
@@ -115,7 +115,7 @@ index f6ac519941..486ac4e86b 100644
                  if matches!(state, McpStartupStatus::Starting) {
                      Some(server)
 diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__mcp_startup_header_booting.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__mcp_startup_header_booting.snap
-index 7e05057e38..1b0fa2d3ed 100644
+index 7e05057e..1b0fa2d3 100644
 --- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__mcp_startup_header_booting.snap
 +++ b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__mcp_startup_header_booting.snap
 @@ -3,6 +3,8 @@ source: tui/src/chatwidget/tests/mcp_startup.rs
@@ -128,10 +128,10 @@ index 7e05057e38..1b0fa2d3ed 100644
  "› Ask Codex to do anything                                                      "
  "                                                                                "
 diff --git a/codex-rs/tui/src/chatwidget/status_surfaces.rs b/codex-rs/tui/src/chatwidget/status_surfaces.rs
-index 881cd0eebb..8db2e3f0f6 100644
+index 7d2ea64c..131b8b12 100644
 --- a/codex-rs/tui/src/chatwidget/status_surfaces.rs
 +++ b/codex-rs/tui/src/chatwidget/status_surfaces.rs
-@@ -1077,7 +1077,7 @@ impl ChatWidget {
+@@ -1204,7 +1204,7 @@ impl ChatWidget {
              return false;
          }
  
@@ -141,10 +141,10 @@ index 881cd0eebb..8db2e3f0f6 100644
  
      pub(super) fn should_animate_terminal_title_spinner(&self) -> bool {
 diff --git a/codex-rs/tui/src/chatwidget/statusline_state.rs b/codex-rs/tui/src/chatwidget/statusline_state.rs
-index 553b65e807..86c33b44c9 100644
+index d8d11cf1..eabac483 100644
 --- a/codex-rs/tui/src/chatwidget/statusline_state.rs
 +++ b/codex-rs/tui/src/chatwidget/statusline_state.rs
-@@ -240,7 +240,7 @@ impl From<PermissionProfile> for StatuslineStateEnforcement {
+@@ -256,7 +256,7 @@ impl From<&PermissionProfile> for StatuslineStateEnforcement {
  
  impl ChatWidget {
      pub(super) fn status_line_run_state(&self) -> StatuslineStateRunState {
@@ -154,10 +154,10 @@ index 553b65e807..86c33b44c9 100644
          }
          if !self.bottom_pane.is_task_running() {
 diff --git a/codex-rs/tui/src/chatwidget/tests/mcp_startup.rs b/codex-rs/tui/src/chatwidget/tests/mcp_startup.rs
-index eeb2c59f49..f9bac0de65 100644
+index 2cfd2950..23375913 100644
 --- a/codex-rs/tui/src/chatwidget/tests/mcp_startup.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/mcp_startup.rs
-@@ -131,6 +131,83 @@ async fn mcp_startup_dedupes_same_round_duplicate_failure_warning() {
+@@ -135,6 +135,83 @@ async fn mcp_startup_dedupes_same_round_duplicate_failure_warning() {
      assert_eq!(summary_text, "⚠ MCP startup incomplete (failed: alpha)\n");
  }
  
@@ -241,7 +241,7 @@ index eeb2c59f49..f9bac0de65 100644
  #[tokio::test]
  async fn mcp_startup_header_booting_snapshot() {
      let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
-@@ -139,7 +216,11 @@ async fn mcp_startup_header_booting_snapshot() {
+@@ -143,7 +220,11 @@ async fn mcp_startup_header_booting_snapshot() {
      notify_mcp_status(&mut chat, "alpha", McpServerStartupState::Starting);
  
      assert!(chat.bottom_pane.is_task_running());
@@ -255,10 +255,10 @@ index eeb2c59f49..f9bac0de65 100644
      let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, height))
          .expect("create terminal");
 diff --git a/codex-rs/tui/src/chatwidget/turn_runtime.rs b/codex-rs/tui/src/chatwidget/turn_runtime.rs
-index d1acdfcc5d..0a433d6652 100644
+index c57235b2..9a4050a9 100644
 --- a/codex-rs/tui/src/chatwidget/turn_runtime.rs
 +++ b/codex-rs/tui/src/chatwidget/turn_runtime.rs
-@@ -41,19 +41,14 @@ impl ChatWidget {
+@@ -50,21 +50,16 @@ impl ChatWidget {
      /// Synchronize the bottom-pane "task running" indicator with the current lifecycles.
      ///
      /// The bottom pane only has one running flag, but this module treats it as a derived state of
@@ -266,6 +266,8 @@ index d1acdfcc5d..0a433d6652 100644
 +    /// both the agent turn lifecycle and the startup of user MCP servers. While those servers start,
 +    /// the status indicator shows them, so Ctrl+C visibly interrupts that startup.
      pub(super) fn update_task_running_state(&mut self) {
+         self.bottom_pane
+             .set_persistent_turn(self.turn_lifecycle.is_persistent_turn());
          self.bottom_pane.set_task_running(
              self.turn_lifecycle.is_running_or_admitted()
                  || self.review.is_review_mode
@@ -281,6 +283,3 @@ index d1acdfcc5d..0a433d6652 100644
          self.refresh_status_surfaces();
      }
  
--- 
-2.43.0
-

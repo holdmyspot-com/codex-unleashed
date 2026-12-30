@@ -18,10 +18,10 @@ Pass daemon_updates_allowed (true) in the two test callers of pending_server_ver
  create mode 100644 codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__unleashed_openai_server_warning_snapshot.snap
 
 diff --git a/codex-rs/app-server-client/src/lib.rs b/codex-rs/app-server-client/src/lib.rs
-index 3f8a5ff080..660c2d9272 100644
+index 08a2d4af..64e92d10 100644
 --- a/codex-rs/app-server-client/src/lib.rs
 +++ b/codex-rs/app-server-client/src/lib.rs
-@@ -1417,7 +1417,14 @@ mod tests {
+@@ -1501,7 +1501,14 @@ mod tests {
      #[tokio::test]
      async fn remote_typed_request_roundtrip_works() {
          let websocket_url = start_test_remote_server(|mut websocket| async move {
@@ -37,7 +37,7 @@ index 3f8a5ff080..660c2d9272 100644
              let JSONRPCMessage::Request(request) = read_websocket_message(&mut websocket).await
              else {
                  panic!("expected account/read request");
-@@ -1444,7 +1451,7 @@ mod tests {
+@@ -1528,7 +1535,7 @@ mod tests {
              .await
              .expect("remote client should connect");
  
@@ -47,7 +47,7 @@ index 3f8a5ff080..660c2d9272 100644
          let client = AppServerClient::Remote(client);
          let response: GetAccountResponse = client
 diff --git a/codex-rs/tui/src/app/server_version_notice.rs b/codex-rs/tui/src/app/server_version_notice.rs
-index b1b836bf0d..83b14e92e3 100644
+index b1b836bf..83b14e92 100644
 --- a/codex-rs/tui/src/app/server_version_notice.rs
 +++ b/codex-rs/tui/src/app/server_version_notice.rs
 @@ -60,6 +60,7 @@ impl App {
@@ -59,7 +59,7 @@ index b1b836bf0d..83b14e92e3 100644
                  };
              Some(format!(
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__active_reconnect__unavailable_conversation.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__active_reconnect__unavailable_conversation.snap
-index a31a4b5265..9419ec5679 100644
+index a31a4b52..9419ec56 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__active_reconnect__unavailable_conversation.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__active_reconnect__unavailable_conversation.snap
 @@ -3,6 +3,6 @@ source: tui/src/app/tests/active_reconnect_tests.rs
@@ -73,7 +73,7 @@ index a31a4b5265..9419ec5679 100644
  › unavailable draft
 diff --git a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__unleashed_openai_server_warning_snapshot.snap b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__unleashed_openai_server_warning_snapshot.snap
 new file mode 100644
-index 0000000000..b5da90f77b
+index 00000000..b5da90f7
 --- /dev/null
 +++ b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__unleashed_openai_server_warning_snapshot.snap
 @@ -0,0 +1,8 @@
@@ -86,10 +86,10 @@ index 0000000000..b5da90f77b
 +  Use /daemon to manage the local background server.
 +  Updating may interrupt active or queued work.
 diff --git a/codex-rs/tui/src/history_cell/tests.rs b/codex-rs/tui/src/history_cell/tests.rs
-index a0a5ae9077..e2686a683c 100644
+index 16778da0..f115bac2 100644
 --- a/codex-rs/tui/src/history_cell/tests.rs
 +++ b/codex-rs/tui/src/history_cell/tests.rs
-@@ -111,6 +111,36 @@ fn local_daemon_version_notice_snapshot() {
+@@ -112,6 +112,36 @@ fn local_daemon_version_notice_snapshot() {
      }
  }
  
@@ -127,7 +127,7 @@ index a0a5ae9077..e2686a683c 100644
      let codex_home = std::env::temp_dir();
      ConfigBuilder::default()
 diff --git a/codex-rs/tui/src/status/remote_connection.rs b/codex-rs/tui/src/status/remote_connection.rs
-index 613f4d1c38..80b02cdfd7 100644
+index 613f4d1c..80b02cdf 100644
 --- a/codex-rs/tui/src/status/remote_connection.rs
 +++ b/codex-rs/tui/src/status/remote_connection.rs
 @@ -52,8 +52,28 @@ pub(crate) fn remote_connection_status_value(
@@ -264,10 +264,10 @@ index 613f4d1c38..80b02cdfd7 100644
      fn remote_connection_status_value_formats_display_value() -> color_eyre::Result<()> {
          assert_eq!(
 diff --git a/codex-rs/tui/src/update_versions.rs b/codex-rs/tui/src/update_versions.rs
-index b0aa3deb47..d33880255b 100644
+index f01489a2..e9c81469 100644
 --- a/codex-rs/tui/src/update_versions.rs
 +++ b/codex-rs/tui/src/update_versions.rs
-@@ -22,10 +22,12 @@ pub(crate) fn is_source_build_version(version: &str) -> bool {
+@@ -39,10 +39,12 @@ pub(crate) fn daemon_supports_search_mcp(client: &str, server: Option<&str>) ->
  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
  pub(crate) enum ServerVersionNoticeKind {
      Older,
@@ -281,7 +281,7 @@ index b0aa3deb47..d33880255b 100644
  /// within the same release line; local builds and other release lines compare identity.
  pub(crate) fn server_version_notice_kind(
      client: &str,
-@@ -35,6 +37,22 @@ pub(crate) fn server_version_notice_kind(
+@@ -52,6 +54,22 @@ pub(crate) fn server_version_notice_kind(
      let server = semver::Version::parse(server).ok()?;
      let client_release = (client.major, client.minor, client.patch);
      let server_release = (server.major, server.minor, server.patch);
@@ -304,7 +304,7 @@ index b0aa3deb47..d33880255b 100644
      let client_is_local = client_release == (0, 0, 0) || !client.build.is_empty();
      if client_is_local || (!client.pre.is_empty() && client_release != server_release) {
          return (client != server).then_some(ServerVersionNoticeKind::Different);
-@@ -43,6 +61,10 @@ pub(crate) fn server_version_notice_kind(
+@@ -60,6 +78,10 @@ pub(crate) fn server_version_notice_kind(
          .then_some(ServerVersionNoticeKind::Older)
  }
  
@@ -315,9 +315,9 @@ index b0aa3deb47..d33880255b 100644
  #[cfg(any(not(debug_assertions), test))]
  fn parse_version(v: &str) -> Option<(u64, u64, u64)> {
      let mut iter = v.trim().split('.');
-@@ -57,6 +79,45 @@ mod tests {
-     use super::*;
-     use pretty_assertions::assert_eq;
+@@ -94,6 +116,45 @@ mod tests {
+         }
+     }
  
 +    #[test]
 +    fn numeric_vendor_clients_recognize_older_servers() {

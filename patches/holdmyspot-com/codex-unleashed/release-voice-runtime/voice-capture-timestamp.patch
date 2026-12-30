@@ -9,7 +9,7 @@ Subject: [PATCH] voice: preserve capture timestamps
  2 files changed, 30 insertions(+), 7 deletions(-)
 
 diff --git a/codex-rs/voice-host/src/audio_track.rs b/codex-rs/voice-host/src/audio_track.rs
-index 587a19b511..c3d2c446bd 100644
+index ecc3c2df..9b6a114a 100644
 --- a/codex-rs/voice-host/src/audio_track.rs
 +++ b/codex-rs/voice-host/src/audio_track.rs
 @@ -24,6 +24,16 @@ pub(crate) struct EncodedAudio {
@@ -48,7 +48,7 @@ index 587a19b511..c3d2c446bd 100644
 -                    &Sample {
 -                        data: frame.data.into(),
 -                        duration,
--                        ..Sample::new(Instant::now())
+-                        ..Sample::new(frame.at)
 -                    },
 +                    &frame.into_sample(duration),
                      &[],
@@ -61,7 +61,7 @@ index 587a19b511..c3d2c446bd 100644
          })
          .await
 diff --git a/codex-rs/voice-host/src/audio_track_tests.rs b/codex-rs/voice-host/src/audio_track_tests.rs
-index affed2f4d7..4b799e3bc4 100644
+index affed2f4..4b799e3b 100644
 --- a/codex-rs/voice-host/src/audio_track_tests.rs
 +++ b/codex-rs/voice-host/src/audio_track_tests.rs
 @@ -15,3 +15,19 @@ async fn timestamp_jitter_does_not_accumulate_but_mute_advances_the_clock() {
@@ -84,6 +84,3 @@ index affed2f4d7..4b799e3bc4 100644
 +    assert_eq!(sample.data.as_ref(), payload.as_slice());
 +    assert_eq!(sample.duration, duration);
 +}
--- 
-2.43.0
-

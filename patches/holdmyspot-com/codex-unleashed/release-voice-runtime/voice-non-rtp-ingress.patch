@@ -9,50 +9,55 @@ Subject: [PATCH] voice: preserve non-RTP ingress packets
  2 files changed, 127 insertions(+), 2 deletions(-)
 
 diff --git a/codex-rs/voice-host/src/incoming.rs b/codex-rs/voice-host/src/incoming.rs
-index 78a94fbde5..1441813f0f 100644
+index 56ea5a5b..bec95edd 100644
 --- a/codex-rs/voice-host/src/incoming.rs
 +++ b/codex-rs/voice-host/src/incoming.rs
-@@ -53,6 +53,7 @@ pub(crate) struct Incoming {
+@@ -2,6 +2,7 @@
+ //! Packet and byte permits follow owned data through the consumer, not merely through this queue.
+ //! Stale or saturated media is discarded so a slow worker can resume with fresh speaker audio.
+ 
++use std::collections::VecDeque;
+ use std::sync::Arc;
+ use std::sync::atomic::AtomicBool;
+ use std::sync::atomic::AtomicU64;
+@@ -111,9 +112,10 @@ impl Incoming {
+     }
  }
  
- pub(crate) struct Ingress {
+-/// Consume incoming media before the upstream track queue, and pass outbound packets through.
++/// Consume incoming media before the upstream track queue, and pass other packets through.
+ struct RtpSink<F> {
+     receive: F,
 +    read_queue: VecDeque<TaggedPacket>,
-     write_queue: VecDeque<TaggedPacket>,
-     state: Arc<State>,
-     sender: mpsc::Sender<ReceivedRtp>,
-@@ -74,6 +75,7 @@ impl Incoming {
-                 receiver,
-             },
-             Ingress {
-+                read_queue: VecDeque::new(),
-                 write_queue: VecDeque::new(),
-                 state,
-                 sender,
-@@ -121,8 +123,12 @@ impl sansio::Protocol<TaggedPacket, TaggedPacket, ()> for Ingress {
-     type Time = Instant;
+     outbound: NoopInterceptor,
+ }
  
+@@ -125,6 +127,7 @@ pub(crate) fn rtp_registry(
+         Slot::from(INGRESS_SLOT),
+         RtpSink {
+             receive,
++            read_queue: VecDeque::new(),
+             outbound: NoopInterceptor::new(),
+         },
+     )
+@@ -142,12 +145,14 @@ impl<F: FnMut(rtc::rtp::Packet, Instant)> sansio::Protocol<TaggedPacket, TaggedP
      fn handle_read(&mut self, message: TaggedPacket) -> Result<(), Self::Error> {
--        let Packet::Rtp(packet) = message.message.packet else {
-+        if !matches!(&message.message.packet, Packet::Rtp(_)) {
+         if let Packet::Rtp(packet) = message.message.packet {
+             (self.receive)(packet, message.now);
++        } else {
 +            self.read_queue.push_back(message);
-             return Ok(());
-+        }
-+        let Packet::Rtp(packet) = message.message.packet else {
-+            unreachable!("packet was checked as RTP");
-         };
-         let epoch = self.state.epoch.load(Ordering::Acquire);
-         if epoch % 2 == 1 || self.state.failed.load(Ordering::Acquire) {
-@@ -163,7 +169,7 @@ impl sansio::Protocol<TaggedPacket, TaggedPacket, ()> for Ingress {
+         }
+         Ok(())
      }
  
-     fn poll_read(&mut self) -> Option<Self::Rout> {
+     fn poll_read(&mut self) -> Option<TaggedPacket> {
 -        None
 +        self.read_queue.pop_front()
      }
  
      fn handle_write(&mut self, message: TaggedPacket) -> Result<(), Self::Error> {
 diff --git a/codex-rs/voice-host/src/incoming_tests.rs b/codex-rs/voice-host/src/incoming_tests.rs
-index fd99291cbc..9352659177 100644
+index b8712d10..30b164be 100644
 --- a/codex-rs/voice-host/src/incoming_tests.rs
 +++ b/codex-rs/voice-host/src/incoming_tests.rs
 @@ -1,7 +1,12 @@
@@ -66,7 +71,7 @@ index fd99291cbc..9352659177 100644
 +use rtc::shared::TransportProtocol;
 +use std::net::SocketAddr;
  
- fn pair() -> (Incoming, Ingress) {
+ fn pair() -> (Incoming, impl Interceptor) {
      let (incoming, ingress) = Incoming::new();
 @@ -26,6 +31,120 @@ fn packet(size: usize, at: Instant) -> TaggedPacket {
      }
@@ -189,6 +194,3 @@ index fd99291cbc..9352659177 100644
  #[test]
  fn arrival_and_rtp_bytes_survive_the_adapter_without_an_upstream_copy() {
      let (mut incoming, mut ingress) = pair();
--- 
-2.43.0
-

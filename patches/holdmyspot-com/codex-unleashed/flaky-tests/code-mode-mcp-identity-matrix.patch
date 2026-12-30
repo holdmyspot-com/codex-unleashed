@@ -19,10 +19,10 @@ are unchanged and no timeout is raised.
  1 file changed, 180 insertions(+), 183 deletions(-)
 
 diff --git a/codex-rs/core/tests/suite/code_mode.rs b/codex-rs/core/tests/suite/code_mode.rs
-index d5204b3..9cfed09 100644
+index 773b002a..3f4f19a6 100644
 --- a/codex-rs/core/tests/suite/code_mode.rs
 +++ b/codex-rs/core/tests/suite/code_mode.rs
-@@ -1132,15 +1132,9 @@ text(JSON.stringify(results));"#;
+@@ -1134,15 +1134,9 @@ text(JSON.stringify(results));"#;
      Ok(requests)
  }
  
@@ -41,7 +41,7 @@ index d5204b3..9cfed09 100644
          &["code_mode"][..],
          &["deferred"][..],
          &["direct"][..],
-@@ -1149,186 +1143,189 @@ async fn code_mode_excludes_mcp_servers_using_their_configured_identity() -> Res
+@@ -1151,187 +1145,190 @@ async fn code_mode_excludes_mcp_servers_using_their_configured_identity() -> Res
          &["deferred", "direct"][..],
          &["code_mode", "deferred", "direct"][..],
          &[][..],
@@ -144,6 +144,7 @@ index d5204b3..9cfed09 100644
 -                                    "properties": {},
 -                                    "additionalProperties": false,
 -                                }),
+-                                output_schema: None,
 -                                defer_loading: false,
 -                            },
 -                        )],
@@ -301,6 +302,7 @@ index d5204b3..9cfed09 100644
 +                            "additionalProperties": false,
                          }),
 -                    "an unrelated same-namespace tool must remain available inside Code Mode; \
++                        output_schema: None,
 +                        defer_loading: false,
 +                    },
 +                )],

@@ -17,7 +17,7 @@ platform behavior.
  create mode 100644 .github/scripts/test-codex-package-operations.sh
 
 diff --git a/.github/actions/build-cargo-package-binaries/action.yml b/.github/actions/build-cargo-package-binaries/action.yml
-index a590e6beff..eeb6c15b3e 100644
+index a590e6be..eeb6c15b 100644
 --- a/.github/actions/build-cargo-package-binaries/action.yml
 +++ b/.github/actions/build-cargo-package-binaries/action.yml
 @@ -19,25 +19,14 @@ runs:
@@ -109,7 +109,7 @@ index a590e6beff..eeb6c15b3e 100644
 +        cat "${build_result}/export.env" >> "$GITHUB_ENV"
 +        echo "CODEX_PACKAGE_BUILD_RESULT=${build_result}" >> "$GITHUB_ENV"
 diff --git a/.github/actions/build-codex-packages/action.yml b/.github/actions/build-codex-packages/action.yml
-index 2fea8d3043..1976334007 100644
+index 95b7e7f1..facdb8dc 100644
 --- a/.github/actions/build-codex-packages/action.yml
 +++ b/.github/actions/build-codex-packages/action.yml
 @@ -23,28 +23,19 @@ runs:
@@ -146,7 +146,7 @@ index 2fea8d3043..1976334007 100644
  
      - name: Set up Python 3.12
        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
-@@ -80,94 +71,30 @@ runs:
+@@ -80,100 +71,32 @@ runs:
          target: ${{ inputs.target }}
          build-mode: ${{ inputs.build-mode }}
  
@@ -179,6 +179,7 @@ index 2fea8d3043..1976334007 100644
 -      env:
 -        TARGET: ${{ inputs.target }}
 -        PACKAGE_SOURCE_ROOT: ${{ steps.package_setup.outputs.source_root }}
+-        FAST_SYMBOL_COMPRESSION: ${{ inputs.build-mode == 'debug' && github.event_name == 'pull_request' }}
 -      run: |
 -        set -euo pipefail
 -        bash "${PACKAGE_SOURCE_ROOT}/.github/scripts/archive-release-symbols-and-strip-binaries.sh" \
@@ -197,6 +198,8 @@ index 2fea8d3043..1976334007 100644
 +        RUNNER_OS: ${{ runner.os }}
 +        BINARIES: ${{ env.NEEDED_BINARIES }}
          CODEX_PACKAGE_VERSION: ${{ inputs.package-version }}
++        FAST_SYMBOL_COMPRESSION: ${{ inputs.build-mode == 'debug' && github.event_name == 'pull_request' }}
+         FAST_COMPRESSION: ${{ inputs.build-mode == 'debug' && github.event_name == 'pull_request' }}
          PACKAGE_SOURCE_ROOT: ${{ steps.package_setup.outputs.source_root }}
        run: |
          set -euo pipefail
@@ -216,6 +219,10 @@ index 2fea8d3043..1976334007 100644
 -          --package-version "$CODEX_PACKAGE_VERSION"
 -          --force
 -        )
+-        # PR smoke packages are unpacked locally and never shipped.
+-        if [[ "$FAST_COMPRESSION" == "true" ]]; then
+-          package_args+=(--fast-compression)
+-        fi
 -        if [[ "$RUNNER_OS" == "Linux" ]]; then
 -          package_args+=(--bwrap-bin "${release_dir}/bwrap")
 -        fi
@@ -259,10 +266,10 @@ index 2fea8d3043..1976334007 100644
        shell: bash
 diff --git a/.github/scripts/codex-package-operations.sh b/.github/scripts/codex-package-operations.sh
 new file mode 100644
-index 0000000000..6b28cea97e
+index 00000000..fe3b43f0
 --- /dev/null
 +++ b/.github/scripts/codex-package-operations.sh
-@@ -0,0 +1,456 @@
+@@ -0,0 +1,462 @@
 +#!/usr/bin/env bash
 +
 +set -euo pipefail
@@ -606,7 +613,9 @@ index 0000000000..6b28cea97e
 +# Arguments:
 +#   Description: Target, runner OS, binaries, target directory, source root, workspace, runner temp, package version,
 +#                and result directory options.
-+# Environment: Reads only approved determining variables.
++# Environment: Records only approved determining variables. FAST_COMPRESSION=true builds the package archives with
++#              --fast-compression, and FAST_SYMBOL_COMPRESSION reaches the symbols script; both are for smoke-test
++#              packages that are never shipped.
 +# Side effects: Normalizes PDB names, archives symbols, builds package archives, and retains operation records.
 +# Exit status: 0 on completion, 2 for invalid arguments, or the first failed child status.
 +archive_packages() {
@@ -669,6 +678,10 @@ index 0000000000..6b28cea97e
 +    --package-version "$package_version"
 +    --force
 +  )
++  # PR smoke packages are unpacked locally and never shipped.
++  if [[ "${FAST_COMPRESSION:-false}" == true ]]; then
++    package_arguments+=(--fast-compression)
++  fi
 +  if [[ "$runner_os" == Linux ]]; then
 +    package_arguments+=(--bwrap-bin "${release_dir}/bwrap")
 +  fi
@@ -721,10 +734,10 @@ index 0000000000..6b28cea97e
 +main "$@"
 diff --git a/.github/scripts/test-codex-package-operations.sh b/.github/scripts/test-codex-package-operations.sh
 new file mode 100644
-index 0000000000..b8ff74dbc2
+index 00000000..4ee38cd2
 --- /dev/null
 +++ b/.github/scripts/test-codex-package-operations.sh
-@@ -0,0 +1,391 @@
+@@ -0,0 +1,400 @@
 +#!/usr/bin/env bash
 +
 +set -euo pipefail
@@ -1081,6 +1094,15 @@ index 0000000000..b8ff74dbc2
 +    --archive-output "${test_root}/dist/${windows_target}/codex-app-server-package-${windows_target}.tar.gz" \
 +    --archive-output "${test_root}/dist/${windows_target}/codex-app-server-package-${windows_target}.tar.zst"
 +
++  result_dir="${test_root}/fast archive result"
++  FAST_COMPRESSION=true bash "$operations_script" archive-packages \
++    --target x86_64-unknown-linux-musl --runner-os Linux \
++    --binaries 'codex codex-app-server' --target-dir "$target_dir" --source-root "$fixture_root" \
++    --workspace "$test_root" --runner-temp "${test_root}/archive runner temp" --package-version 1.2.3 \
++    --result-dir "$result_dir"
++  tr '\0' '\n' < "${fixture_logs}/package.5.argv" | grep -qx -- --fast-compression ||
++    fail 'Fast compression was not forwarded to the package builder'
++
 +  result_dir="${test_root}/failed archive result"
 +  export SYMBOL_FAIL_STATUS=29
 +  if bash "$operations_script" archive-packages \
@@ -1116,6 +1138,3 @@ index 0000000000..b8ff74dbc2
 +}
 +
 +main "$@"
--- 
-2.43.0
-

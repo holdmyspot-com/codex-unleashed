@@ -11,7 +11,7 @@ Stage verified voice resources in the primary release package.
  3 files changed, 559 insertions(+), 12 deletions(-)
 
 diff --git a/.github/actions/build-codex-packages/action.yml b/.github/actions/build-codex-packages/action.yml
-index 1976334007..a6bb18f1f8 100644
+index facdb8dc..d5e69da7 100644
 --- a/.github/actions/build-codex-packages/action.yml
 +++ b/.github/actions/build-codex-packages/action.yml
 @@ -13,6 +13,12 @@ inputs:
@@ -27,10 +27,10 @@ index 1976334007..a6bb18f1f8 100644
  
  # Resolve package sources relative to the action so it works in both repository layouts.
  runs:
-@@ -79,10 +85,21 @@ runs:
-         RUNNER_OS: ${{ runner.os }}
-         BINARIES: ${{ env.NEEDED_BINARIES }}
+@@ -81,10 +87,21 @@ runs:
          CODEX_PACKAGE_VERSION: ${{ inputs.package-version }}
+         FAST_SYMBOL_COMPRESSION: ${{ inputs.build-mode == 'debug' && github.event_name == 'pull_request' }}
+         FAST_COMPRESSION: ${{ inputs.build-mode == 'debug' && github.event_name == 'pull_request' }}
 +        VOICE_RELEASE_DIR: ${{ inputs.voice-release-dir }}
 +        VOICE_BUILD_COMMIT: ${{ inputs.voice-build-commit }}
 +        TOOLING_LAUNCHER: ${{ inputs.tooling-launcher }}
@@ -49,7 +49,7 @@ index 1976334007..a6bb18f1f8 100644
          bash "${PACKAGE_SOURCE_ROOT}/.github/scripts/codex-package-operations.sh" \
            archive-packages \
            --target "$TARGET" \
-@@ -93,7 +110,8 @@ runs:
+@@ -95,7 +112,8 @@ runs:
            --workspace "$GITHUB_WORKSPACE" \
            --runner-temp "$RUNNER_TEMP" \
            --package-version "$CODEX_PACKAGE_VERSION" \
@@ -60,7 +60,7 @@ index 1976334007..a6bb18f1f8 100644
  
      - name: Smoke-test assembled packages
 diff --git a/.github/scripts/codex-package-operations.sh b/.github/scripts/codex-package-operations.sh
-index 6b28cea97e..5fdac81055 100644
+index fe3b43f0..05c4d932 100644
 --- a/.github/scripts/codex-package-operations.sh
 +++ b/.github/scripts/codex-package-operations.sh
 @@ -39,6 +39,9 @@ parse_arguments() {
@@ -92,7 +92,7 @@ index 6b28cea97e..5fdac81055 100644
      if [[ -z "${!required_option}" ]]; then
        argument_error "Missing required option: --${required_option//_/-}"
        return 2
-@@ -346,12 +352,31 @@ build_binaries() {
+@@ -348,12 +354,32 @@ build_binaries() {
  # Exit status: 0 on completion, 2 for invalid arguments, or the first failed child status.
  archive_packages() {
    local target='' runner_os='' binaries='' target_dir='' source_root='' workspace='' runner_temp='' package_version='' result_dir=''
@@ -102,6 +102,7 @@ index 6b28cea97e..5fdac81055 100644
 +  local release_dir archive_dir executable_suffix binary package_variant expected_pdb underscored_pdb extension
 +  local primary_package
    local -a package_arguments=()
++  local -a fast_archive_arguments=()
    local -a selected_binaries=()
 -  parse_arguments 'target runner_os binaries target_dir source_root workspace runner_temp package_version result_dir' "$@" || return $?
 +  parse_arguments 'target runner_os binaries target_dir source_root workspace runner_temp package_version result_dir voice_release_dir voice_build_commit tooling_launcher' "$@" || return $?
@@ -126,7 +127,7 @@ index 6b28cea97e..5fdac81055 100644
    if [[ -z "$binaries" ]]; then
      argument_error 'Option --binaries requires at least one binary name'
      return 2
-@@ -370,6 +395,17 @@ archive_packages() {
+@@ -372,6 +398,17 @@ archive_packages() {
    printf '%s\n' "$package_version" > "${result_dir}/package-version" || return $?
    record_environment "${result_dir}/environment.nul" || return $?
  
@@ -144,7 +145,15 @@ index 6b28cea97e..5fdac81055 100644
    release_dir="${target_dir}/${target}/release"
    archive_dir="${workspace}/dist/${target}"
    executable_suffix=''
-@@ -420,13 +456,49 @@ archive_packages() {
+@@ -409,6 +446,7 @@ archive_packages() {
+   # PR smoke packages are unpacked locally and never shipped.
+   if [[ "${FAST_COMPRESSION:-false}" == true ]]; then
+     package_arguments+=(--fast-compression)
++    fast_archive_arguments+=(--fast-compression)
+   fi
+   if [[ "$runner_os" == Linux ]]; then
+     package_arguments+=(--bwrap-bin "${release_dir}/bwrap")
+@@ -426,13 +464,50 @@ archive_packages() {
      else
        binary=codex-app-server
      fi
@@ -178,7 +187,8 @@ index 6b28cea97e..5fdac81055 100644
 +        if PYTHONPATH="${source_root}/scripts${PYTHONPATH:+:${PYTHONPATH}}" \
 +          run_recorded python3 -m codex_package.archive write \
 +          --package-dir "$primary_package" \
-+          --archive-output "${archive_dir}/codex-package-${target}.tar.${extension}"; then
++          --archive-output "${archive_dir}/codex-package-${target}.tar.${extension}" \
++          ${fast_archive_arguments[@]+"${fast_archive_arguments[@]}"}; then
 +          :
 +        else
 +          operation_status=$?
@@ -199,7 +209,7 @@ index 6b28cea97e..5fdac81055 100644
    complete_result
  }
 diff --git a/.github/scripts/test-codex-package-operations.sh b/.github/scripts/test-codex-package-operations.sh
-index b8ff74dbc2..44c58f1104 100644
+index 4ee38cd2..d7dae0b4 100644
 --- a/.github/scripts/test-codex-package-operations.sh
 +++ b/.github/scripts/test-codex-package-operations.sh
 @@ -1,9 +1,17 @@
@@ -231,7 +241,7 @@ index b8ff74dbc2..44c58f1104 100644
  import pathlib
  import sys
  
-@@ -369,6 +377,449 @@ STUB
+@@ -378,6 +386,449 @@ STUB
    assert_equal 'package commands prevented after symbol failure' 1 "$(find "${result_dir}/commands" -type f | wc -l | tr -d ' ')"
  }
  
@@ -681,7 +691,7 @@ index b8ff74dbc2..44c58f1104 100644
  # Runs all focused package operation checks in one isolated temporary tree.
  #
  # Arguments:
-@@ -380,11 +831,17 @@ main() {
+@@ -389,11 +840,17 @@ main() {
    source_root="$(cd "$(dirname "$0")/../.." && pwd)"
    operations_script="${source_root}/.github/scripts/codex-package-operations.sh"
    test_root="$(mktemp -d "${TMPDIR:-/tmp}/codex package operations.XXXXXX")"
@@ -700,6 +710,3 @@ index b8ff74dbc2..44c58f1104 100644
    trap - EXIT
  }
  
--- 
-2.43.0
-

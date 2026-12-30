@@ -18,10 +18,10 @@ working directory to be the host working directory.
  2 files changed, 47 insertions(+), 19 deletions(-)
 
 diff --git a/codex-rs/core/src/hook_runtime.rs b/codex-rs/core/src/hook_runtime.rs
-index aa257291df..296517494f 100644
+index 92162c9d..5ae9d13c 100644
 --- a/codex-rs/core/src/hook_runtime.rs
 +++ b/codex-rs/core/src/hook_runtime.rs
-@@ -165,8 +165,7 @@ pub(crate) async fn run_pending_session_start_hooks(
+@@ -169,8 +169,7 @@ pub(crate) async fn run_pending_session_start_hooks(
          };
          let request = codex_hooks::SessionStartRequest {
              session_id: sess.session_id().into(),
@@ -31,7 +31,7 @@ index aa257291df..296517494f 100644
              transcript_path: sess.hook_transcript_path().await,
              model: turn_context.model_info().slug.clone(),
              permission_mode: hook_permission_mode(turn_context.approval_policy()),
-@@ -279,12 +278,14 @@ pub(crate) async fn run_pre_tool_use_hooks(
+@@ -299,12 +298,14 @@ pub(crate) async fn run_pre_tool_use_hooks(
      }
  }
  
@@ -48,8 +48,8 @@ index aa257291df..296517494f 100644
 +        .unwrap_or_else(|| turn.config.cwd.clone())
  }
  
- // PermissionRequest hooks share the same preview/start/completed event flow as
-@@ -451,8 +452,7 @@ pub(crate) async fn run_turn_stop_hooks(
+ fn tool_target_is_remote(
+@@ -495,8 +496,7 @@ pub(crate) async fn run_turn_stop_hooks(
      let request = codex_hooks::StopRequest {
          session_id: sess.session_id().into(),
          turn_id: turn_context.sub_id.clone(),
@@ -59,7 +59,7 @@ index aa257291df..296517494f 100644
          transcript_path,
          model: turn_context.model_info().slug.clone(),
          permission_mode: hook_permission_mode(turn_context.approval_policy()),
-@@ -508,8 +508,7 @@ pub(crate) async fn run_session_end_hooks(sess: &Arc<Session>) {
+@@ -552,8 +552,7 @@ pub(crate) async fn run_session_end_hooks(sess: &Arc<Session>) {
      let request = codex_hooks::SessionEndRequest {
          session_id: sess.session_id().into(),
          turn_id: turn_context.sub_id.clone(),
@@ -69,7 +69,7 @@ index aa257291df..296517494f 100644
          transcript_path: sess.hook_transcript_path().await,
      };
      if let Err(err) = sess.flush_rollout().await {
-@@ -553,8 +552,14 @@ pub(crate) async fn run_turn_interrupt_hooks(
+@@ -597,8 +596,14 @@ pub(crate) async fn run_turn_interrupt_hooks(
      let request = InterruptRequest {
          session_id: sess.session_id().into(),
          turn_id: turn_context.sub_id.clone(),
@@ -86,7 +86,7 @@ index aa257291df..296517494f 100644
          transcript_path: sess.hook_transcript_path().await,
          model: turn_context.model_info().slug.clone(),
          permission_mode: hook_permission_mode(turn_context.approval_policy()),
-@@ -578,8 +583,7 @@ pub(crate) async fn run_pre_compact_hooks(
+@@ -622,8 +627,7 @@ pub(crate) async fn run_pre_compact_hooks(
          session_id: sess.session_id().into(),
          turn_id: turn_context.sub_id.clone(),
          subagent: thread_spawn_subagent_hook_context(sess, turn_context),
@@ -96,7 +96,7 @@ index aa257291df..296517494f 100644
          transcript_path: sess.hook_transcript_path().await,
          model: turn_context.model_info().slug.clone(),
          trigger: compaction_trigger_label(trigger).to_string(),
-@@ -620,8 +624,7 @@ pub(crate) async fn run_post_compact_hooks(
+@@ -664,8 +668,7 @@ pub(crate) async fn run_post_compact_hooks(
          session_id: sess.session_id().into(),
          turn_id: turn_context.sub_id.clone(),
          subagent: thread_spawn_subagent_hook_context(sess, turn_context),
@@ -106,7 +106,7 @@ index aa257291df..296517494f 100644
          transcript_path: sess.hook_transcript_path().await,
          model: turn_context.model_info().slug.clone(),
          trigger: compaction_trigger_label(trigger).to_string(),
-@@ -679,8 +682,7 @@ pub(crate) async fn run_legacy_after_agent_hook(
+@@ -723,8 +726,7 @@ pub(crate) async fn run_legacy_after_agent_hook(
      for hook_outcome in hooks
          .dispatch(codex_hooks::HookPayload {
              session_id: sess.session_id().into(),
@@ -116,7 +116,7 @@ index aa257291df..296517494f 100644
              client: turn_context.app_server_client_name.clone(),
              triggered_at: chrono::Utc::now(),
              hook_event: codex_hooks::HookEvent::AfterAgent {
-@@ -740,8 +742,7 @@ pub(crate) async fn inspect_pending_input(
+@@ -801,8 +803,7 @@ pub(crate) async fn inspect_pending_input(
                  session_id: sess.session_id().into(),
                  turn_id: turn_context.sub_id.clone(),
                  subagent: thread_spawn_subagent_hook_context(sess, turn_context),
@@ -127,10 +127,10 @@ index aa257291df..296517494f 100644
                  model: turn_context.model_info().slug.clone(),
                  permission_mode: hook_permission_mode(turn_context.approval_policy()),
 diff --git a/codex-rs/core/src/session/tests.rs b/codex-rs/core/src/session/tests.rs
-index 7f833b9b46..80772dfe19 100644
+index f256ae6e..c6149076 100644
 --- a/codex-rs/core/src/session/tests.rs
 +++ b/codex-rs/core/src/session/tests.rs
-@@ -13555,5 +13555,32 @@ impl TurnContext {
+@@ -13757,5 +13757,32 @@ impl TurnContext {
          )
      }
  }

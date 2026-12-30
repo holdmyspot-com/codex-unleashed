@@ -11,23 +11,11 @@ On Windows the first sandboxed file system request copies the server executable 
  codex-rs/exec-server/tests/capabilities_v2.rs | 14 ++++++++++++++
  3 files changed, 18 insertions(+)
 
-diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
-index e312e0fa21..d4a730a830 100644
---- a/codex-rs/Cargo.lock
-+++ b/codex-rs/Cargo.lock
-@@ -3548,6 +3548,7 @@ dependencies = [
-  "codex-utils-rustls-provider",
-  "codex-websocket-auth",
-  "codex-websocket-client",
-+ "codex-windows-sandbox",
-  "codex-windows-sandbox-test-support",
-  "ctor",
-  "dirs",
 diff --git a/codex-rs/exec-server/Cargo.toml b/codex-rs/exec-server/Cargo.toml
-index 886262a124..c15824b452 100644
+index f98abe97..8fe469f7 100644
 --- a/codex-rs/exec-server/Cargo.toml
 +++ b/codex-rs/exec-server/Cargo.toml
-@@ -94,6 +94,9 @@ windows-sys = { workspace = true, features = [
+@@ -98,6 +98,9 @@ windows-sys = { workspace = true, features = [
      "Win32_System_Threading",
  ] }
  
@@ -35,10 +23,10 @@ index 886262a124..c15824b452 100644
 +codex-windows-sandbox = { workspace = true }
 +
  [dev-dependencies]
+ h2 = "0.4.19"
  anyhow = { workspace = true }
- codex-exec-server-test-support = { workspace = true }
 diff --git a/codex-rs/exec-server/tests/capabilities_v2.rs b/codex-rs/exec-server/tests/capabilities_v2.rs
-index f96a3b6002..e643e521e6 100644
+index f96a3b60..e643e521 100644
 --- a/codex-rs/exec-server/tests/capabilities_v2.rs
 +++ b/codex-rs/exec-server/tests/capabilities_v2.rs
 @@ -34,6 +34,20 @@ async fn v2_rpc_refreshes_metadata_and_enforces_sandbox() -> anyhow::Result<()>
@@ -62,6 +50,3 @@ index f96a3b6002..e643e521e6 100644
      let mut server = exec_server_with_env(
          [
              ("HOME", &home_path),
--- 
-2.43.0
-

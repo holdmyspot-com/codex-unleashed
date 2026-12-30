@@ -11,63 +11,39 @@ packets retain arrival order and reach the receiver exactly once.
  codex-rs/voice-host/src/transport_tests.rs    | 68 +++++++++++++++++++
  3 files changed, 79 insertions(+), 5 deletions(-)
 
-diff --git a/codex-rs/voice-host/src/capture_worker_tests.rs b/codex-rs/voice-host/src/capture_worker_tests.rs
-index e15a7d9b8d..e3c8e00871 100644
---- a/codex-rs/voice-host/src/capture_worker_tests.rs
-+++ b/codex-rs/voice-host/src/capture_worker_tests.rs
-@@ -220,7 +220,7 @@ async fn capture_reaches_remote_rtp_and_mute_discards_queued_and_partial_audio()
-             .with_setting_engine(settings)
-             .with_handler(Arc::new(Gathered(gathered.clone())))
-             .with_interceptor_registry(rtc::interceptor::Registry::new().with(
--                rtc::interceptor::Slot::JitterBuffer,
-+                rtc::interceptor::Slot::from(crate::transport::INGRESS_SLOT),
-                 RemoteRtp {
-                     write_queue: VecDeque::new(),
-                     sender,
-diff --git a/codex-rs/voice-host/src/transport.rs b/codex-rs/voice-host/src/transport.rs
-index ea0213e835..2f583daf34 100644
---- a/codex-rs/voice-host/src/transport.rs
-+++ b/codex-rs/voice-host/src/transport.rs
-@@ -23,6 +23,10 @@ use webrtc::peer_connection::RTCSessionDescription;
+diff --git a/codex-rs/voice-host/src/incoming.rs b/codex-rs/voice-host/src/incoming.rs
+index 7f400a12..56ea5a5b 100644
+--- a/codex-rs/voice-host/src/incoming.rs
++++ b/codex-rs/voice-host/src/incoming.rs
+@@ -28,6 +28,9 @@ const PACKETS: usize = 64;
+ const BYTES: usize = 2 * 1024 * 1024;
+ const PACKET_BYTES: usize = 64 * 1024;
  
- const WAIT: Duration = Duration::from_secs(/*secs*/ 15);
- const MAX_REMOTE_CANDIDATES: usize = 32;
-+
 +/// Orders ingress before upstream jitter-buffer slot 13_000 to preserve network arrival times.
-+pub(crate) const INGRESS_SLOT: usize = 12_500;
++const INGRESS_SLOT: usize = 12_500;
 +
- type Result<T> = std::result::Result<T, &'static str>;
+ struct State {
+     epoch: AtomicU64,
+     failed: AtomicBool,
+@@ -114,11 +117,12 @@ struct RtpSink<F> {
+     outbound: NoopInterceptor,
+ }
  
- struct Events(Arc<Notify>);
-@@ -79,6 +83,11 @@ impl Transport {
-         Self::with_runtime(Arc::new(crate::transport_runtime::VoiceRuntime::default())).await
-     }
- 
-+    /// Builds the peer's registry so ingress consumes Opus RTP before optional jitter buffering.
-+    fn interceptor_registry(ingress: crate::incoming::Ingress) -> rtc::interceptor::Registry {
-+        rtc::interceptor::Registry::new().with(rtc::interceptor::Slot::from(INGRESS_SLOT), ingress)
-+    }
-+
-     async fn with_runtime(runtime: Arc<dyn webrtc::runtime::Runtime>) -> Result<Self> {
-         let (media, audio) = crate::audio_track::AudioTrack::new()?;
-         let (incoming, ingress) = crate::incoming::Incoming::new();
-@@ -94,10 +103,7 @@ impl Transport {
-             .build();
-         let connection: Arc<dyn PeerConnection> = Arc::new(
-             PeerConnectionBuilder::new()
--                .with_interceptor_registry(
--                    rtc::interceptor::Registry::new()
--                        .with(rtc::interceptor::Slot::JitterBuffer, ingress),
--                )
-+                .with_interceptor_registry(Self::interceptor_registry(ingress))
-                 .with_media_engine(media)
-                 .with_runtime(runtime)
-                 .with_setting_engine(settings)
++/// Builds the peer's registry so ingress consumes Opus RTP before optional jitter buffering.
+ pub(crate) fn rtp_registry(
+     receive: impl FnMut(rtc::rtp::Packet, Instant) + Send + Sync + 'static,
+ ) -> Registry {
+     Registry::new().with(
+-        Slot::JitterBuffer,
++        Slot::from(INGRESS_SLOT),
+         RtpSink {
+             receive,
+             outbound: NoopInterceptor::new(),
 diff --git a/codex-rs/voice-host/src/transport_tests.rs b/codex-rs/voice-host/src/transport_tests.rs
-index 52e05bdb32..85b60b1a72 100644
+index 12ad95b7..2669a6bc 100644
 --- a/codex-rs/voice-host/src/transport_tests.rs
 +++ b/codex-rs/voice-host/src/transport_tests.rs
-@@ -3,9 +3,77 @@ mod network;
+@@ -3,9 +3,78 @@ mod network;
  
  use super::*;
  use pretty_assertions::assert_eq;
@@ -88,7 +64,8 @@ index 52e05bdb32..85b60b1a72 100644
 +    let (mut incoming, ingress) = crate::incoming::Incoming::new();
 +    incoming.set_suppressed(/*suppressed*/ false).unwrap();
 +    let depth = Duration::from_millis(/*millis*/ 40);
-+    let mut chain = Transport::interceptor_registry(ingress)
++    let mut chain = ingress
++        .into_registry()
 +        .with(
 +            rtc::interceptor::Slot::JitterBuffer,
 +            rtc::interceptor::JitterBufferBuilder::new()
@@ -145,6 +122,3 @@ index 52e05bdb32..85b60b1a72 100644
  struct RemoteEvents(mpsc::Sender<Arc<dyn DataChannel>>, Arc<Notify>);
  
  impl PeerConnectionEventHandler for RemoteEvents {
--- 
-2.43.0
-

@@ -23,10 +23,10 @@ that support, the turn reports a warning and no summary is requested.
  10 files changed, 412 insertions(+), 4 deletions(-)
 
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
-index 5c141d5a38..3603766f0f 100644
+index 30f9f061..304f72ed 100644
 --- a/codex-rs/config/src/config_toml.rs
 +++ b/codex-rs/config/src/config_toml.rs
-@@ -439,6 +439,12 @@ pub struct ConfigToml {
+@@ -443,6 +443,12 @@ pub struct ConfigToml {
      pub model_reasoning_effort: Option<ReasoningEffort>,
      pub plan_mode_reasoning_effort: Option<ReasoningEffort>,
      pub model_reasoning_summary: Option<ReasoningSummary>,
@@ -39,26 +39,11 @@ index 5c141d5a38..3603766f0f 100644
      /// Optional verbosity control for GPT-5 models (Responses API `text.verbosity`).
      pub model_verbosity: Option<Verbosity>,
  
-diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
-index 243aa79cd3..9e4b7b56b9 100644
---- a/codex-rs/core/config.schema.json
-+++ b/codex-rs/core/config.schema.json
-@@ -9148,6 +9148,10 @@
-       ],
-       "description": "Optional URI-based file opener. If set, citations to files in the model\noutput will be hyperlinked using the specified URI scheme."
-     },
-+    "force_reasoning_summaries": {
-+      "description": "When `true`, request model-provided reasoning summaries (`Auto`) whenever the\neffective `model_reasoning_summary` is `none`, if the selected provider and model\nsupport the Responses API `reasoning.summary` parameter. An existing summary mode is\nkept. When the selected provider or model lacks that support, a warning is shown\nand no summary is requested. Defaults to `false`.",
-+      "type": "boolean"
-+    },
-     "forced_chatgpt_workspace_id": {
-       "allOf": [
-         {
 diff --git a/codex-rs/core/src/client.rs b/codex-rs/core/src/client.rs
-index c41c4290db..21aaac1705 100644
+index 7cb964e8..a9ed000a 100644
 --- a/codex-rs/core/src/client.rs
 +++ b/codex-rs/core/src/client.rs
-@@ -361,6 +361,8 @@ pub(crate) struct QuoteGuardianReplies;
+@@ -374,6 +374,8 @@ pub(crate) struct QuoteGuardianReplies;
  #[derive(Debug, Clone)]
  pub struct ModelClient {
      quote_guardian_replies: bool,
@@ -67,7 +52,7 @@ index c41c4290db..21aaac1705 100644
      usage_attribution_policy: UsageAttributionPolicy,
      state: Arc<ModelClientState>,
      agent_identity_policy: AgentIdentityAuthPolicy,
-@@ -643,6 +645,37 @@ pub(crate) struct RealtimeWebrtcCallStart {
+@@ -678,6 +680,37 @@ pub(crate) struct RealtimeWebrtcCallStart {
      pub(crate) sideband_http_client_factory: HttpClientFactory,
  }
  
@@ -105,7 +90,7 @@ index c41c4290db..21aaac1705 100644
  impl ModelClient {
      #[allow(clippy::too_many_arguments)]
      /// Creates a new session-scoped `ModelClient`.
-@@ -690,6 +723,7 @@ impl ModelClient {
+@@ -725,6 +758,7 @@ impl ModelClient {
              && !memory_consolidation;
          Self {
              quote_guardian_replies: false,
@@ -113,7 +98,7 @@ index c41c4290db..21aaac1705 100644
              state: Arc::new(ModelClientState {
                  thread_id,
                  context_ids,
-@@ -730,6 +764,12 @@ impl ModelClient {
+@@ -764,6 +798,12 @@ impl ModelClient {
          }
      }
  
@@ -126,7 +111,7 @@ index c41c4290db..21aaac1705 100644
      pub(crate) fn with_executed_tool_calls(mut self, recorder: ExecutedToolCalls) -> Self {
          self.executed_tool_calls = Some(recorder);
          self
-@@ -1230,6 +1270,20 @@ impl ModelClient {
+@@ -1323,6 +1363,20 @@ impl ModelClient {
          request_telemetry
      }
  
@@ -147,7 +132,7 @@ index c41c4290db..21aaac1705 100644
      fn build_reasoning(
          &self,
          model_info: &ModelInfo,
-@@ -1240,10 +1294,9 @@ impl ModelClient {
+@@ -1333,10 +1387,9 @@ impl ModelClient {
              effort: effort
                  .or_else(|| model_info.default_reasoning_level.clone())
                  .map(|effort| model_info.resolve_reasoning_effort(effort)),
@@ -162,7 +147,7 @@ index c41c4290db..21aaac1705 100644
              // which is currently `current_turn`.
              context: model_info
 diff --git a/codex-rs/core/src/client_tests.rs b/codex-rs/core/src/client_tests.rs
-index 5482af72f8..54f91e2e9d 100644
+index 5f344e6d..5e1a3934 100644
 --- a/codex-rs/core/src/client_tests.rs
 +++ b/codex-rs/core/src/client_tests.rs
 @@ -6,6 +6,7 @@ use super::ModelClient;
@@ -181,7 +166,7 @@ index 5482af72f8..54f91e2e9d 100644
  use crate::AttestationContext;
  use crate::AttestationProvider;
  use crate::GenerateAttestationFuture;
-@@ -2981,3 +2983,104 @@ async fn inference_tools_changes_follow_full_specs_across_turns() {
+@@ -3634,3 +3636,104 @@ async fn inference_tools_changes_follow_full_specs_across_turns() {
          );
      }
  }
@@ -286,19 +271,35 @@ index 5482af72f8..54f91e2e9d 100644
 +    }
 +    Ok(())
 +}
-diff --git a/codex-rs/core/src/config/config_tests.rs b/codex-rs/core/src/config/config_tests.rs
-index 5a94acbd7e..851b619c0a 100644
---- a/codex-rs/core/src/config/config_tests.rs
-+++ b/codex-rs/core/src/config/config_tests.rs
-@@ -86,6 +86,7 @@ use codex_models_manager::bundled_models_response;
- use codex_network_proxy::NetworkMode;
- use codex_prompts::ResolvedMessage;
- use codex_protocol::config_types::ModelProviderAuthInfo;
-+use codex_protocol::config_types::ReasoningSummary;
- use codex_protocol::config_types::SERVICE_TIER_DEFAULT_REQUEST_VALUE;
- use codex_protocol::config_types::ServiceTier;
- use codex_protocol::models::ActivePermissionProfile;
-@@ -236,6 +237,45 @@ async fn load_config_normalizes_relative_cwd_override() -> std::io::Result<()> {
+diff --git a/codex-rs/core/src/config/mod.rs b/codex-rs/core/src/config/mod.rs
+index 28b924f1..4b29fd93 100644
+--- a/codex-rs/core/src/config/mod.rs
++++ b/codex-rs/core/src/config/mod.rs
+@@ -1154,6 +1154,11 @@ pub struct Config {
+     /// using the Responses API. When unset, the model catalog default is used.
+     pub model_reasoning_summary: Option<ReasoningSummary>,
+ 
++    /// When `true`, select `Auto` reasoning summaries when the effective summary mode is
++    /// `None`, provided the provider and model support the `reasoning.summary` parameter.
++    /// Defaults to `false`.
++    pub force_reasoning_summaries: bool,
++
+     /// Optional full model catalog loaded from `model_catalog_json`.
+     /// When set, this replaces the bundled catalog for the current process.
+     pub model_catalog: Option<ModelsResponse>,
+@@ -5144,6 +5149,7 @@ impl Config {
+             model_reasoning_effort: cfg.model_reasoning_effort,
+             plan_mode_reasoning_effort: cfg.plan_mode_reasoning_effort,
+             model_reasoning_summary: cfg.model_reasoning_summary,
++            force_reasoning_summaries: cfg.force_reasoning_summaries.unwrap_or(false),
+             model_catalog,
+             model_verbosity: cfg.model_verbosity,
+             chatgpt_base_url_is_explicit,
+diff --git a/codex-rs/core/src/config/runtime_settings_tests.rs b/codex-rs/core/src/config/runtime_settings_tests.rs
+index 39057879..3a950fb4 100644
+--- a/codex-rs/core/src/config/runtime_settings_tests.rs
++++ b/codex-rs/core/src/config/runtime_settings_tests.rs
+@@ -823,6 +823,45 @@ async fn show_handoff_reports_defaults_to_disabled_and_is_independent_of_reasoni
      Ok(())
  }
  
@@ -342,37 +343,13 @@ index 5a94acbd7e..851b619c0a 100644
 +}
 +
  #[tokio::test]
- async fn load_config_applies_optional_mcp_startup_grace() -> std::io::Result<()> {
-     let codex_home = tempdir()?;
-diff --git a/codex-rs/core/src/config/mod.rs b/codex-rs/core/src/config/mod.rs
-index c0a7259d5a..d5231ffffc 100644
---- a/codex-rs/core/src/config/mod.rs
-+++ b/codex-rs/core/src/config/mod.rs
-@@ -1133,6 +1133,11 @@ pub struct Config {
-     /// using the Responses API. When unset, the model catalog default is used.
-     pub model_reasoning_summary: Option<ReasoningSummary>,
- 
-+    /// When `true`, select `Auto` reasoning summaries when the effective summary mode is
-+    /// `None`, provided the provider and model support the `reasoning.summary` parameter.
-+    /// Defaults to `false`.
-+    pub force_reasoning_summaries: bool,
-+
-     /// Optional full model catalog loaded from `model_catalog_json`.
-     /// When set, this replaces the bundled catalog for the current process.
-     pub model_catalog: Option<ModelsResponse>,
-@@ -5001,6 +5006,7 @@ impl Config {
-             model_reasoning_effort: cfg.model_reasoning_effort,
-             plan_mode_reasoning_effort: cfg.plan_mode_reasoning_effort,
-             model_reasoning_summary: cfg.model_reasoning_summary,
-+            force_reasoning_summaries: cfg.force_reasoning_summaries.unwrap_or(false),
-             model_catalog,
-             model_verbosity: cfg.model_verbosity,
-             chatgpt_base_url_is_explicit,
+ async fn runtime_config_resolves_disable_paste_burst() -> anyhow::Result<()> {
+     for (toml, expected) in [
 diff --git a/codex-rs/core/src/session/session.rs b/codex-rs/core/src/session/session.rs
-index 83797c6be1..00fab95b66 100644
+index cd6e717b..1705fcff 100644
 --- a/codex-rs/core/src/session/session.rs
 +++ b/codex-rs/core/src/session/session.rs
-@@ -1938,6 +1938,7 @@ impl Session {
+@@ -2076,6 +2076,7 @@ impl Session {
                      .get::<crate::client::QuoteGuardianReplies>()
                      .is_some(),
              )
@@ -381,10 +358,10 @@ index 83797c6be1..00fab95b66 100644
              .with_executed_tool_calls(executed_tool_calls.clone())
              .with_restored_history(matches!(
 diff --git a/codex-rs/core/src/session/turn.rs b/codex-rs/core/src/session/turn.rs
-index 5fd0f02a38..318e9c9e52 100644
+index 9c2db421..1ee5a5a5 100644
 --- a/codex-rs/core/src/session/turn.rs
 +++ b/codex-rs/core/src/session/turn.rs
-@@ -267,6 +267,24 @@ pub(crate) async fn run_turn(
+@@ -269,6 +269,24 @@ pub(crate) async fn run_turn(
  
      let mut client_session =
          prewarmed_client_session.unwrap_or_else(|| sess.services.model_client.new_session());
@@ -407,13 +384,13 @@ index 5fd0f02a38..318e9c9e52 100644
 +        .await;
 +    }
      let reads_host_roster = sess.host_roster_reader(&turn_context).is_some();
-     // TODO(ccunningham): Pre-turn compaction runs before context updates and the
-     // new user message are recorded. Estimate pending incoming items (context
+     // Reserve room for user text without preparing attachments or adding the input
+     // to the history being summarized.
 diff --git a/codex-rs/core/tests/suite/client.rs b/codex-rs/core/tests/suite/client.rs
-index 203009cdd7..8409ab67a5 100644
+index 955a95bf..1bbfa284 100644
 --- a/codex-rs/core/tests/suite/client.rs
 +++ b/codex-rs/core/tests/suite/client.rs
-@@ -3363,6 +3363,182 @@ async fn reasoning_summary_none_overrides_model_catalog_default() -> anyhow::Res
+@@ -3369,6 +3369,182 @@ async fn reasoning_summary_none_overrides_model_catalog_default() -> anyhow::Res
      Ok(())
  }
  
@@ -597,10 +574,10 @@ index 203009cdd7..8409ab67a5 100644
  async fn includes_default_verbosity_in_request() -> anyhow::Result<()> {
      skip_if_no_network!(Ok(()));
 diff --git a/codex-rs/thread-manager-sample/src/main.rs b/codex-rs/thread-manager-sample/src/main.rs
-index 64ddcd52dc..f4729a492b 100644
+index e849ccef..4e33c530 100644
 --- a/codex-rs/thread-manager-sample/src/main.rs
 +++ b/codex-rs/thread-manager-sample/src/main.rs
-@@ -375,6 +375,7 @@ async fn new_config(
+@@ -376,6 +376,7 @@ async fn new_config(
          model_reasoning_effort: None,
          plan_mode_reasoning_effort: None,
          model_reasoning_summary: None,

@@ -11,10 +11,10 @@ Nine network proxy tests allow a public hostname and then look it up to make sur
  3 files changed, 30 insertions(+), 7 deletions(-)
 
 diff --git a/codex-rs/network-proxy/src/http_proxy.rs b/codex-rs/network-proxy/src/http_proxy.rs
-index 991ac74967..e9b480a63c 100644
+index 85334afb..47ecfc2e 100644
 --- a/codex-rs/network-proxy/src/http_proxy.rs
 +++ b/codex-rs/network-proxy/src/http_proxy.rs
-@@ -1339,7 +1339,10 @@ mod tests {
+@@ -1365,7 +1365,10 @@ mod tests {
      #[tokio::test]
      async fn http_connect_accept_blocks_in_limited_mode() {
          let policy = {
@@ -26,7 +26,7 @@ index 991ac74967..e9b480a63c 100644
              policy.set_allowed_domains(vec!["example.com".to_string()]);
              policy
          };
-@@ -1437,7 +1440,10 @@ mod tests {
+@@ -1463,7 +1466,10 @@ mod tests {
  
      #[tokio::test]
      async fn http_connect_accept_passes_environment_id_to_decider() {
@@ -38,7 +38,7 @@ index 991ac74967..e9b480a63c 100644
          let seen_environment_id = Arc::new(Mutex::new(None));
          let decider: Arc<dyn NetworkPolicyDecider> = Arc::new({
              let seen_environment_id = seen_environment_id.clone();
-@@ -1475,6 +1481,7 @@ mod tests {
+@@ -1501,6 +1507,7 @@ mod tests {
      #[tokio::test]
      async fn http_connect_accept_defers_brokered_host_mitm_until_protocol_detection() {
          let mut policy = NetworkProxyConfig {
@@ -46,31 +46,19 @@ index 991ac74967..e9b480a63c 100644
              credential_broker: true,
              mitm: true,
              ..NetworkProxyConfig::default()
-@@ -1711,6 +1718,7 @@ mod tests {
-     #[tokio::test]
-     async fn http_connect_accept_blocks_hooked_host_in_full_mode_without_mitm_state() {
-         let mut policy = NetworkProxyConfig {
-+            allow_local_binding: Some(true),
-             mitm: true,
-             mitm_hooks: vec![crate::mitm_hook::MitmHookConfig {
-                 host: "api.github.com".to_string(),
 diff --git a/codex-rs/network-proxy/src/network_policy.rs b/codex-rs/network-proxy/src/network_policy.rs
-index ceb30cec81..57f836cb57 100644
+index 73d372c6..b95d21e7 100644
 --- a/codex-rs/network-proxy/src/network_policy.rs
 +++ b/codex-rs/network-proxy/src/network_policy.rs
-@@ -721,7 +721,10 @@ mod tests {
- 
+@@ -768,6 +768,7 @@ mod tests {
      #[tokio::test(flavor = "current_thread")]
      async fn policy_audit_observer_receives_domain_and_non_domain_decisions() {
--        let mut state = network_proxy_state_for_policy(NetworkProxyConfig::default());
-+        let mut state = network_proxy_state_for_policy(NetworkProxyConfig {
+         let mut state = network_proxy_state_for_policy(NetworkProxyConfig {
 +            allow_local_binding: Some(true),
-+            ..NetworkProxyConfig::default()
-+        });
-         let (captured_tx, captured_rx) = std::sync::mpsc::channel();
-         state.set_policy_audit_observer(Arc::new(move |event| {
-             captured_tx
-@@ -768,7 +771,10 @@ mod tests {
+             allow_upstream_proxy: false,
+             ..Default::default()
+         });
+@@ -820,7 +821,10 @@ mod tests {
  
      #[tokio::test(flavor = "current_thread")]
      async fn evaluate_host_policy_emits_domain_event_for_decider_allow_override() {
@@ -82,7 +70,7 @@ index ceb30cec81..57f836cb57 100644
          let calls = Arc::new(AtomicUsize::new(0));
          let decider: Arc<dyn NetworkPolicyDecider> = Arc::new({
              let calls = calls.clone();
-@@ -837,7 +843,10 @@ mod tests {
+@@ -889,7 +893,10 @@ mod tests {
      #[tokio::test(flavor = "current_thread")]
      async fn evaluate_host_policy_emits_execution_id_for_baseline_allow() {
          let state = network_proxy_state_for_policy({
@@ -95,10 +83,10 @@ index ceb30cec81..57f836cb57 100644
              network
          });
 diff --git a/codex-rs/network-proxy/src/runtime.rs b/codex-rs/network-proxy/src/runtime.rs
-index eb6b645a86..ac256d1dc0 100644
+index f120b9a2..f2c78480 100644
 --- a/codex-rs/network-proxy/src/runtime.rs
 +++ b/codex-rs/network-proxy/src/runtime.rs
-@@ -1704,7 +1704,10 @@ mod tests {
+@@ -1976,7 +1976,10 @@ mod tests {
  
      #[tokio::test]
      async fn host_blocked_requires_allowlist_match() {
@@ -110,7 +98,7 @@ index eb6b645a86..ac256d1dc0 100644
  
          assert_eq!(
              state
-@@ -1751,7 +1754,10 @@ mod tests {
+@@ -2023,7 +2026,10 @@ mod tests {
  
      #[tokio::test]
      async fn add_allowed_domain_removes_matching_deny_entry() {
@@ -122,6 +110,3 @@ index eb6b645a86..ac256d1dc0 100644
  
          state.add_allowed_domain("ExAmPlE.CoM").await.unwrap();
  
--- 
-2.43.0
-

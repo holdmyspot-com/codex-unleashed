@@ -16,7 +16,7 @@ starts with no inherited handle except a NUL device for its standard I/O.
  3 files changed, 238 insertions(+), 9 deletions(-)
 
 diff --git a/codex-rs/windows-sandbox-rs/src/setup_launch.rs b/codex-rs/windows-sandbox-rs/src/setup_launch.rs
-index 7384c5f..722173a 100644
+index 7384c5f6..722173a2 100644
 --- a/codex-rs/windows-sandbox-rs/src/setup_launch.rs
 +++ b/codex-rs/windows-sandbox-rs/src/setup_launch.rs
 @@ -1,21 +1,39 @@
@@ -173,7 +173,7 @@ index 7384c5f..722173a 100644
  #[path = "setup_launch_tests.rs"]
  mod tests;
 diff --git a/codex-rs/windows-sandbox-rs/src/setup_launch_tests.rs b/codex-rs/windows-sandbox-rs/src/setup_launch_tests.rs
-index 21968f1..ef85201 100644
+index 21968f13..ef85201f 100644
 --- a/codex-rs/windows-sandbox-rs/src/setup_launch_tests.rs
 +++ b/codex-rs/windows-sandbox-rs/src/setup_launch_tests.rs
 @@ -2,24 +2,37 @@
@@ -328,10 +328,10 @@ index 21968f1..ef85201 100644
      let Some(directory) = std::env::var_os(CHILD_DIRECTORY_ENV).map(PathBuf::from) else {
          return Ok(());
 diff --git a/codex-rs/windows-sandbox-rs/src/setup_provisioning.rs b/codex-rs/windows-sandbox-rs/src/setup_provisioning.rs
-index 1f1bd33..e170f35 100644
+index 164fc188..16f6b56c 100644
 --- a/codex-rs/windows-sandbox-rs/src/setup_provisioning.rs
 +++ b/codex-rs/windows-sandbox-rs/src/setup_provisioning.rs
-@@ -55,11 +55,9 @@ use std::ffi::OsStr;
+@@ -57,11 +57,9 @@ use std::ffi::OsStr;
  use std::ffi::c_void;
  use std::io::Write;
  use std::os::windows::io::AsRawHandle;
@@ -343,7 +343,7 @@ index 1f1bd33..e170f35 100644
  use std::sync::mpsc;
  use windows::Win32::Foundation::HLOCAL as LocalAllocHandle;
  use windows::core::BOOL;
-@@ -223,12 +221,9 @@ fn spawn_read_acl_helper(payload: &Payload, _log: &mut dyn Write) -> Result<()>
+@@ -226,12 +224,9 @@ fn spawn_read_acl_helper(payload: &Payload, _log: &mut dyn Write) -> Result<()>
      let exe = std::env::current_exe().context("locate setup helper")?;
      let mut command = Command::new(&exe);
      crate::launch_environment::configure_command(&mut command, &payload_b64)?;

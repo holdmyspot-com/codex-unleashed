@@ -21,12 +21,12 @@ and the voice build passes it to link.exe through _LINK_.
  create mode 100644 codex-rs/utils/cargo-bin/tests/reproducible_link.rs
 
 diff --git a/codex-rs/.cargo/config.toml b/codex-rs/.cargo/config.toml
-index 91c41b6..fc86851 100644
+index 400d2e7e..52911e07 100644
 --- a/codex-rs/.cargo/config.toml
 +++ b/codex-rs/.cargo/config.toml
-@@ -8,8 +8,9 @@ CFLAGS_aarch64_pc_windows_msvc = "-DCURL_ENABLE_NTLM"
- CFLAGS_x86_64_pc_windows_gnullvm = "-DCURL_ENABLE_NTLM"
- CFLAGS_x86_64_pc_windows_msvc = "-DCURL_ENABLE_NTLM"
+@@ -9,8 +9,9 @@ CFLAGS_aarch64_pc_windows_msvc = "-DCURL_ENABLE_NTLM -DSQLITE_DEFAULT_AUTOVACUUM
+ CFLAGS_x86_64_pc_windows_gnullvm = "-DCURL_ENABLE_NTLM -DSQLITE_DEFAULT_AUTOVACUUM=2"
+ CFLAGS_x86_64_pc_windows_msvc = "-DCURL_ENABLE_NTLM -DSQLITE_DEFAULT_AUTOVACUUM=2"
  
 +# /Brepro derives link timestamps and debug IDs from content, so a release can be rebuilt byte for byte.
  [target.'cfg(all(windows, target_env = "msvc"))']
@@ -37,7 +37,7 @@ index 91c41b6..fc86851 100644
  # https://developer.arm.com/documentation/epm048406/latest) which is sometimes emitted by LLVM.
 diff --git a/codex-rs/utils/cargo-bin/tests/reproducible_link.rs b/codex-rs/utils/cargo-bin/tests/reproducible_link.rs
 new file mode 100644
-index 0000000..38f4ce2
+index 00000000..38f4ce20
 --- /dev/null
 +++ b/codex-rs/utils/cargo-bin/tests/reproducible_link.rs
 @@ -0,0 +1,40 @@
@@ -82,7 +82,7 @@ index 0000000..38f4ce2
 +    );
 +}
 diff --git a/defs.bzl b/defs.bzl
-index d3d3e27..ca2279d 100644
+index 54be1561..2c2d4c28 100644
 --- a/defs.bzl
 +++ b/defs.bzl
 @@ -21,6 +21,8 @@ WINDOWS_RUSTC_LINK_FLAGS = select({
@@ -95,7 +95,7 @@ index d3d3e27..ca2279d 100644
      "//conditions:default": [],
  })
 diff --git a/third_party/voice/build_native.py b/third_party/voice/build_native.py
-index 930c56f..55ce6a0 100644
+index 930c56fe..55ce6a01 100644
 --- a/third_party/voice/build_native.py
 +++ b/third_party/voice/build_native.py
 @@ -163,6 +163,9 @@ class NativeBuild:
@@ -109,7 +109,7 @@ index 930c56f..55ce6a0 100644
          if not self.windows:
              # GLib generators use /usr/bin/env python3 even when Meson runs under Bazel.
 diff --git a/third_party/voice/test_build_native.py b/third_party/voice/test_build_native.py
-index 5db27d4..7de5987 100644
+index 5db27d4f..7de5987d 100644
 --- a/third_party/voice/test_build_native.py
 +++ b/third_party/voice/test_build_native.py
 @@ -706,3 +706,11 @@ class NativeBuildTests(unittest.TestCase):
@@ -124,6 +124,3 @@ index 5db27d4..7de5987 100644
 +        with patch("build_native.validate_target"):
 +            build = NativeBuild(self.args, self.environment)
 +        self.assertEqual(build.environment["_LINK_"], "/Brepro")
--- 
-2.43.0
-

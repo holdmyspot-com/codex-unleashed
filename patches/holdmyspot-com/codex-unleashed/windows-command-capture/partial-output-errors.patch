@@ -22,7 +22,7 @@ code of the command itself is kept.
  create mode 100644 codex-rs/windows-sandbox-rs/src/capture_tests.rs
 
 diff --git a/codex-rs/app-server/src/command_exec.rs b/codex-rs/app-server/src/command_exec.rs
-index 64e839bbec..75f92793c1 100644
+index ad46137b..8a0735a6 100644
 --- a/codex-rs/app-server/src/command_exec.rs
 +++ b/codex-rs/app-server/src/command_exec.rs
 @@ -23,6 +23,9 @@ use codex_core::exec::ExecExpiration;
@@ -44,7 +44,7 @@ index 64e839bbec..75f92793c1 100644
                              .await;
                      }
                  }
-@@ -682,6 +685,21 @@ fn command_no_longer_running_error(process_id: &InternalProcessId) -> JSONRPCErr
+@@ -690,6 +693,21 @@ fn command_no_longer_running_error(process_id: &InternalProcessId) -> JSONRPCErr
      ))
  }
  
@@ -66,7 +66,7 @@ index 64e839bbec..75f92793c1 100644
  #[cfg(test)]
  mod tests {
      use std::collections::HashMap;
-@@ -689,6 +707,8 @@ mod tests {
+@@ -697,6 +715,8 @@ mod tests {
      use crate::error_code::INVALID_REQUEST_ERROR_CODE;
      use codex_core::exec::ExecCapturePolicy;
      use codex_protocol::config_types::WindowsSandboxLevel;
@@ -75,7 +75,7 @@ index 64e839bbec..75f92793c1 100644
      use codex_protocol::models::PermissionProfile;
      use codex_sandboxing::SandboxCommand;
      use codex_sandboxing::SandboxExecutables;
-@@ -844,6 +864,32 @@ mod tests {
+@@ -852,6 +872,32 @@ mod tests {
          assert!(error.error.message.starts_with("exec failed:"));
      }
  
@@ -109,10 +109,10 @@ index 64e839bbec..75f92793c1 100644
      #[tokio::test]
      async fn cancellation_expiration_keeps_process_alive_until_terminated() {
 diff --git a/codex-rs/core/src/exec.rs b/codex-rs/core/src/exec.rs
-index 252d3de41a..744e3972ce 100644
+index 22a457f8..81ebf2dd 100644
 --- a/codex-rs/core/src/exec.rs
 +++ b/codex-rs/core/src/exec.rs
-@@ -72,6 +72,15 @@ const SIGKILL_CODE: i32 = 9;
+@@ -66,6 +66,15 @@ const SIGKILL_CODE: i32 = 9;
  const TIMEOUT_CODE: i32 = 64;
  const EXIT_CODE_SIGNAL_BASE: i32 = 128; // conventional shell: 128 + signal
  const EXEC_TIMEOUT_EXIT_CODE: i32 = 124; // conventional timeout exit code
@@ -125,10 +125,10 @@ index 252d3de41a..744e3972ce 100644
 +/// failure information, and the capture failure is still reported through the diagnostic and
 +/// `SandboxErr::Capture`.
 +const EXEC_OUTPUT_TRUNCATED_EXIT_CODE: i32 = 253;
- const CANCELLATION_TERMINATION_GRACE_PERIOD: Duration = Duration::from_millis(50);
  
  // I/O buffer sizing
-@@ -706,26 +715,82 @@ async fn exec_windows_sandbox(
+ const READ_CHUNK_SIZE: usize = 8192; // bytes per read
+@@ -703,26 +712,82 @@ async fn exec_windows_sandbox(
      })
      .await;
  
@@ -224,7 +224,7 @@ index 252d3de41a..744e3972ce 100644
      let mut stdout_text = capture.stdout;
      if let Some(max_bytes) = capture_policy.retained_bytes_cap()
          && stdout_text.len() > max_bytes
-@@ -754,6 +819,7 @@ async fn exec_windows_sandbox(
+@@ -751,6 +816,7 @@ async fn exec_windows_sandbox(
          stderr,
          aggregated_output,
          timed_out: capture.timed_out,
@@ -232,7 +232,7 @@ index 252d3de41a..744e3972ce 100644
      })
  }
  
-@@ -780,13 +846,31 @@ fn finalize_exec_result(
+@@ -777,13 +843,31 @@ fn finalize_exec_result(
              }
  
              let mut exit_code = raw_output.exit_status.code().unwrap_or(-1);
@@ -265,7 +265,7 @@ index 252d3de41a..744e3972ce 100644
              let exec_output = ExecToolCallOutput {
                  exit_code,
                  stdout,
-@@ -796,6 +880,13 @@ fn finalize_exec_result(
+@@ -793,6 +877,13 @@ fn finalize_exec_result(
                  timed_out,
              };
  
@@ -279,7 +279,7 @@ index 252d3de41a..744e3972ce 100644
              if timed_out {
                  return Err(CodexErr::Sandbox(SandboxErr::Timeout {
                      output: Box::new(exec_output),
-@@ -821,6 +912,27 @@ fn finalize_exec_result(
+@@ -818,6 +909,27 @@ fn finalize_exec_result(
      }
  }
  
@@ -307,7 +307,7 @@ index 252d3de41a..744e3972ce 100644
  #[derive(Debug)]
  struct RawExecToolCallOutput {
      pub exit_status: ExitStatus,
-@@ -828,6 +940,7 @@ struct RawExecToolCallOutput {
+@@ -825,6 +937,7 @@ struct RawExecToolCallOutput {
      pub stderr: StreamOutput<Vec<u8>>,
      pub aggregated_output: StreamOutput<Vec<u8>>,
      pub timed_out: bool,
@@ -315,7 +315,7 @@ index 252d3de41a..744e3972ce 100644
  }
  
  #[inline]
-@@ -1157,6 +1270,7 @@ async fn consume_output(
+@@ -1156,6 +1269,7 @@ async fn consume_output(
          stderr,
          aggregated_output,
          timed_out,
@@ -324,18 +324,10 @@ index 252d3de41a..744e3972ce 100644
  }
  
 diff --git a/codex-rs/core/src/exec_tests.rs b/codex-rs/core/src/exec_tests.rs
-index d0ca131874..52868c1172 100644
+index a357d892..2e61d5f5 100644
 --- a/codex-rs/core/src/exec_tests.rs
 +++ b/codex-rs/core/src/exec_tests.rs
-@@ -1,6 +1,7 @@
- use super::*;
- use crate::sandboxing::ExecRequest;
- use codex_protocol::config_types::WindowsSandboxLevel;
-+use codex_protocol::error::CodexErrorDetails;
- use codex_protocol::models::PermissionProfile;
- use codex_protocol::permissions::FileSystemAccessMode;
- use codex_protocol::permissions::FileSystemPath;
-@@ -19,6 +20,387 @@ use test_case::test_case;
+@@ -21,6 +21,387 @@ use test_case::test_case;
  use tokio::io::AsyncWriteExt;
  use tokio::time::timeout;
  
@@ -720,14 +712,22 @@ index d0ca131874..52868c1172 100644
 +    ));
 +}
 +
- fn make_exec_output(
-     exit_code: i32,
-     stdout: &str,
+ #[test]
+ fn sensitive_capture_returns_a_denial_without_logging_the_path() -> std::io::Result<()> {
+     let capture = tempfile::NamedTempFile::new()?;
+@@ -49,6 +430,7 @@ fn sensitive_capture_returns_a_denial_without_logging_the_path() -> std::io::Res
+             stdout,
+             stderr,
+             timed_out: false,
++            capture_failure: None,
+         };
+         let error = finalize_exec_result(
+             Ok(output),
 diff --git a/codex-rs/core/src/tools/events.rs b/codex-rs/core/src/tools/events.rs
-index 9691fd73d2..afe2a2ee28 100644
+index 926d68ce..1c596a21 100644
 --- a/codex-rs/core/src/tools/events.rs
 +++ b/codex-rs/core/src/tools/events.rs
-@@ -427,6 +427,13 @@ impl ToolEmitter {
+@@ -430,6 +430,13 @@ impl ToolEmitter {
                      let result = Err(FunctionCallError::RespondToModel(response));
                      (event, result)
                  }
@@ -741,7 +741,7 @@ index 9691fd73d2..afe2a2ee28 100644
                  CodexErrorDetails::Sandbox(SandboxErr::Denied { output, .. }) => {
                      let output = output.as_ref().clone();
                      let response = self.format_exec_output_for_model(&output, ctx);
-@@ -668,6 +675,7 @@ mod tests {
+@@ -672,6 +679,7 @@ mod tests {
      use codex_protocol::error::CodexErr;
      use codex_protocol::error::SandboxErr;
      use codex_protocol::exec_output::ExecToolCallOutput;
@@ -749,7 +749,7 @@ index 9691fd73d2..afe2a2ee28 100644
      use codex_protocol::items::TurnItem;
      use codex_protocol::protocol::PatchApplyStatus;
      use codex_utils_path_uri::PathUri;
-@@ -758,6 +766,72 @@ mod tests {
+@@ -762,6 +770,72 @@ mod tests {
          .await;
      }
  
@@ -823,7 +823,7 @@ index 9691fd73d2..afe2a2ee28 100644
      async fn rejected_apply_patch_tracks_committed_delta() {
          assert_failed_apply_patch_tracks_committed_delta(
 diff --git a/codex-rs/protocol/src/error.rs b/codex-rs/protocol/src/error.rs
-index 0cfca0cb50..6e0b782293 100644
+index bcbf4f4f..fb5f0909 100644
 --- a/codex-rs/protocol/src/error.rs
 +++ b/codex-rs/protocol/src/error.rs
 @@ -42,6 +42,13 @@ const ERROR_MESSAGE_UI_MAX_BYTES: usize = 2 * 1024;
@@ -842,7 +842,7 @@ index 0cfca0cb50..6e0b782293 100644
          "sandbox denied exec error, exit code: {}, stdout: {}, stderr: {}",
 diff --git a/codex-rs/windows-sandbox-rs/src/capture.rs b/codex-rs/windows-sandbox-rs/src/capture.rs
 new file mode 100644
-index 0000000000..87b76b912f
+index 00000000..87b76b91
 --- /dev/null
 +++ b/codex-rs/windows-sandbox-rs/src/capture.rs
 @@ -0,0 +1,287 @@
@@ -1135,7 +1135,7 @@ index 0000000000..87b76b912f
 +}
 diff --git a/codex-rs/windows-sandbox-rs/src/capture_tests.rs b/codex-rs/windows-sandbox-rs/src/capture_tests.rs
 new file mode 100644
-index 0000000000..07c22a44e1
+index 00000000..07c22a44
 --- /dev/null
 +++ b/codex-rs/windows-sandbox-rs/src/capture_tests.rs
 @@ -0,0 +1,475 @@
@@ -1615,7 +1615,7 @@ index 0000000000..07c22a44e1
 +    );
 +}
 diff --git a/codex-rs/windows-sandbox-rs/src/lib.rs b/codex-rs/windows-sandbox-rs/src/lib.rs
-index e68cfe78ee..c5f50fa515 100644
+index e68cfe78..c5f50fa5 100644
 --- a/codex-rs/windows-sandbox-rs/src/lib.rs
 +++ b/codex-rs/windows-sandbox-rs/src/lib.rs
 @@ -158,7 +158,14 @@ mod workspace_acl;

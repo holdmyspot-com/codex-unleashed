@@ -13,7 +13,7 @@ The packaging actions still installed Python 3.12, uv 0.13.5 and Zig 0.14.0, so 
  create mode 100644 .github/scripts/test-package-smoke-dependencies.sh
 
 diff --git a/.github/actions/build-cargo-package-binaries/action.yml b/.github/actions/build-cargo-package-binaries/action.yml
-index 39eec9a..e9b39b5 100644
+index 39eec9a1..e9b39b5f 100644
 --- a/.github/actions/build-cargo-package-binaries/action.yml
 +++ b/.github/actions/build-cargo-package-binaries/action.yml
 @@ -56,7 +56,7 @@ runs:
@@ -26,7 +26,7 @@ index 39eec9a..e9b39b5 100644
  
      - name: Install musl build tools
 diff --git a/.github/actions/build-codex-packages/action.yml b/.github/actions/build-codex-packages/action.yml
-index af3742c..43fb973 100644
+index 85cec6c8..00e24078 100644
 --- a/.github/actions/build-codex-packages/action.yml
 +++ b/.github/actions/build-codex-packages/action.yml
 @@ -51,15 +51,15 @@ runs:
@@ -50,7 +50,7 @@ index af3742c..43fb973 100644
        if: ${{ runner.os == 'Linux' && inputs.prepared-musl-zig == '' }}
 diff --git a/.github/scripts/test-package-smoke-dependencies.sh b/.github/scripts/test-package-smoke-dependencies.sh
 new file mode 100644
-index 0000000..e2283d7
+index 00000000..e2283d7c
 --- /dev/null
 +++ b/.github/scripts/test-package-smoke-dependencies.sh
 @@ -0,0 +1,12 @@
@@ -67,7 +67,7 @@ index 0000000..e2283d7
 +  --python 3.15 --no-build-package zstandard
 +echo PASS
 diff --git a/scripts/codex_package/smoke_tests/uv.lock b/scripts/codex_package/smoke_tests/uv.lock
-index 525ea2a..bedf13f 100644
+index 525ea2a7..bedf13fc 100644
 --- a/scripts/codex_package/smoke_tests/uv.lock
 +++ b/scripts/codex_package/smoke_tests/uv.lock
 @@ -1,5 +1,5 @@

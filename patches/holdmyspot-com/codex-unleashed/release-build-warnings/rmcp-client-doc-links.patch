@@ -14,19 +14,19 @@ client's documentation in angle brackets so they render as links.
  3 files changed, 8 insertions(+), 8 deletions(-)
 
 diff --git a/codex-rs/rmcp-client/src/oauth.rs b/codex-rs/rmcp-client/src/oauth.rs
-index b00db701a5..090ccf4ea4 100644
+index f62dd4d6..f5eb4832 100644
 --- a/codex-rs/rmcp-client/src/oauth.rs
 +++ b/codex-rs/rmcp-client/src/oauth.rs
 @@ -1,6 +1,6 @@
- //! This file handles all logic related to managing MCP OAuth credentials.
- //! All credentials are stored using the keyring crate which uses os-specific keyring services.
+ //! Manages local MCP OAuth credentials. Disabled storage skips both the keyring and files.
+ //! The keyring backend uses OS-specific services.
 -//! https://crates.io/crates/keyring
 +//! <https://crates.io/crates/keyring>
  //! macOS: macOS keychain.
  //! Windows: Windows Credential Manager
  //! Linux: DBus-based Secret Service, the kernel keyutils, and a combo of the two
 diff --git a/codex-rs/rmcp-client/src/oauth_callback.rs b/codex-rs/rmcp-client/src/oauth_callback.rs
-index eb3d7f3176..d49c108bbc 100644
+index eb3d7f31..d49c108b 100644
 --- a/codex-rs/rmcp-client/src/oauth_callback.rs
 +++ b/codex-rs/rmcp-client/src/oauth_callback.rs
 @@ -5,14 +5,14 @@
@@ -63,10 +63,10 @@ index eb3d7f3176..d49c108bbc 100644
  use anyhow::Context;
  use anyhow::Result;
 diff --git a/codex-rs/rmcp-client/src/rmcp_client.rs b/codex-rs/rmcp-client/src/rmcp_client.rs
-index 677a7d474d..cfc4767bc7 100644
+index 20dc9f68..49a9edce 100644
 --- a/codex-rs/rmcp-client/src/rmcp_client.rs
 +++ b/codex-rs/rmcp-client/src/rmcp_client.rs
-@@ -412,7 +412,7 @@ pub struct CancellableEventStreamRequest {
+@@ -534,7 +534,7 @@ pub struct CancellableEventStreamRequest {
  }
  
  /// MCP client implemented on top of the official `rmcp` SDK.
@@ -75,7 +75,7 @@ index 677a7d474d..cfc4767bc7 100644
  pub struct RmcpClient {
      // Drop our interest in retrying before the SDK transport uses its ordinary shutdown grace.
      stdio_process: Option<StdioProcessSlot>,
-@@ -674,7 +674,7 @@ impl RmcpClient {
+@@ -871,7 +871,7 @@ impl RmcpClient {
      }
  
      /// Perform the initialization handshake with the MCP server.
@@ -84,6 +84,3 @@ index 677a7d474d..cfc4767bc7 100644
      #[instrument(level = "trace", skip_all)]
      pub async fn initialize(
          &self,
--- 
-2.43.0
-

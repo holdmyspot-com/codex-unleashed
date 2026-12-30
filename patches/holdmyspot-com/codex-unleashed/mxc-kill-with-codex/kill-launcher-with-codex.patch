@@ -27,7 +27,7 @@ its parent, it exits with an error and ends the command.
 
 diff --git a/codex-rs/cli/tests/sandbox_mxc.rs b/codex-rs/cli/tests/sandbox_mxc.rs
 new file mode 100644
-index 0000000..0a5202d
+index 00000000..0a5202db
 --- /dev/null
 +++ b/codex-rs/cli/tests/sandbox_mxc.rs
 @@ -0,0 +1,64 @@
@@ -96,7 +96,7 @@ index 0000000..0a5202d
 +    Ok(())
 +}
 diff --git a/codex-rs/mxc-sandbox/Cargo.toml b/codex-rs/mxc-sandbox/Cargo.toml
-index 40515af..63de6d3 100644
+index 40515af6..63de6d3d 100644
 --- a/codex-rs/mxc-sandbox/Cargo.toml
 +++ b/codex-rs/mxc-sandbox/Cargo.toml
 @@ -34,7 +34,9 @@ windows-sys = { workspace = true, features = [
@@ -110,7 +110,7 @@ index 40515af..63de6d3 100644
      "Win32_UI_Shell",
  ] }
 diff --git a/codex-rs/mxc-sandbox/README.md b/codex-rs/mxc-sandbox/README.md
-index b376dc0..0bdd11f 100644
+index 87da9dc5..eced91d7 100644
 --- a/codex-rs/mxc-sandbox/README.md
 +++ b/codex-rs/mxc-sandbox/README.md
 @@ -17,7 +17,9 @@ deny paths when the host cannot enforce them.
@@ -125,7 +125,7 @@ index b376dc0..0bdd11f 100644
  carveouts. Supported managed network access allows IPv4 and IPv6 loopback
  clients and servers, including the dedicated proxy listeners, while denying
 diff --git a/codex-rs/mxc-sandbox/src/lib.rs b/codex-rs/mxc-sandbox/src/lib.rs
-index 4e03ce9..9913f2e 100644
+index 6bf448bf..6cbba4c8 100644
 --- a/codex-rs/mxc-sandbox/src/lib.rs
 +++ b/codex-rs/mxc-sandbox/src/lib.rs
 @@ -5,6 +5,8 @@
@@ -138,7 +138,7 @@ index 4e03ce9..9913f2e 100644
  mod policy;
  mod transport;
 diff --git a/codex-rs/mxc-sandbox/src/native.rs b/codex-rs/mxc-sandbox/src/native.rs
-index ed682bb..ab81ee7 100644
+index 2ef98f2d..3bfb642e 100644
 --- a/codex-rs/mxc-sandbox/src/native.rs
 +++ b/codex-rs/mxc-sandbox/src/native.rs
 @@ -2,6 +2,7 @@
@@ -149,10 +149,10 @@ index ed682bb..ab81ee7 100644
  use crate::windows::log_launch;
  use anyhow::Context;
  use anyhow::Result;
-@@ -17,6 +18,9 @@ pub(super) fn launch(request: v1::ContainerRequest) -> Result<i32> {
-     options.stdio = v1::SpawnStdio::Inherit;
+@@ -18,6 +19,9 @@ pub(super) fn launch(request: v1::ContainerRequest) -> Result<i32> {
      let spawning = Instant::now();
-     let mut child = v1::spawn_with_extended_options(request, options)?;
+     let mut child = v1::spawn_with_extended_options(request, options)
+         .unwrap_or_else(|error| crate::exit_with_error(crate::spawn_exit_code(&error), error));
 +    // Exiting closes the job that holds the command, which ends all of its processes. Watch only
 +    // once the command is in that job: an earlier exit could strand it suspended.
 +    exit_on_parent_death().context("watching the process that started MXC")?;
@@ -161,7 +161,7 @@ index ed682bb..ab81ee7 100644
      let waiting = Instant::now();
 diff --git a/codex-rs/mxc-sandbox/src/parent.rs b/codex-rs/mxc-sandbox/src/parent.rs
 new file mode 100644
-index 0000000..e51bb42
+index 00000000..e51bb42d
 --- /dev/null
 +++ b/codex-rs/mxc-sandbox/src/parent.rs
 @@ -0,0 +1,107 @@
@@ -272,6 +272,3 @@ index 0000000..e51bb42
 +    }
 +    Ok((u64::from(creation.dwHighDateTime) << 32) | u64::from(creation.dwLowDateTime))
 +}
--- 
-2.43.0
-

@@ -5,6 +5,14 @@ release notes of every fork release built on an upstream release include that re
 Section headings are exactly `## Upstream rust-vX.Y.Z`, newest upstream release first; add a new release's section above the
 existing ones.
 
+## Upstream rust-v0.180.0
+
+### Patches changed
+
+- The patch queue applies on upstream `rust-v0.180.0`.
+- `linux-sign-in-storage/secret-service-6.patch` (new): on Linux, sign-ins are stored in the Secret Service through `secret-service` 6, which uses a `zbus` without RUSTSEC-2026-0740 and RUSTSEC-2026-0741. Items keep the attributes that earlier releases wrote.
+- `issue-34776/avoid-slow-agent-switching-and-resume.patch`: refreshing a conversation during an agent switch keeps the replay limited to the latest compaction window, instead of putting the whole history back.
+
 ## Upstream rust-v0.174.0
 
 ### Patches changed

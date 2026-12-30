@@ -8,10 +8,10 @@ Subject: [PATCH] Synchronize the immediate registration error fixture
  1 file changed, 19 insertions(+), 6 deletions(-)
 
 diff --git a/codex-rs/exec-server/src/remote/registration_retry_tests.rs b/codex-rs/exec-server/src/remote/registration_retry_tests.rs
-index d74bab6..ce1a842 100644
+index 9cce452b..c2b7ecbf 100644
 --- a/codex-rs/exec-server/src/remote/registration_retry_tests.rs
 +++ b/codex-rs/exec-server/src/remote/registration_retry_tests.rs
-@@ -166,15 +166,28 @@ async fn registration_requires_a_confirmed_pre_write_failure_before_replay(
+@@ -272,15 +272,28 @@ async fn registration_requires_a_confirmed_pre_write_failure_before_replay(
              "HTTP/1.1 {status} Registration Result\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
              body.len()
          );
@@ -41,10 +41,10 @@ index d74bab6..ce1a842 100644
 +        client.connect_timeout = Duration::from_millis(500);
 +        Duration::from_secs(1)
 +    };
-     let key = NoiseChannelIdentity::generate()?.public_key();
+     let request =
+         EnvironmentRegistryRegistrationRequest::new(NoiseChannelIdentity::generate()?.public_key());
      let retry = Arc::new(Notify::new());
-     let subscriber = tracing_subscriber::registry().with(RetryObserved(retry.clone()));
-@@ -194,7 +207,7 @@ async fn registration_requires_a_confirmed_pre_write_failure_before_replay(
+@@ -301,7 +314,7 @@ async fn registration_requires_a_confirmed_pre_write_failure_before_replay(
              ))
              || (status == 502 && body == AUTH_UNAVAILABLE_BODY))
      {
@@ -53,7 +53,7 @@ index d74bab6..ce1a842 100644
              tokio::select! {
                  _ = retry.notified() => anyhow::Ok(()),
                  _ = &mut registration => anyhow::bail!("a confirmed pre-write failure must enter backoff"),
-@@ -210,7 +223,7 @@ async fn registration_requires_a_confirmed_pre_write_failure_before_replay(
+@@ -317,7 +330,7 @@ async fn registration_requires_a_confirmed_pre_write_failure_before_replay(
          return Ok(());
      }
  
@@ -62,6 +62,3 @@ index d74bab6..ce1a842 100644
          .await?
          .expect_err("an unconfirmed registration outcome must not be replayed");
      assert_eq!(auth.calls.load(Ordering::Relaxed), 1);
--- 
-2.43.0
-

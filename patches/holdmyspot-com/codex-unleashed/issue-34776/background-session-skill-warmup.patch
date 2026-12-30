@@ -24,24 +24,25 @@ The original independent patch tree differs only by the 18 tracing-guard lines. 
  create mode 100644 codex-rs/core/src/session/resume_warmup_tests.rs
 
 diff --git a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
-index 4f4e8eccb2..4d815973be 100644
+index bb80c63b..6701c11c 100644
 --- a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
 +++ b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
-@@ -4,11 +4,13 @@ use super::*;
- use crate::extensions::send_thread_warning;
- use crate::thread_state::ListenerStateCandidate;
+@@ -8,12 +8,14 @@ use crate::thread_state::ListenerStateCandidate;
+ use crate::thread_state::SubscriptionRetention;
+ use crate::thread_state::SubscriptionState;
  use codex_app_server_protocol::McpToolCallStatus;
 +use codex_app_server_protocol::SkillsChangedNotification;
  use codex_app_server_protocol::ThreadItem;
  use codex_app_server_protocol::ThreadQueueChangedNotification;
  use codex_core::ThreadEvictionOutcome;
+ use codex_core::ThreadEvictionPolicy;
  use codex_core::ThreadRegistration;
  use codex_extension_api::ThreadIdleCause;
 +use codex_file_watcher::WatchRegistration;
  use codex_protocol::config_types::MultiAgentMode;
  use codex_protocol::protocol::MultiAgentVersion;
  use codex_protocol::protocol::SessionSource;
-@@ -189,6 +191,13 @@ impl ListenerStartOutcome {
+@@ -192,6 +194,13 @@ impl ListenerStartOutcome {
      }
  }
  
@@ -55,7 +56,7 @@ index 4f4e8eccb2..4d815973be 100644
  #[expect(
      clippy::await_holding_invalid_type,
      reason = "listener state creation must be serialized against pending unloads"
-@@ -239,6 +248,7 @@ pub(super) async fn attach_created_thread_listener(
+@@ -242,6 +251,7 @@ pub(super) async fn attach_created_thread_listener(
                  connection_ids: &connection_ids,
                  raw_events_enabled,
              },
@@ -63,7 +64,7 @@ index 4f4e8eccb2..4d815973be 100644
          )
          .await
          {
-@@ -253,6 +263,7 @@ pub(super) async fn ensure_conversation_listener(
+@@ -256,6 +266,7 @@ pub(super) async fn ensure_conversation_listener(
      conversation_id: ThreadId,
      connection_id: ConnectionId,
      raw_events_enabled: bool,
@@ -71,7 +72,7 @@ index 4f4e8eccb2..4d815973be 100644
  ) -> Result<EnsureConversationListenerResult, JSONRPCErrorError> {
      let conversation = match listener_task_context
          .thread_manager
-@@ -282,6 +293,7 @@ pub(super) async fn ensure_conversation_listener(
+@@ -285,6 +296,7 @@ pub(super) async fn ensure_conversation_listener(
              connection_id,
              raw_events_enabled,
          },
@@ -79,7 +80,7 @@ index 4f4e8eccb2..4d815973be 100644
      )
      .await
      .into_subscription(conversation_id)
-@@ -316,6 +328,7 @@ pub(super) async fn ensure_listener_task_running(
+@@ -319,6 +331,7 @@ pub(super) async fn ensure_listener_task_running(
      conversation_id: ThreadId,
      conversation: Arc<CodexThread>,
      thread_state: Arc<Mutex<ThreadState>>,
@@ -87,7 +88,7 @@ index 4f4e8eccb2..4d815973be 100644
  ) -> Result<(), JSONRPCErrorError> {
      start_listener(
          listener_task_context,
-@@ -323,6 +336,7 @@ pub(super) async fn ensure_listener_task_running(
+@@ -326,6 +339,7 @@ pub(super) async fn ensure_listener_task_running(
          conversation,
          ListenerStateCandidate::Existing(thread_state),
          ListenerStartup::Active,
@@ -95,7 +96,7 @@ index 4f4e8eccb2..4d815973be 100644
      )
      .await
      .into_subscription(conversation_id)
-@@ -339,20 +353,27 @@ async fn start_listener(
+@@ -342,20 +356,27 @@ async fn start_listener(
      conversation: Arc<CodexThread>,
      listener_state: ListenerStateCandidate,
      startup: ListenerStartup<'_>,
@@ -131,7 +132,7 @@ index 4f4e8eccb2..4d815973be 100644
      let is_v2_child = conversation
          .multi_agent_version()
          .is_some_and(MultiAgentVersion::uses_v2_runtime)
-@@ -510,6 +531,7 @@ async fn start_listener(
+@@ -533,6 +554,7 @@ async fn start_listener(
          thread_watch_manager,
          codex_home,
          turn_cost_worker,
@@ -139,7 +140,7 @@ index 4f4e8eccb2..4d815973be 100644
          ..
      } = listener_task_context;
      let outgoing_for_task = Arc::clone(&outgoing);
-@@ -517,6 +539,17 @@ async fn start_listener(
+@@ -540,6 +562,17 @@ async fn start_listener(
          == codex_protocol::protocol::ThreadHistoryMode::Paginated
          && conversation.rollout_path().is_some();
      tokio::spawn(async move {
@@ -157,7 +158,7 @@ index 4f4e8eccb2..4d815973be 100644
          let mut replays = JoinSet::new();
          let mut mcp_turn_id = String::new();
          let mut mcp_result_ids = Vec::new();
-@@ -527,6 +560,32 @@ async fn start_listener(
+@@ -550,6 +583,32 @@ async fn start_listener(
                      // Listener was superseded or the thread is being torn down.
                      break false;
                  }
@@ -190,7 +191,7 @@ index 4f4e8eccb2..4d815973be 100644
                  listener_command = listener_command_rx.recv() => {
                      let Some(listener_command) = listener_command else {
                          break false;
-@@ -797,6 +856,8 @@ async fn start_listener(
+@@ -789,6 +848,8 @@ async fn start_listener(
          drop(replays);
          // The thread owns its event sender, so waiting for channel closure retains
          // the runtime. Keep only the notification relay after ShutdownComplete.
@@ -200,10 +201,10 @@ index 4f4e8eccb2..4d815973be 100644
          drop(config);
          drop(thread_manager);
 diff --git a/codex-rs/app-server/src/request_processors/thread_processor.rs b/codex-rs/app-server/src/request_processors/thread_processor.rs
-index 40bc00f131..05aa64d9f4 100644
+index 868ad36f..21c5d4c9 100644
 --- a/codex-rs/app-server/src/request_processors/thread_processor.rs
 +++ b/codex-rs/app-server/src/request_processors/thread_processor.rs
-@@ -1291,6 +1291,7 @@ impl ThreadRequestProcessor {
+@@ -1392,6 +1392,7 @@ impl ThreadRequestProcessor {
              conversation_id,
              connection_id,
              raw_events_enabled,
@@ -211,7 +212,7 @@ index 40bc00f131..05aa64d9f4 100644
          )
          .await
      }
-@@ -1306,6 +1307,7 @@ impl ThreadRequestProcessor {
+@@ -1407,6 +1408,7 @@ impl ThreadRequestProcessor {
              conversation_id,
              conversation,
              thread_state,
@@ -219,7 +220,7 @@ index 40bc00f131..05aa64d9f4 100644
          )
          .await
      }
-@@ -1757,6 +1759,7 @@ impl ThreadRequestProcessor {
+@@ -1900,6 +1902,7 @@ impl ThreadRequestProcessor {
                  thread_id,
                  request_id.connection_id,
                  experimental_raw_events,
@@ -227,7 +228,7 @@ index 40bc00f131..05aa64d9f4 100644
              )
              .instrument(tracing::info_span!(
                  "app_server.thread_start.attach_listener",
-@@ -4586,11 +4589,16 @@ impl ThreadRequestProcessor {
+@@ -4778,11 +4781,16 @@ impl ThreadRequestProcessor {
                      None
                  };
                  // Auto-attach a thread listener when resuming a thread.
@@ -245,7 +246,7 @@ index 40bc00f131..05aa64d9f4 100644
                      )
                      .await,
                      thread_id,
-@@ -4752,6 +4760,7 @@ impl ThreadRequestProcessor {
+@@ -4940,6 +4948,7 @@ impl ThreadRequestProcessor {
                  codex_thread
                      .emit_thread_idle_lifecycle_if_idle(ThreadIdleCause::Completed)
                      .await;
@@ -254,10 +255,10 @@ index 40bc00f131..05aa64d9f4 100644
              Err(err) => {
                  let error = match err.details() {
 diff --git a/codex-rs/app-server/src/request_processors/thread_processor_tests.rs b/codex-rs/app-server/src/request_processors/thread_processor_tests.rs
-index c7f0986cdc..186d4107b0 100644
+index 5c1de2e7..e1457f82 100644
 --- a/codex-rs/app-server/src/request_processors/thread_processor_tests.rs
 +++ b/codex-rs/app-server/src/request_processors/thread_processor_tests.rs
-@@ -1261,6 +1261,7 @@ mod thread_processor_behavior_tests {
+@@ -1336,6 +1336,7 @@ mod thread_processor_behavior_tests {
      #[tokio::test]
      async fn late_turn_completion_keeps_the_next_command_approval_answerable() -> Result<()> {
          use crate::request_processors::thread_lifecycle::ListenerTaskContext;
@@ -265,7 +266,7 @@ index c7f0986cdc..186d4107b0 100644
          use crate::request_processors::thread_lifecycle::ensure_conversation_listener;
          use codex_app_server_protocol::ThreadActiveFlag;
          use codex_extension_api::ExtensionFuture;
-@@ -1357,6 +1358,7 @@ mod thread_processor_behavior_tests {
+@@ -1432,6 +1433,7 @@ mod thread_processor_behavior_tests {
              thread_id,
              connection_id,
              /*raw_events_enabled*/ false,
@@ -274,10 +275,10 @@ index c7f0986cdc..186d4107b0 100644
          .await
          .expect("listener should attach to the test thread");
 diff --git a/codex-rs/app-server/src/request_processors/turn_processor.rs b/codex-rs/app-server/src/request_processors/turn_processor.rs
-index 67f1cd2173..a0b93774ba 100644
+index 2abefd8b..1737937b 100644
 --- a/codex-rs/app-server/src/request_processors/turn_processor.rs
 +++ b/codex-rs/app-server/src/request_processors/turn_processor.rs
-@@ -1714,6 +1714,7 @@ impl TurnRequestProcessor {
+@@ -1876,6 +1876,7 @@ impl TurnRequestProcessor {
              conversation_id,
              connection_id,
              raw_events_enabled,
@@ -286,10 +287,10 @@ index 67f1cd2173..a0b93774ba 100644
          .await
      }
 diff --git a/codex-rs/app-server/src/thread_state.rs b/codex-rs/app-server/src/thread_state.rs
-index f58f36e9aa..84f90c3ec7 100644
+index 6f2d1c23..a4d4de7a 100644
 --- a/codex-rs/app-server/src/thread_state.rs
 +++ b/codex-rs/app-server/src/thread_state.rs
-@@ -196,6 +196,20 @@ impl ThreadState {
+@@ -231,6 +231,20 @@ impl ThreadState {
          (listener_command_rx, self.listener_generation)
      }
  
@@ -307,12 +308,12 @@ index f58f36e9aa..84f90c3ec7 100644
 +        true
 +    }
 +
-     pub(crate) fn clear_listener(&mut self) {
+     pub(crate) fn clear_listener(&mut self) -> WatchRegistration {
          if let Some(cancel_tx) = self.cancel_tx.take() {
              let _ = cancel_tx.send(());
-@@ -377,6 +391,46 @@ mod tests {
-     use codex_utils_absolute_path::AbsolutePathBuf;
-     use pretty_assertions::assert_eq;
+@@ -502,6 +516,46 @@ mod tests {
+         assert!(finish.await.is_none());
+     }
  
 +    #[test]
 +    fn late_skill_watches_only_install_for_the_active_listener_generation() {
@@ -358,7 +359,7 @@ index f58f36e9aa..84f90c3ec7 100644
      fn note_thread_settings_reports_only_effective_changes() {
          let mut state = ThreadState::default();
 diff --git a/codex-rs/app-server/tests/suite/v2/skills_list.rs b/codex-rs/app-server/tests/suite/v2/skills_list.rs
-index 984cd765a3..82a4f64404 100644
+index c6a70751..531c92e3 100644
 --- a/codex-rs/app-server/tests/suite/v2/skills_list.rs
 +++ b/codex-rs/app-server/tests/suite/v2/skills_list.rs
 @@ -26,8 +26,12 @@ use codex_app_server_protocol::SkillsExtraRootsSetParams;
@@ -447,10 +448,10 @@ index 984cd765a3..82a4f64404 100644
      let skill_dir = root.path().join("skills").join(name);
      std::fs::create_dir_all(&skill_dir)?;
 diff --git a/codex-rs/core/src/session/mod.rs b/codex-rs/core/src/session/mod.rs
-index 0d4be50ea8..f4134698fd 100644
+index d5b5981d..25ab43c6 100644
 --- a/codex-rs/core/src/session/mod.rs
 +++ b/codex-rs/core/src/session/mod.rs
-@@ -1872,7 +1872,7 @@ impl Session {
+@@ -2028,7 +2028,7 @@ impl Session {
                  None
              }
              InitialHistory::Resumed(resumed_history) => {
@@ -459,7 +460,7 @@ index 0d4be50ea8..f4134698fd 100644
                  let rollout_items = resumed_history.history;
                  if matches!(
                      rollout_items
-@@ -1944,7 +1944,7 @@ impl Session {
+@@ -2100,7 +2100,7 @@ impl Session {
                  None
              }
              InitialHistory::Forked(mut rollout_items) => {
@@ -470,7 +471,7 @@ index 0d4be50ea8..f4134698fd 100644
                          self.assign_missing_response_item_id(&mut envelope.item);
 diff --git a/codex-rs/core/src/session/resume_warmup_tests.rs b/codex-rs/core/src/session/resume_warmup_tests.rs
 new file mode 100644
-index 0000000000..0a25f481d1
+index 00000000..0a25f481
 --- /dev/null
 +++ b/codex-rs/core/src/session/resume_warmup_tests.rs
 @@ -0,0 +1,243 @@
@@ -718,11 +719,11 @@ index 0000000000..0a25f481d1
 +    assert!(!context.model_info().slug.is_empty());
 +}
 diff --git a/codex-rs/core/src/session/session.rs b/codex-rs/core/src/session/session.rs
-index a9bc63cda2..83797c6be1 100644
+index 850e1cd4..cd6e717b 100644
 --- a/codex-rs/core/src/session/session.rs
 +++ b/codex-rs/core/src/session/session.rs
-@@ -57,7 +57,13 @@ use codex_utils_git_discovery::GitRootDiscovery;
- use codex_utils_path::replace_path_and_deduplicate;
+@@ -61,7 +61,13 @@ use codex_utils_path::replace_path_and_deduplicate;
+ use futures::FutureExt;
  use std::sync::OnceLock;
  use tokio::sync::Semaphore;
 +use tokio_util::task::AbortOnDropHandle;
@@ -735,7 +736,7 @@ index a9bc63cda2..83797c6be1 100644
  
  type McpToolApprovalMetadataMap =
      HashMap<(codex_mcp::McpServerKey, String), std::sync::Weak<McpToolApprovalContext>>;
-@@ -115,6 +121,8 @@ pub(crate) struct Session {
+@@ -124,6 +130,8 @@ pub(crate) struct Session {
      pub(super) mcp_prewarm_tx: async_channel::Sender<Option<W3cTraceContext>>,
      pub(super) mcp_prewarm_shutdown: CancellationToken,
      pub(super) mcp_prewarm_task: std::sync::Mutex<Option<JoinHandle<()>>>,
@@ -744,7 +745,7 @@ index a9bc63cda2..83797c6be1 100644
      pub(crate) conversation: Arc<RealtimeConversationManager>,
      pub(crate) realtime_history: Option<Mutex<crate::realtime_history::RealtimeHistoryState>>,
      pub(crate) active_turn: Mutex<Option<ActiveTurn>>,
-@@ -593,6 +601,11 @@ pub(crate) struct AppServerClientMetadata {
+@@ -652,6 +660,11 @@ pub(crate) struct AppServerClientMetadata {
      pub(crate) client_version: Option<String>,
  }
  
@@ -756,7 +757,7 @@ index a9bc63cda2..83797c6be1 100644
  async fn warm_plugins_and_skills_for_session_init(
      config: Arc<Config>,
      plugins_manager: Arc<PluginsManager>,
-@@ -1598,19 +1611,6 @@ impl Session {
+@@ -1716,20 +1729,6 @@ impl Session {
                  .resolve_snapshot(configured_environments)
                  .await;
              let agents_md_manager = Arc::new(AgentsMdManager::new(instructions));
@@ -768,26 +769,31 @@ index a9bc63cda2..83797c6be1 100644
 -                &resolved_environments,
 -                extensions.as_ref(),
 -                &session_configuration.session_source,
+-                isolation,
 -            ))
 -            .instrument(info_span!(
 -                "session_init.plugin_skill_warmup",
 -                otel.name = "session_init.plugin_skill_warmup",
 -            ));
              let thread_name_lookup = async {
-                 if config.ephemeral && matches!(&initial_history, InitialHistory::Forked(_)) {
+                 if config.ephemeral && !matches!(&initial_history, InitialHistory::Resumed(_)) {
                      None
-@@ -1623,9 +1623,8 @@ impl Session {
+@@ -1742,13 +1741,11 @@ impl Session {
                  "session_init.thread_name_lookup",
                  otel.name = "session_init.thread_name_lookup",
              ));
--            let (instruction_refresh, plugin_skill_errors, thread_name) = tokio::join!(
-+            let (instruction_refresh, thread_name) = tokio::join!(
-                 agents_md_manager.refresh(config.as_ref(), &resolved_environments),
--                plugin_skill_warmup,
-                 thread_name_lookup,
-             );
-             let (agents_md_result, instruction_warnings) = instruction_refresh;
-@@ -1637,13 +1636,6 @@ impl Session {
+-            // A stalled instruction read can also block skill discovery on the same executor.
+-            let (instruction_warnings, plugin_skill_errors, thread_name) = tokio::try_join!(
++            let (instruction_warnings, thread_name) = tokio::try_join!(
+                 // TODO(anp): Present AGENTS.md discovery errors more clearly to the user.
+                 agents_md_manager
+                     .refresh(config.as_ref(), &resolved_environments)
+                     .map(|(result, warnings)| result.map(|_| warnings)),
+-                plugin_skill_warmup.map(Ok),
+                 thread_name_lookup.map(Ok),
+             )?;
+             post_session_configured_events.extend(instruction_warnings.into_iter().map(
+@@ -1757,13 +1754,6 @@ impl Session {
                      msg: EventMsg::Warning(WarningEvent { message }),
                  },
              ));
@@ -801,7 +807,7 @@ index a9bc63cda2..83797c6be1 100644
              session_configuration.thread_name = thread_name.clone();
              let mut state = SessionState::new_with_auto_compact_window_ids(
                  session_configuration.clone(),
-@@ -1876,11 +1868,12 @@ impl Session {
+@@ -2015,11 +2005,12 @@ impl Session {
              let mut account = crate::rollout_budget::ThreadBudgetAccount::Shared(Arc::clone(
                  &local_agent_runtime.rollout_budget,
              ));
@@ -819,7 +825,7 @@ index a9bc63cda2..83797c6be1 100644
              }
              let budget_policy = crate::rollout_budget::ThreadBudgetPolicy::new(
                  account,
-@@ -2062,6 +2055,37 @@ impl Session {
+@@ -2205,6 +2196,38 @@ impl Session {
                  turn_environments: Arc::clone(&turn_environments),
              };
              let (mcp_prewarm_tx, mcp_prewarm_rx) = async_channel::bounded(1);
@@ -842,6 +848,7 @@ index a9bc63cda2..83797c6be1 100644
 +                            &warmup_environments,
 +                            warmup_extensions.as_ref(),
 +                            &warmup_session_source,
++                            isolation,
 +                        ) => {
 +                            for err in errors {
 +                                error!("failed to load skill {}: {}", err.path.display(), err.message);
@@ -856,8 +863,8 @@ index a9bc63cda2..83797c6be1 100644
 +            .shared();
              let sess = Arc::new(Session {
                  thread_id,
-                 context_ids,
-@@ -2092,8 +2116,9 @@ impl Session {
+                 is_resumed: matches!(initial_history, InitialHistory::Resumed(_)),
+@@ -2238,8 +2261,9 @@ impl Session {
                  mcp_elicitation_reviewer_handle: OnceLock::new(),
                  mcp_elicitation_lifecycle_handle: OnceLock::new(),
                  mcp_prewarm_tx,
@@ -869,10 +876,10 @@ index a9bc63cda2..83797c6be1 100644
                  realtime_history: (session_configuration.history_mode
                      == ThreadHistoryMode::Paginated
 diff --git a/codex-rs/core/src/session/tests.rs b/codex-rs/core/src/session/tests.rs
-index 2732f74d34..7f833b9b46 100644
+index f28a61b5..f256ae6e 100644
 --- a/codex-rs/core/src/session/tests.rs
 +++ b/codex-rs/core/src/session/tests.rs
-@@ -6874,6 +6874,7 @@ pub(crate) async fn make_session_and_context() -> (Session, TurnContext) {
+@@ -7081,6 +7081,7 @@ pub(crate) async fn make_session_and_context() -> (Session, TurnContext) {
          mcp_prewarm_tx: async_channel::bounded(1).0,
          mcp_prewarm_shutdown: CancellationToken::new(),
          mcp_prewarm_task: std::sync::Mutex::new(None),
@@ -880,7 +887,7 @@ index 2732f74d34..7f833b9b46 100644
          conversation: Arc::new(RealtimeConversationManager::new()),
          realtime_history: None,
          active_turn: Mutex::new(None),
-@@ -9246,6 +9247,7 @@ where
+@@ -9391,6 +9392,7 @@ where
          mcp_prewarm_tx: async_channel::bounded(1).0,
          mcp_prewarm_shutdown: CancellationToken::new(),
          mcp_prewarm_task: std::sync::Mutex::new(None),
@@ -888,18 +895,18 @@ index 2732f74d34..7f833b9b46 100644
          conversation: Arc::new(RealtimeConversationManager::new()),
          realtime_history: None,
          active_turn: Mutex::new(None),
-@@ -13553,3 +13555,5 @@ impl TurnContext {
+@@ -13755,3 +13757,5 @@ impl TurnContext {
          )
      }
  }
 +#[path = "resume_warmup_tests.rs"]
 +mod resume_warmup_tests;
 diff --git a/codex-rs/core/src/session/turn_context.rs b/codex-rs/core/src/session/turn_context.rs
-index aa469435ae..a81f4012a1 100644
+index 65682c6f..94d3952c 100644
 --- a/codex-rs/core/src/session/turn_context.rs
 +++ b/codex-rs/core/src/session/turn_context.rs
-@@ -452,6 +452,10 @@ enum TurnContextBuildMode {
-     /// shared model/multi-agent metadata.
+@@ -460,6 +460,10 @@ enum TurnContextBuildMode {
+     /// Warm-ups use tool definitions and existing history, so they can skip host skill discovery.
      StartupPrewarm,
  
 +    /// Restores recorded history and model metadata without discovering skills or plugins.
@@ -909,7 +916,7 @@ index aa469435ae..a81f4012a1 100644
      /// Captures recording settings without updating shared model/multi-agent metadata
      /// or discovering skills. Must not initialize context or capture an execution step.
      InjectItems,
-@@ -1394,6 +1398,21 @@ impl Session {
+@@ -1447,6 +1451,21 @@ impl Session {
          build_mode: TurnContextBuildMode,
          git_enrichment_policy: GitEnrichmentPolicy,
      ) -> Arc<TurnContext> {
@@ -928,24 +935,34 @@ index aa469435ae..a81f4012a1 100644
 +                }
 +            }
 +        }
-         let primary_turn_environment = turn_environments.primary();
+         let default_turn_environment = turn_environments.resolve_env(/*target*/ None).ok();
          let mut per_turn_config = Self::build_per_turn_config(
              &session_configuration,
-@@ -1427,8 +1446,8 @@ impl Session {
+@@ -1477,15 +1496,17 @@ impl Session {
              )
              .await;
-         let multi_agent_version = match build_mode {
--            TurnContextBuildMode::Full => {
--                // Only execution and initial context creation publish model metadata.
-+            TurnContextBuildMode::Full | TurnContextBuildMode::RestoreHistory => {
-+                // Execution and history restoration publish model metadata.
-                 self.services
-                     .thread_extension_data
-                     .insert_arc(Arc::clone(&model_info.model));
-@@ -1442,22 +1461,28 @@ impl Session {
-             }
-         };
-         let plugins_input = per_turn_config.plugins_config_input();
+         let full_context = matches!(build_mode, TurnContextBuildMode::Full);
+-        if full_context {
+-            // Only execution and initial context creation publish model metadata.
++        // Execution and history restoration publish model metadata.
++        let publishes_model_metadata =
++            full_context || matches!(build_mode, TurnContextBuildMode::RestoreHistory);
++        if publishes_model_metadata {
+             self.services
+                 .thread_extension_data
+                 .insert_arc(Arc::clone(&model_info.model));
+         }
+         let multi_agent_version = if self.isolation == SessionIsolation::Explicit {
+             MultiAgentVersion::Disabled
+-        } else if full_context {
++        } else if publishes_model_metadata {
+             self.resolve_multi_agent_version_for_model(&model_info, &per_turn_config)
+         } else {
+             per_turn_config.multi_agent_version_for_model(
+@@ -1498,12 +1519,15 @@ impl Session {
+                 && per_turn_config.uses_grouped_skill_catalog(&model_info))
+             .then(|| per_turn_config.cwd.clone()),
+         );
 -        let plugin_outcome = self
 -            .services
 -            .plugins_manager
@@ -964,26 +981,7 @@ index aa469435ae..a81f4012a1 100644
          let trusted_plugin_roots = TrustedPluginRoots::from_plugin_load_outcome(
              &plugin_outcome,
              per_turn_config.codex_home.as_path(),
-         );
--        let skill_discovery = if matches!(build_mode, TurnContextBuildMode::InjectItems)
--            || crate::guardian::is_basic_session_source(&session_configuration.session_source)
--            || (per_turn_config
--                .features
--                .enabled(Feature::SkipHostSkillDiscovery)
--                && !self.services.extensions.requires_host_skill_discovery())
-+        let skill_discovery = if matches!(
-+            build_mode,
-+            TurnContextBuildMode::InjectItems | TurnContextBuildMode::RestoreHistory
-+        ) || crate::guardian::is_basic_session_source(
-+            &session_configuration.session_source,
-+        ) || (per_turn_config
-+            .features
-+            .enabled(Feature::SkipHostSkillDiscovery)
-+            && !self.services.extensions.requires_host_skill_discovery())
-         {
-             // Executor and orchestrator catalogs are supplied independently of host skills.
-             None
-@@ -1628,6 +1653,13 @@ impl Session {
+@@ -1691,6 +1715,13 @@ impl Session {
          self.new_default_turn_for(TurnContextBuildMode::Full).await
      }
  
@@ -998,7 +996,7 @@ index aa469435ae..a81f4012a1 100644
      /// This context must not be used to capture or execute a step.
      pub(crate) async fn new_inject_items_context(&self) -> Arc<TurnContext> {
 diff --git a/codex-rs/core/tests/suite/skills.rs b/codex-rs/core/tests/suite/skills.rs
-index 13105e94c0..ec8ab72bf5 100644
+index d2661e23..eef55489 100644
 --- a/codex-rs/core/tests/suite/skills.rs
 +++ b/codex-rs/core/tests/suite/skills.rs
 @@ -207,6 +207,9 @@ async fn history_injection_skips_skill_discovery_after_initial_context() -> Resu
@@ -1012,10 +1010,10 @@ index 13105e94c0..ec8ab72bf5 100644
      let subscriber = tracing_subscriber::fmt()
          .with_ansi(false)
 diff --git a/codex-rs/core/tests/suite/skills_extension.rs b/codex-rs/core/tests/suite/skills_extension.rs
-index 1ec3f2ec0f..7deb6474cb 100644
+index 699cc192..599f07ce 100644
 --- a/codex-rs/core/tests/suite/skills_extension.rs
 +++ b/codex-rs/core/tests/suite/skills_extension.rs
-@@ -3413,6 +3413,31 @@ async fn production_turn_warns_and_omits_unreadable_host_skill() -> Result<()> {
+@@ -3781,6 +3781,31 @@ async fn production_turn_warns_and_omits_unreadable_host_skill() -> Result<()> {
          .with_config(configure_catalog_test);
      let test = builder.build_with_auto_env(&server).await?;
  
@@ -1047,6 +1045,3 @@ index 1ec3f2ec0f..7deb6474cb 100644
      std::fs::remove_file(&missing_skill_path)?;
      test.codex
          .start_or_steer_turn(TurnInputRequest::user_input(vec![
--- 
-2.43.0
-

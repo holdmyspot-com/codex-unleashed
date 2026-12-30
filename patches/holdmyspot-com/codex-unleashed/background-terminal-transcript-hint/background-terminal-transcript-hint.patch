@@ -22,10 +22,10 @@ While background terminals run, /ps explains that the transcript is available af
  14 files changed, 76 insertions(+), 8 deletions(-)
 
 diff --git a/codex-rs/tui/src/app/native_history_tests.rs b/codex-rs/tui/src/app/native_history_tests.rs
-index 155082c4cf..9e3c777895 100644
+index 18a97c4e..d23a8951 100644
 --- a/codex-rs/tui/src/app/native_history_tests.rs
 +++ b/codex-rs/tui/src/app/native_history_tests.rs
-@@ -156,6 +156,7 @@ async fn settled_tool_precedes_queued_output_and_is_not_emitted_twice() -> Resul
+@@ -211,6 +211,7 @@ async fn settled_tool_precedes_queued_output_and_is_not_emitted_twice() -> Resul
  
      • Ran build
        └ built
@@ -34,7 +34,7 @@ index 155082c4cf..9e3c777895 100644
      let answer = text.find("Introduction and conclusion").unwrap();
      let error = text.find("Paste failed").unwrap();
 diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_late_exit.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_late_exit.snap
-index f6e6ab9580..32217e2809 100644
+index f6e6ab95..32217e28 100644
 --- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_late_exit.snap
 +++ b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_late_exit.snap
 @@ -10,11 +10,13 @@ Native scrollback
@@ -52,7 +52,7 @@ index f6e6ab9580..32217e2809 100644
  Transcript after exit
  $ sleep 20; echo marker; exit 1
 diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_unknown_end_with_active_exploring_cell.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_unknown_end_with_active_exploring_cell.snap
-index 85259b0b13..3b64049f82 100644
+index 85259b0b..3b64049f 100644
 --- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_unknown_end_with_active_exploring_cell.snap
 +++ b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_unknown_end_with_active_exploring_cell.snap
 @@ -1,10 +1,12 @@
@@ -70,10 +70,10 @@ index 85259b0b13..3b64049f82 100644
  Active:
  • Exploring
 diff --git a/codex-rs/tui/src/chatwidget/tests/exec_flow.rs b/codex-rs/tui/src/chatwidget/tests/exec_flow.rs
-index b2db9f5ada..a221399a6a 100644
+index 39744d79..4e3dd949 100644
 --- a/codex-rs/tui/src/chatwidget/tests/exec_flow.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/exec_flow.rs
-@@ -95,6 +95,7 @@ async fn replayed_background_terminals_belong_to_the_displayed_thread() {
+@@ -98,6 +98,7 @@ async fn replayed_background_terminals_belong_to_the_displayed_thread() {
      /ps
  
      Background terminals
@@ -81,17 +81,16 @@ index b2db9f5ada..a221399a6a 100644
  
        • sleep 200
          ↳ Warning
-@@ -132,7 +133,7 @@ async fn replayed_command_completion_preserves_tracking_without_duplicate_starts
-         .collect::<Vec<_>>();
-     assert_eq!(
-         history,
--        vec!["• Ran cat replay\n  └ (no output)\n".to_string()]
-+        vec!["• Ran cat replay\n  └ (no output)\n(⌃t to view transcript)\n".to_string()]
-     );
+@@ -136,6 +137,7 @@ async fn replayed_command_completion_preserves_tracking_without_duplicate_starts
+     insta::assert_snapshot!(rendered, @r"
+     • Ran printf '%s' '<base64>' | base64 -d | git apply --whitespace=nowarn
+       └ (no output)
++    (⌃t to view transcript)
+     ");
  }
  
 diff --git a/codex-rs/tui/src/chatwidget/tests/snapshots/codex_tui__chatwidget__tests__exec_flow__adjacent_exploration_groups_across_reasoning_live_and_replayed.snap b/codex-rs/tui/src/chatwidget/tests/snapshots/codex_tui__chatwidget__tests__exec_flow__adjacent_exploration_groups_across_reasoning_live_and_replayed.snap
-index d4e4fe5997..5fdea505d5 100644
+index d4e4fe59..5fdea505 100644
 --- a/codex-rs/tui/src/chatwidget/tests/snapshots/codex_tui__chatwidget__tests__exec_flow__adjacent_exploration_groups_across_reasoning_live_and_replayed.snap
 +++ b/codex-rs/tui/src/chatwidget/tests/snapshots/codex_tui__chatwidget__tests__exec_flow__adjacent_exploration_groups_across_reasoning_live_and_replayed.snap
 @@ -1,5 +1,6 @@
@@ -110,7 +109,7 @@ index d4e4fe5997..5fdea505d5 100644
  • Explored
    └ Read later.txt
 diff --git a/codex-rs/tui/src/exec_cell/render.rs b/codex-rs/tui/src/exec_cell/render.rs
-index 3697e8d289..d4cd311606 100644
+index 929dc462..76af92cc 100644
 --- a/codex-rs/tui/src/exec_cell/render.rs
 +++ b/codex-rs/tui/src/exec_cell/render.rs
 @@ -294,7 +294,7 @@ impl HistoryCell for ExecCell {
@@ -149,7 +148,7 @@ index 3697e8d289..d4cd311606 100644
      fn command_display(&self, width: u16, running_title: &'static str) -> CommandDisplay {
          let [call] = &self.group.calls.as_slice() else {
              panic!("Expected exactly one call in a command display cell");
-@@ -920,6 +931,30 @@ mod tests {
+@@ -921,6 +932,30 @@ mod tests {
              .collect::<String>()
      }
  
@@ -181,7 +180,7 @@ index 3697e8d289..d4cd311606 100644
      fn user_shell_output_is_limited_by_screen_lines() {
          let long_url_like = format!(
 diff --git a/codex-rs/tui/src/history_cell/exec.rs b/codex-rs/tui/src/history_cell/exec.rs
-index e5abcf2db5..deb60e2d8e 100644
+index e5abcf2d..deb60e2d 100644
 --- a/codex-rs/tui/src/history_cell/exec.rs
 +++ b/codex-rs/tui/src/history_cell/exec.rs
 @@ -154,13 +154,20 @@ impl HistoryCell for UnifiedExecProcessesCell {
@@ -207,7 +206,7 @@ index e5abcf2db5..deb60e2d8e 100644
          let prefix_width = display_width(prefix);
          let truncation_suffix = " [...]";
 diff --git a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_chunk_leading_whitespace_snapshot.snap b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_chunk_leading_whitespace_snapshot.snap
-index e13dcf0a1e..1cab3f93ad 100644
+index e13dcf0a..1cab3f93 100644
 --- a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_chunk_leading_whitespace_snapshot.snap
 +++ b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_chunk_leading_whitespace_snapshot.snap
 @@ -1,10 +1,11 @@
@@ -224,7 +223,7 @@ index e13dcf0a1e..1cab3f93ad 100644
    • just fix
      ↳   indented first
 diff --git a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_halfwidth_sound_marks_snapshot.snap b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_halfwidth_sound_marks_snapshot.snap
-index a39929e48f..76c0c17937 100644
+index a39929e4..76c0c179 100644
 --- a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_halfwidth_sound_marks_snapshot.snap
 +++ b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_halfwidth_sound_marks_snapshot.snap
 @@ -5,6 +5,7 @@ expression: rendered
@@ -236,7 +235,7 @@ index a39929e48f..76c0c17937 100644
    • echo ｶﾞﾊﾟｶﾞﾊﾟ [...]
      ↳ output ｶﾞﾊﾟ [...]
 diff --git a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_long_command_snapshot.snap b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_long_command_snapshot.snap
-index 2bd4bf9fb9..cac551593a 100644
+index 2bd4bf9f..cac55159 100644
 --- a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_long_command_snapshot.snap
 +++ b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_long_command_snapshot.snap
 @@ -1,10 +1,11 @@
@@ -253,7 +252,7 @@ index 2bd4bf9fb9..cac551593a 100644
    • rg "foo" src --glob '**/*. [...]
      ↳ searching...
 diff --git a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_many_sessions_snapshot.snap b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_many_sessions_snapshot.snap
-index d0138b2744..2b021a3af1 100644
+index d0138b27..2b021a3a 100644
 --- a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_many_sessions_snapshot.snap
 +++ b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_many_sessions_snapshot.snap
 @@ -1,10 +1,11 @@
@@ -270,7 +269,7 @@ index d0138b2744..2b021a3af1 100644
    • command 0
    • command 1
 diff --git a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_multiline_long_command_snapshot.snap b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_multiline_long_command_snapshot.snap
-index ce48f3512c..eda1e79a5f 100644
+index ce48f351..eda1e79a 100644
 --- a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_multiline_long_command_snapshot.snap
 +++ b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_multiline_long_command_snapshot.snap
 @@ -5,5 +5,6 @@ expression: rendered
@@ -281,7 +280,7 @@ index ce48f3512c..eda1e79a5f 100644
  
    • (↵  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx [...]
 diff --git a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_multiline_snapshot.snap b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_multiline_snapshot.snap
-index 609bafd3be..69b027b214 100644
+index 609bafd3..69b027b2 100644
 --- a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_multiline_snapshot.snap
 +++ b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__ps_output_multiline_snapshot.snap
 @@ -5,6 +5,7 @@ expression: rendered
@@ -293,10 +292,10 @@ index 609bafd3be..69b027b214 100644
    • echo hello↵and then some extra text
      ↳ hello
 diff --git a/codex-rs/tui/src/history_cell/tests.rs b/codex-rs/tui/src/history_cell/tests.rs
-index 335307a2fd..6f47f10ca9 100644
+index 28f3419a..428d0b60 100644
 --- a/codex-rs/tui/src/history_cell/tests.rs
 +++ b/codex-rs/tui/src/history_cell/tests.rs
-@@ -698,9 +698,21 @@ fn final_message_separator_includes_worked_label_after_one_minute() {
+@@ -699,9 +699,21 @@ fn final_message_separator_includes_worked_label_after_one_minute() {
  fn ps_output_empty_snapshot() {
      let cell = new_unified_exec_processes_output(Vec::new());
      let rendered = render_lines(&cell.display_lines(/*width*/ 60)).join("\n");
@@ -318,6 +317,3 @@ index 335307a2fd..6f47f10ca9 100644
  #[tokio::test]
  async fn session_info_availability_nux_tooltip_snapshot() {
      let config = test_config().await;
--- 
-2.43.0
-

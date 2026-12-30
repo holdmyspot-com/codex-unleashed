@@ -15,13 +15,13 @@ Subject: [PATCH] feature: filter /subagents by name
  8 files changed, 151 insertions(+), 16 deletions(-)
 
 diff --git a/codex-rs/tui/src/app/agent_picker.rs b/codex-rs/tui/src/app/agent_picker.rs
-index 56d07979bf..06e40e11b7 100644
+index 0606ecfd..4732dbd0 100644
 --- a/codex-rs/tui/src/app/agent_picker.rs
 +++ b/codex-rs/tui/src/app/agent_picker.rs
-@@ -358,7 +358,12 @@ impl App {
+@@ -375,7 +375,12 @@ impl App {
              .chat_widget
              .selected_index_for_present_view(AGENT_PICKER_VIEW_ID)
-             .and_then(|index| self.agent_navigation.picker_row_ids.get(index).copied());
+             .and_then(|index| self.agents().picker_row_ids.get(index).copied());
 -        let params = self.agent_picker_selection_view_params(selected);
 +        let search_query = self
 +            .chat_widget
@@ -33,7 +33,7 @@ index 56d07979bf..06e40e11b7 100644
              .replace_selection_view_if_present(AGENT_PICKER_VIEW_ID, params)
      }
 diff --git a/codex-rs/tui/src/app/session_lifecycle.rs b/codex-rs/tui/src/app/session_lifecycle.rs
-index 88d0862408..341538e87f 100644
+index e1b4554a..f55c9134 100644
 --- a/codex-rs/tui/src/app/session_lifecycle.rs
 +++ b/codex-rs/tui/src/app/session_lifecycle.rs
 @@ -225,20 +225,21 @@ impl App {
@@ -75,10 +75,10 @@ index 88d0862408..341538e87f 100644
              initial_selected_idx,
              ..SelectionViewParams::picker()
 diff --git a/codex-rs/tui/src/app/tests.rs b/codex-rs/tui/src/app/tests.rs
-index 0dfdf1a824..0113e39708 100644
+index 241fd629..bfb3c33f 100644
 --- a/codex-rs/tui/src/app/tests.rs
 +++ b/codex-rs/tui/src/app/tests.rs
-@@ -2693,6 +2693,115 @@ async fn open_agent_picker_selects_path_backed_agent() -> Result<()> {
+@@ -2694,6 +2694,115 @@ async fn open_agent_picker_selects_path_backed_agent() -> Result<()> {
      Ok(())
  }
  
@@ -105,7 +105,7 @@ index 0dfdf1a824..0113e39708 100644
 +        (review_helper_thread_id, "/root/review-helper"),
 +        (worker_thread_id, "/root/worker"),
 +    ] {
-+        app.agent_navigation
++        app.agents_mut()
 +            .record_sub_agent_activity(SubAgentActivityDisplay {
 +                thread_id,
 +                agent_path: agent_path.to_string(),
@@ -162,7 +162,7 @@ index 0dfdf1a824..0113e39708 100644
 +        ..SelectionViewParams::picker()
 +    });
 +    let newly_discovered_thread_id = ThreadId::from_u128(/*value*/ 5);
-+    app.agent_navigation
++    app.agents_mut()
 +        .record_sub_agent_activity(SubAgentActivityDisplay {
 +            thread_id: newly_discovered_thread_id,
 +            agent_path: "/root/review-added".to_string(),
@@ -195,10 +195,10 @@ index 0dfdf1a824..0113e39708 100644
  async fn open_agent_picker_refreshes_replay_only_path_backed_liveness() -> Result<()> {
      let mut app = Box::pin(make_test_app()).await;
 diff --git a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
-index aeb34de1f0..caadb24ab2 100644
+index 5b75f8b4..8669b7e8 100644
 --- a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
 +++ b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
-@@ -8249,9 +8249,10 @@ fn session_lifecycle_avoids_redundant_subagent_metadata_reads() -> Result<()> {
+@@ -11023,9 +11023,10 @@ fn session_lifecycle_avoids_redundant_subagent_metadata_reads() -> Result<()> {
                        Subagents
                        Select an agent to watch. ⌥← previous, ⌥→ next.
  
@@ -211,7 +211,7 @@ index aeb34de1f0..caadb24ab2 100644
  
                        enter select · esc back
                      "###
-@@ -8273,6 +8274,9 @@ fn session_lifecycle_avoids_redundant_subagent_metadata_reads() -> Result<()> {
+@@ -11047,6 +11048,9 @@ fn session_lifecycle_avoids_redundant_subagent_metadata_reads() -> Result<()> {
                  );
                  app.chat_widget
                      .handle_key_event(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
@@ -222,10 +222,10 @@ index aeb34de1f0..caadb24ab2 100644
                      exec_approval_request(
                          root_thread_id,
 diff --git a/codex-rs/tui/src/bottom_pane/mod.rs b/codex-rs/tui/src/bottom_pane/mod.rs
-index 6da8e83df1..f636dea669 100644
+index 8d5fcd89..e9a661a4 100644
 --- a/codex-rs/tui/src/bottom_pane/mod.rs
 +++ b/codex-rs/tui/src/bottom_pane/mod.rs
-@@ -1760,6 +1760,13 @@ impl BottomPane {
+@@ -1877,6 +1877,13 @@ impl BottomPane {
              .and_then(|view| view.selected_index())
      }
  
@@ -240,10 +240,10 @@ index 6da8e83df1..f636dea669 100644
          self.view_stack
              .last()
 diff --git a/codex-rs/tui/src/chatwidget/interaction.rs b/codex-rs/tui/src/chatwidget/interaction.rs
-index f638fa97b6..06b9758082 100644
+index 52ac3058..b1e55251 100644
 --- a/codex-rs/tui/src/chatwidget/interaction.rs
 +++ b/codex-rs/tui/src/chatwidget/interaction.rs
-@@ -533,6 +533,10 @@ impl ChatWidget {
+@@ -598,6 +598,10 @@ impl ChatWidget {
          self.bottom_pane.selected_index_for_present_view(view_id)
      }
  
@@ -255,7 +255,7 @@ index f638fa97b6..06b9758082 100644
          self.bottom_pane.selected_index_for_active_view(view_id)
      }
 diff --git a/codex-rs/tui/src/snapshots/codex_tui__app__tests__path_backed_agent_picker.snap b/codex-rs/tui/src/snapshots/codex_tui__app__tests__path_backed_agent_picker.snap
-index 36384345e5..8bda40c7a0 100644
+index 36384345..8bda40c7 100644
 --- a/codex-rs/tui/src/snapshots/codex_tui__app__tests__path_backed_agent_picker.snap
 +++ b/codex-rs/tui/src/snapshots/codex_tui__app__tests__path_backed_agent_picker.snap
 @@ -5,9 +5,10 @@ expression: "render_bottom_popup(&app.chat_widget, 80)"
@@ -273,7 +273,7 @@ index 36384345e5..8bda40c7a0 100644
  
    enter select · esc back
 diff --git a/codex-rs/tui/src/snapshots/codex_tui__app__tests__untracked_thread_notifications_agent_picker.snap b/codex-rs/tui/src/snapshots/codex_tui__app__tests__untracked_thread_notifications_agent_picker.snap
-index f2cd3c5b66..e8c2ac8e9c 100644
+index f2cd3c5b..e8c2ac8e 100644
 --- a/codex-rs/tui/src/snapshots/codex_tui__app__tests__untracked_thread_notifications_agent_picker.snap
 +++ b/codex-rs/tui/src/snapshots/codex_tui__app__tests__untracked_thread_notifications_agent_picker.snap
 @@ -6,16 +6,18 @@ Archived:
@@ -298,6 +298,3 @@ index f2cd3c5b66..e8c2ac8e9c 100644
 +  • Missed archive [worker]   [archived]
  
    enter select · esc back
--- 
-2.43.0
-

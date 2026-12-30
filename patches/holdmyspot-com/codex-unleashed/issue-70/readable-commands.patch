@@ -35,35 +35,11 @@ Collapsed command previews keep executable names and arguments visible, shorteni
  create mode 100644 codex-rs/tui/src/exec_cell/readable.rs
  create mode 100644 codex-rs/tui/src/transcript_view/commands.rs
 
-diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
-index b5a733c3b9..8817a11b9c 100644
---- a/codex-rs/core/config.schema.json
-+++ b/codex-rs/core/config.schema.json
-@@ -1543,6 +1543,9 @@
-             "unleashed_expanded_diff_previews": {
-               "type": "boolean"
-             },
-+            "unleashed_readable_commands": {
-+              "type": "boolean"
-+            },
-             "untrusted_as_tool_output": {
-               "type": "boolean"
-             },
-@@ -9041,6 +9044,9 @@
-         "unleashed_expanded_diff_previews": {
-           "type": "boolean"
-         },
-+        "unleashed_readable_commands": {
-+          "type": "boolean"
-+        },
-         "untrusted_as_tool_output": {
-           "type": "boolean"
-         },
 diff --git a/codex-rs/features/src/lib.rs b/codex-rs/features/src/lib.rs
-index 22e58226e7..19335e2eb3 100644
+index 8ce61b79..63f0b6dd 100644
 --- a/codex-rs/features/src/lib.rs
 +++ b/codex-rs/features/src/lib.rs
-@@ -102,6 +102,8 @@ impl Stage {
+@@ -106,6 +106,8 @@ impl Stage {
  /// Unique features toggled via configuration.
  #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
  pub enum Feature {
@@ -71,8 +47,8 @@ index 22e58226e7..19335e2eb3 100644
 +    UnleashedReadableCommands,
      /// Expand patch diffs in the owned fullscreen transcript.
      UnleashedExpandedDiffPreviews,
-     /// Preview consumer five-hour and weekly allowance history.
-@@ -1219,6 +1221,12 @@ pub struct FeatureSpec {
+     /// Removed compatibility flag. Consumer plan history is always available in Analytics.
+@@ -1276,6 +1278,13 @@ pub struct FeatureSpec {
  }
  
  pub const FEATURES: &[FeatureSpec] = &[
@@ -80,16 +56,17 @@ index 22e58226e7..19335e2eb3 100644
 +        id: Feature::UnleashedReadableCommands,
 +        key: "unleashed_readable_commands",
 +        stage: Stage::Stable,
++        audience: Audience::General,
 +        default_enabled: true,
 +    },
      FeatureSpec {
          id: Feature::UnleashedExpandedDiffPreviews,
          key: "unleashed_expanded_diff_previews",
 diff --git a/codex-rs/features/src/tests.rs b/codex-rs/features/src/tests.rs
-index ee33f11caf..0b9ab047dd 100644
+index c4ab9fe2..55793d94 100644
 --- a/codex-rs/features/src/tests.rs
 +++ b/codex-rs/features/src/tests.rs
-@@ -1108,3 +1108,18 @@ fn unleashed_collapsed_tool_activity_is_enabled_by_default_and_can_be_disabled()
+@@ -1129,3 +1129,18 @@ fn unleashed_collapsed_tool_activity_is_enabled_by_default_and_can_be_disabled()
      )]));
      assert!(!features.enabled(feature));
  }
@@ -109,10 +86,10 @@ index ee33f11caf..0b9ab047dd 100644
 +    assert!(!features.enabled(Feature::UnleashedReadableCommands));
 +}
 diff --git a/codex-rs/tui/src/chatwidget/command_lifecycle.rs b/codex-rs/tui/src/chatwidget/command_lifecycle.rs
-index 71c0719214..bc3ba95c29 100644
+index 620689b7..057ea572 100644
 --- a/codex-rs/tui/src/chatwidget/command_lifecycle.rs
 +++ b/codex-rs/tui/src/chatwidget/command_lifecycle.rs
-@@ -302,6 +302,11 @@ impl ChatWidget {
+@@ -310,6 +310,11 @@ impl ChatWidget {
          else {
              return;
          };
@@ -124,7 +101,7 @@ index 71c0719214..bc3ba95c29 100644
          let (command, parsed_cmd) =
              command_execution_command_and_parsed(&command, &command_actions);
          let is_wait_interaction = matches!(source, ExecCommandSource::UnifiedExecInteraction);
-@@ -353,7 +358,7 @@ impl ChatWidget {
+@@ -363,7 +368,7 @@ impl ChatWidget {
  
              self.transcript.active_cell = Some(Box::new(
                  new_active_exec_command(
@@ -133,7 +110,7 @@ index 71c0719214..bc3ba95c29 100644
                      command,
                      parsed_cmd,
                      source,
-@@ -365,6 +370,15 @@ impl ChatWidget {
+@@ -375,6 +380,15 @@ impl ChatWidget {
              self.bump_active_cell_revision();
          }
  
@@ -149,7 +126,7 @@ index 71c0719214..bc3ba95c29 100644
          self.request_redraw();
      }
  
-@@ -402,6 +416,11 @@ impl ChatWidget {
+@@ -412,6 +426,11 @@ impl ChatWidget {
          else {
              return;
          };
@@ -161,7 +138,7 @@ index 71c0719214..bc3ba95c29 100644
          let event_command = split_command_string(&command);
          let event_parsed = command_actions
              .into_iter()
-@@ -470,6 +489,7 @@ impl ChatWidget {
+@@ -480,6 +499,7 @@ impl ChatWidget {
                      .as_mut()
                      .and_then(|c| c.as_any_mut().downcast_mut::<ExecCell>())
                  {
@@ -169,7 +146,7 @@ index 71c0719214..bc3ba95c29 100644
                      let completed = cell.complete_call(&id, output, duration);
                      debug_assert!(completed, "active exec cell should contain {id}");
                      if cell.should_flush() {
-@@ -490,6 +510,8 @@ impl ChatWidget {
+@@ -500,6 +520,8 @@ impl ChatWidget {
                      self.local_settings.tui.animations && self.local_settings.tui.effects.progress,
                  )
                  .with_collapsed_tool_activity(self.config.collapsed_tool_activity_enabled());
@@ -178,7 +155,7 @@ index 71c0719214..bc3ba95c29 100644
                  let completed = cell.complete_call(&id, output, duration);
                  debug_assert!(completed, "new exec cell should contain {id}");
                  if was_running {
-@@ -511,6 +533,7 @@ impl ChatWidget {
+@@ -521,6 +543,7 @@ impl ChatWidget {
                  {
                      // Replayed commands have completion events without matching starts.
                      active.group.calls.extend(cell.group.calls);
@@ -187,7 +164,7 @@ index 71c0719214..bc3ba95c29 100644
                      self.request_redraw();
                  } else {
 diff --git a/codex-rs/tui/src/chatwidget/tests/helpers.rs b/codex-rs/tui/src/chatwidget/tests/helpers.rs
-index cefd731587..877de39c71 100644
+index 8cfe9802..03a3e702 100644
 --- a/codex-rs/tui/src/chatwidget/tests/helpers.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/helpers.rs
 @@ -33,6 +33,11 @@ pub(super) async fn test_config() -> (tempfile::TempDir, Config) {
@@ -203,10 +180,10 @@ index cefd731587..877de39c71 100644
  }
  
 diff --git a/codex-rs/tui/src/chatwidget/tests/history_projection.rs b/codex-rs/tui/src/chatwidget/tests/history_projection.rs
-index edf5f4fc5a..f051f8ff1d 100644
+index dee097e7..8983b313 100644
 --- a/codex-rs/tui/src/chatwidget/tests/history_projection.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/history_projection.rs
-@@ -388,3 +388,89 @@ fn take_history_cells(
+@@ -498,3 +498,89 @@ fn take_history_cells(
          })
          .collect()
  }
@@ -297,7 +274,7 @@ index edf5f4fc5a..f051f8ff1d 100644
 +    }
 +}
 diff --git a/codex-rs/tui/src/exec_cell/compact.rs b/codex-rs/tui/src/exec_cell/compact.rs
-index c4dcf63c33..46282988e7 100644
+index c4dcf63c..46282988 100644
 --- a/codex-rs/tui/src/exec_cell/compact.rs
 +++ b/codex-rs/tui/src/exec_cell/compact.rs
 @@ -66,6 +66,9 @@ impl ExecCell {
@@ -352,7 +329,7 @@ index c4dcf63c33..46282988e7 100644
 +    }
 +}
 diff --git a/codex-rs/tui/src/exec_cell/mod.rs b/codex-rs/tui/src/exec_cell/mod.rs
-index 2dcaf0f3e4..61eec862ba 100644
+index 2dcaf0f3..61eec862 100644
 --- a/codex-rs/tui/src/exec_cell/mod.rs
 +++ b/codex-rs/tui/src/exec_cell/mod.rs
 @@ -2,6 +2,8 @@ mod compact;
@@ -365,7 +342,7 @@ index 2dcaf0f3e4..61eec862ba 100644
  mod tool_activity;
  mod transcript;
 diff --git a/codex-rs/tui/src/exec_cell/model.rs b/codex-rs/tui/src/exec_cell/model.rs
-index 296a4eaf8e..c39f22eb70 100644
+index 296a4eaf..c39f22eb 100644
 --- a/codex-rs/tui/src/exec_cell/model.rs
 +++ b/codex-rs/tui/src/exec_cell/model.rs
 @@ -98,6 +98,9 @@ pub(crate) struct ExecCall {
@@ -438,7 +415,7 @@ index 296a4eaf8e..c39f22eb70 100644
  
 diff --git a/codex-rs/tui/src/exec_cell/preview.rs b/codex-rs/tui/src/exec_cell/preview.rs
 new file mode 100644
-index 0000000000..6e91c6858f
+index 00000000..6e91c685
 --- /dev/null
 +++ b/codex-rs/tui/src/exec_cell/preview.rs
 @@ -0,0 +1,227 @@
@@ -671,7 +648,7 @@ index 0000000000..6e91c6858f
 +}
 diff --git a/codex-rs/tui/src/exec_cell/readable.rs b/codex-rs/tui/src/exec_cell/readable.rs
 new file mode 100644
-index 0000000000..e358f9d61e
+index 00000000..e358f9d6
 --- /dev/null
 +++ b/codex-rs/tui/src/exec_cell/readable.rs
 @@ -0,0 +1,80 @@
@@ -756,7 +733,7 @@ index 0000000000..e358f9d61e
 +    }
 +}
 diff --git a/codex-rs/tui/src/exec_cell/render.rs b/codex-rs/tui/src/exec_cell/render.rs
-index d4cd311606..bf720d8b4d 100644
+index 76af92cc..939a55e2 100644
 --- a/codex-rs/tui/src/exec_cell/render.rs
 +++ b/codex-rs/tui/src/exec_cell/render.rs
 @@ -225,6 +225,13 @@ impl HistoryCell for ExecCell {
@@ -802,7 +779,7 @@ index d4cd311606..bf720d8b4d 100644
              return self.tool_activity_lines(width);
          }
 diff --git a/codex-rs/tui/src/exec_cell/transcript.rs b/codex-rs/tui/src/exec_cell/transcript.rs
-index 43ed4ce55b..ac11bc60c4 100644
+index 43ed4ce5..ac11bc60 100644
 --- a/codex-rs/tui/src/exec_cell/transcript.rs
 +++ b/codex-rs/tui/src/exec_cell/transcript.rs
 @@ -24,10 +24,24 @@ impl ExecCell {
@@ -833,10 +810,10 @@ index 43ed4ce55b..ac11bc60c4 100644
                      .initial_indent("$ ".magenta().into())
                      .subsequent_indent("    ".into()),
 diff --git a/codex-rs/tui/src/terminal_hyperlinks/source.rs b/codex-rs/tui/src/terminal_hyperlinks/source.rs
-index 40c4fe4895..de62968c6d 100644
+index 3a01635a..832e83e8 100644
 --- a/codex-rs/tui/src/terminal_hyperlinks/source.rs
 +++ b/codex-rs/tui/src/terminal_hyperlinks/source.rs
-@@ -29,6 +29,8 @@ pub(crate) struct LogicalLineSource {
+@@ -32,6 +32,8 @@ pub(crate) struct LogicalLineSource {
      pub(crate) copy: Option<Arc<crate::markdown_copy::CopyLine>>,
      /// Selectable label length and the original body, whose Markdown ranges exclude the label.
      pub(crate) labelled_body: Option<Arc<(usize, LogicalLineSource)>>,
@@ -845,28 +822,28 @@ index 40c4fe4895..de62968c6d 100644
      /// Literal user text remains prose when copied alongside rendered Markdown.
      pub(crate) copy_as_prose: bool,
      /// Span styles share the text's byte coordinates, including whitespace omitted by wrapping.
-@@ -54,6 +56,7 @@ impl LogicalLineSource {
+@@ -61,6 +63,7 @@ impl LogicalLineSource {
              bidi: None,
              copy: None,
              labelled_body: None,
 +            command: None,
              copy_as_prose: false,
              styles: vec![(0..end, Style::default())].into(),
-             line_style: Style::default(),
-@@ -117,6 +120,7 @@ impl LogicalLineSource {
+             span_modifiers: Modifier::empty(),
+@@ -127,6 +130,7 @@ impl LogicalLineSource {
              bidi: self.bidi.clone(),
              copy: self.copy.clone(),
              labelled_body: self.labelled_body.clone(),
 +            command: self.command.clone(),
              copy_as_prose: self.copy_as_prose,
              styles: Arc::clone(&self.styles),
-             line_style: self.line_style,
+             span_modifiers: self.span_modifiers,
 diff --git a/codex-rs/tui/src/thread_transcript.rs b/codex-rs/tui/src/thread_transcript.rs
-index 18dc79d716..b9f1dfd1d8 100644
+index 41dc3129..0feb9b53 100644
 --- a/codex-rs/tui/src/thread_transcript.rs
 +++ b/codex-rs/tui/src/thread_transcript.rs
-@@ -148,6 +148,11 @@ pub(crate) fn thread_items_to_transcript_cells(
-             });
+@@ -174,6 +174,11 @@ pub(crate) fn thread_items_to_transcript_cells(
+     let visualizations = MessageVisualizations::new(config, thread_id);
      let mut cells: TranscriptCells = Vec::new();
      let mut pending = None;
 +    let readable_commands = config.is_some_and(|config| {
@@ -877,7 +854,7 @@ index 18dc79d716..b9f1dfd1d8 100644
      for item in items {
          if matches!(item, ThreadItemPayload::Reasoning { .. })
              && let Some(group) = &mut pending
-@@ -165,7 +170,13 @@ pub(crate) fn thread_items_to_transcript_cells(
+@@ -186,7 +191,13 @@ pub(crate) fn thread_items_to_transcript_cells(
              }
              continue;
          }
@@ -892,7 +869,7 @@ index 18dc79d716..b9f1dfd1d8 100644
              PendingActivity::flush(&mut pending, &mut cells);
              cells.push(Arc::new(cell));
              continue;
-@@ -198,7 +209,9 @@ pub(crate) fn thread_items_to_transcript_cells(
+@@ -219,7 +230,9 @@ pub(crate) fn thread_items_to_transcript_cells(
                  if matches!(pending, Some(PendingActivity::Computer(_))) {
                      PendingActivity::flush(&mut pending, &mut cells);
                  }
@@ -904,7 +881,7 @@ index 18dc79d716..b9f1dfd1d8 100644
                          config.is_some_and(Config::collapsed_tool_activity_enabled),
                      );
 diff --git a/codex-rs/tui/src/thread_transcript/tools.rs b/codex-rs/tui/src/thread_transcript/tools.rs
-index 48078eea30..1472de30d8 100644
+index 48078eea..1472de30 100644
 --- a/codex-rs/tui/src/thread_transcript/tools.rs
 +++ b/codex-rs/tui/src/thread_transcript/tools.rs
 @@ -135,6 +135,7 @@ fn replay_command_args(command: &str) -> Option<Vec<String>> {
@@ -956,10 +933,10 @@ index 48078eea30..1472de30d8 100644
          debug_assert!(completed, "new exec cell should contain {}", self.id);
          cell
 diff --git a/codex-rs/tui/src/thread_transcript/tools_tests.rs b/codex-rs/tui/src/thread_transcript/tools_tests.rs
-index 7794f386e2..d39ed65b9b 100644
+index fa6b72a3..a9fd6339 100644
 --- a/codex-rs/tui/src/thread_transcript/tools_tests.rs
 +++ b/codex-rs/tui/src/thread_transcript/tools_tests.rs
-@@ -357,7 +357,7 @@ async fn unleashed_collapsed_tool_activity_resume_retains_commands_output_and_fa
+@@ -358,7 +358,7 @@ async fn unleashed_collapsed_tool_activity_resume_retains_commands_output_and_fa
      ] {
          let home = tempfile::tempdir().unwrap();
          std::fs::write(home.path().join(codex_config::CONFIG_TOML_FILE), contents).unwrap();
@@ -968,7 +945,7 @@ index 7794f386e2..d39ed65b9b 100644
              .codex_home(home.path().to_path_buf())
              .fallback_cwd(Some(home.path().to_path_buf()))
              .loader_overrides(codex_config::LoaderOverrides::without_managed_config_for_tests())
-@@ -365,6 +365,10 @@ async fn unleashed_collapsed_tool_activity_resume_retains_commands_output_and_fa
+@@ -366,6 +366,10 @@ async fn unleashed_collapsed_tool_activity_resume_retains_commands_output_and_fa
              .build()
              .await
              .unwrap();
@@ -979,7 +956,7 @@ index 7794f386e2..d39ed65b9b 100644
          let mut items = Vec::new();
          for index in 0..3 {
              let mut item = command_item(CommandExecutionStatus::Completed);
-@@ -410,3 +414,75 @@ async fn unleashed_collapsed_tool_activity_resume_retains_commands_output_and_fa
+@@ -411,3 +415,75 @@ async fn unleashed_collapsed_tool_activity_resume_retains_commands_output_and_fa
          );
      }
  }
@@ -1056,7 +1033,7 @@ index 7794f386e2..d39ed65b9b 100644
 +    }
 +}
 diff --git a/codex-rs/tui/src/transcript_view.rs b/codex-rs/tui/src/transcript_view.rs
-index a46ef801d0..1f33e2f179 100644
+index 2d5204be..2c30c7a1 100644
 --- a/codex-rs/tui/src/transcript_view.rs
 +++ b/codex-rs/tui/src/transcript_view.rs
 @@ -7,6 +7,7 @@
@@ -1067,7 +1044,7 @@ index a46ef801d0..1f33e2f179 100644
  mod composer_gap;
  mod copy_mode;
  mod disclosure;
-@@ -117,6 +118,9 @@ pub(crate) struct TranscriptView {
+@@ -124,6 +125,9 @@ pub(crate) struct TranscriptView {
      follow_control: follow_control::FollowControl,
      pub(crate) show_follow_control: bool,
      copy_feedback: Option<composer_gap::CopyFeedback>,
@@ -1077,7 +1054,7 @@ index a46ef801d0..1f33e2f179 100644
      composer_tip: Option<(Rect, HyperlinkLine)>,
      turn_tip_key: Option<EntryKey>,
      cache: LayoutCache,
-@@ -165,6 +169,8 @@ impl Default for TranscriptView {
+@@ -182,6 +186,8 @@ impl Default for TranscriptView {
              follow_control: follow_control::FollowControl::default(),
              show_follow_control: true,
              copy_feedback: None,
@@ -1086,7 +1063,7 @@ index a46ef801d0..1f33e2f179 100644
              composer_tip: None,
              turn_tip_key: None,
              cache: LayoutCache::default(),
-@@ -635,10 +641,22 @@ impl TranscriptView {
+@@ -798,10 +804,22 @@ impl TranscriptView {
              .disclosure
              .keymap
              .primary_hint(crate::keymap::KeymapContext::Global, "open_transcript");
@@ -1113,10 +1090,10 @@ index a46ef801d0..1f33e2f179 100644
              && self
 diff --git a/codex-rs/tui/src/transcript_view/commands.rs b/codex-rs/tui/src/transcript_view/commands.rs
 new file mode 100644
-index 0000000000..b342ac4ded
+index 00000000..52fd0997
 --- /dev/null
 +++ b/codex-rs/tui/src/transcript_view/commands.rs
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,93 @@
 +//! Command disclosure uses stationary release clicks and the existing keyboard expansion state.
 +
 +use super::*;
@@ -1184,7 +1161,8 @@ index 0000000000..b342ac4ded
 +                }
 +                let index = self.canonical_activity_index(cells, &ids)?;
 +                self.end_selection(cells);
-+                self.toggle_activity(cells, index);
++                let ids = self.activity_ids(cells, index);
++                self.toggle_activity(cells, index, ids);
 +                Some(ViewAction::Changed)
 +            }
 +            MouseEventKind::Drag(_)
@@ -1210,23 +1188,23 @@ index 0000000000..b342ac4ded
 +    }
 +}
 diff --git a/codex-rs/tui/src/transcript_view/disclosure.rs b/codex-rs/tui/src/transcript_view/disclosure.rs
-index eba2ed8f22..df1946997c 100644
+index 59b03cc2..915af0fc 100644
 --- a/codex-rs/tui/src/transcript_view/disclosure.rs
 +++ b/codex-rs/tui/src/transcript_view/disclosure.rs
-@@ -411,7 +411,7 @@ impl TranscriptView {
+@@ -478,7 +478,7 @@ impl TranscriptView {
          true
      }
  
--    fn toggle_activity(&mut self, cells: &[Arc<dyn HistoryCell>], index: usize) {
-+    pub(super) fn toggle_activity(&mut self, cells: &[Arc<dyn HistoryCell>], index: usize) {
-         let ids = self.activity_ids(cells, index);
-         if ids.is_empty() {
-             return;
+-    fn toggle_activity(
++    pub(super) fn toggle_activity(
+         &mut self,
+         cells: &[Arc<dyn HistoryCell>],
+         index: usize,
 diff --git a/codex-rs/tui/src/transcript_view/footer.rs b/codex-rs/tui/src/transcript_view/footer.rs
-index b6394228bf..f0ac2f811e 100644
+index 539f10ae..ba9b61c3 100644
 --- a/codex-rs/tui/src/transcript_view/footer.rs
 +++ b/codex-rs/tui/src/transcript_view/footer.rs
-@@ -155,6 +155,13 @@ impl TranscriptView {
+@@ -202,6 +202,13 @@ impl TranscriptView {
                  is_interactive: false,
              });
          }
@@ -1241,13 +1219,13 @@ index b6394228bf..f0ac2f811e 100644
              return self.disclosure_footer(width);
          }
 diff --git a/codex-rs/tui/src/transcript_view/input.rs b/codex-rs/tui/src/transcript_view/input.rs
-index 086d120c2d..f562828fc3 100644
+index 59d1bf4c..b5d10ebb 100644
 --- a/codex-rs/tui/src/transcript_view/input.rs
 +++ b/codex-rs/tui/src/transcript_view/input.rs
-@@ -405,6 +405,11 @@ impl TranscriptView {
-         cells: &[Arc<dyn HistoryCell>],
-         mode: MouseMode<'_>,
-     ) -> Option<ViewAction> {
+@@ -430,6 +430,11 @@ impl TranscriptView {
+         if is_wheel && crate::tui::mouse_capture_disabled() {
+             self.end_drag();
+         }
 +        if let Some(action) =
 +            self.handle_command_mouse(event, cells, mode == MouseMode::Interactive)
 +        {
@@ -1256,7 +1234,7 @@ index 086d120c2d..f562828fc3 100644
          let pointer_changed =
              if mode == MouseMode::Interactive && event.kind == MouseEventKind::Moved {
                  let point = (event.column, event.row);
-@@ -636,7 +641,12 @@ impl TranscriptView {
+@@ -658,7 +663,12 @@ impl TranscriptView {
          mode: MouseMode<'_>,
      ) -> Option<ViewAction> {
          let was_following = self.is_following();
@@ -1271,10 +1249,10 @@ index 086d120c2d..f562828fc3 100644
              if was_following && let MouseMode::Selection(Some((thread_id, id))) = mode {
                  self.disclosure.resume_after_approval = Some((thread_id, id.to_owned()));
 diff --git a/codex-rs/tui/src/transcript_view/layout.rs b/codex-rs/tui/src/transcript_view/layout.rs
-index 49153beb30..5b39bf81f0 100644
+index b59ba317..d6895f00 100644
 --- a/codex-rs/tui/src/transcript_view/layout.rs
 +++ b/codex-rs/tui/src/transcript_view/layout.rs
-@@ -29,11 +29,34 @@ pub(super) fn activity_layout(
+@@ -65,11 +65,34 @@ pub(super) fn activity_layout(
      expanded: bool,
      bidi_layout: bool,
      shortcut: Option<ShortcutHint>,
@@ -1309,15 +1287,15 @@ index 49153beb30..5b39bf81f0 100644
      let mut layout = TextLayout::new(bidi::session_lines(lines.activity, bidi_layout), width);
      if lines.disclosure == Some(ActivityDisclosure::ToolActivity) {
          layout.disclosure = true;
-@@ -81,6 +104,7 @@ fn cell_content_layout(
-     mode: HistoryRenderMode,
+@@ -118,6 +141,7 @@ fn cell_content_layout(
      presentation: CellPresentation,
      shortcut: Option<ShortcutHint>,
+     dot_cell_size: Option<(u32, u32)>,
 +    command_shortcut: Option<ShortcutHint>,
  ) -> TextLayout {
-     let mut layout = if presentation.expanded_patch_diff {
-         TextLayout::new(cell.expanded_hyperlink_lines(width), width)
-@@ -99,6 +123,7 @@ fn cell_content_layout(
+     if (presentation.detailed || mode == HistoryRenderMode::Rich)
+         && let Some(layout) =
+@@ -142,6 +166,7 @@ fn cell_content_layout(
              presentation.expanded,
              presentation.bidi_layout,
              shortcut,
@@ -1325,10 +1303,10 @@ index 49153beb30..5b39bf81f0 100644
          )
      } else {
          let lines = crate::history_cell::fullscreen_session_lines(
-@@ -315,6 +340,10 @@ impl TranscriptView {
-             .disclosure
+@@ -414,6 +439,10 @@ impl TranscriptView {
              .keymap
              .primary_hint(KeymapContext::Global, "open_transcript");
+         let dot_cell_size = self.cache.cell_size();
 +        let command_shortcut = self
 +            .disclosure
 +            .keymap
@@ -1336,39 +1314,47 @@ index 49153beb30..5b39bf81f0 100644
          let shares_prompt_background = is_rich_user_prompt(cell.as_ref(), mode)
              && (0..index)
                  .rev()
-@@ -341,6 +370,7 @@ impl TranscriptView {
-                                 mode,
+@@ -441,6 +470,7 @@ impl TranscriptView {
                                  previous_presentation,
                                  shortcut,
+                                 dot_cell_size,
 +                                command_shortcut,
                              )
                          })
                  })
-@@ -350,7 +380,8 @@ impl TranscriptView {
+@@ -450,8 +480,15 @@ impl TranscriptView {
          presentation.shares_prompt_background = shares_prompt_background;
          presentation.turn_tip_space = self.turn_tip_key == Some(EntryKey::cell(cell));
          Some(self.cache.get(cell, width, presentation, || {
--            let mut layout = cell_content_layout(cell, width, mode, presentation, shortcut);
-+            let mut layout =
-+                cell_content_layout(cell, width, mode, presentation, shortcut, command_shortcut);
+-            let mut layout =
+-                cell_content_layout(cell, width, mode, presentation, shortcut, dot_cell_size);
++            let mut layout = cell_content_layout(
++                cell,
++                width,
++                mode,
++                presentation,
++                shortcut,
++                dot_cell_size,
++                command_shortcut,
++            );
              if shares_prompt_background {
                  layout = layout.without_leading_blank_row();
              }
 diff --git a/codex-rs/tui/src/transcript_view/text.rs b/codex-rs/tui/src/transcript_view/text.rs
-index a95df34b73..aa0410d775 100644
+index aa54e684..8a7980e0 100644
 --- a/codex-rs/tui/src/transcript_view/text.rs
 +++ b/codex-rs/tui/src/transcript_view/text.rs
-@@ -65,6 +65,9 @@ pub(crate) struct TextLayout {
-     pub(super) width: u16,
-     pub(super) separated: bool,
+@@ -74,6 +74,9 @@ pub(crate) struct TextLayout {
      pub(super) disclosure: bool,
+     // The nested command shares this header. Keep its ID and label out of selectable text.
+     pub(super) first_command: Option<(String, String)>,
 +    /// End of a command section, excluding following auxiliary activity.
 +    pub(super) command_source_end: Option<usize>,
 +    pub(super) command_expanded: bool,
      pub(super) tool_activity: Option<super::tool_activity::ToolActivityPresentation>,
      leading_blank_hidden: bool,
      disclosure_control: Option<DisclosureControl>,
-@@ -145,6 +148,28 @@ impl TableCellHit {
+@@ -155,6 +158,28 @@ impl TableCellHit {
  impl TextLayout {
      pub(super) fn copy_block_ranges(&self) -> Vec<(Range<usize>, &'static str, Option<String>)> {
          let mut ranges = Vec::new();
@@ -1397,16 +1383,16 @@ index a95df34b73..aa0410d775 100644
          for (label, code) in [("Code block", true), ("Blockquote", false)] {
              let mut active: Option<(Range<usize>, Option<std::sync::Arc<str>>)> = None;
              let mut offset = 0;
-@@ -245,6 +270,8 @@ impl TextLayout {
-         let mut layout = Self::from_logical(self.logical.clone(), width);
+@@ -262,6 +287,8 @@ impl TextLayout {
+             .unwrap_or_else(|| Self::from_logical(self.logical.clone(), width));
          layout.tool_activity = self.tool_activity;
          layout.disclosure = self.disclosure;
 +        layout.command_source_end = self.command_source_end;
 +        layout.command_expanded = self.command_expanded;
          layout.has_markdown_images = self.has_markdown_images;
          images::place(&mut layout, images);
-         if let Some(control) = &self.disclosure_control {
-@@ -286,6 +313,13 @@ impl TextLayout {
+         layout.first_command.clone_from(&self.first_command);
+@@ -305,6 +332,13 @@ impl TextLayout {
          self.with_disclosure_control_at(label, source_offset)
      }
  
@@ -1420,17 +1406,17 @@ index a95df34b73..aa0410d775 100644
      /// Place a control after an activity, before any following auxiliary source text.
      pub(super) fn with_disclosure_control_at(self, label: String, source_offset: usize) -> Self {
          self.with_control(label, DisclosureAnchor::Activity(source_offset))
-@@ -1157,6 +1191,8 @@ impl TextLayout {
-             width,
+@@ -1296,6 +1330,8 @@ impl TextLayout {
              separated: false,
              disclosure: false,
+             first_command: None,
 +            command_source_end: None,
 +            command_expanded: false,
              tool_activity: None,
              leading_blank_hidden: false,
              disclosure_control: None,
 diff --git a/codex-rs/tui/src/transcript_view_tests.rs b/codex-rs/tui/src/transcript_view_tests.rs
-index 61965d4599..b5e0a1a86b 100644
+index fc57fc71..f8a81b80 100644
 --- a/codex-rs/tui/src/transcript_view_tests.rs
 +++ b/codex-rs/tui/src/transcript_view_tests.rs
 @@ -230,6 +230,275 @@ fn detailed_only_reasoning_separates_user_prompts() {
@@ -1709,7 +1695,7 @@ index 61965d4599..b5e0a1a86b 100644
  #[test]
  fn page_keys_follow_pager_scroll_bindings() {
      let cells = [cell(
-@@ -2129,3 +2398,123 @@ fn unleashed_collapsed_tool_activity_live_output_count_and_narrow_failure_stay_v
+@@ -2393,3 +2662,123 @@ fn unleashed_collapsed_tool_activity_live_output_count_and_narrow_failure_stay_v
      );
      assert!(raw.contains("failure details"));
  }
@@ -1833,6 +1819,3 @@ index 61965d4599..b5e0a1a86b 100644
 +    assert!(!view.disclosure.is_expanded(&cells[0].activity_ids()));
 +    assert!(view.disclosure.is_expanded(&cells[1].activity_ids()));
 +}
--- 
-2.43.0
-

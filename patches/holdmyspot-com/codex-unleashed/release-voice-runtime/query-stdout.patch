@@ -12,7 +12,7 @@ The voice runtime parser requires one executable path on stdout, but the shared 
  4 files changed, 212 insertions(+), 13 deletions(-)
 
 diff --git a/.github/scripts/codex-voice-runtime.sh b/.github/scripts/codex-voice-runtime.sh
-index 2d8287f705..463b313d4d 100755
+index 2d8287f7..463b313d 100755
 --- a/.github/scripts/codex-voice-runtime.sh
 +++ b/.github/scripts/codex-voice-runtime.sh
 @@ -288,7 +288,10 @@ query_native_executable() {
@@ -27,10 +27,10 @@ index 2d8287f705..463b313d4d 100755
      "--starlark:expr=providers(target)['DefaultInfo'].files_to_run.executable.path"
      --
 diff --git a/.github/scripts/run-bazel-ci.sh b/.github/scripts/run-bazel-ci.sh
-index 530d5a4c09..fb19df1906 100755
+index 701a4894..24d81ac9 100755
 --- a/.github/scripts/run-bazel-ci.sh
 +++ b/.github/scripts/run-bazel-ci.sh
-@@ -7,6 +7,10 @@ print_failed_bazel_action_summary=0
+@@ -8,6 +8,10 @@ print_failed_bazel_action_summary=0
  remote_download_toplevel=0
  windows_msvc_host_platform=0
  windows_cross_compile=0
@@ -41,7 +41,7 @@ index 530d5a4c09..fb19df1906 100755
  
  while [[ $# -gt 0 ]]; do
    case "$1" in
-@@ -30,6 +34,10 @@ while [[ $# -gt 0 ]]; do
+@@ -35,6 +39,10 @@ while [[ $# -gt 0 ]]; do
        windows_cross_compile=1
        shift
        ;;
@@ -52,16 +52,16 @@ index 530d5a4c09..fb19df1906 100755
      --)
        shift
        break
-@@ -42,7 +50,7 @@ while [[ $# -gt 0 ]]; do
+@@ -47,7 +55,7 @@ while [[ $# -gt 0 ]]; do
  done
  
  if [[ $# -eq 0 ]]; then
--  echo "Usage: $0 [--print-failed-test-logs] [--print-failed-action-summary] [--remote-download-toplevel] [--windows-msvc-host-platform] [--windows-cross-compile] -- <bazel args> -- <targets>" >&2
-+  echo "Usage: $0 [--print-failed-test-logs] [--print-failed-action-summary] [--remote-download-toplevel] [--windows-msvc-host-platform] [--windows-cross-compile] [$QUERY_STDOUT_OPTION] -- <bazel args> -- <targets>" >&2
+-  echo "Usage: $0 [--analyze-tests] [--print-failed-test-logs] [--print-failed-action-summary] [--remote-download-toplevel] [--windows-msvc-host-platform] [--windows-cross-compile] -- <bazel args> -- <targets>" >&2
++  echo "Usage: $0 [--analyze-tests] [--print-failed-test-logs] [--print-failed-action-summary] [--remote-download-toplevel] [--windows-msvc-host-platform] [--windows-cross-compile] [$QUERY_STDOUT_OPTION] -- <bazel args> -- <targets>" >&2
    exit 1
  fi
  
-@@ -346,7 +354,9 @@ if [[ "${RUNNER_OS:-}" == "Windows" ]]; then
+@@ -355,7 +363,9 @@ if [[ "${RUNNER_OS:-}" == "Windows" ]]; then
  fi
  
  bazel_console_log="$(mktemp)"
@@ -72,9 +72,9 @@ index 530d5a4c09..fb19df1906 100755
  
  bazel_run_args=(
    "${bazel_args[@]}"
-@@ -360,26 +370,71 @@ fi
- if (( ${#post_config_bazel_args[@]} > 0 )); then
-   bazel_run_args+=("${post_config_bazel_args[@]}")
+@@ -379,26 +389,71 @@ if (( analyze_tests )); then
+   bazel_run_args[0]=build
+   bazel_run_args+=(--nobuild)
  fi
 +if [[ $query_stdout -eq 1 ]]; then
 +  query_stream_dir="$(mktemp -d)"
@@ -154,7 +154,7 @@ index 530d5a4c09..fb19df1906 100755
 +  exit 1
 +fi
 diff --git a/.github/scripts/test-codex-voice-runtime.sh b/.github/scripts/test-codex-voice-runtime.sh
-index f5981a1aed..5dea5398e3 100755
+index f5981a1a..5dea5398 100755
 --- a/.github/scripts/test-codex-voice-runtime.sh
 +++ b/.github/scripts/test-codex-voice-runtime.sh
 @@ -221,6 +221,9 @@ if ((separator < 0)); then
@@ -208,7 +208,7 @@ index f5981a1aed..5dea5398e3 100755
      fail "$name unexpectedly succeeded"
    fi
 diff --git a/.github/scripts/test_run_bazel.py b/.github/scripts/test_run_bazel.py
-index eff902573d..91a6b1441a 100644
+index eff90257..91a6b144 100644
 --- a/.github/scripts/test_run_bazel.py
 +++ b/.github/scripts/test_run_bazel.py
 @@ -1,6 +1,7 @@
