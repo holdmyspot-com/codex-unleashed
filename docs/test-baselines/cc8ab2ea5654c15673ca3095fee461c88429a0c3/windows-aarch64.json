@@ -1,0 +1,25 @@
+{
+  "failed": [
+    "codex-core::all suite::scenarios::gif_generation_preserves_animation_and_replays_a_still_preview",
+    "codex-core::all suite::unified_exec::exec_command_uses_installed_environment_shell_policy_with_explicit_overrides",
+    "codex-core::all suite::unified_exec_mxc_powershell::mxc_exec_command_starts_powershell::unreadable_ancestor",
+    "codex-exec-server::capability_discovery sandboxed_discovery_batches_roots_without_combining_different_permissions",
+    "codex-exec-server::exec_process windows_sandbox::tmpdir_uses_command_environment_over_rpc::mxc",
+    "codex-tui markdown_render::inline_directives::tests::file_citation_after_local_link_soft_break_starts_a_new_line_snapshot",
+    "codex-tui tui::windows_console_tests::startup_handoff_tests::picker_honors_escape_cancelling_an_earlier_submission",
+    "codex-tui tui::windows_console_tests::startup_handoff_tests::picker_waits_for_a_paste_in_progress",
+    "codex-windows-sandbox unified_exec::tests::legacy_capture_cancellation_terminates_descendants_without_timeout",
+    "codex-windows-sandbox unified_exec::tests::legacy_non_tty_powershell_interrupt_terminates_process",
+    "codex-windows-sandbox unified_exec::tests::legacy_tty_powershell_emits_output_and_accepts_input"
+  ],
+  "platform": "windows-aarch64",
+  "runner": "nextest",
+  "tests_executed": 26475,
+  "timed_out": [
+    "codex-cli::worktree interactive_worktree_start_and_fork_bind_owner_before_turn",
+    "codex-cloud-config config_server::tests::policy_fetch_uses_replacement_config_server_credentials",
+    "codex-core client::tool_metadata::tests::message_budget_removes_residual_values_and_markers_when_ordinary_input_fits",
+    "codex-core::windows_sandbox repository_skills_tests::windows_elevated_repository_skills_enforce_cached_read_denials"
+  ],
+  "upstream_commit": "cc8ab2ea5654c15673ca3095fee461c88429a0c3"
+}

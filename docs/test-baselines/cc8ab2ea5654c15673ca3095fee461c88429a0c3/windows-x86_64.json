@@ -1,0 +1,15 @@
+{
+  "failed": [
+    "codex-tui markdown_render::inline_directives::tests::file_citation_after_local_link_soft_break_starts_a_new_line_snapshot",
+    "codex-tui tui::windows_console_tests::startup_handoff_tests::picker_honors_escape_cancelling_an_earlier_submission",
+    "codex-tui tui::windows_console_tests::startup_handoff_tests::picker_waits_for_a_paste_in_progress",
+    "codex-tui tui::windows_console_tests::startup_handoff_tests::provider_confirmation_cannot_submit_the_startup_draft",
+    "codex-tui tui::windows_console_tests::startup_handoff_tests::unfinished_paste_cannot_open_the_picker",
+    "codex-windows-sandbox unified_exec::tests::legacy_workspace_write_delete_is_limited_to_writable_roots"
+  ],
+  "platform": "windows-x86_64",
+  "runner": "nextest",
+  "tests_executed": 26475,
+  "timed_out": [],
+  "upstream_commit": "cc8ab2ea5654c15673ca3095fee461c88429a0c3"
+}
