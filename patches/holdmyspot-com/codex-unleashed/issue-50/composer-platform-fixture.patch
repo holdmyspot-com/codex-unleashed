@@ -1,17 +1,16 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Thu, 10 Dec 2026 10:47:33 -0500
-Subject: [PATCH] test: make the composer shortcut-overlay tests
- independent of whether the host is WSL
+Subject: [PATCH] test: make the composer shortcut-overlay tests independent of
+ whether the host is WSL
 
 footer_props asked the host whether it is WSL, so the shortcut overlay snapshots and assertions that expect the Ctrl+V paste hint rendered Ctrl+Alt+V when the tests ran inside WSL. Under test the footer now reads a fixture field that defaults to a non-WSL host, and a new test shows both hints.
 ---
- codex-rs/tui/src/bottom_pane/chat_composer.rs | 24 ++++++++++++++++++++++++
- .../bottom_pane/chat_composer/footer_state.rs |  8 +++++--
- 2 files changed, 30 insertions(+), 2 deletions(-)
+ codex-rs/tui/src/bottom_pane/chat_composer.rs | 39 ++++++++++++++++++-
+ 1 file changed, 37 insertions(+), 2 deletions(-)
 
 diff --git a/codex-rs/tui/src/bottom_pane/chat_composer.rs b/codex-rs/tui/src/bottom_pane/chat_composer.rs
-index 77aebaca..2cf1fd00 100644
+index 77aebaca..619f9ceb 100644
 --- a/codex-rs/tui/src/bottom_pane/chat_composer.rs
 +++ b/codex-rs/tui/src/bottom_pane/chat_composer.rs
 @@ -677,6 +677,9 @@ impl ChatComposerConfig {
@@ -58,7 +57,7 @@ index 77aebaca..2cf1fd00 100644
          );
          self.footer.history_search_key =
              keymap.primary_hint(KeymapContext::Composer, "history_search_previous");
-@@ -5133,6 +5142,31 @@ mod tests {
+@@ -5133,6 +5142,32 @@ mod tests {
      use codex_protocol::models::local_image_label_text;
      use tokio::sync::mpsc::unbounded_channel;
  
@@ -66,7 +65,8 @@ index 77aebaca..2cf1fd00 100644
 +    fn shortcut_overlay_paste_hint_uses_fixture_platform() {
 +        let (mut composer, _rx) = new_test_composer();
 +        composer.footer.mode = FooterMode::ShortcutOverlay(Default::default());
-+        let platforms: [(fn() -> KeyBinding, &str); 2] = [
++        type PasteShortcut = fn() -> KeyBinding;
++        let platforms: [(PasteShortcut, &str); 2] = [
 +            (|| key_hint::ctrl(KeyCode::Char('v')), "⌃v"),
 +            (|| key_hint::ctrl_alt(KeyCode::Char('v')), "⌃⌥v"),
 +        ];
@@ -90,3 +90,6 @@ index 77aebaca..2cf1fd00 100644
      #[test]
      fn parent_owned_thread_placeholder_snapshot() {
          snapshot_composer_state(
+-- 
+2.43.0
+
