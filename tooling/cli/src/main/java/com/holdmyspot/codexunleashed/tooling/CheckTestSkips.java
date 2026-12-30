@@ -530,7 +530,7 @@ public final class CheckTestSkips
 		rules.add(rule("nested Seatbelt (?:is )?unavailable", Verdict.ALLOWED,
 			"the test runs inside an outer Seatbelt sandbox and cannot nest another", platforms(Platform.MACOS), null, null));
 		rules.add(rule("Windows symlink privilege unavailable|Windows symlink apply_patch sandbox test|" +
-			"cannot create restricted tokens|native MXC is unavailable",
+			"cannot create restricted tokens|native MXC is unavailable|skipping junction test because MXC is unavailable",
 			Verdict.ALLOWED, "the hosted Windows runner lacks the privilege or component the test needs",
 			platforms(Platform.WINDOWS), null, null));
 		return List.copyOf(rules);

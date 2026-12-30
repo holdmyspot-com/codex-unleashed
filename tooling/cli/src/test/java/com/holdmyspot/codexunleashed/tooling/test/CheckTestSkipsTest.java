@@ -176,6 +176,17 @@ public final class CheckTestSkipsTest
 			CheckTestSkips.Environment.LOCAL).verdict(), "wholeTest").isEqualTo(CheckTestSkips.Verdict.MISSING_SETUP);
 	}
 
+	/** A junction test may skip on a Windows host without MXC, while the same message elsewhere stays unclassified. */
+	@Test public void unavailableMxcJunctionSkipIsAllowedOnlyOnWindows()
+	{
+		var skip = new CheckTestSkips.Skip(Path.of("junit.xml"), "test",
+			"skipping junction test because MXC is unavailable");
+		requireThat(CheckTestSkips.classify(skip, CheckTestSkips.Platform.WINDOWS, CheckTestSkips.Runner.NEXTEST,
+			CheckTestSkips.Environment.LOCAL).verdict(), "windows").isEqualTo(CheckTestSkips.Verdict.ALLOWED);
+		requireThat(CheckTestSkips.classify(skip, CheckTestSkips.Platform.LINUX, CheckTestSkips.Runner.NEXTEST,
+			CheckTestSkips.Environment.LOCAL).verdict(), "linux").isEqualTo(CheckTestSkips.Verdict.UNCLASSIFIED);
+	}
+
 	/** Owns temporary XML and log reports. */
 	private static final class Fixture implements AutoCloseable
 	{
