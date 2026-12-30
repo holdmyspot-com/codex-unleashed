@@ -25,7 +25,7 @@ To install a specific release, replace `latest/download` with `download/<tag>`, 
 
 ## macOS builds are temporarily disabled
 
-Until GitHub resolves its macOS runner problem ([community discussion 211885](https://github.com/orgs/community/discussions/211885#discussioncomment-20363545)), this project's continuous-integration runs leave out the Intel (`x86_64-apple-darwin`) and Apple silicon (`aarch64-apple-darwin`) builds, tests and packages. Releases still list macOS, but no new macOS build is verified until the problem is fixed. By default a release needs all six targets, so publishing waits for macOS to return. We revisit this in January 2027.
+Until GitHub resolves its macOS runner problem ([community discussion 211885](https://github.com/orgs/community/discussions/211885#discussioncomment-20363545)), this project's continuous-integration runs leave out the Intel (`x86_64-apple-darwin`) and Apple silicon (`aarch64-apple-darwin`) builds, tests and packages. Current releases therefore cover Linux and Windows only. The release workflow's default still requires all six targets, so a release with that default waits for macOS to return. We revisit this in January 2027.
 
 The maintainer can instead run the release workflow with `release_targets` set to `linux-windows` (a scheduled run needs the `FOUR_TARGET_SCHEDULE` repository variable set to `true` as well). That release covers Linux and Windows on x64 and arm64 only. It has no macOS asset, and its notes say so. The one-line `install.sh` installer on macOS will not find a macOS package in such a release, so macOS users have no installable build from it until macOS builds return.
 
@@ -35,7 +35,7 @@ If you select the Windows MXC sandbox, follow [the configuration instructions fo
 
 ## Releases
 
-Releases are named `<upstream version>+<build>` and tagged `rust-v<upstream version>+<build>`. The [automatic release workflow](.github/workflows/upstream-auto-release.yml) detects each new stable upstream release, applies the patch queue, runs the lint, test and release-build gates, and publishes only when all of them pass.
+Releases are named `<upstream version>+<build>` and tagged `rust-v<upstream version>+<build>`. The [automatic release workflow](.github/workflows/upstream-auto-release.yml) is started by a maintainer. It selects the newest stable upstream release that has not been released here, applies the patch queue, runs the lint, test and release-build gates, and publishes only when all of them pass.
 
 To rebuild an authenticated release and compare its compressed CLI archive SHA-256, use the
 [release reproduction command](docs/release-verification.md#reproduce-a-release) or the

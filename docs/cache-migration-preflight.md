@@ -207,7 +207,8 @@ It copies eight current compatible-cache manifests across all six targets and
 verifies all 24 destination aliases against their source digests. Its
 copy logs report 41 server-side blob mounts, seven existing blobs and zero
 archive download/upload operations.
-The request is [cache-package-migration.tsv](../.github/cache-package-migration.tsv);
+The request was `.github/cache-package-migration.tsv`, run by the one-time
+`migrate-private-cache.yml` workflow (both in commit `0e86364e4d`);
 the workflow also captures current compatible aliases before copying. No source
 cache is deleted and no compilation runs. The build and read-only retention
 inventory now obtain the isolated package name from

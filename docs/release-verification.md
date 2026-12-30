@@ -70,7 +70,7 @@ Run verification from the trusted checkout, supplying all three directories:
 scripts/verify-release.sh release-assets --patch-repo patch-repo --upstream-source upstream-source --verify-attestations
 ```
 
-This checks every published asset's size and SHA256, the complete six-target inventory, agreement among package
+This checks every published asset's size and SHA256, the complete inventory of the release's targets (all six, or the four Linux and Windows targets), agreement among package
 receipts, the exact packaged CLI version observations, binary hashes inside the archives, and the source HEAD, tree
 and Cargo.lock digest. It independently applies the pinned raw patches to upstream and compares the resulting Git tree;
 matching assertions in the manifest and receipts alone are insufficient. Tracked source modifications, extra untracked
@@ -221,14 +221,14 @@ the receipt operation and current Git and host observations. Its Python version 
 tool observation; the receipt does not infer earlier compiler invocations. The native caller and workflow attestation
 establish the origin of the version proof.
 
-Merge the six target directories without replacing duplicate names, then assemble:
+Merge the target directories without replacing duplicate names, then assemble:
 
 ```bash
 bash "$CODEX_TOOLING" release-manifest assemble --receipts assets --assets assets \
   --output assets/release-manifest.json
 ```
 
-Assembly requires exactly one receipt per supported target, both installers, all CLI/symbol archives and version
+Assembly requires exactly one receipt per target of the release, both installers, all CLI/symbol archives and version
 proofs. Receipts must agree on release version/build, upstream identity, fork commit, ordered patches and source
 identity. Assembly rejects unsupported or uninventoried files. The caller must separately collect receipts if
 `--receipts` names another directory; matching copies must also be present in `--assets` for publication.
@@ -251,7 +251,7 @@ A manifest additionally has `receipts` and `artifacts`. Each artifact records sa
 values fail validation. There are at most 128 assets, 512 patches, 16 executable members per target, 4 MiB per JSON
 manifest/receipt, and 4096 bytes per version proof. These bounds constrain verification of untrusted documents.
 
-The six targets are aarch64 and x86_64 for Apple Darwin, Windows MSVC and Linux musl. Receipts themselves are published
+The supported targets are aarch64 and x86_64 for Apple Darwin, Windows MSVC and Linux musl; a release covers either all six or the four Windows MSVC and Linux musl targets. Receipts themselves are published
 and included in the manifest artifact inventory. `release-manifest.json` and `SHA256SUMS` are excluded from that array
 to avoid self-hash circularity. `SHA256SUMS` includes every receipt, payload and the manifest, and excludes itself.
 Attest both generated files along with all other assets before publishing. Verify checksum/source and attestation
