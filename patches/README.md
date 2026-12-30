@@ -180,6 +180,7 @@ The release applies these patches in this order:
 166. [dependency-upgrades/eventsource-stream-bom.patch](holdmyspot-com/codex-unleashed/dependency-upgrades/eventsource-stream-bom.patch)
 167. [release-build-warnings/unreported-cargo-deny-exceptions.patch](holdmyspot-com/codex-unleashed/release-build-warnings/unreported-cargo-deny-exceptions.patch)
 168. [linux-sign-in-storage/secret-service-6.patch](holdmyspot-com/codex-unleashed/linux-sign-in-storage/secret-service-6.patch)
+169. [regenerated-outputs/regenerate-cargo-lock.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-cargo-lock.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 
