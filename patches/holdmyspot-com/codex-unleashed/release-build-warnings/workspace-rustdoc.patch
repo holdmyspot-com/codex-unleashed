@@ -7,89 +7,50 @@ Bare URLs become autolinks, literal brackets and HTML-like placeholders are esca
 intra-doc links to items outside a crate's scope become code spans. The app-server, config and Python SDK
 schemas copy these doc comments, so they are regenerated with upstream's generators.
 ---
- .../schema/json/ClientRequest.json            |  8 ++---
- .../json/FileChangeRequestApprovalParams.json |  2 +-
- .../schema/json/FuzzyFileSearchResponse.json  |  2 +-
- ...yFileSearchSessionUpdatedNotification.json |  2 +-
- .../schema/json/ServerNotification.json       | 22 ++++++-------
- .../schema/json/ServerRequest.json            |  2 +-
- .../codex_app_server_protocol.schemas.json    | 32 +++++++++----------
- .../codex_app_server_protocol.v2.schemas.json | 30 ++++++++---------
- .../json/v2/AccountUpdatedNotification.json   |  2 +-
- .../schema/json/v2/ConfigReadResponse.json    |  4 +--
- ...anApprovalReviewCompletedNotification.json | 12 +++----
- ...dianApprovalReviewStartedNotification.json | 10 +++---
- .../schema/json/v2/LoginAccountParams.json    |  6 ++--
- .../schema/json/v2/ThreadForkResponse.json    |  2 +-
- .../schema/json/v2/ThreadListResponse.json    |  2 +-
- .../json/v2/ThreadMetadataUpdateResponse.json |  2 +-
- .../schema/json/v2/ThreadReadResponse.json    |  2 +-
- .../schema/json/v2/ThreadResumeResponse.json  |  2 +-
- .../schema/json/v2/ThreadRevertResponse.json  |  2 +-
- .../v2/ThreadSettingsUpdatedNotification.json |  2 +-
- .../schema/json/v2/ThreadStartResponse.json   |  2 +-
- .../json/v2/ThreadStartedNotification.json    |  2 +-
- .../json/v2/ThreadUnarchiveResponse.json      |  2 +-
- .../schema/json/v2/TurnStartParams.json       |  2 +-
- .../typescript/FuzzyFileSearchResult.ts       |  2 +-
- .../schema/typescript/ReasoningEffort.ts      |  2 +-
- .../schema/typescript/ReasoningSummary.ts     |  2 +-
- .../typescript/v2/AutoReviewDecisionSource.ts |  2 +-
- .../schema/typescript/v2/Config.ts            |  2 +-
- .../v2/FileChangeRequestApprovalParams.ts     |  2 +-
- .../typescript/v2/GuardianApprovalReview.ts   |  2 +-
- .../v2/GuardianApprovalReviewStatus.ts        |  2 +-
- .../schema/typescript/v2/GuardianRiskLevel.ts |  2 +-
- .../v2/GuardianUserAuthorization.ts           |  2 +-
- ...dianApprovalReviewCompletedNotification.ts |  2 +-
- ...ardianApprovalReviewStartedNotification.ts |  2 +-
- .../schema/typescript/v2/Thread.ts            |  2 +-
- .../src/protocol/common.rs                    |  4 +--
- .../src/protocol/item_builders.rs             |  4 +--
- .../src/protocol/v2/account.rs                |  6 ++--
- .../src/protocol/v2/config.rs                 |  2 +-
- .../src/protocol/v2/item.rs                   | 16 +++++-----
- .../src/protocol/v2/thread.rs                 |  6 ++--
- .../src/protocol/v2/thread_data.rs            |  2 +-
- codex-rs/app-server/src/in_process.rs         |  2 +-
- codex-rs/apply-patch/src/lib.rs               |  2 +-
- codex-rs/arg0/src/lib.rs                      |  2 +-
- codex-rs/cli/src/lib.rs                       |  6 ++--
- codex-rs/cli/src/main.rs                      | 20 ++++++------
- codex-rs/cli/src/marketplace_cmd.rs           |  3 +-
- codex-rs/config/src/config_toml.rs            |  2 +-
- codex-rs/config/src/loader/mod.rs             |  2 +-
- codex-rs/config/src/mcp_types.rs              |  4 +--
- codex-rs/config/src/profile_toml.rs           |  2 +-
- codex-rs/config/src/types.rs                  |  2 +-
- codex-rs/core/config.schema.json              |  8 ++---
- codex-rs/core/src/config/edit.rs              |  2 +-
- codex-rs/core/src/config/mod.rs               |  2 +-
- codex-rs/exec-server-cli/src/command.rs       |  2 +-
- codex-rs/ext/skills/src/host_service.rs       |  2 +-
- codex-rs/feedback/src/lib.rs                  |  2 +-
- codex-rs/git-utils/src/fsmonitor.rs           |  8 ++---
- codex-rs/login/src/auth/default_client.rs     |  4 +--
- codex-rs/login/src/test_support.rs            |  2 +-
- codex-rs/message-board/src/api.rs             |  2 +-
- codex-rs/message-history/src/lib.rs           |  2 +-
- codex-rs/protocol/src/config_types.rs         |  2 +-
- codex-rs/protocol/src/openai_models.rs        |  2 +-
- codex-rs/protocol/src/review_format.rs        |  2 +-
- codex-rs/responses-api-proxy/src/lib.rs       |  2 +-
- codex-rs/rollout/src/lib.rs                   |  4 +--
- codex-rs/sandboxing/src/manager.rs            |  2 +-
- codex-rs/state/src/lib.rs                     | 10 +++---
- codex-rs/thread-store/src/live_thread.rs      |  2 +-
- codex-rs/tools/src/tool_spec.rs               |  2 +-
- codex-rs/tui/src/custom_terminal.rs           |  4 +--
- codex-rs/tui/src/markdown_render.rs           |  2 +-
- .../tui/src/public_widgets/composer_input.rs  |  2 +-
- codex-rs/tui/src/tui/event_stream.rs          |  2 +-
- codex-rs/utils/cli/src/shared_options.rs      |  2 +-
- .../utils/plugins/src/plugin_namespace.rs     |  2 +-
- .../src/openai_codex/generated/v2_all.py      | 10 +++---
- 82 files changed, 179 insertions(+), 178 deletions(-)
+ .../app-server-protocol/src/protocol/common.rs |  4 ++--
+ .../src/protocol/item_builders.rs              |  4 ++--
+ .../src/protocol/v2/account.rs                 |  6 +++---
+ .../src/protocol/v2/config.rs                  |  2 +-
+ .../src/protocol/v2/item.rs                    | 16 ++++++++--------
+ .../src/protocol/v2/thread.rs                  |  6 +++---
+ .../src/protocol/v2/thread_data.rs             |  2 +-
+ codex-rs/app-server/src/in_process.rs          |  2 +-
+ codex-rs/apply-patch/src/lib.rs                |  2 +-
+ codex-rs/arg0/src/lib.rs                       |  2 +-
+ codex-rs/cli/src/lib.rs                        |  6 +++---
+ codex-rs/cli/src/main.rs                       | 18 +++++++++---------
+ codex-rs/cli/src/marketplace_cmd.rs            |  3 +--
+ codex-rs/config/src/config_requirements.rs     |  2 +-
+ codex-rs/config/src/config_toml.rs             |  2 +-
+ codex-rs/config/src/loader/mod.rs              |  2 +-
+ codex-rs/config/src/mcp_types.rs               |  4 ++--
+ codex-rs/config/src/profile_toml.rs            |  2 +-
+ codex-rs/config/src/types.rs                   |  2 +-
+ codex-rs/core/src/config/edit.rs               |  2 +-
+ codex-rs/core/src/config/mod.rs                |  2 +-
+ codex-rs/exec-server-cli/src/command.rs        |  2 +-
+ codex-rs/ext/skills/src/host_service.rs        |  2 +-
+ codex-rs/feedback/src/lib.rs                   |  2 +-
+ codex-rs/git-utils/src/fsmonitor.rs            |  8 ++++----
+ codex-rs/login/src/auth/default_client.rs      |  4 ++--
+ codex-rs/login/src/test_support.rs             |  2 +-
+ codex-rs/message-board/src/api.rs              |  2 +-
+ codex-rs/message-history/src/lib.rs            |  2 +-
+ codex-rs/protocol/src/config_types.rs          |  2 +-
+ codex-rs/protocol/src/openai_models.rs         |  2 +-
+ codex-rs/protocol/src/review_format.rs         |  2 +-
+ codex-rs/responses-api-proxy/src/lib.rs        |  2 +-
+ codex-rs/rollout/src/lib.rs                    |  4 ++--
+ codex-rs/sandboxing/src/manager.rs             |  2 +-
+ codex-rs/state/src/lib.rs                      | 10 +++++-----
+ codex-rs/thread-store/src/live_thread.rs       |  2 +-
+ codex-rs/tools/src/tool_spec.rs                |  2 +-
+ codex-rs/tui/src/custom_terminal.rs            |  4 ++--
+ codex-rs/tui/src/markdown_render.rs            |  2 +-
+ codex-rs/tui/src/tui/event_stream.rs           |  2 +-
+ codex-rs/utils/cli/src/shared_options.rs       |  2 +-
+ codex-rs/utils/plugins/src/plugin_namespace.rs |  2 +-
+ 43 files changed, 77 insertions(+), 78 deletions(-)
 
 diff --git a/codex-rs/app-server-protocol/src/protocol/common.rs b/codex-rs/app-server-protocol/src/protocol/common.rs
 index 6517380f..6ebcb87d 100644
@@ -445,6 +406,19 @@ index e4584227..c4842911 100644
      source: String,
  
      /// Git ref to fetch for Git marketplace sources.
+diff --git a/codex-rs/config/src/config_requirements.rs b/codex-rs/config/src/config_requirements.rs
+index 7502fa77..01e981a3 100644
+--- a/codex-rs/config/src/config_requirements.rs
++++ b/codex-rs/config/src/config_requirements.rs
+@@ -175,7 +175,7 @@ impl<T> std::ops::DerefMut for ConstrainedWithSource<T> {
+ /// normalization.
+ #[derive(Debug, Clone, PartialEq)]
+ pub struct ConfigRequirements {
+-    /// Only [gateway] enrollment can supply the managed Gateway URL and OAuth grant.
++    /// Only `[gateway]` enrollment can supply the managed Gateway URL and OAuth grant.
+     pub gateway_enrolled: bool,
+     pub allowed_login_methods: Option<Sourced<Vec<ForcedLoginMethod>>>,
+     pub allowed_chatgpt_workspaces: Option<Sourced<Vec<String>>>,
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
 index 823edeee..23448944 100644
 --- a/codex-rs/config/src/config_toml.rs

@@ -32,6 +32,10 @@ cargo audit
 Neither dependency check may report `zbus` 4 or `zvariant` 4, and `Cargo.lock` with the whole queue applied holds no
 `zbus` 4.
 
+The `cargo-deny` job of `baseline-repo-checks.yml` reports both advisories on the queue without this patch and the lock
+patch ([run 52771849844](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/52771849844)), and passes on the
+whole queue ([run 52771339720](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/52771339720)).
+
 ## Needs a real desktop
 
 The tests use a stand-in for the Secret Service. Reading a sign-in saved by an earlier release through a real Secret
