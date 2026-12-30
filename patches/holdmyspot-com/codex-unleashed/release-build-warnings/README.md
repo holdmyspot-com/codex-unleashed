@@ -13,7 +13,7 @@
   8. `clippy-findings.patch`: the `clippy::let_and_return` finding in `codex-core` that Rust 1.99.1's Clippy reports under `-D warnings`.
   9. `unreported-cargo-deny-exceptions.patch`: cargo-deny's `advisory-not-detected` errors for exceptions that name advisories it does not report (queued after the dependency upgrades).
   10. `useless-concat.patch`: Clippy's `useless_concat` findings in `codex-utils-cli` on `rust-v0.180.0` (queued after 8).
-  11. `unused-test-imports.patch`: Clippy's `unused_imports` findings in `codex-core`'s session tests on `rust-v0.180.0`.
+  11. `unused-test-imports.patch`: Clippy's `unused_imports` findings in `codex-core`'s session tests and, on Windows, in an `app-server` image test on `rust-v0.180.0`.
 
 The inventory these come from, with the warnings left open and why, is [warning-inventory.md](../../../../docs/warning-inventory.md).
 
@@ -137,7 +137,7 @@ Verification: the platform lint's Clippy legs, as in the Red phase section.
 
 ## unused-test-imports.patch
 
-On `rust-v0.180.0`, the Clippy jobs of the platform lint (`-D warnings`) report `unused_imports` for `crate::SleepFuture` and `crate::SleepRequest` in `core/src/session/tests.rs`: the module imports both and names neither. The patch removes the two imports, so behavior is unchanged.
+On `rust-v0.180.0`, the Clippy jobs of the platform lint (`-D warnings`) report `unused_imports` for `crate::SleepFuture` and `crate::SleepRequest` in `core/src/session/tests.rs`: the module imports both and names neither. On Windows they also report `codex_app_server_protocol::TurnCompletedNotification` in `app-server/tests/suite/v2/imagegen_extension.rs`, whose only use is in a test compiled for other systems. The patch removes the first two imports and compiles the third only where that test is compiled, so behavior is unchanged.
 
 ## useless-concat.patch
 
@@ -167,4 +167,4 @@ Each patch's red phase result follows. A control is upstream's version, or upstr
 - `app-server-argument-comment.patch`: RED PROVEN (hosted run). Argument-comment lint on the queue: without this patch run 48482373918 fails at `app-server/src/message_processor.rs:425` (`external_time_provider`); with it run 48482355480 passes.
 - `clippy-findings.patch`: RED PROVEN (hosted run, upstream's version plus the queue without the patch, on our build server). Platform lint on the 138-patch queue, run `48585954884`, fails both Clippy legs (x86_64 and aarch64 musl) with `clippy::let_and_return` at `core/src/rollout_budget.rs:145`; this is not upstream's own build server, so it does not show that upstream fails. With this patch alone, run `48592524904` passes `codex-core` and fails both legs only at the five `unwrap_used` errors of `flaky-tests/rollout-trace.patch`. With this patch and the amended `rollout-trace.patch`, run `48596625077` passes both Clippy legs.
 - `useless-concat.patch`: RED PROVEN (hosted run, upstream's version plus the queue without the patch, on our build server). Platform lint run [52771864058](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/52771864058) on the `rust-v0.180.0` queue fails both Clippy jobs (x86_64 and aarch64 musl) with five `unneeded use of concat! macro` errors in `utils/cli/src/legacy_fields.rs`.
-- `unused-test-imports.patch`: RED PROVEN (hosted run, upstream's version plus the queue without the patch, on our build server). Platform lint run [52778895558](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/52778895558), job `clippy - aarch64-unknown-linux-musl`, fails `codex-core`'s test build with the two `unused_imports` errors.
+- `unused-test-imports.patch`: RED PROVEN (hosted run, upstream's version plus the queue without the patch, on our build server). Platform lint run [52778895558](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/52778895558), job `clippy - aarch64-unknown-linux-musl`, fails `codex-core`'s test build with the two `unused_imports` errors. Windows lint run [52778899841](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/52778899841), job `Clippy - x86_64-pc-windows-msvc`, fails `codex-app-server`'s test build with the `TurnCompletedNotification` one.

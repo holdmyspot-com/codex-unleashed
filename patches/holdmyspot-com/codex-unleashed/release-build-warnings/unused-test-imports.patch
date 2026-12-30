@@ -1,16 +1,31 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Wed, 30 Dec 2026 10:34:59 -0500
-Subject: [PATCH] Remove two unused imports from the session tests
+Subject: [PATCH] Remove or scope unused imports in two test modules
 
-The platform lint runs Clippy on test targets with -D warnings. On
-rust-v0.180.0 it reports unused_imports for crate::SleepFuture and
+The platform lints run Clippy on test targets with -D warnings. On
+rust-v0.180.0 they report unused_imports for crate::SleepFuture and
 crate::SleepRequest in core/src/session/tests.rs, which nothing in that
-module names, so codex-core's test build fails the check.
+module names, and on Windows for TurnCompletedNotification in
+app-server's imagegen_extension.rs, whose only use is in a test compiled
+for other systems.
 ---
- codex-rs/core/src/session/tests.rs | 2 --
- 1 file changed, 2 deletions(-)
+ codex-rs/app-server/tests/suite/v2/imagegen_extension.rs | 1 +
+ codex-rs/core/src/session/tests.rs                       | 2 --
+ 2 files changed, 1 insertion(+), 2 deletions(-)
 
+diff --git a/codex-rs/app-server/tests/suite/v2/imagegen_extension.rs b/codex-rs/app-server/tests/suite/v2/imagegen_extension.rs
+index 6cc7a2ec..a06abe2b 100644
+--- a/codex-rs/app-server/tests/suite/v2/imagegen_extension.rs
++++ b/codex-rs/app-server/tests/suite/v2/imagegen_extension.rs
+@@ -25,6 +25,7 @@ use codex_app_server_protocol::ThreadResumeResponse;
+ use codex_app_server_protocol::ThreadStartParams;
+ use codex_app_server_protocol::ThreadStartResponse;
+ use codex_app_server_protocol::Turn;
++#[cfg(not(windows))]
+ use codex_app_server_protocol::TurnCompletedNotification;
+ use codex_app_server_protocol::TurnStartParams;
+ use codex_app_server_protocol::TurnStartResponse;
 diff --git a/codex-rs/core/src/session/tests.rs b/codex-rs/core/src/session/tests.rs
 index c6149076..6bb0fa15 100644
 --- a/codex-rs/core/src/session/tests.rs
