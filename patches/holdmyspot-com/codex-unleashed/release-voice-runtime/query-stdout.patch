@@ -5,11 +5,11 @@ Subject: [PATCH] ci: keep voice cquery output machine-readable
 
 The voice runtime parser requires one executable path on stdout, but the shared runner merged Bazel diagnostics into that stream. Add an opt-in query mode that preserves the existing console log and failure reports while keeping ordinary runner callers unchanged.
 ---
- .github/scripts/codex-voice-runtime.sh      |  3 +
- .github/scripts/run-bazel-ci.sh             | 67 ++++++++++++++---
- .github/scripts/test-codex-voice-runtime.sh | 13 +++-
- .github/scripts/test_run_bazel.py           | 79 +++++++++++++++++++++
- 4 files changed, 149 insertions(+), 13 deletions(-)
+ .github/scripts/codex-voice-runtime.sh      |   3 +
+ .github/scripts/run-bazel-ci.sh             |  77 ++++++++++--
+ .github/scripts/test-codex-voice-runtime.sh |  13 +-
+ .github/scripts/test_run_bazel.py           | 132 ++++++++++++++++++++
+ 4 files changed, 212 insertions(+), 13 deletions(-)
 
 diff --git a/.github/scripts/codex-voice-runtime.sh b/.github/scripts/codex-voice-runtime.sh
 index 2d8287f705..463b313d4d 100755
@@ -27,7 +27,7 @@ index 2d8287f705..463b313d4d 100755
      "--starlark:expr=providers(target)['DefaultInfo'].files_to_run.executable.path"
      --
 diff --git a/.github/scripts/run-bazel-ci.sh b/.github/scripts/run-bazel-ci.sh
-index 4fa62cb0c0..802b2f19b7 100755
+index 530d5a4c09..fb19df1906 100755
 --- a/.github/scripts/run-bazel-ci.sh
 +++ b/.github/scripts/run-bazel-ci.sh
 @@ -7,6 +7,10 @@ print_failed_bazel_action_summary=0
@@ -72,7 +72,7 @@ index 4fa62cb0c0..802b2f19b7 100755
  
  bazel_run_args=(
    "${bazel_args[@]}"
-@@ -357,26 +367,61 @@ fi
+@@ -360,26 +370,71 @@ fi
  if (( ${#post_config_bazel_args[@]} > 0 )); then
    bazel_run_args+=("${post_config_bazel_args[@]}")
  fi
@@ -111,8 +111,13 @@ index 4fa62cb0c0..802b2f19b7 100755
 +    "${bazel_targets[@]}" \
 +    > "$stdout_fifo" 2> "$stderr_fifo"
 +  bazel_status=$?
-+  wait "$stdout_tee_pid" || true
-+  wait "$stderr_tee_pid" || true
++  # Set to 1 when a tee could not pass on or save all of the output.
++  query_capture_status=0
++  wait "$stdout_tee_pid" || query_capture_status=1
++  wait "$stderr_tee_pid" || query_capture_status=1
++  if [[ $query_capture_status -ne 0 ]]; then
++    echo "Could not capture all of the Bazel output; the query result may be incomplete." >&2
++  fi
 +else
 +  run_bazel_with_startup_args \
 +    --noexperimental_remote_repo_contents_cache \
@@ -143,6 +148,11 @@ index 4fa62cb0c0..802b2f19b7 100755
    fi
    exit "$bazel_status"
  fi
++
++# A successful Bazel run must not hide a lost or incomplete query result.
++if [[ ${query_capture_status:-0} -ne 0 ]]; then
++  exit 1
++fi
 diff --git a/.github/scripts/test-codex-voice-runtime.sh b/.github/scripts/test-codex-voice-runtime.sh
 index f5981a1aed..5dea5398e3 100755
 --- a/.github/scripts/test-codex-voice-runtime.sh
@@ -198,10 +208,18 @@ index f5981a1aed..5dea5398e3 100755
      fail "$name unexpectedly succeeded"
    fi
 diff --git a/.github/scripts/test_run_bazel.py b/.github/scripts/test_run_bazel.py
-index eff902573d..4c749802d9 100644
+index eff902573d..91a6b1441a 100644
 --- a/.github/scripts/test_run_bazel.py
 +++ b/.github/scripts/test_run_bazel.py
-@@ -196,6 +196,85 @@ class RunBazelCiTest(unittest.TestCase):
+@@ -1,6 +1,7 @@
+ #!/usr/bin/env python3
+ 
+ import os
++import shutil
+ import subprocess
+ import sys
+ import unittest
+@@ -196,6 +197,137 @@ class RunBazelCiTest(unittest.TestCase):
  
          self.assertEqual(result.returncode, 37, result.stderr)
  
@@ -284,9 +302,58 @@ index eff902573d..4c749802d9 100644
 +            self.assertIn(expected_path + "\n", result.stdout)
 +            self.assertIn("controlled child diagnostic", result.stdout)
 +
++    @unittest.skipIf(
++        os.name != "posix",
++        "the fake Bazel script and the runner script need a POSIX host",
++    )
++    def test_query_stdout_reports_output_that_could_not_be_captured(self) -> None:
++        runner = Path(run_bazel.__file__).with_name("run-bazel-ci.sh")
++        real_tee = shutil.which("tee")
++
++        with TemporaryDirectory() as temp_dir:
++            fake_bazel = Path(temp_dir) / "fake-bazel"
++            fake_bazel.write_text(
++                "#!/usr/bin/env bash\n"
++                "printf 'bazel-bin/runtime\\n'\n"
++                'exit "$FAKE_BAZEL_STATUS"\n',
++                encoding="utf-8",
++            )
++            fake_bazel.chmod(0o755)
++            failing_tee = Path(temp_dir) / "tee"
++            failing_tee.write_text(
++                f'#!/usr/bin/env bash\n"{real_tee}" "$@"\nexit 1\n',
++                encoding="utf-8",
++            )
++            failing_tee.chmod(0o755)
++
++            # A failing Bazel keeps its own status; a successful one must not hide the capture failure.
++            for child_status, expected_status in ((0, 1), (37, 37)):
++                with self.subTest(child_status=child_status):
++                    env = os.environ.copy()
++                    env["CODEX_BAZEL_BIN"] = str(fake_bazel)
++                    env["FAKE_BAZEL_STATUS"] = str(child_status)
++                    env["PATH"] = temp_dir + os.pathsep + env["PATH"]
++                    env.pop("GITHUB_ACTIONS", None)
++                    result = subprocess.run(
++                        [
++                            str(runner),
++                            "--query-stdout",
++                            "--",
++                            "cquery",
++                            "--",
++                            "//voice:runtime",
++                        ],
++                        env=env,
++                        check=False,
++                        capture_output=True,
++                        text=True,
++                    )
++
++                    self.assertEqual(result.returncode, expected_status, result.stderr)
++                    self.assertIn(
++                        "Could not capture all of the Bazel output", result.stderr
++                    )
++
  
  if __name__ == "__main__":
      unittest.main()
--- 
-2.43.0
-
