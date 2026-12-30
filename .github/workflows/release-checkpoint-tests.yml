@@ -63,9 +63,12 @@ jobs:
       - id: matrix
         env:
           SELECTED_TARGET: ${{ inputs.target || 'all' }}
+          EVENT_NAME: ${{ github.event_name }}
+        # A push skips the macOS targets: their builds are turned off until January 2027.
         run: |
-          value="$(jq -ce --arg target "$SELECTED_TARGET" '
+          value="$(jq -ce --arg target "$SELECTED_TARGET" --arg event "$EVENT_NAME" '
             (if $target == "all" then . else map(select(.target == $target)) end)
+            | if $event == "push" then map(select(.target | endswith("-apple-darwin") | not)) else . end
             | if length == 0 then error("Unknown release target") else {include: .} end
           ' .github/release-matrix.json)"
           printf 'value=%s\n' "$value" >> "$GITHUB_OUTPUT"
