@@ -10,7 +10,8 @@
   5. `workspace-rustdoc.patch`: rustdoc's warnings in the other 22 workspace crates (queued after 4).
   6. `stale-cargo-deny-entries.patch`: cargo-deny's warnings about `deny.toml` entries that match no crate (queued after the dependency upgrades; see its section for the advisories and why it is needed).
   7. `app-server-argument-comment.patch`: the argument-comment lint's rejection of an anonymous `None` in `codex-app-server` (queued after the flaky-test patches).
-  8. `clippy-findings.patch`: the `clippy::let_and_return` finding in `codex-core` that Rust 1.99.1's Clippy reports under `-D warnings` (queued last).
+  8. `clippy-findings.patch`: the `clippy::let_and_return` finding in `codex-core` that Rust 1.99.1's Clippy reports under `-D warnings`.
+  9. `unreported-cargo-deny-exceptions.patch`: cargo-deny's `advisory-not-detected` errors for exceptions that name advisories it does not report (queued after the dependency upgrades).
 
 The inventory these come from, with the warnings left open and why, is [warning-inventory.md](../../../../docs/warning-inventory.md).
 
@@ -112,6 +113,12 @@ The patch deletes seven entries from `codex-rs/deny.toml` that match nothing in 
 
 Verification: derived from the lockfile, the advisory database and each crate's published license; `cargo deny check` has not run on this queue yet. After applying the queue, run it in `codex-rs`; it must report none of the seven warnings.
 
+## unreported-cargo-deny-exceptions.patch
+
+The repository checks run cargo-deny with `--deny advisory-not-detected`, so an advisory exception that matches nothing fails them. cargo-deny 0.22.2, the version the check uses, reports an unmaintained crate only when a workspace crate depends on it directly (the default scope of its `unmaintained` setting). Ten exceptions in `codex-rs/deny.toml` name unmaintained crates that only other dependencies pull in, so they match nothing. The patch deletes them. `codex-rs/.cargo/audit.toml` keeps them, because `cargo audit` reports those advisories.
+
+Verification: run the repository checks on the applied queue; cargo-deny must report no `advisory-not-detected` error.
+
 ## app-server-argument-comment.patch
 
 `MessageProcessor::new` passes a bare `None` as the last argument of `ThreadManager::new` (`external_time_provider`). The argument-comment lint (`-D uncommented-anonymous-literal-argument`) rejects it, and because cargo skips the crates that depend on a failed unit, the lint then never reaches `codex-app-server`'s dependents. The patch names the argument as `/*external_time_provider*/ None`; it changes no behavior.
@@ -142,5 +149,6 @@ Each patch's red phase result follows. A control is upstream's version, or upstr
 - `workspace-rustdoc.patch`: RED PROVEN (hosted run). Rustdoc leg of the platform lint on the 0.172.0 queue: with this patch's Rust edits undone run 48492388041 fails in 24 crates (bare URLs, `[UNSTABLE]` links, unclosed `<name>` tags); with the patch run 48487431652 passes.
 - `stale-cargo-deny-entries.patch`: RED PROVEN (local cargo-deny run). cargo-deny 0.22.3 on the queue reports the seven not-encountered warnings for these entries without the patch and none of them with it (14 warnings of those kinds before, 10 after; the 10 left are other advisory exceptions).
 - `debug-only-test-imports.patch`: RED PROVEN (local run on our machine). With the rest of the queue applied, `RUSTFLAGS=-Dwarnings cargo check --release --tests -p codex-analytics -p codex-cli` fails without this patch (five unused-import/dead-code errors in `analytics/src/client_tests.rs` and `cli/tests/update.rs`) and passes with it.
+- `unreported-cargo-deny-exceptions.patch`: RED PROVEN (hosted run). Repository checks on the queue without this patch, run 52686860299, fail cargo-deny with `advisory-not-detected` for the ten entries.
 - `app-server-argument-comment.patch`: RED PROVEN (hosted run). Argument-comment lint on the queue: without this patch run 48482373918 fails at `app-server/src/message_processor.rs:425` (`external_time_provider`); with it run 48482355480 passes.
 - `clippy-findings.patch`: RED PROVEN (hosted run, upstream's version plus the queue without the patch, on our build server). Platform lint on the 138-patch queue, run `48585954884`, fails both Clippy legs (x86_64 and aarch64 musl) with `clippy::let_and_return` at `core/src/rollout_budget.rs:145`; this is not upstream's own build server, so it does not show that upstream fails. With this patch alone, run `48592524904` passes `codex-core` and fails both legs only at the five `unwrap_used` errors of `flaky-tests/rollout-trace.patch`. With this patch and the amended `rollout-trace.patch`, run `48596625077` passes both Clippy legs.
