@@ -172,7 +172,7 @@ Moves `tiny_http` from 0.12.0 to 0.12.2 in `Cargo.lock` and adds the 0.12.2 entr
 
 ### zbus-6.10-advisory.patch
 
-Moves `zbus` from 6.9.0 to 6.10.0 in `Cargo.lock` and `MODULE.bazel.lock`, with the `zbus_macros`, `zbus_utils`, `zruntime` and `zocket` releases it needs. RUSTSEC-2026-0740 covers 6.9.0 and is fixed from 6.10.0. The same advisory covers the `zbus` 4.4.0 that `keyring` 3.6 requires, which this patch does not change. Bazel wrote the `MODULE.bazel.lock` entries (run `52690834119`, `baseline-platform-lints.yml` with `generators=bazel-lock`). The test is the `cargo-deny` job of `baseline-repo-checks.yml`: without the patch it reports the advisory on 6.9.0 (run `52686860299`).
+Moves `zbus` from 6.9.0 to 6.10.0 in `Cargo.lock` and `MODULE.bazel.lock`, with the `zbus_macros`, `zbus_utils`, `zruntime` and `zocket` releases it needs. RUSTSEC-2026-0740 covers 6.9.0 and is fixed from 6.10.0. The same advisory covers the `zbus` 4.4.0 that `keyring` 3.6 requires, which this patch does not change. Bazel wrote the `MODULE.bazel.lock` entries (run `52690834119`, `baseline-platform-lints.yml` with `generators=bazel-lock`). The test is the `cargo-deny` job of `baseline-repo-checks.yml`: without the patch it reports the advisory on 6.9.0 (run `52686860299`), and with it the job no longer reports 6.9.0 or 6.10.0 (run `52691414921`). The job still fails in that run, on the advisories for `zbus` 4.4.0 and `zvariant` 4.2.0.
 
 ### eventsource-stream-bom.patch
 
