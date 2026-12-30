@@ -3082,12 +3082,23 @@ jobs:
       - name: Guard the runner against memory exhaustion
         uses: ./oom-guard-source/.github/actions/oom-guard
 
-      - env:
+      - name: Mark the release latest unless a newer one already is
+        env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.publish.outputs.tag }}
           PACKAGE_MATRIX: ${{ needs.detect.outputs.package_matrix }}
         run: |
           set -euo pipefail
-          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --prerelease=false --latest
-          printf "## Published\n\nRelease \`%s\` is installed on %s targets and marked latest.\n" "$TAG" \
-            "$(jq 'length' <<< "$PACKAGE_MATRIX")" >> "$GITHUB_STEP_SUMMARY"
+          # A run for an older upstream tag must not take "Latest" from a newer release.
+          current="$(gh release list -R "$GITHUB_REPOSITORY" --json tagName,isLatest \
+            --jq '.[] | select(.isLatest) | .tagName')"
+          newest="$(printf '%s\n%s\n' "${current#rust-v}" "${TAG#rust-v}" | sort -V | tail -n 1)"
+          latest=false
+          marking='and left the newer latest release in place'
+          if [[ "$newest" == "${TAG#rust-v}" ]]; then
+            latest=true
+            marking='and marked latest'
+          fi
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --prerelease=false "--latest=$latest"
+          printf "## Published\n\nRelease \`%s\` is installed on %s targets %s.\n" "$TAG" \
+            "$(jq 'length' <<< "$PACKAGE_MATRIX")" "$marking" >> "$GITHUB_STEP_SUMMARY"

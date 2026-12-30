@@ -327,3 +327,54 @@ test('the publish job refuses packages that differ from the selection', context 
   assert.notEqual(runWriteAssets(context, 'all', 4).result.status, 0);
   assert.notEqual(runWriteAssets(context, 'all', 5).result.status, 0);
 });
+
+/**
+ * Runs the mark-latest step with a recording gh function that reports `currentLatest`
+ * (empty for a repository with no latest release) and returns the `release edit` argv.
+ */
+function runMarkLatest(context, tag, currentLatest) {
+  const root = mkdtempSync(join(tmpdir(), 'mark latest '));
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  const workflow = readFileSync(new URL('../workflows/upstream-auto-release.yml', import.meta.url), 'utf8');
+  const step = workflow.split('      - name: Mark the release latest unless a newer one already is\n');
+  assert.equal(step.length, 2, 'the mark-latest step must be unique');
+  const shell = step[1].split('        run: |\n')[1].split('\n\n')[0].replace(/^          /gm, '');
+  const editLog = join(root, 'edit');
+  const script = `
+TAG=$1
+current_latest=$2
+edit_log=$3
+GITHUB_REPOSITORY=fixture/codex-unleashed
+GITHUB_STEP_SUMMARY=$4
+PACKAGE_MATRIX='[1,2]'
+gh() {
+  if [[ "$1 $2" == "release list" ]]; then
+    printf '%s' "$current_latest"
+  elif [[ "$1 $2" == "release edit" ]]; then
+    printf '%s\\n' "$@" > "$edit_log"
+  else
+    return 64
+  fi
+}
+jq() { cat >/dev/null; printf '2'; }
+${shell}`;
+  const result = spawnSync('bash', ['-c', script, 'bash', tag, currentLatest, editLog, join(root, 'summary')],
+    { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  return readFileSync(editLog, 'utf8').trim().split('\n');
+}
+
+for (const [currentLatest, tag, latest] of [
+  ['', 'rust-v0.174.0+8', true],
+  ['rust-v0.174.0+8', 'rust-v0.174.0+8', true],
+  ['rust-v0.174.0+9', 'rust-v0.174.0+10', true],
+  ['rust-v0.174.0+8', 'rust-v0.175.0+0', true],
+  ['rust-v0.174.0+8', 'rust-v0.173.0+9', false],
+  ['rust-v0.174.0+10', 'rust-v0.174.0+9', false],
+]) {
+  test(`publishing ${tag} while ${currentLatest || 'nothing'} is latest sets latest=${latest}`, context => {
+    const edit = runMarkLatest(context, tag, currentLatest);
+    assert.deepEqual(edit, ['release', 'edit', tag, '-R', 'fixture/codex-unleashed', '--prerelease=false',
+      `--latest=${latest}`]);
+  });
+}
