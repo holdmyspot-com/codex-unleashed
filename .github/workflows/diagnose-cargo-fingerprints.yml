@@ -78,7 +78,8 @@ jobs:
           set -euo pipefail
           evidence="$RUNNER_TEMP/baseline-evidence"
           test "$(git rev-parse HEAD)" = "$(cat "$evidence/upstream-commit")"
-          test -z "$(git status --porcelain)"
+          changes="$(git status --porcelain)"
+          test -z "$changes"
           git diff --check
           git diff --binary > "$evidence/pristine-source.diff"
 

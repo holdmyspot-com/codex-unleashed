@@ -26,7 +26,8 @@ if [[ "$operation" == inputs ]]; then
   git rev-parse HEAD 'HEAD^{tree}' > "$inputs/source"
   printf '%s\n' "$UPSTREAM_COMMIT" "$UPSTREAM_TAG" "$VERSION" "$CODEX_UNLEASHED_BUILD_NUMBER" >> "$inputs/source"
   test "$(git rev-parse HEAD)" = "$VOICE_BUILD_COMMIT"
-  test -z "$(git status --porcelain --untracked-files=no)"
+  changes="$(git status --porcelain --untracked-files=no)"
+  test -z "$changes"
   read -r -a patch_paths <<< "$PATCHES"
   for patch in ${patch_paths[@]+"${patch_paths[@]}"}; do
     sha256sum "$RUNNER_TEMP/downstream-$patch"

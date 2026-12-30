@@ -64,7 +64,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$(cat "$RUNNER_TEMP/sandbox-fixture-evidence/upstream-commit")"
-          test -z "$(git status --porcelain)"
+          changes="$(git status --porcelain)"
+          test -z "$changes"
 
       - name: Prepare the upstream native test host
         uses: ./.github/actions/setup-ci

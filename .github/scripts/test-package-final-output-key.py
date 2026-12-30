@@ -38,7 +38,7 @@ class PackageFinalOutputKeyTest(unittest.TestCase):
         git = write(tools / "git", f"""#!/bin/bash
 case "$1" in
   rev-parse) printf '%s\\n' '{head}';;
-  status) ;;
+  status) exit "${{FIXTURE_GIT_STATUS_EXIT:-0}}";;
   *) exit 2;;
 esac
 """)
@@ -170,6 +170,13 @@ printf 'seed_tag=ignored\\n'
         names = COMPONENTS + COMPILER + VOICE
         self.assertEqual([name for name in names if initial_components[name] != components[name]],
                          ["compiler", "compiler-context"])
+
+    def test_rejects_a_source_whose_git_status_cannot_be_read(self):
+        self.environment["FIXTURE_GIT_STATUS_EXIT"] = "128"
+        result = self.execute_inputs()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.receipt.exists())
+        self.assertEqual(self.output.read_text(), "")
 
     def test_rejects_unexpected_paths_without_publishing_them(self):
         unexpected = self.voice.parent / "runtime/lib/libprivate-fixture.so"

@@ -198,7 +198,8 @@ jobs:
         run: |
           set -euo pipefail
           physical_source="$(cd "$GITHUB_WORKSPACE" && pwd -P)"
-          test -z "$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          changes="$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          test -z "$changes"
           build_commit="$(git -C "$physical_source" rev-parse HEAD)"
           result_parent="$(cd -- "$RUNNER_TEMP" && pwd -P)"
           result_dir="$result_parent/voice-build-$TARGET"

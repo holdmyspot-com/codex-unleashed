@@ -78,7 +78,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$(cat "$RUNNER_TEMP/baseline-extra-tests-evidence/upstream-commit")"
-          test -z "$(git status --porcelain)"
+          changes="$(git status --porcelain)"
+          test -z "$changes"
           git diff --check
 
       - name: Apply the selected downstream patches

@@ -242,7 +242,8 @@ jobs:
           set -euo pipefail
           printf '/restart-metadata/\n' >> .git/info/exclude
           test "$(git rev-parse HEAD)" = "$(cat "$RUNNER_TEMP/baseline-macos-nextest-evidence/upstream-commit")"
-          test -z "$(git status --porcelain)"
+          changes="$(git status --porcelain)"
+          test -z "$changes"
 
       - name: Apply the selected downstream patches
         env:
@@ -561,7 +562,8 @@ jobs:
           set -euo pipefail
           printf '/restart-metadata/\n' >> .git/info/exclude
           test "$(git rev-parse HEAD)" = "$(cat "$RUNNER_TEMP/baseline-macos-nextest-evidence/upstream-commit")"
-          test -z "$(git status --porcelain)"
+          changes="$(git status --porcelain)"
+          test -z "$changes"
 
       - name: Apply the selected downstream patches
         env:

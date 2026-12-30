@@ -75,7 +75,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$(cat "$RUNNER_TEMP/baseline-macos-capacity/upstream-commit")"
-          test -z "$(git status --porcelain)"
+          changes="$(git status --porcelain)"
+          test -z "$changes"
 
       - name: Prepare upstream's native test host
         uses: ./.github/actions/setup-ci

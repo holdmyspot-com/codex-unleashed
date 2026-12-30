@@ -179,7 +179,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$(cat "$RUNNER_TEMP/baseline-test-evidence/upstream-commit")"
-          test -z "$(git status --porcelain)"
+          changes="$(git status --porcelain)"
+          test -z "$changes"
           git diff --check
           git diff --binary > "$RUNNER_TEMP/baseline-test-evidence/pristine-source.diff"
 
@@ -994,6 +995,7 @@ jobs:
           if [[ "$LANE_REMOTE" == true ]]; then lanes+=(remote); fi
           reports="$RUNNER_TEMP/baseline-test-evidence/nextest-reports"
           status=0
+          broken=0
           for lane in "${lanes[@]}"; do
             rm -rf "$CARGO_TARGET_DIR/nextest" "$GITHUB_WORKSPACE/codex-rs/target/nextest"
             set +e
@@ -1008,6 +1010,8 @@ jobs:
             set -e
             printf 'nextest_status_%s=%s\n' "$lane" "$lane_status" | tee -a "$RUNNER_TEMP/baseline-test-evidence/nextest-status.txt"
             if [[ "$status" == 0 ]]; then status="$lane_status"; fi
+            # Nextest exits 100 when tests failed. Any other failure, such as a crash or a full disk, is no test result.
+            if (( lane_status != 0 && lane_status != 100 )); then broken="$lane_status"; fi
             mkdir -p "$reports/$lane"
             if [[ -d "$CARGO_TARGET_DIR/nextest" ]]; then mv "$CARGO_TARGET_DIR/nextest" "$reports/$lane/target-dir"; fi
             if [[ -d "$GITHUB_WORKSPACE/codex-rs/target/nextest" ]]; then mv "$GITHUB_WORKSPACE/codex-rs/target/nextest" "$reports/$lane/workspace"; fi
@@ -1015,7 +1019,7 @@ jobs:
             find "$reports/$lane" -type f ! -name junit.xml -delete
           done
           printf 'nextest_status=%s\n' "$status" >> "$RUNNER_TEMP/baseline-test-evidence/nextest-status.txt"
-          # A full run is judged against the unpatched baseline in the step below, not by its failures alone.
+          # A full run's test failures are judged against the unpatched baseline by the results job, not here.
           if [[ "$BASELINE_ARCHIVE_COMPARE" != true && -z "$STRESS_COUNT" && "$BASELINE_ACCEPT_SNAPSHOTS" != true ]]; then
             # The results job also requires the reports to hold every selected test. Both lanes and every shard run the
             # same selection, so one shard lists it once, without the partition.
@@ -1025,7 +1029,7 @@ jobs:
               if [[ -n "$expression" ]]; then list_args+=(-E "$expression"); fi
               cargo-nextest nextest "${list_args[@]}" > "$RUNNER_TEMP/baseline-test-evidence/nextest-inventory.json"
             fi
-            exit 0
+            exit "$broken"
           fi
           exit "$status"
 
@@ -1039,6 +1043,8 @@ jobs:
           git diff --cached --binary -- '*.snap' '*.pending-snap' > "$RUNNER_TEMP/baseline-test-evidence/accepted-snapshots.diff"
 
       - name: Trace the same unmodified remote shell selection
+        # An extra diagnostic run: its result does not change the result of the tests above.
+        continue-on-error: true
         env:
           TRACE_FILTER: ${{ inputs.filter }}
         if: ${{ !cancelled() && inputs.trace_shell_startup }}
@@ -1080,6 +1086,8 @@ jobs:
           exit "$result"
 
       - name: Diagnose the null-device peer-lookup errno
+        # An extra diagnostic run: its result does not change the result of the tests above.
+        continue-on-error: true
         env:
           TRACE_FILTER: ${{ inputs.filter }}
         if: ${{ !cancelled() && inputs.trace_shell_startup }}
@@ -1104,6 +1112,8 @@ jobs:
           exit "$result"
 
       - name: Diagnose the TTY stdin peer-lookup errno
+        # An extra diagnostic run: its result does not change the result of the tests above.
+        continue-on-error: true
         env:
           TRACE_FILTER: ${{ inputs.filter }}
         if: ${{ !cancelled() && inputs.trace_shell_startup && inputs.filter == 'test(shell_snapshot_v2_capture_failure_falls_back_and_retries::remote_tty_recovery)' }}

@@ -23,7 +23,8 @@ runs:
         evidence="$FOCUSED_RUNTIME/evidence"
         git -C "$CODEX_REPO_ROOT" diff --binary > "$evidence/source.diff"
         git -C "$CODEX_REPO_ROOT" diff --exit-code HEAD -- . ':(exclude)codex-rs/Cargo.lock'
-        test -z "$(git -C "$CODEX_REPO_ROOT" ls-files --others --exclude-standard)"
+        changes="$(git -C "$CODEX_REPO_ROOT" ls-files --others --exclude-standard)"
+        test -z "$changes"
         (cd "$CODEX_REPO_ROOT/codex-rs" && cargo metadata --no-deps --format-version 1) > "$evidence/workspace.json"
         bash "$CODEX_SOURCE_CACHE_TOOL" verify-cargo-lock "$evidence/upstream-Cargo.lock" "$CODEX_REPO_ROOT/codex-rs/Cargo.lock" "$evidence/workspace.json" | tee "$evidence/dependencies.json"
 

@@ -161,6 +161,19 @@ jobs:
           bash .github/scripts/maven-retry.sh "$tooling_test_root/maven" -q -f tooling/cli/pom.xml -Pruntime \
             "-Dtooling.build.directory=$tooling_test_root/build" "-Djava.io.tmpdir=$tooling_test_root/tmp" \
             "-Dquiet.build.test.context=$test_context" verify
+          # These tests skip without the packaged tooling runtime, which verify produces only after running its tests.
+          packaged_build="$tooling_test_root/packaged-build"
+          bash .github/scripts/maven-retry.sh "$tooling_test_root/maven" -q -f tooling/cli/pom.xml \
+            "-Dtooling.build.directory=$packaged_build" "-Djava.io.tmpdir=$tooling_test_root/tmp" \
+            "-Dquiet.build.runtime=$tooling_test_root/build/runtime" \
+            "-Dquiet.build.test.context=$test_context" \
+            '-Dtest=QuietBuildWatchBoundaryTest,ReleaseReproductionWiringTest' test
+          reports=("$packaged_build"/surefire-reports/TEST-*.xml)
+          test -f "${reports[0]}"
+          if grep -l '<skipped' "${reports[@]}"; then
+            printf 'A test that needs the packaged tooling runtime was skipped.\n' >&2
+            exit 1
+          fi
 
   detect:
     name: Detect the upstream release
@@ -1367,7 +1380,8 @@ jobs:
         run: |
           set -euo pipefail
           physical_source="$(cd "$SOURCE_ROOT" && pwd -P)"
-          test -z "$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          changes="$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          test -z "$changes"
           build_commit="$(git -C "$physical_source" rev-parse HEAD)"
           [[ "$build_commit" =~ ^[0-9a-f]{40}$ ]]
           result_parent="$(cd -- "$RUNNER_TEMP" && pwd -P)"
@@ -1401,7 +1415,8 @@ jobs:
               --result-dir "$result_dir"
           fi
           test "$(git -C "$physical_source" rev-parse HEAD)" = "$build_commit"
-          test -z "$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          changes="$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          test -z "$changes"
           release_dir="$result_dir/release"
           test -d "$release_dir"
           suffix=''
@@ -1636,7 +1651,8 @@ jobs:
           set -euo pipefail
           physical_source="$(cd "$SOURCE_ROOT" && pwd -P)"
           test "$(git -C "$physical_source" rev-parse HEAD)" = "$VOICE_BUILD_COMMIT"
-          test -z "$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          changes="$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          test -z "$changes"
           native_temp="$(cd "$RUNNER_TEMP" && pwd -P)"
           gzip_package="$native_temp/final primary gzip package $TARGET"
           zstd_package="$native_temp/final primary zstd package $TARGET"
@@ -1694,7 +1710,8 @@ jobs:
             --installed-test-binary "$VOICE_RESULT/verification/installed-package-runtime-test-bin$suffix" \
             --evidence-dir "$native_temp/voice-installed-evidence-$TARGET"
           test "$(git -C "$physical_source" rev-parse HEAD)" = "$VOICE_BUILD_COMMIT"
-          test -z "$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          changes="$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          test -z "$changes"
           printf 'verified=true\n' >> "$GITHUB_OUTPUT"
 
       # Saved only after the finished package passed its final voice verification, so every entry is a result that was used.
@@ -2019,7 +2036,8 @@ jobs:
         run: |
           set -euo pipefail
           physical_source="$(cd "$SOURCE_ROOT" && pwd -P)"
-          test -z "$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          changes="$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          test -z "$changes"
           build_commit="$(git -C "$physical_source" rev-parse HEAD)"
           [[ "$build_commit" =~ ^[0-9a-f]{40}$ ]]
           result_parent="$(cd -- "$RUNNER_TEMP" && pwd -P)"
@@ -2053,7 +2071,8 @@ jobs:
               --result-dir "$result_dir"
           fi
           test "$(git -C "$physical_source" rev-parse HEAD)" = "$build_commit"
-          test -z "$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          changes="$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          test -z "$changes"
           release_dir="$result_dir/release"
           test -d "$release_dir"
           suffix=''
@@ -2328,7 +2347,8 @@ jobs:
           handoff="$RUNNER_TEMP/voice-runtime-handoff"
           test "$(find "$handoff" -mindepth 1 | wc -l | tr -d ' ')" = 1
           printf '%s  %s\n' "$ARCHIVE_SHA256" voice-runtime.tar | (cd "$handoff" && shasum -a 256 --check --strict)
-          test -z "$(git status --porcelain --untracked-files=no)"
+          changes="$(git status --porcelain --untracked-files=no)"
+          test -z "$changes"
           build_commit="$(git rev-parse HEAD)"
           result_parent="$(cd -- "$RUNNER_TEMP" && pwd -P)"
           result_dir="$result_parent/voice-build-$TARGET"
@@ -2396,7 +2416,8 @@ jobs:
           set -euo pipefail
           physical_source="$(cd "$SOURCE_ROOT" && pwd -P)"
           test "$(git -C "$physical_source" rev-parse HEAD)" = "$VOICE_BUILD_COMMIT"
-          test -z "$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          changes="$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          test -z "$changes"
           native_temp="$(cd "$RUNNER_TEMP" && pwd -P)"
           gzip_package="$native_temp/final primary gzip package $TARGET"
           zstd_package="$native_temp/final primary zstd package $TARGET"
@@ -2454,7 +2475,8 @@ jobs:
             --installed-test-binary "$VOICE_RESULT/verification/installed-package-runtime-test-bin$suffix" \
             --evidence-dir "$native_temp/voice-installed-evidence-$TARGET"
           test "$(git -C "$physical_source" rev-parse HEAD)" = "$VOICE_BUILD_COMMIT"
-          test -z "$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          changes="$(git -C "$physical_source" status --porcelain --untracked-files=no)"
+          test -z "$changes"
           printf 'verified=true\n' >> "$GITHUB_OUTPUT"
 
       - name: Retain verification-only voice test binaries and evidence

@@ -187,7 +187,8 @@ jobs:
           cp .github/upstream-commit "$evidence/upstream-commit"
           cp upstream/codex-rs/Cargo.lock "$evidence/upstream-Cargo.lock"
           git -C upstream diff --exit-code HEAD
-          test -z "$(git -C upstream status --porcelain)"
+          changes="$(git -C upstream status --porcelain)"
+          test -z "$changes"
           shasum -a 256 .github/workflows/baseline-linux-focused-runtime.yml > "$evidence/wrappers.txt"
           shasum -a 256 .github/scripts/ghcr-cargo-target-cache.sh \
             tooling/cli/src/main/java/com/holdmyspot/codexunleashed/tooling/{Main,CargoCacheKeys,CargoCacheParts,VerifyCargoLock}.java \
@@ -329,7 +330,8 @@ jobs:
           git -C upstream diff --binary > "$evidence/source.diff"
           git -C upstream diff --exit-code HEAD -- . ':(exclude)codex-rs/Cargo.lock'
           git -C upstream status --porcelain=v1 --untracked-files=all > "$evidence/source-status.txt"
-          test -z "$(git -C upstream ls-files --others --exclude-standard)"
+          changes="$(git -C upstream ls-files --others --exclude-standard)"
+          test -z "$changes"
           (cd upstream/codex-rs && cargo metadata --no-deps --format-version 1) > "$evidence/workspace.json"
           run_codex_tooling verify-cargo-lock "$evidence/upstream-Cargo.lock" upstream/codex-rs/Cargo.lock "$evidence/workspace.json" | tee "$evidence/dependencies.json"
 
