@@ -3,6 +3,9 @@ package com.holdmyspot.codexunleashed.tooling;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.Reader;
+import java.io.Writer;
+import java.nio.channels.Channels;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,6 +15,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+
+import static io.github.cowwoc.requirements13.java.DefaultJavaValidators.requireThat;
 
 /**
  * Starts diagnostic child processes and owns their captured output and cleanup.
@@ -35,6 +40,10 @@ public final class QuietBuildProcessAccess implements QuietBuildCapture.Access
 	 */
 	private static final Duration CHILD_CLEANUP_TIMEOUT = Duration.ofSeconds(10);
 	/**
+	 * Most bytes of each stream that a timeout keeps: the last 64 KiB.
+	 */
+	private static final int PARTIAL_OUTPUT_BYTES = 64 * 1024;
+	/**
 	 * Number of nanoseconds in one second, used to preserve a Duration's exact wait bound.
 	 */
 	private static final long NANOSECONDS_PER_SECOND = 1_000_000_000L;
@@ -50,7 +59,8 @@ public final class QuietBuildProcessAccess implements QuietBuildCapture.Access
 	 * Runs a child with literal arguments and the supplied working directory and environment, including the Windows
 	 * additions described by {@link QuietBuildCapture.Context}. The child inherits standard input; stdout and stderr
 	 * are spooled separately until the returned capture is closed. A present timeout bounds the child's run and raises
-	 * {@link CaptureTimeoutException} after the direct child is stopped and reaped.
+	 * {@link CaptureTimeoutException} after the direct child is stopped and reaped. That exception keeps the end of what
+	 * the child had written to each stream.
 	 *
 	 * @param command executable and literal child arguments
 	 * @param context child working directory, temporary directory and explicitly supplied variables
@@ -82,7 +92,7 @@ public final class QuietBuildProcessAccess implements QuietBuildCapture.Access
 			builder.redirectOutput(spools.stdout().toFile()).redirectError(spools.stderr().toFile());
 			try (Process process = builder.start())
 			{
-				int status = await(process, arguments, timeout);
+				int status = await(process, arguments, timeout, spools);
 				return spools.transfer(status);
 			}
 		}
@@ -94,10 +104,12 @@ public final class QuietBuildProcessAccess implements QuietBuildCapture.Access
 	 * @param process direct child process
 	 * @param command executable and literal arguments
 	 * @param timeout optional child run bound
+	 * @param spools files receiving the child's output, read if the child times out
 	 * @return ordinary child exit status, including nonzero outcomes
 	 * @throws IOException if waiting or child cleanup fails
 	 */
-	private static int await(Process process, List<String> command, Optional<Duration> timeout) throws IOException
+	private static int await(Process process, List<String> command, Optional<Duration> timeout, SpoolFiles spools)
+		throws IOException
 	{
 		try
 		{
@@ -108,16 +120,23 @@ public final class QuietBuildProcessAccess implements QuietBuildCapture.Access
 			if (process.waitFor(timeoutNanos(bound), TimeUnit.NANOSECONDS))
 				return process.exitValue();
 
-			CaptureTimeoutException timeoutFailure = new CaptureTimeoutException(command.getFirst(), bound);
+			IOException stopFailure = null;
 			try
 			{
 				stopAndReap(process);
 			}
 			catch (IOException cleanupFailure)
 			{
+				stopFailure = cleanupFailure;
+			}
+			// Read after stopping the child, so the files hold everything that it wrote
+			CaptureTimeoutException timeoutFailure = new CaptureTimeoutException(command.getFirst(), bound,
+				readEnd(spools.stdout()), readEnd(spools.stderr()));
+			if (stopFailure != null)
+			{
 				IOException failure = new IOException("Timed out command could not be fully stopped and reaped",
 					timeoutFailure);
-				failure.addSuppressed(cleanupFailure);
+				failure.addSuppressed(stopFailure);
 				throw failure;
 			}
 			throw timeoutFailure;
@@ -136,6 +155,27 @@ public final class QuietBuildProcessAccess implements QuietBuildCapture.Access
 			}
 			Thread.currentThread().interrupt();
 			throw failure;
+		}
+	}
+
+	/**
+	 * Reads the end of a stream file, at most {@link #PARTIAL_OUTPUT_BYTES} bytes. Bytes that are not valid UTF-8,
+	 * such as a character cut off at the start, become replacement characters.
+	 *
+	 * @param file stream file of a stopped child
+	 * @return the text, or a note saying why the file could not be read, so that the timeout is still reported
+	 */
+	private static String readEnd(Path file)
+	{
+		try (SeekableByteChannel channel = Files.newByteChannel(file))
+		{
+			channel.position(Math.max(0, channel.size() - PARTIAL_OUTPUT_BYTES));
+			byte[] end = Channels.newInputStream(channel).readNBytes(PARTIAL_OUTPUT_BYTES);
+			return new String(end, StandardCharsets.UTF_8);
+		}
+		catch (IOException failure)
+		{
+			return "<could not read the saved output: " + failure + ">";
 		}
 	}
 
@@ -448,16 +488,81 @@ public final class QuietBuildProcessAccess implements QuietBuildCapture.Access
 		 * Serialization identifier required by {@link IOException}.
 		 */
 		private static final long serialVersionUID = 1L;
+		/**
+		 * End of the child's standard output before it was stopped.
+		 */
+		private final String partialStdout;
+		/**
+		 * End of the child's standard error before it was stopped.
+		 */
+		private final String partialStderr;
 
 		/**
 		 * Describes the child and duration that exceeded the run bound.
 		 *
 		 * @param executable child executable name
 		 * @param timeout run bound exceeded
+		 * @param partialStdout what the child had written to standard output, or empty if nothing
+		 * @param partialStderr what the child had written to standard error, or empty if nothing
+		 * @throws NullPointerException if an argument is null
 		 */
-		private CaptureTimeoutException(String executable, Duration timeout)
+		public CaptureTimeoutException(String executable, Duration timeout, String partialStdout, String partialStderr)
 		{
 			super("External command " + executable + " exceeded timeout " + timeout);
+			requireThat(partialStdout, "partialStdout").isNotNull();
+			requireThat(partialStderr, "partialStderr").isNotNull();
+			this.partialStdout = partialStdout;
+			this.partialStderr = partialStderr;
+		}
+
+		/**
+		 * Returns what the child had written to standard output before it was stopped.
+		 *
+		 * @return the end of that output, or empty if the child wrote nothing
+		 */
+		public String partialStdout()
+		{
+			return partialStdout;
+		}
+
+		/**
+		 * Returns what the child had written to standard error before it was stopped.
+		 *
+		 * @return the end of that output, or empty if the child wrote nothing
+		 */
+		public String partialStderr()
+		{
+			return partialStderr;
+		}
+
+		/**
+		 * Writes the non-empty partial output of each stream to a report, each under its own heading line.
+		 *
+		 * @param output report writer, which remains open
+		 * @throws IOException if the report cannot be written
+		 */
+		void writePartialOutput(Writer output) throws IOException
+		{
+			writeStream("stdout", partialStdout, output);
+			writeStream("stderr", partialStderr, output);
+		}
+
+		/**
+		 * Writes one stream's partial output under its heading, ending with a line break.
+		 *
+		 * @param stream name of the stream
+		 * @param text partial output, or empty to write nothing
+		 * @param output report writer
+		 * @throws IOException if the report cannot be written
+		 */
+		private static void writeStream(String stream, String text, Writer output) throws IOException
+		{
+			if (text.isEmpty())
+				return;
+			output.write("<" + stream + " before the timeout>\n");
+			output.write(text);
+			if (!text.endsWith("\n"))
+				output.write('\n');
 		}
 	}
 }

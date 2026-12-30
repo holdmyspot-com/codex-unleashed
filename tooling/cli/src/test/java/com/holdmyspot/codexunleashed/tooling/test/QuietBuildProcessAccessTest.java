@@ -178,6 +178,42 @@ public final class QuietBuildProcessAccessTest
 	}
 
 	/**
+	 * A timeout carries the end of what the child had printed on each stream, limited in size.
+	 *
+	 * @throws IOException if temporary setup or cleanup fails
+	 */
+	@Test
+	public void timeoutKeepsTheEndOfThePartialOutput() throws IOException
+	{
+		Path root = Files.createTempDirectory("quiet-build-capture-");
+		Path spoolDirectory = Files.createDirectory(root.resolve("spools"));
+		try
+		{
+			Path workingDirectory = Files.createDirectory(root.resolve("work"));
+			QuietBuildCapture.Context context = new QuietBuildCapture.Context(workingDirectory, spoolDirectory, Map.of());
+			QuietBuildProcessAccess.CaptureTimeoutException timeout = null;
+			try
+			{
+				new QuietBuildProcessAccess().capture(childCommand("talk", root.resolve("talk.pid").toString()),
+					context, Optional.of(Duration.ofSeconds(10)));
+			}
+			catch (QuietBuildProcessAccess.CaptureTimeoutException failure)
+			{
+				timeout = failure;
+			}
+
+			requireThat(timeout, "timeout").isNotNull();
+			requireThat(timeout.partialStdout(), "partialStdout").endsWith("last stdout words").length().
+				isEqualTo(64 * 1024);
+			requireThat(timeout.partialStderr(), "partialStderr").isEqualTo("only stderr words");
+		}
+		finally
+		{
+			deleteTree(root);
+		}
+	}
+
+	/**
 	 * Interrupting a capture restores the caller's interrupt flag and kills and reaps its direct child.
 	 *
 	 * @throws IOException if temporary setup or cleanup fails
@@ -405,6 +441,14 @@ public final class QuietBuildProcessAccessTest
 				break;
 			case "exit":
 				throw new IOException("Child fixture exits unsuccessfully with code " + arguments[1]);
+			case "talk":
+				System.out.print("o".repeat(100_000) + "last stdout words");
+				System.out.flush();
+				System.err.print("only stderr words");
+				System.err.flush();
+				Files.writeString(Path.of(arguments[1]), Long.toString(ProcessHandle.current().pid()));
+				new CountDownLatch(1).await();
+				break;
 			case "wait":
 				Files.writeString(Path.of(arguments[1]), Long.toString(ProcessHandle.current().pid()));
 				new CountDownLatch(1).await();

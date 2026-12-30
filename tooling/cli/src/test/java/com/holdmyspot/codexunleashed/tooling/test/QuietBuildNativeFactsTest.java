@@ -4,6 +4,7 @@ import com.holdmyspot.codexunleashed.tooling.DarwinQuietBuildFacts;
 import com.holdmyspot.codexunleashed.tooling.QuietBuildCapture;
 import com.holdmyspot.codexunleashed.tooling.QuietBuildDump;
 import com.holdmyspot.codexunleashed.tooling.QuietBuildJavaDump;
+import com.holdmyspot.codexunleashed.tooling.QuietBuildProcessAccess;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
@@ -92,6 +93,30 @@ public final class QuietBuildNativeFactsTest
 		StringWriter output = new StringWriter();
 		dump.write(1000, List.of("jcmd", "12"), Duration.ofSeconds(30), output);
 		requireThat(output.toString(), "output").isEqualTo("<jcmd failed: permission denied>\n");
+	}
+
+	/**
+	 * Writes what a timed-out diagnostic command had printed after the timeout report.
+	 *
+	 * @throws IOException if report writing fails
+	 */
+	@Test
+	public void keepsPartialOutputOfTimedOutDiagnostic() throws IOException
+	{
+		QuietBuildJavaDump dump = new QuietBuildJavaDump((command, context, timeout) ->
+		{
+			throw new QuietBuildProcessAccess.CaptureTimeoutException("jcmd", Duration.ofSeconds(30), "thread one",
+				"a warning");
+		}, context(), QuietBuildDump.Platform.LINUX, 1000);
+		StringWriter output = new StringWriter();
+		dump.write(1000, List.of("jcmd", "12"), Duration.ofSeconds(30), output);
+		requireThat(output.toString(), "output").isEqualTo("""
+			<jcmd failed: timed out after PT30S>
+			<stdout before the timeout>
+			thread one
+			<stderr before the timeout>
+			a warning
+			""");
 	}
 
 	/**

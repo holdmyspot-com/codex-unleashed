@@ -752,6 +752,8 @@ public final class QuietBuildDump
 			output.write("<" + operation + " failed: " + detail + ">\n");
 		else
 			output.write("<" + commandName + " failed: " + detail + ">\n");
+		if (failure instanceof QuietBuildProcessAccess.CaptureTimeoutException timeoutFailure)
+			timeoutFailure.writePartialOutput(output);
 	}
 
 	/**

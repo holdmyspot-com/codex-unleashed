@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 
@@ -827,55 +828,87 @@ public final class VoiceRuntime
 			try (OutputStream stdoutStream = Files.newOutputStream(stdout, StandardOpenOption.CREATE_NEW);
 				OutputStream stderrStream = Files.newOutputStream(stderr, StandardOpenOption.CREATE_NEW))
 			{
-			Thread out = Thread.ofVirtual().start(() -> transfer(process.getInputStream(), stdoutStream));
-			Thread err = Thread.ofVirtual().start(() -> transfer(process.getErrorStream(), stderrStream));
-			try
-			{
-				if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS))
-				{
-					process.descendants().forEach(ProcessHandle::destroyForcibly);
-					process.destroyForcibly();
-					process.waitFor();
-					throw new IOException("process timed out after " + timeout);
-				}
-				out.join();
-				err.join();
-				return process.exitValue();
+				return finishProcess(process, stdoutStream, stderrStream, timeout);
 			}
-			catch (InterruptedException failure)
-			{
-				process.descendants().forEach(ProcessHandle::destroyForcibly);
-				process.destroyForcibly();
-				try
-				{
-					process.waitFor();
-				}
-				catch (InterruptedException interrupted)
-				{
-					failure.addSuppressed(interrupted);
-				}
-				Thread.currentThread().interrupt();
-				throw new IOException("interrupted while waiting for child process", failure);
-			}
-		}
 		}
 	}
 
 	/**
-	 * Performs transfer for the voice runtime.
+	 * Copies a child process's output streams while waiting for it to exit.
 	 *
-	 * @param input supplied input value
-	 * @param output supplied output value
+	 * @param process the running child process
+	 * @param stdout receives the child's standard output
+	 * @param stderr receives the child's standard error
+	 * @param timeout how long the child may run before it and its descendants are stopped
+	 * @return the child's exit status
+	 * @throws IOException if the child outlives {@code timeout}, its output cannot be saved, or the caller is
+	 *   interrupted
 	 */
-	private static void transfer(InputStream input, OutputStream output)
+	public static int finishProcess(Process process, OutputStream stdout, OutputStream stderr, Duration timeout)
+		throws IOException
+	{
+		AtomicReference<IOException> copyFailure = new AtomicReference<>();
+		Thread out = Thread.ofVirtual().start(() -> transfer(process.getInputStream(), stdout, copyFailure));
+		Thread err = Thread.ofVirtual().start(() -> transfer(process.getErrorStream(), stderr, copyFailure));
+		try
+		{
+			if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS))
+			{
+				process.descendants().forEach(ProcessHandle::destroyForcibly);
+				process.destroyForcibly();
+				process.waitFor();
+				throw new IOException("process timed out after " + timeout);
+			}
+			out.join();
+			err.join();
+			IOException failure = copyFailure.get();
+			if (failure != null)
+				throw new IOException("could not save the output of the child process: " + failure.getMessage(), failure);
+			return process.exitValue();
+		}
+		catch (InterruptedException failure)
+		{
+			process.descendants().forEach(ProcessHandle::destroyForcibly);
+			process.destroyForcibly();
+			try
+			{
+				process.waitFor();
+			}
+			catch (InterruptedException interrupted)
+			{
+				failure.addSuppressed(interrupted);
+			}
+			Thread.currentThread().interrupt();
+			throw new IOException("interrupted while waiting for child process", failure);
+		}
+	}
+
+	/**
+	 * Copies one output stream of a child process, then closes both streams.
+	 *
+	 * @param input the child's output
+	 * @param output where to save it
+	 * @param failure receives the first copy failure of either stream
+	 */
+	private static void transfer(InputStream input, OutputStream output, AtomicReference<IOException> failure)
 	{
 		try (input; output)
 		{
-			input.transferTo(output);
+			try
+			{
+				input.transferTo(output);
+			}
+			catch (IOException e)
+			{
+				failure.compareAndSet(null, e);
+
+				// A child that fills its pipe blocks until something reads it.
+				input.transferTo(OutputStream.nullOutputStream());
+			}
 		}
-		catch (IOException _)
+		catch (IOException e)
 		{
-			// The process result remains authoritative; a missing/short log causes the command to fail validation.
+			failure.compareAndSet(null, e);
 		}
 	}
 

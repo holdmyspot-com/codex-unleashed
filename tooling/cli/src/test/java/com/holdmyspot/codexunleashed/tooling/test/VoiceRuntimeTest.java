@@ -3,8 +3,11 @@ package com.holdmyspot.codexunleashed.tooling.test;
 import com.holdmyspot.codexunleashed.tooling.DefaultToolingScope;
 import com.holdmyspot.codexunleashed.tooling.ToolingScope;
 import com.holdmyspot.codexunleashed.tooling.VoiceRuntime;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -32,6 +35,25 @@ public final class VoiceRuntimeTest
 	/** Creates the voice runtime tests. */
 	public VoiceRuntimeTest()
 	{
+	}
+
+	/**
+	 * Fails when a child's output cannot be saved, even though the child itself succeeded.
+	 */
+	@Test(expectedExceptions = IOException.class, expectedExceptionsMessageRegExp = ".*could not save.*")
+	public void reportsOutputThatCouldNotBeSaved() throws IOException
+	{
+		OutputStream fullDisk = new OutputStream()
+		{
+			@Override
+			public void write(int value) throws IOException
+			{
+				throw new IOException("No space left on device");
+			}
+		};
+
+		VoiceRuntime.finishProcess(new ExitedProcess("native test output"), fullDisk, new ByteArrayOutputStream(),
+			Duration.ofSeconds(30));
 	}
 
 	/**
@@ -963,6 +985,52 @@ public final class VoiceRuntimeTest
 		catch (java.security.NoSuchAlgorithmException impossible)
 		{
 			throw new AssertionError(impossible);
+		}
+	}
+
+	/** A child process that already exited successfully after writing to standard output. */
+	private static final class ExitedProcess extends Process
+	{
+		private final byte[] stdout;
+
+		private ExitedProcess(String stdout)
+		{
+			this.stdout = stdout.getBytes(StandardCharsets.UTF_8);
+		}
+
+		@Override
+		public OutputStream getOutputStream()
+		{
+			return OutputStream.nullOutputStream();
+		}
+
+		@Override
+		public InputStream getInputStream()
+		{
+			return new ByteArrayInputStream(stdout);
+		}
+
+		@Override
+		public InputStream getErrorStream()
+		{
+			return InputStream.nullInputStream();
+		}
+
+		@Override
+		public int waitFor()
+		{
+			return 0;
+		}
+
+		@Override
+		public int exitValue()
+		{
+			return 0;
+		}
+
+		@Override
+		public void destroy()
+		{
 		}
 	}
 }

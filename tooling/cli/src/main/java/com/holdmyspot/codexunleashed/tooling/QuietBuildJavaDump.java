@@ -134,5 +134,7 @@ public final class QuietBuildJavaDump
 		if (description == null || description.isBlank())
 			description = "could not start or capture the diagnostic process";
 		output.write("<" + executable + " failed: " + description + ">\n");
+		if (failure instanceof QuietBuildProcessAccess.CaptureTimeoutException timeoutFailure)
+			timeoutFailure.writePartialOutput(output);
 	}
 }
