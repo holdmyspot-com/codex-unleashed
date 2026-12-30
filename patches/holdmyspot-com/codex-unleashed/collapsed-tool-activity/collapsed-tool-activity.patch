@@ -15,15 +15,14 @@ and the feature to enabled, so both must allow it.
 Handle the ToolActivity disclosure when the expanded label is chosen, so the match in transcript_view/layout.rs stays exhaustive on rust-v0.174.0.
 ---
  codex-rs/config/src/config_toml.rs            |   2 +
- codex-rs/core/config.schema.json              |  10 +
- .../core/src/config/config_loader_tests.rs    |  60 ++++++
+ .../core/src/config/config_loader_tests.rs    |  54 +++++
  codex-rs/core/src/config/mod.rs               |  14 ++
- codex-rs/features/src/lib.rs                  |   8 +
+ codex-rs/features/src/lib.rs                  |   9 +
  codex-rs/features/src/tests.rs                |  13 ++
  codex-rs/thread-manager-sample/src/main.rs    |   1 +
  codex-rs/tui/src/app/history_ui.rs            |   3 +
  codex-rs/tui/src/app/owned_transcript.rs      |   1 +
- .../tui/src/app/owned_transcript_tests.rs     | 110 ++++++++++
+ .../tui/src/app/owned_transcript_tests.rs     | 124 +++++++++++
  codex-rs/tui/src/chatwidget.rs                |   6 +-
  .../tui/src/chatwidget/command_lifecycle.rs   |  26 ++-
  .../tui/src/chatwidget/tests/exec_flow.rs     | 191 +++++++++++++++++
@@ -38,13 +37,13 @@ Handle the ToolActivity disclosure when the expanded label is chosen, so the mat
  .../thread_transcript/exploration_groups.rs   |  17 +-
  .../tui/src/thread_transcript/tools_tests.rs  |  67 ++++++
  codex-rs/tui/src/transcript_view.rs           |  17 +-
- .../tui/src/transcript_view/disclosure.rs     |  31 ++-
+ .../tui/src/transcript_view/disclosure.rs     |  36 +++-
  codex-rs/tui/src/transcript_view/input.rs     |  17 ++
  codex-rs/tui/src/transcript_view/layout.rs    |  20 +-
  codex-rs/tui/src/transcript_view/text.rs      |   4 +
- .../tui/src/transcript_view/tool_activity.rs  | 113 ++++++++++
+ .../tui/src/transcript_view/tool_activity.rs  | 105 ++++++++++
  codex-rs/tui/src/transcript_view_tests.rs     | 195 ++++++++++++++++++
- 30 files changed, 1124 insertions(+), 31 deletions(-)
+ 29 files changed, 1119 insertions(+), 32 deletions(-)
  create mode 100644 codex-rs/tui/src/exec_cell/tool_activity.rs
  create mode 100644 codex-rs/tui/src/transcript_view/tool_activity.rs
 
@@ -252,10 +251,10 @@ index 780fab62..d6d2fb70 100644
          let search_changed = view.sync_search_live_tail(transcript_width, active_key, |width| {
              chat_widget.active_cell_transcript_hyperlink_lines(width)
 diff --git a/codex-rs/tui/src/app/owned_transcript_tests.rs b/codex-rs/tui/src/app/owned_transcript_tests.rs
-index cc5be700..a9d0cf3f 100644
+index 455fe243..40e88e50 100644
 --- a/codex-rs/tui/src/app/owned_transcript_tests.rs
 +++ b/codex-rs/tui/src/app/owned_transcript_tests.rs
-@@ -3045,3 +3045,115 @@ async fn footer_selection_defers_warning_clicks_and_preserves_the_draft() -> Res
+@@ -3047,3 +3047,127 @@ async fn footer_selection_defers_warning_clicks_and_preserves_the_draft() -> Res
      tui.set_owned_screen(/*owned*/ false)?;
      Ok(())
  }
@@ -315,19 +314,25 @@ index cc5be700..a9d0cf3f 100644
 +    app.sync_owned_transcript(/*width*/ 80);
 +    let area = Rect::new(0, 0, 80, 20);
 +    let mut buffer = Buffer::empty(area);
-+    app.transcript_view
-+        .render(area, &mut buffer, &app.transcript_cells);
++    let thread_view = app.thread_views.current_mut();
++    thread_view
++        .transcript_view
++        .render(area, &mut buffer, &thread_view.transcript_cells);
 +    let click = MouseEvent {
 +        kind: Down(Left),
 +        column: 60,
 +        row: 0,
 +        modifiers: KeyModifiers::NONE,
 +    };
-+    app.transcript_view
-+        .handle_mouse(click, &app.transcript_cells);
++    let thread_view = app.thread_views.current_mut();
++    thread_view
++        .transcript_view
++        .handle_mouse(click, &thread_view.transcript_cells);
 +    app.sync_owned_transcript(/*width*/ 80);
-+    app.transcript_view
-+        .render(area, &mut buffer, &app.transcript_cells);
++    let thread_view = app.thread_views.current_mut();
++    thread_view
++        .transcript_view
++        .render(area, &mut buffer, &thread_view.transcript_cells);
 +    assert_eq!(buffer[(60, 0)].bg, ratatui::style::Color::Gray);
 +    if let ThreadItemPayload::CommandExecution {
 +        status,
@@ -359,16 +364,22 @@ index cc5be700..a9d0cf3f 100644
 +    }
 +    app.sync_owned_transcript(/*width*/ 80);
 +    buffer = Buffer::empty(area);
-+    app.transcript_view
-+        .render(area, &mut buffer, &app.transcript_cells);
++    let thread_view = app.thread_views.current_mut();
++    thread_view
++        .transcript_view
++        .render(area, &mut buffer, &thread_view.transcript_cells);
 +    assert!(buffer_text(&buffer).contains("Ran 1 shell command"));
 +    assert!(!buffer_text(&buffer).contains("completion output"));
 +    assert_ne!(buffer[(60, 0)].bg, ratatui::style::Color::Gray);
-+    app.transcript_view
-+        .handle_mouse(click, &app.transcript_cells);
++    let thread_view = app.thread_views.current_mut();
++    thread_view
++        .transcript_view
++        .handle_mouse(click, &thread_view.transcript_cells);
 +    app.sync_owned_transcript(/*width*/ 80);
-+    app.transcript_view
-+        .render(area, &mut buffer, &app.transcript_cells);
++    let thread_view = app.thread_views.current_mut();
++    thread_view
++        .transcript_view
++        .render(area, &mut buffer, &thread_view.transcript_cells);
 +    assert!(buffer_text(&buffer).contains("completion output"));
 +}
 diff --git a/codex-rs/tui/src/chatwidget.rs b/codex-rs/tui/src/chatwidget.rs
@@ -1683,3 +1694,6 @@ index 10690a44..fc57fc71 100644
 +    );
 +    assert!(raw.contains("failure details"));
 +}
+-- 
+2.43.0
+

@@ -15,18 +15,17 @@ existing disclosure, and detailed and raw modes are unchanged.
 ---
  codex-rs/config/src/config_toml.rs            |  2 +
  codex-rs/config/src/types_tests.rs            | 12 ++++
- codex-rs/core/config.schema.json              | 12 ++++
- .../core/src/config/config_loader_tests.rs    | 60 +++++++++++++++++
- codex-rs/core/src/config/config_tests.rs      | 23 +++++++
+ .../core/src/config/config_loader_tests.rs    | 54 +++++++++++++++
  codex-rs/core/src/config/mod.rs               |  9 +++
- codex-rs/features/src/lib.rs                  |  8 +++
+ .../core/src/config/runtime_settings_tests.rs | 23 +++++++
+ codex-rs/features/src/lib.rs                  |  9 +++
  codex-rs/thread-manager-sample/src/main.rs    |  1 +
- codex-rs/tui/src/app/owned_transcript.rs      |  6 ++
- .../tui/src/app/owned_transcript_tests.rs     | 65 +++++++++++++++++++
+ codex-rs/tui/src/app/owned_transcript.rs      | 19 ++++--
+ .../tui/src/app/owned_transcript_tests.rs     | 67 +++++++++++++++++++
  codex-rs/tui/src/transcript_view.rs           | 14 ++++
  codex-rs/tui/src/transcript_view/layout.rs    | 15 ++++-
  .../tui/src/transcript_view/layout_tests.rs   |  3 +
- 13 files changed, 228 insertions(+), 2 deletions(-)
+ 12 files changed, 221 insertions(+), 7 deletions(-)
 
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
 index a2bcb79d..3e816f46 100644
@@ -272,10 +271,10 @@ index 552852dd..780fab62 100644
                              view.document_links,
                              || {
 diff --git a/codex-rs/tui/src/app/owned_transcript_tests.rs b/codex-rs/tui/src/app/owned_transcript_tests.rs
-index f5ae3edc..cc5be700 100644
+index f5ae3edc..455fe243 100644
 --- a/codex-rs/tui/src/app/owned_transcript_tests.rs
 +++ b/codex-rs/tui/src/app/owned_transcript_tests.rs
-@@ -78,6 +78,71 @@ pub(in crate::app) fn buffer_text(buffer: &Buffer) -> String {
+@@ -78,6 +78,73 @@ pub(in crate::app) fn buffer_text(buffer: &Buffer) -> String {
          .join("\n")
  }
  
@@ -314,8 +313,10 @@ index f5ae3edc..cc5be700 100644
 +            /*x*/ 0, /*y*/ 0, /*width*/ 80, /*height*/ 100,
 +        );
 +        let mut buffer = Buffer::empty(area);
-+        app.transcript_view
-+            .render(area, &mut buffer, &app.transcript_cells);
++        let thread_view = app.thread_views.current_mut();
++        thread_view
++            .transcript_view
++            .render(area, &mut buffer, &thread_view.transcript_cells);
 +        buffer_text(&buffer)
 +    };
 +
@@ -461,3 +462,6 @@ index 922a48a7..756ac290 100644
                  detailed: false,
                  image_protocol: None,
              },
+-- 
+2.43.0
+
