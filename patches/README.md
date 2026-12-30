@@ -181,6 +181,18 @@ The release applies these patches in this order:
 167. [release-build-warnings/unreported-cargo-deny-exceptions.patch](holdmyspot-com/codex-unleashed/release-build-warnings/unreported-cargo-deny-exceptions.patch)
 168. [linux-sign-in-storage/secret-service-6.patch](holdmyspot-com/codex-unleashed/linux-sign-in-storage/secret-service-6.patch)
 169. [regenerated-outputs/regenerate-cargo-lock.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-cargo-lock.patch)
+170. [regenerated-outputs/regenerate-module-bazel-lock-1.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-module-bazel-lock-1.patch)
+171. [regenerated-outputs/regenerate-module-bazel-lock-2.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-module-bazel-lock-2.patch)
+172. [regenerated-outputs/regenerate-module-bazel-lock-3.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-module-bazel-lock-3.patch)
+173. [regenerated-outputs/regenerate-module-bazel-lock-4.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-module-bazel-lock-4.patch)
+174. [regenerated-outputs/regenerate-app-server-json-1.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-app-server-json-1.patch)
+175. [regenerated-outputs/regenerate-app-server-json-2.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-app-server-json-2.patch)
+176. [regenerated-outputs/regenerate-app-server-json-3.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-app-server-json-3.patch)
+177. [regenerated-outputs/regenerate-app-server-json-4.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-app-server-json-4.patch)
+178. [regenerated-outputs/regenerate-app-server-json-5.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-app-server-json-5.patch)
+179. [regenerated-outputs/regenerate-app-server-exports-1.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-app-server-exports-1.patch)
+180. [regenerated-outputs/regenerate-app-server-exports-2.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-app-server-exports-2.patch)
+181. [regenerated-outputs/regenerate-bindings-and-config-schemas.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-bindings-and-config-schemas.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 

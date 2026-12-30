@@ -1,0 +1,5408 @@
+From 71f5eadc6e296d682d5cf2e40eda474579f05bb6 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Wed, 30 Dec 2026 09:46:31 -0500
+Subject: [PATCH] config: regenerate the app-server JSON schemas on
+ rust-v0.180.0 (part 5 of 5)
+
+The port left the generated files as upstream wrote them, so they did not match
+the patched sources. This is the output of upstream's generators for the whole
+queue, from workflow run 52771334498.
+---
+ .../json/v2/ThreadTurnsListResponse.json      | 968 ++++++++++--------
+ .../json/v2/ThreadUnarchiveResponse.json      | 287 +++---
+ .../json/v2/TurnCompletedNotification.json    | 249 ++---
+ .../json/v2/TurnDiffUpdatedNotification.json  |   6 +-
+ .../TurnModerationMetadataNotification.json   |   4 +-
+ .../json/v2/TurnPlanUpdatedNotification.json  |   8 +-
+ .../schema/json/v2/TurnStartParams.json       |  80 +-
+ .../schema/json/v2/TurnStartResponse.json     | 249 ++---
+ .../json/v2/TurnStartedNotification.json      | 249 ++---
+ .../schema/json/v2/TurnSteerParams.json       |  38 +-
+ .../v2/WindowsSandboxSetupStartParams.json    |   2 +-
+ ...ndowsWorldWritableWarningNotification.json |   6 +-
+ 12 files changed, 1128 insertions(+), 1018 deletions(-)
+
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadTurnsListResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadTurnsListResponse.json
+index 44f97e3b54da8d088ec5d7e0faa8a9f9f384f2a9..c3f528f927c63ba1d2831607359986ae99389831 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/ThreadTurnsListResponse.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadTurnsListResponse.json
+@@ -2,7 +2,7 @@
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "definitions": {
+     "AbsolutePathBuf": {
+-      "description": "A path that is guaranteed to be absolute and normalized (though it is not guaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set using [AbsolutePathBufGuard::new]. If no base path is set, the deserialization will fail unless the path being deserialized is already absolute.",
++      "description": "A path that is guaranteed to be absolute and normalized (though it is not\nguaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set\nusing [AbsolutePathBufGuard::new]. If no base path is set, the\ndeserialization will fail unless the path being deserialized is already\nabsolute.",
+       "type": "string"
+     },
+     "AgentMessageDelivery": {
+@@ -40,14 +40,15 @@
+                 1
+               ],
+               "format": "uint8",
+-              "minimum": 0.0,
++              "maximum": 255,
++              "minimum": 0,
+               "type": "integer"
+             }
+           },
+           "required": [
+             "mode",
+-            "trustedContacts",
+-            "version"
++            "version",
++            "trustedContacts"
+           ],
+           "type": "object"
+         },
+@@ -67,14 +68,15 @@
+                 1
+               ],
+               "format": "uint8",
+-              "minimum": 0.0,
++              "maximum": 255,
++              "minimum": 0,
+               "type": "integer"
+             }
+           },
+           "required": [
+             "mode",
+-            "replacement",
+-            "version"
++            "version",
++            "replacement"
+           ],
+           "type": "object"
+         },
+@@ -94,14 +96,15 @@
+                 1
+               ],
+               "format": "uint8",
+-              "minimum": 0.0,
++              "maximum": 255,
++              "minimum": 0,
+               "type": "integer"
+             }
+           },
+           "required": [
+             "mode",
+-            "reason",
+-            "version"
++            "version",
++            "reason"
+           ],
+           "type": "object"
+         }
+@@ -286,8 +289,8 @@
+         }
+       },
+       "required": [
+-        "browser_id",
+-        "provider"
++        "provider",
++        "browser_id"
+       ],
+       "type": "object"
+     },
+@@ -301,7 +304,7 @@
+         },
+         "id": {
+           "format": "uint64",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "title": {
+@@ -322,22 +325,85 @@
+       ],
+       "type": "object"
+     },
++    "BrowserUseSurface": {
++      "properties": {
++        "backend": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "browserFamily": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "browserId": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "extensionInstanceId": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "history": {
++          "anyOf": [
++            {
++              "$ref": "#/definitions/BrowserHistory"
++            },
++            {
++              "type": "null"
++            }
++          ]
++        },
++        "openTabs": {
++          "items": {
++            "$ref": "#/definitions/BrowserTab"
++          },
++          "type": [
++            "array",
++            "null"
++          ]
++        },
++        "sessionEnded": {
++          "type": [
++            "boolean",
++            "null"
++          ]
++        },
++        "webMcpCalls": {
++          "items": {
++            "$ref": "#/definitions/WebMcpCall"
++          },
++          "type": [
++            "array",
++            "null"
++          ]
++        }
++      },
++      "type": "object"
++    },
+     "ByteRange": {
+       "properties": {
+         "end": {
+           "format": "uint",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "start": {
+           "format": "uint",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         }
+       },
+       "required": [
+-        "end",
+-        "start"
++        "start",
++        "end"
+       ],
+       "type": "object"
+     },
+@@ -384,7 +450,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -408,7 +475,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -432,7 +500,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -456,7 +525,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -474,7 +544,7 @@
+         },
+         {
+           "additionalProperties": false,
+-          "description": "Returned when `turn/start` or `turn/steer` is submitted while the current active turn cannot accept same-turn steering, for example `/review` or manual `/compact`.",
++          "description": "Returned when `turn/start` or `turn/steer` is submitted while the current active turn\ncannot accept same-turn steering, for example `/review` or manual `/compact`.",
+           "properties": {
+             "activeTurnNotSteerable": {
+               "properties": {
+@@ -501,7 +571,7 @@
+           ]
+         }
+       ],
+-      "description": "This translation layer make sure that we expose codex error code in camel case.\n\nWhen an upstream HTTP status is available (for example, from the Responses API or a provider), it is forwarded in `httpStatusCode` on the relevant `codexErrorInfo` variant."
++      "description": "This translation layer make sure that we expose codex error code in camel case.\n\nWhen an upstream HTTP status is available (for example, from the Responses API or a provider),\nit is forwarded in `httpStatusCode` on the relevant `codexErrorInfo` variant."
+     },
+     "CollabAgentState": {
+       "properties": {
+@@ -577,10 +647,10 @@
+             }
+           },
+           "required": [
++            "type",
+             "command",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "ReadCommandAction",
+           "type": "object"
+@@ -605,8 +675,8 @@
+             }
+           },
+           "required": [
+-            "command",
+-            "type"
++            "type",
++            "command"
+           ],
+           "title": "ListFilesCommandAction",
+           "type": "object"
+@@ -637,8 +707,8 @@
+             }
+           },
+           "required": [
+-            "command",
+-            "type"
++            "type",
++            "command"
+           ],
+           "title": "SearchCommandAction",
+           "type": "object"
+@@ -657,8 +727,8 @@
+             }
+           },
+           "required": [
+-            "command",
+-            "type"
++            "type",
++            "command"
+           ],
+           "title": "UnknownCommandAction",
+           "type": "object"
+@@ -698,8 +768,8 @@
+             }
+           },
+           "required": [
+-            "appId",
+-            "kind"
++            "kind",
++            "appId"
+           ],
+           "type": "object"
+         },
+@@ -716,8 +786,8 @@
+             }
+           },
+           "required": [
+-            "displayName",
+-            "kind"
++            "kind",
++            "displayName"
+           ],
+           "type": "object"
+         }
+@@ -739,8 +809,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "InputTextDynamicToolCallOutputContentItem",
+           "type": "object"
+@@ -759,8 +829,8 @@
+             }
+           },
+           "required": [
+-            "imageUrl",
+-            "type"
++            "type",
++            "imageUrl"
+           ],
+           "title": "InputImageDynamicToolCallOutputContentItem",
+           "type": "object"
+@@ -779,8 +849,8 @@
+             }
+           },
+           "required": [
+-            "audioUrl",
+-            "type"
++            "type",
++            "audioUrl"
+           ],
+           "title": "InputAudioDynamicToolCallOutputContentItem",
+           "type": "object"
+@@ -808,9 +878,9 @@
+         }
+       },
+       "required": [
+-        "diff",
++        "path",
+         "kind",
+-        "path"
++        "diff"
+       ],
+       "type": "object"
+     },
+@@ -828,7 +898,7 @@
+       ]
+     },
+     "FunctionCallOutputContentItem": {
+-      "description": "Responses API compatible content items that can be returned by a tool call. This is a subset of ContentItem with the types we support as function call outputs.",
++      "description": "Responses API compatible content items that can be returned by a tool call.\nThis is a subset of ContentItem with the types we support as function call outputs.",
+       "oneOf": [
+         {
+           "properties": {
+@@ -844,8 +914,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "InputTextFunctionCallOutputContentItem",
+           "type": "object"
+@@ -959,8 +1029,8 @@
+             }
+           },
+           "required": [
+-            "encrypted_content",
+-            "type"
++            "type",
++            "encrypted_content"
+           ],
+           "title": "EncryptedContentFunctionCallOutputContentItem",
+           "type": "object"
+@@ -993,8 +1063,8 @@
+         }
+       },
+       "required": [
+-        "hookRunId",
+-        "text"
++        "text",
++        "hookRunId"
+       ],
+       "type": "object"
+     },
+@@ -1030,8 +1100,8 @@
+             }
+           },
+           "required": [
+-            "limitId",
+-            "type"
++            "type",
++            "limitId"
+           ],
+           "title": "UsageLimitExceededImageGenerationFailure",
+           "type": "object"
+@@ -1076,8 +1146,8 @@
+         }
+       },
+       "required": [
+-        "preferredModelDisplayMode",
+-        "resourceUri"
++        "resourceUri",
++        "preferredModelDisplayMode"
+       ],
+       "type": "object"
+     },
+@@ -1174,12 +1244,12 @@
+       "properties": {
+         "lineEnd": {
+           "format": "uint32",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "lineStart": {
+           "format": "uint32",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "note": {
+@@ -1190,15 +1260,15 @@
+         }
+       },
+       "required": [
+-        "lineEnd",
++        "path",
+         "lineStart",
+-        "note",
+-        "path"
++        "lineEnd",
++        "note"
+       ],
+       "type": "object"
+     },
+     "MessageFileEnvironment": {
+-      "description": "Environment selected for resolving file links when an assistant message was written. These paths describe the originating computer and confer no access to its files.",
++      "description": "Environment selected for resolving file links when an assistant message was written.\nThese paths describe the originating computer and confer no access to its files.",
+       "properties": {
+         "cwd": {
+           "anyOf": [
+@@ -1210,7 +1280,7 @@
+             }
+           ],
+           "default": null,
+-          "description": "Working directory of the originating step, used to resolve relative links. Earlier messages may contain only workspace roots."
++          "description": "Working directory of the originating step, used to resolve relative links.\nEarlier messages may contain only workspace roots."
+         },
+         "environmentId": {
+           "type": "string"
+@@ -1230,10 +1300,10 @@
+       "type": "object"
+     },
+     "MessagePhase": {
+-      "description": "Classifies assistant text as commentary, a partial answer, or a terminal answer.\n\nProviders do not emit this consistently, so callers must treat `None` as \"phase unknown\" and keep compatibility behavior for legacy models.",
++      "description": "Classifies assistant text as commentary, a partial answer, or a terminal answer.\n\nProviders do not emit this consistently, so callers must treat `None` as\n\"phase unknown\" and keep compatibility behavior for legacy models.",
+       "oneOf": [
+         {
+-          "description": "Mid-turn assistant text (for example preamble/progress narration).\n\nAdditional tool calls or assistant output may follow before turn completion.",
++          "description": "Mid-turn assistant text (for example preamble/progress narration).\n\nAdditional tool calls or assistant output may follow before turn\ncompletion.",
+           "enum": [
+             "commentary"
+           ],
+@@ -1399,8 +1469,8 @@
+       },
+       "required": [
+         "inputItemId",
+-        "labels",
+-        "scores"
++        "scores",
++        "labels"
+       ],
+       "type": "object"
+     },
+@@ -1443,9 +1513,9 @@
+       },
+       "required": [
+         "id",
++        "title",
+         "is_enabled",
+-        "schedule",
+-        "title"
++        "schedule"
+       ],
+       "type": "object"
+     },
+@@ -1656,14 +1726,7 @@
+         "schedule_suggestion": {
+           "anyOf": [
+             {
+-              "anyOf": [
+-                {
+-                  "$ref": "#/definitions/SiteScheduleSuggestion"
+-                },
+-                {
+-                  "type": "null"
+-                }
+-              ]
++              "$ref": "#/definitions/SiteScheduleSuggestion"
+             },
+             {
+               "type": "null"
+@@ -1794,9 +1857,9 @@
+             }
+           },
+           "required": [
+-            "content",
++            "type",
+             "id",
+-            "type"
++            "content"
+           ],
+           "title": "UserMessageThreadItem",
+           "type": "object"
+@@ -1821,9 +1884,9 @@
+             }
+           },
+           "required": [
+-            "fragments",
++            "type",
+             "id",
+-            "type"
++            "fragments"
+           ],
+           "title": "HookPromptThreadItem",
+           "type": "object"
+@@ -1911,9 +1974,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "text",
+-            "type"
++            "text"
+           ],
+           "title": "AgentMessageThreadItem",
+           "type": "object"
+@@ -1959,16 +2022,16 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+             "name",
+-            "output",
+-            "type"
++            "output"
+           ],
+           "title": "FunctionCallOutputThreadItem",
+           "type": "object"
+         },
+         {
+-          "description": "EXPERIMENTAL - proposed plan item content. The completed plan item is authoritative and may not match the concatenation of `PlanDelta` text.",
++          "description": "EXPERIMENTAL - proposed plan item content. The completed plan item is\nauthoritative and may not match the concatenation of `PlanDelta` text.",
+           "properties": {
+             "id": {
+               "type": "string"
+@@ -1985,9 +2048,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "text",
+-            "type"
++            "text"
+           ],
+           "title": "PlanThreadItem",
+           "type": "object"
+@@ -2020,8 +2083,8 @@
+             }
+           },
+           "required": [
+-            "id",
+-            "type"
++            "type",
++            "id"
+           ],
+           "title": "ReasoningThreadItem",
+           "type": "object"
+@@ -2040,7 +2103,7 @@
+               "type": "string"
+             },
+             "commandActions": {
+-              "description": "A best-effort parsing of the command to understand the action(s) it will perform. This returns a list of CommandAction objects because a single shell command may be composed of many commands piped together.",
++              "description": "A best-effort parsing of the command to understand the action(s) it will perform.\nThis returns a list of CommandAction objects because a single shell command may\nbe composed of many commands piped together.",
+               "items": {
+                 "$ref": "#/definitions/CommandAction"
+               },
+@@ -2116,12 +2179,12 @@
+             }
+           },
+           "required": [
++            "type",
++            "id",
+             "command",
+-            "commandActions",
+             "cwd",
+-            "id",
+             "status",
+-            "type"
++            "commandActions"
+           ],
+           "title": "CommandExecutionThreadItem",
+           "type": "object"
+@@ -2149,10 +2212,10 @@
+             }
+           },
+           "required": [
+-            "changes",
++            "type",
+             "id",
+-            "status",
+-            "type"
++            "changes",
++            "status"
+           ],
+           "title": "FileChangeThreadItem",
+           "type": "object"
+@@ -2256,12 +2319,12 @@
+             }
+           },
+           "required": [
+-            "arguments",
++            "type",
+             "id",
+             "server",
+-            "status",
+             "tool",
+-            "type"
++            "status",
++            "arguments"
+           ],
+           "title": "McpToolCallThreadItem",
+           "type": "object"
+@@ -2316,11 +2379,11 @@
+             }
+           },
+           "required": [
+-            "arguments",
++            "type",
+             "id",
+-            "status",
+             "tool",
+-            "type"
++            "arguments",
++            "status"
+           ],
+           "title": "DynamicToolCallThreadItem",
+           "type": "object"
+@@ -2364,7 +2427,7 @@
+               "description": "Reasoning effort requested for the spawned agent, when applicable."
+             },
+             "receiverThreadIds": {
+-              "description": "Thread ID of the receiving agent, when applicable. In case of spawn operation, this corresponds to the newly spawned agent.",
++              "description": "Thread ID of the receiving agent, when applicable. In case of spawn operation,\nthis corresponds to the newly spawned agent.",
+               "items": {
+                 "type": "string"
+               },
+@@ -2399,13 +2462,13 @@
+             }
+           },
+           "required": [
+-            "agentsStates",
++            "type",
+             "id",
+-            "receiverThreadIds",
+-            "senderThreadId",
+-            "status",
+             "tool",
+-            "type"
++            "status",
++            "senderThreadId",
++            "receiverThreadIds",
++            "agentsStates"
+           ],
+           "title": "CollabAgentToolCallThreadItem",
+           "type": "object"
+@@ -2451,11 +2514,11 @@
+             }
+           },
+           "required": [
+-            "agentPath",
+-            "agentThreadId",
++            "type",
+             "id",
+             "kind",
+-            "type"
++            "agentThreadId",
++            "agentPath"
+           ],
+           "title": "SubAgentActivityThreadItem",
+           "type": "object"
+@@ -2480,7 +2543,7 @@
+             },
+             "results": {
+               "default": null,
+-              "description": "Structured search results returned out-of-band by standalone web search.\n\nThese stay as opaque JSON at the extension/app-server boundary so new result fields and result types can pass through without a Codex release.",
++              "description": "Structured search results returned out-of-band by standalone web search.\n\nThese stay as opaque JSON at the extension/app-server boundary so new\nresult fields and result types can pass through without a Codex release.",
+               "items": true,
+               "type": [
+                 "array",
+@@ -2496,9 +2559,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "query",
+-            "type"
++            "query"
+           ],
+           "title": "WebSearchThreadItem",
+           "type": "object"
+@@ -2520,9 +2583,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "ImageViewThreadItem",
+           "type": "object"
+@@ -2532,7 +2595,7 @@
+           "properties": {
+             "durationMs": {
+               "format": "uint64",
+-              "minimum": 0.0,
++              "minimum": 0,
+               "type": "integer"
+             },
+             "id": {
+@@ -2547,9 +2610,9 @@
+             }
+           },
+           "required": [
+-            "durationMs",
++            "type",
+             "id",
+-            "type"
++            "durationMs"
+           ],
+           "title": "SleepThreadItem",
+           "type": "object"
+@@ -2581,7 +2644,7 @@
+               "type": "object"
+             }
+           ],
+-          "description": "Either inline generated-image data or its durable attachment-store identity.\n\n`File` must remain first so rollouts written during the migration, which contain both an empty `result` and a `fileId`, retain the file reference when deserialized.",
++          "description": "Either inline generated-image data or its durable attachment-store identity.\n\n`File` must remain first so rollouts written during the migration, which contain both an empty\n`result` and a `fileId`, retain the file reference when deserialized.",
+           "properties": {
+             "failure": {
+               "anyOf": [
+@@ -2652,9 +2715,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "status",
+-            "type"
++            "status"
+           ],
+           "title": "ImageGenerationThreadItem",
+           "type": "object"
+@@ -2676,9 +2739,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "review",
+-            "type"
++            "review"
+           ],
+           "title": "EnteredReviewModeThreadItem",
+           "type": "object"
+@@ -2700,9 +2763,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "review",
+-            "type"
++            "review"
+           ],
+           "title": "ExitedReviewModeThreadItem",
+           "type": "object"
+@@ -2721,8 +2784,8 @@
+             }
+           },
+           "required": [
+-            "id",
+-            "type"
++            "type",
++            "id"
+           ],
+           "title": "ContextCompactionThreadItem",
+           "type": "object"
+@@ -2772,9 +2835,9 @@
+         }
+       },
+       "required": [
++        "turnId",
+         "firstSeenOrdinal",
+-        "record",
+-        "turnId"
++        "record"
+       ],
+       "type": "object"
+     },
+@@ -2806,10 +2869,10 @@
+             }
+           },
+           "required": [
+-            "agentPath",
+-            "agentThreadId",
++            "type",
+             "kind",
+-            "type"
++            "agentThreadId",
++            "agentPath"
+           ],
+           "title": "LifecycleThreadTurnAgentActivity",
+           "type": "object"
+@@ -2851,10 +2914,10 @@
+             }
+           },
+           "required": [
+-            "senderThreadId",
+-            "status",
++            "type",
+             "tool",
+-            "type"
++            "status",
++            "senderThreadId"
+           ],
+           "title": "CollaborationThreadTurnAgentActivity",
+           "type": "object"
+@@ -2864,7 +2927,7 @@
+           "properties": {
+             "receiverIndex": {
+               "format": "uint32",
+-              "minimum": 0.0,
++              "minimum": 0,
+               "type": [
+                 "integer",
+                 "null"
+@@ -2892,14 +2955,36 @@
+             }
+           },
+           "required": [
+-            "threadId",
+-            "type"
++            "type",
++            "threadId"
+           ],
+           "title": "ParticipantThreadTurnAgentActivity",
+           "type": "object"
+         }
+       ]
+     },
++    "ThreadTurnMetadataAgent": {
++      "properties": {
++        "activity": {
++          "$ref": "#/definitions/ThreadTurnAgentActivity"
++        }
++      },
++      "required": [
++        "activity"
++      ],
++      "type": "object"
++    },
++    "ThreadTurnMetadataAttachment": {
++      "properties": {
++        "path": {
++          "$ref": "#/definitions/LegacyAppPathString"
++        }
++      },
++      "required": [
++        "path"
++      ],
++      "type": "object"
++    },
+     "ThreadTurnMetadataExternalResource": {
+       "properties": {
+         "activities": {
+@@ -2929,18 +3014,18 @@
+         }
+       },
+       "required": [
+-        "activities",
+         "id",
+-        "url"
++        "url",
++        "activities"
+       ],
+       "type": "object"
+     },
+     "ThreadTurnMetadataFileEdit": {
+-      "description": "One file in an original patch. Only the final occurrence carries net counts. Both counts are null for earlier occurrences and fully reverted edits.",
++      "description": "One file in an original patch. Only the final occurrence carries net counts.\nBoth counts are null for earlier occurrences and fully reverted edits.",
+       "properties": {
+         "added": {
+           "format": "uint32",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": [
+             "integer",
+             "null"
+@@ -2951,7 +3036,7 @@
+         },
+         "removed": {
+           "format": "uint32",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": [
+             "integer",
+             "null"
+@@ -2973,150 +3058,215 @@
+       ],
+       "type": "object"
+     },
+-    "ThreadTurnMetadataPage": {
+-      "description": "A page of facts. Multiple entries can refer to the same original item.",
++    "ThreadTurnMetadataGeneratedImage": {
+       "properties": {
+-        "data": {
+-          "items": {
+-            "$ref": "#/definitions/ThreadMetadataEntry"
+-          },
+-          "type": "array"
++        "failure": {
++          "anyOf": [
++            {
++              "$ref": "#/definitions/ImageGenerationFailure"
++            },
++            {
++              "type": "null"
++            }
++          ]
+         },
+-        "nextCursor": {
+-          "description": "Continue with `thread/metadata/list` in the same scope. Null marks the end.",
++        "fileId": {
+           "type": [
+             "string",
+             "null"
+           ]
++        },
++        "hasPanoramaPrompt": {
++          "type": [
++            "boolean",
++            "null"
++          ]
++        },
++        "savedPath": {
++          "anyOf": [
++            {
++              "$ref": "#/definitions/LegacyAppPathString"
++            },
++            {
++              "type": "null"
++            }
++          ]
++        },
++        "status": {
++          "type": "string"
++        },
++        "transparentBackground": {
++          "type": [
++            "boolean",
++            "null"
++          ]
+         }
+       },
+       "required": [
+-        "data"
++        "status"
+       ],
+       "type": "object"
+     },
+-    "ThreadTurnMetadataRecord": {
+-      "oneOf": [
+-        {
+-          "description": "Ordered changes from one patch, with the last preceding command's working directory.",
+-          "properties": {
+-            "cwd": {
+-              "anyOf": [
+-                {
+-                  "$ref": "#/definitions/LegacyAppPathString"
+-                },
+-                {
+-                  "type": "null"
+-                }
+-              ]
+-            },
+-            "files": {
+-              "items": {
+-                "$ref": "#/definitions/ThreadTurnMetadataFileEdit"
+-              },
+-              "type": "array"
++    "ThreadTurnMetadataMcpToolCall": {
++      "properties": {
++        "appContext": {
++          "anyOf": [
++            {
++              "$ref": "#/definitions/McpToolCallAppContext"
+             },
+-            "type": {
+-              "enum": [
+-                "fileEdits"
+-              ],
+-              "title": "FileEditsThreadTurnMetadataRecordType",
+-              "type": "string"
++            {
++              "type": "null"
+             }
+-          },
+-          "required": [
+-            "files",
+-            "type"
+-          ],
+-          "title": "FileEditsThreadTurnMetadataRecord",
+-          "type": "object"
++          ]
+         },
+-        {
+-          "properties": {
+-            "card": {
++        "card": {
++          "anyOf": [
++            {
+               "$ref": "#/definitions/ThreadTurnToolCard"
+             },
+-            "type": {
+-              "enum": [
+-                "toolCard"
+-              ],
+-              "title": "ToolCardThreadTurnMetadataRecordType",
+-              "type": "string"
++            {
++              "type": "null"
+             }
++          ]
++        },
++        "hasExplicitResourceActivities": {
++          "description": "Use only declared resources when true, even if the declaration is empty.",
++          "type": "boolean"
++        },
++        "pluginId": {
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "providers": {
++          "description": "Null uses the tool's default attribution. An empty list explicitly suppresses it.",
++          "items": {
++            "$ref": "#/definitions/ThreadTurnProviderCredit"
+           },
+-          "required": [
+-            "card",
+-            "type"
+-          ],
+-          "title": "ToolCardThreadTurnMetadataRecord",
+-          "type": "object"
++          "type": [
++            "array",
++            "null"
++          ]
++        },
++        "requiresFullItem": {
++          "description": "Widgets and errors need the original item for display. Sources remain available.",
++          "type": "boolean"
++        },
++        "resourceUri": {
++          "description": "When absent, use the URI from appContext.",
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "resources": {
++          "description": "Occurrences in source order, including repeated references to the same resource.",
++          "items": {
++            "$ref": "#/definitions/ThreadTurnMetadataExternalResource"
++          },
++          "type": "array"
++        },
++        "server": {
++          "type": "string"
++        },
++        "tool": {
++          "type": "string"
++        }
++      },
++      "required": [
++        "server",
++        "tool",
++        "hasExplicitResourceActivities",
++        "resources"
++      ],
++      "type": "object"
++    },
++    "ThreadTurnMetadataPage": {
++      "description": "A page of facts. Multiple entries can refer to the same original item.",
++      "properties": {
++        "data": {
++          "items": {
++            "$ref": "#/definitions/ThreadMetadataEntry"
++          },
++          "type": "array"
+         },
++        "nextCursor": {
++          "description": "Continue with `thread/metadata/list` in the same scope. Null marks the end.",
++          "type": [
++            "string",
++            "null"
++          ]
++        }
++      },
++      "required": [
++        "data"
++      ],
++      "type": "object"
++    },
++    "ThreadTurnMetadataRecord": {
++      "oneOf": [
+         {
++          "description": "Ordered changes from one patch, with the last preceding command's working directory.",
+           "properties": {
+-            "appContext": {
+-              "anyOf": [
+-                {
+-                  "$ref": "#/definitions/McpToolCallAppContext"
+-                },
+-                {
+-                  "type": "null"
+-                }
+-              ]
+-            },
+-            "card": {
++            "cwd": {
+               "anyOf": [
+                 {
+-                  "$ref": "#/definitions/ThreadTurnToolCard"
++                  "$ref": "#/definitions/LegacyAppPathString"
+                 },
+                 {
+                   "type": "null"
+                 }
+               ]
+             },
+-            "hasExplicitResourceActivities": {
+-              "description": "Use only declared resources when true, even if the declaration is empty.",
+-              "type": "boolean"
+-            },
+-            "pluginId": {
+-              "type": [
+-                "string",
+-                "null"
+-              ]
+-            },
+-            "providers": {
+-              "description": "Null uses the tool's default attribution. An empty list explicitly suppresses it.",
+-              "items": {
+-                "$ref": "#/definitions/ThreadTurnProviderCredit"
+-              },
+-              "type": [
+-                "array",
+-                "null"
+-              ]
+-            },
+-            "requiresFullItem": {
+-              "description": "Widgets and errors need the original item for display. Sources remain available.",
+-              "type": "boolean"
+-            },
+-            "resourceUri": {
+-              "description": "When absent, use the URI from appContext.",
+-              "type": [
+-                "string",
+-                "null"
+-              ]
+-            },
+-            "resources": {
+-              "description": "Occurrences in source order, including repeated references to the same resource.",
++            "files": {
+               "items": {
+-                "$ref": "#/definitions/ThreadTurnMetadataExternalResource"
++                "$ref": "#/definitions/ThreadTurnMetadataFileEdit"
+               },
+               "type": "array"
+             },
+-            "server": {
++            "type": {
++              "enum": [
++                "fileEdits"
++              ],
++              "title": "FileEditsThreadTurnMetadataRecordType",
+               "type": "string"
++            }
++          },
++          "required": [
++            "type",
++            "files"
++          ],
++          "title": "FileEditsThreadTurnMetadataRecord",
++          "type": "object"
++        },
++        {
++          "properties": {
++            "card": {
++              "$ref": "#/definitions/ThreadTurnToolCard"
+             },
+-            "tool": {
++            "type": {
++              "enum": [
++                "toolCard"
++              ],
++              "title": "ToolCardThreadTurnMetadataRecordType",
+               "type": "string"
+-            },
++            }
++          },
++          "required": [
++            "type",
++            "card"
++          ],
++          "title": "ToolCardThreadTurnMetadataRecord",
++          "type": "object"
++        },
++        {
++          "allOf": [
++            {
++              "$ref": "#/definitions/ThreadTurnMetadataMcpToolCall"
++            }
++          ],
++          "properties": {
+             "type": {
+               "enum": [
+                 "mcpToolCall"
+@@ -3126,20 +3276,18 @@
+             }
+           },
+           "required": [
+-            "hasExplicitResourceActivities",
+-            "resources",
+-            "server",
+-            "tool",
+             "type"
+           ],
+           "title": "McpToolCallThreadTurnMetadataRecord",
+           "type": "object"
+         },
+         {
++          "allOf": [
++            {
++              "$ref": "#/definitions/ThreadTurnMetadataAgent"
++            }
++          ],
+           "properties": {
+-            "activity": {
+-              "$ref": "#/definitions/ThreadTurnAgentActivity"
+-            },
+             "type": {
+               "enum": [
+                 "agent"
+@@ -3149,7 +3297,6 @@
+             }
+           },
+           "required": [
+-            "activity",
+             "type"
+           ],
+           "title": "AgentThreadTurnMetadataRecord",
+@@ -3204,22 +3351,12 @@
+           "type": "object"
+         },
+         {
++          "allOf": [
++            {
++              "$ref": "#/definitions/ThreadTurnMetadataSteer"
++            }
++          ],
+           "properties": {
+-            "clientId": {
+-              "description": "Original message ID supplied by the client, only at content index zero.",
+-              "type": [
+-                "string",
+-                "null"
+-              ]
+-            },
+-            "contentIndex": {
+-              "format": "uint32",
+-              "minimum": 0.0,
+-              "type": "integer"
+-            },
+-            "input": {
+-              "$ref": "#/definitions/UserInput"
+-            },
+             "type": {
+               "enum": [
+                 "steer"
+@@ -3229,8 +3366,6 @@
+             }
+           },
+           "required": [
+-            "contentIndex",
+-            "input",
+             "type"
+           ],
+           "title": "SteerThreadTurnMetadataRecord",
+@@ -3248,7 +3383,7 @@
+             },
+             "contentIndex": {
+               "format": "uint32",
+-              "minimum": 0.0,
++              "minimum": 0,
+               "type": "integer"
+             },
+             "type": {
+@@ -3260,17 +3395,19 @@
+             }
+           },
+           "required": [
+-            "contentIndex",
+-            "type"
++            "type",
++            "contentIndex"
+           ],
+           "title": "SteerInlineImageThreadTurnMetadataRecord",
+           "type": "object"
+         },
+         {
++          "allOf": [
++            {
++              "$ref": "#/definitions/ThreadTurnMetadataAttachment"
++            }
++          ],
+           "properties": {
+-            "path": {
+-              "$ref": "#/definitions/LegacyAppPathString"
+-            },
+             "type": {
+               "enum": [
+                 "attachment"
+@@ -3280,55 +3417,18 @@
+             }
+           },
+           "required": [
+-            "path",
+             "type"
+           ],
+           "title": "AttachmentThreadTurnMetadataRecord",
+           "type": "object"
+         },
+         {
++          "allOf": [
++            {
++              "$ref": "#/definitions/ThreadTurnMetadataGeneratedImage"
++            }
++          ],
+           "properties": {
+-            "failure": {
+-              "anyOf": [
+-                {
+-                  "$ref": "#/definitions/ImageGenerationFailure"
+-                },
+-                {
+-                  "type": "null"
+-                }
+-              ]
+-            },
+-            "fileId": {
+-              "type": [
+-                "string",
+-                "null"
+-              ]
+-            },
+-            "hasPanoramaPrompt": {
+-              "type": [
+-                "boolean",
+-                "null"
+-              ]
+-            },
+-            "savedPath": {
+-              "anyOf": [
+-                {
+-                  "$ref": "#/definitions/LegacyAppPathString"
+-                },
+-                {
+-                  "type": "null"
+-                }
+-              ]
+-            },
+-            "status": {
+-              "type": "string"
+-            },
+-            "transparentBackground": {
+-              "type": [
+-                "boolean",
+-                "null"
+-              ]
+-            },
+             "type": {
+               "enum": [
+                 "generatedImage"
+@@ -3338,51 +3438,27 @@
+             }
+           },
+           "required": [
+-            "status",
+             "type"
+           ],
+           "title": "GeneratedImageThreadTurnMetadataRecord",
+           "type": "object"
+         },
+         {
+-          "description": "Search occurrences and result links can span multiple entries for the same item.",
++          "allOf": [
++            {
++              "$ref": "#/definitions/ThreadTurnMetadataWebSearch"
++            }
++          ],
+           "properties": {
+-            "links": {
+-              "items": {
+-                "$ref": "#/definitions/ThreadTurnSearchLink"
+-              },
+-              "type": "array"
+-            },
+-            "queries": {
+-              "items": {
+-                "type": "string"
+-              },
+-              "type": "array"
+-            },
+-            "query": {
+-              "description": "The search action's singular query, carried only on the item's first record.",
+-              "type": [
+-                "string",
+-                "null"
+-              ]
+-            },
+             "type": {
+               "enum": [
+                 "webSearch"
+               ],
+               "title": "WebSearchThreadTurnMetadataRecordType",
+               "type": "string"
+-            },
+-            "viewedUrl": {
+-              "type": [
+-                "string",
+-                "null"
+-              ]
+             }
+           },
+           "required": [
+-            "links",
+-            "queries",
+             "type"
+           ],
+           "title": "WebSearchThreadTurnMetadataRecord",
+@@ -3398,6 +3474,65 @@
+       ],
+       "type": "string"
+     },
++    "ThreadTurnMetadataSteer": {
++      "properties": {
++        "clientId": {
++          "description": "Original message ID supplied by the client, only at content index zero.",
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "contentIndex": {
++          "format": "uint32",
++          "minimum": 0,
++          "type": "integer"
++        },
++        "input": {
++          "$ref": "#/definitions/UserInput"
++        }
++      },
++      "required": [
++        "contentIndex",
++        "input"
++      ],
++      "type": "object"
++    },
++    "ThreadTurnMetadataWebSearch": {
++      "description": "Search occurrences and result links can span multiple entries for the same item.",
++      "properties": {
++        "links": {
++          "items": {
++            "$ref": "#/definitions/ThreadTurnSearchLink"
++          },
++          "type": "array"
++        },
++        "queries": {
++          "items": {
++            "type": "string"
++          },
++          "type": "array"
++        },
++        "query": {
++          "description": "The search action's singular query, carried only on the item's first record.",
++          "type": [
++            "string",
++            "null"
++          ]
++        },
++        "viewedUrl": {
++          "type": [
++            "string",
++            "null"
++          ]
++        }
++      },
++      "required": [
++        "queries",
++        "links"
++      ],
++      "type": "object"
++    },
+     "ThreadTurnProviderCredit": {
+       "properties": {
+         "accessMode": {
+@@ -3408,7 +3543,7 @@
+         },
+         "delayMinutes": {
+           "format": "uint32",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": [
+             "integer",
+             "null"
+@@ -3495,9 +3630,9 @@
+             }
+           },
+           "required": [
+-            "activity",
++            "type",
+             "pageId",
+-            "type"
++            "activity"
+           ],
+           "title": "PageThreadTurnToolCard",
+           "type": "object"
+@@ -3551,8 +3686,8 @@
+             }
+           },
+           "required": [
+-            "automation",
+-            "type"
++            "type",
++            "automation"
+           ],
+           "title": "SiteScheduleThreadTurnToolCard",
+           "type": "object"
+@@ -3583,8 +3718,8 @@
+             }
+           },
+           "required": [
+-            "receipt",
+-            "type"
++            "type",
++            "receipt"
+           ],
+           "title": "SiteThreadTurnToolCard",
+           "type": "object"
+@@ -3626,8 +3761,8 @@
+             }
+           },
+           "required": [
+-            "computerUseChrome",
+-            "type"
++            "type",
++            "computerUseChrome"
+           ],
+           "title": "BrowserToolThreadTurnToolCard",
+           "type": "object"
+@@ -3687,8 +3822,8 @@
+             }
+           },
+           "required": [
+-            "kind",
+-            "type"
++            "type",
++            "kind"
+           ],
+           "title": "CreatedTaskThreadTurnToolCard",
+           "type": "object"
+@@ -3707,8 +3842,8 @@
+             }
+           },
+           "required": [
+-            "automationId",
+-            "type"
++            "type",
++            "automationId"
+           ],
+           "title": "AutomationViewThreadTurnToolCard",
+           "type": "object"
+@@ -3740,9 +3875,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "automationId",
+-            "status",
+-            "type"
++            "status"
+           ],
+           "title": "AutomationDeleteThreadTurnToolCard",
+           "type": "object"
+@@ -3792,13 +3927,13 @@
+             }
+           },
+           "required": [
+-            "access",
++            "type",
+             "name",
++            "access",
+             "networkEnabled",
+-            "repositories",
+-            "secretNames",
+             "success",
+-            "type"
++            "repositories",
++            "secretNames"
+           ],
+           "title": "EnvironmentSetupThreadTurnToolCard",
+           "type": "object"
+@@ -3862,7 +3997,7 @@
+           "description": "Describes how much of `items` has been loaded for this turn."
+         },
+         "rootTurnId": {
+-          "description": "ID of the first turn in the chain of work that led to this turn. Pass this as `rootTurnId` when starting work on behalf of this turn. May be null in older history or a `review/start` response.",
++          "description": "ID of the first turn in the chain of work that led to this turn.\nPass this as `rootTurnId` when starting work on behalf of this turn.\nMay be null in older history or a `review/start` response.",
+           "type": [
+             "string",
+             "null"
+@@ -3890,70 +4025,17 @@
+     "ToolSurface": {
+       "oneOf": [
+         {
++          "allOf": [
++            {
++              "$ref": "#/definitions/BrowserUseSurface"
++            }
++          ],
+           "properties": {
+-            "backend": {
+-              "type": [
+-                "string",
+-                "null"
+-              ]
+-            },
+-            "browserFamily": {
+-              "type": [
+-                "string",
+-                "null"
+-              ]
+-            },
+-            "browserId": {
+-              "type": [
+-                "string",
+-                "null"
+-              ]
+-            },
+-            "extensionInstanceId": {
+-              "type": [
+-                "string",
+-                "null"
+-              ]
+-            },
+-            "history": {
+-              "anyOf": [
+-                {
+-                  "$ref": "#/definitions/BrowserHistory"
+-                },
+-                {
+-                  "type": "null"
+-                }
+-              ]
+-            },
+             "kind": {
+               "enum": [
+                 "browserUse"
+               ],
+               "type": "string"
+-            },
+-            "openTabs": {
+-              "items": {
+-                "$ref": "#/definitions/BrowserTab"
+-              },
+-              "type": [
+-                "array",
+-                "null"
+-              ]
+-            },
+-            "sessionEnded": {
+-              "type": [
+-                "boolean",
+-                "null"
+-              ]
+-            },
+-            "webMcpCalls": {
+-              "items": {
+-                "$ref": "#/definitions/WebMcpCall"
+-              },
+-              "type": [
+-                "array",
+-                "null"
+-              ]
+             }
+           },
+           "required": [
+@@ -4094,8 +4176,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "TextUserInput",
+           "type": "object"
+@@ -4178,8 +4260,8 @@
+             }
+           },
+           "required": [
+-            "path",
+-            "type"
++            "type",
++            "path"
+           ],
+           "title": "LocalImageUserInput",
+           "type": "object"
+@@ -4240,8 +4322,8 @@
+             }
+           },
+           "required": [
+-            "path",
+-            "type"
++            "type",
++            "path"
+           ],
+           "title": "LocalAudioUserInput",
+           "type": "object"
+@@ -4263,9 +4345,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "SkillUserInput",
+           "type": "object"
+@@ -4287,9 +4369,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "MentionUserInput",
+           "type": "object"
+@@ -4437,7 +4519,7 @@
+   },
+   "properties": {
+     "backwardsCursor": {
+-      "description": "Opaque cursor to pass as `cursor` when reversing `sortDirection`. This is only populated when the page contains at least one turn. Use it with the opposite `sortDirection` to include the anchor turn again and catch updates to that turn.",
++      "description": "Opaque cursor to pass as `cursor` when reversing `sortDirection`.\nThis is only populated when the page contains at least one turn.\nUse it with the opposite `sortDirection` to include the anchor turn again\nand catch updates to that turn.",
+       "type": [
+         "string",
+         "null"
+@@ -4451,14 +4533,14 @@
+     },
+     "itemsRevision": {
+       "default": null,
+-      "description": "Opaque revision of the thread's persisted items. Available on `notLoaded` pages and eligible local experimental `summary` pages.\n\nTo reuse item pages across `thread/resume`, read this revision before fetching the items and again after both the item reads and resume finish. All three revisions, including the one returned by `thread/resume`, must be non-null and equal.\n\nThe same check permits reusing completed turns' summary items and saved records. Finish metadata continuations before the last read. Use fresh turn headers and cursors, and reuse records only for turns that remain completed. Require the same ordered turn IDs and output options.",
++      "description": "Opaque revision of the thread's persisted items. Available on\n`notLoaded` pages and eligible local experimental `summary` pages.\n\nTo reuse item pages across `thread/resume`, read this revision before\nfetching the items and again after both the item reads and resume finish.\nAll three revisions, including the one returned by `thread/resume`,\nmust be non-null and equal.\n\nThe same check permits reusing completed turns' summary items and\nsaved records. Finish metadata continuations before the last read.\nUse fresh turn headers and cursors, and reuse records only for turns\nthat remain completed. Require the same ordered turn IDs and output options.",
+       "type": [
+         "string",
+         "null"
+       ]
+     },
+     "nextCursor": {
+-      "description": "Opaque cursor to pass to the next call to continue after the last turn. if None, there are no more turns to return.",
++      "description": "Opaque cursor to pass to the next call to continue after the last turn.\nif None, there are no more turns to return.",
+       "type": [
+         "string",
+         "null"
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/ThreadUnarchiveResponse.json b/codex-rs/app-server-protocol/schema/json/v2/ThreadUnarchiveResponse.json
+index 090e9efe4c5393de9027a777e1582cb609a80522..b619e4bb520a2c73daee0f66219ef098ca4afeb9 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/ThreadUnarchiveResponse.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/ThreadUnarchiveResponse.json
+@@ -2,7 +2,7 @@
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "definitions": {
+     "AbsolutePathBuf": {
+-      "description": "A path that is guaranteed to be absolute and normalized (though it is not guaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set using [AbsolutePathBufGuard::new]. If no base path is set, the deserialization will fail unless the path being deserialized is already absolute.",
++      "description": "A path that is guaranteed to be absolute and normalized (though it is not\nguaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set\nusing [AbsolutePathBufGuard::new]. If no base path is set, the\ndeserialization will fail unless the path being deserialized is already\nabsolute.",
+       "type": "string"
+     },
+     "AgentMessageDelivery": {
+@@ -40,14 +40,15 @@
+                 1
+               ],
+               "format": "uint8",
+-              "minimum": 0.0,
++              "maximum": 255,
++              "minimum": 0,
+               "type": "integer"
+             }
+           },
+           "required": [
+             "mode",
+-            "trustedContacts",
+-            "version"
++            "version",
++            "trustedContacts"
+           ],
+           "type": "object"
+         },
+@@ -67,14 +68,15 @@
+                 1
+               ],
+               "format": "uint8",
+-              "minimum": 0.0,
++              "maximum": 255,
++              "minimum": 0,
+               "type": "integer"
+             }
+           },
+           "required": [
+             "mode",
+-            "replacement",
+-            "version"
++            "version",
++            "replacement"
+           ],
+           "type": "object"
+         },
+@@ -94,14 +96,15 @@
+                 1
+               ],
+               "format": "uint8",
+-              "minimum": 0.0,
++              "maximum": 255,
++              "minimum": 0,
+               "type": "integer"
+             }
+           },
+           "required": [
+             "mode",
+-            "reason",
+-            "version"
++            "version",
++            "reason"
+           ],
+           "type": "object"
+         }
+@@ -250,18 +253,18 @@
+       "properties": {
+         "end": {
+           "format": "uint",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "start": {
+           "format": "uint",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         }
+       },
+       "required": [
+-        "end",
+-        "start"
++        "start",
++        "end"
+       ],
+       "type": "object"
+     },
+@@ -308,7 +311,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -332,7 +336,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -356,7 +361,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -380,7 +386,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -398,7 +405,7 @@
+         },
+         {
+           "additionalProperties": false,
+-          "description": "Returned when `turn/start` or `turn/steer` is submitted while the current active turn cannot accept same-turn steering, for example `/review` or manual `/compact`.",
++          "description": "Returned when `turn/start` or `turn/steer` is submitted while the current active turn\ncannot accept same-turn steering, for example `/review` or manual `/compact`.",
+           "properties": {
+             "activeTurnNotSteerable": {
+               "properties": {
+@@ -425,7 +432,7 @@
+           ]
+         }
+       ],
+-      "description": "This translation layer make sure that we expose codex error code in camel case.\n\nWhen an upstream HTTP status is available (for example, from the Responses API or a provider), it is forwarded in `httpStatusCode` on the relevant `codexErrorInfo` variant."
++      "description": "This translation layer make sure that we expose codex error code in camel case.\n\nWhen an upstream HTTP status is available (for example, from the Responses API or a provider),\nit is forwarded in `httpStatusCode` on the relevant `codexErrorInfo` variant."
+     },
+     "CollabAgentState": {
+       "properties": {
+@@ -501,10 +508,10 @@
+             }
+           },
+           "required": [
++            "type",
+             "command",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "ReadCommandAction",
+           "type": "object"
+@@ -529,8 +536,8 @@
+             }
+           },
+           "required": [
+-            "command",
+-            "type"
++            "type",
++            "command"
+           ],
+           "title": "ListFilesCommandAction",
+           "type": "object"
+@@ -561,8 +568,8 @@
+             }
+           },
+           "required": [
+-            "command",
+-            "type"
++            "type",
++            "command"
+           ],
+           "title": "SearchCommandAction",
+           "type": "object"
+@@ -581,8 +588,8 @@
+             }
+           },
+           "required": [
+-            "command",
+-            "type"
++            "type",
++            "command"
+           ],
+           "title": "UnknownCommandAction",
+           "type": "object"
+@@ -623,8 +630,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "InputTextDynamicToolCallOutputContentItem",
+           "type": "object"
+@@ -643,8 +650,8 @@
+             }
+           },
+           "required": [
+-            "imageUrl",
+-            "type"
++            "type",
++            "imageUrl"
+           ],
+           "title": "InputImageDynamicToolCallOutputContentItem",
+           "type": "object"
+@@ -663,8 +670,8 @@
+             }
+           },
+           "required": [
+-            "audioUrl",
+-            "type"
++            "type",
++            "audioUrl"
+           ],
+           "title": "InputAudioDynamicToolCallOutputContentItem",
+           "type": "object"
+@@ -692,9 +699,9 @@
+         }
+       },
+       "required": [
+-        "diff",
++        "path",
+         "kind",
+-        "path"
++        "diff"
+       ],
+       "type": "object"
+     },
+@@ -712,7 +719,7 @@
+       ]
+     },
+     "FunctionCallOutputContentItem": {
+-      "description": "Responses API compatible content items that can be returned by a tool call. This is a subset of ContentItem with the types we support as function call outputs.",
++      "description": "Responses API compatible content items that can be returned by a tool call.\nThis is a subset of ContentItem with the types we support as function call outputs.",
+       "oneOf": [
+         {
+           "properties": {
+@@ -728,8 +735,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "InputTextFunctionCallOutputContentItem",
+           "type": "object"
+@@ -843,8 +850,8 @@
+             }
+           },
+           "required": [
+-            "encrypted_content",
+-            "type"
++            "type",
++            "encrypted_content"
+           ],
+           "title": "EncryptedContentFunctionCallOutputContentItem",
+           "type": "object"
+@@ -900,8 +907,8 @@
+         }
+       },
+       "required": [
+-        "hookRunId",
+-        "text"
++        "text",
++        "hookRunId"
+       ],
+       "type": "object"
+     },
+@@ -937,8 +944,8 @@
+             }
+           },
+           "required": [
+-            "limitId",
+-            "type"
++            "type",
++            "limitId"
+           ],
+           "title": "UsageLimitExceededImageGenerationFailure",
+           "type": "object"
+@@ -983,8 +990,8 @@
+         }
+       },
+       "required": [
+-        "preferredModelDisplayMode",
+-        "resourceUri"
++        "resourceUri",
++        "preferredModelDisplayMode"
+       ],
+       "type": "object"
+     },
+@@ -1081,12 +1088,12 @@
+       "properties": {
+         "lineEnd": {
+           "format": "uint32",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "lineStart": {
+           "format": "uint32",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "note": {
+@@ -1097,15 +1104,15 @@
+         }
+       },
+       "required": [
+-        "lineEnd",
++        "path",
+         "lineStart",
+-        "note",
+-        "path"
++        "lineEnd",
++        "note"
+       ],
+       "type": "object"
+     },
+     "MessageFileEnvironment": {
+-      "description": "Environment selected for resolving file links when an assistant message was written. These paths describe the originating computer and confer no access to its files.",
++      "description": "Environment selected for resolving file links when an assistant message was written.\nThese paths describe the originating computer and confer no access to its files.",
+       "properties": {
+         "cwd": {
+           "anyOf": [
+@@ -1117,7 +1124,7 @@
+             }
+           ],
+           "default": null,
+-          "description": "Working directory of the originating step, used to resolve relative links. Earlier messages may contain only workspace roots."
++          "description": "Working directory of the originating step, used to resolve relative links.\nEarlier messages may contain only workspace roots."
+         },
+         "environmentId": {
+           "type": "string"
+@@ -1137,10 +1144,10 @@
+       "type": "object"
+     },
+     "MessagePhase": {
+-      "description": "Classifies assistant text as commentary, a partial answer, or a terminal answer.\n\nProviders do not emit this consistently, so callers must treat `None` as \"phase unknown\" and keep compatibility behavior for legacy models.",
++      "description": "Classifies assistant text as commentary, a partial answer, or a terminal answer.\n\nProviders do not emit this consistently, so callers must treat `None` as\n\"phase unknown\" and keep compatibility behavior for legacy models.",
+       "oneOf": [
+         {
+-          "description": "Mid-turn assistant text (for example preamble/progress narration).\n\nAdditional tool calls or assistant output may follow before turn completion.",
++          "description": "Mid-turn assistant text (for example preamble/progress narration).\n\nAdditional tool calls or assistant output may follow before turn\ncompletion.",
+           "enum": [
+             "commentary"
+           ],
+@@ -1306,8 +1313,8 @@
+       },
+       "required": [
+         "inputItemId",
+-        "labels",
+-        "scores"
++        "scores",
++        "labels"
+       ],
+       "type": "object"
+     },
+@@ -1414,8 +1421,8 @@
+                 }
+               },
+               "required": [
+-                "depth",
+-                "parent_thread_id"
++                "parent_thread_id",
++                "depth"
+               ],
+               "type": "object"
+             }
+@@ -1533,7 +1540,7 @@
+           "type": "string"
+         },
+         "model": {
+-          "description": "Current configured model when loaded, otherwise the latest persisted model. Null when unavailable. This is not per-turn execution telemetry.",
++          "description": "Current configured model when loaded, otherwise the latest persisted model.\nNull when unavailable. This is not per-turn execution telemetry.",
+           "type": [
+             "string",
+             "null"
+@@ -1551,7 +1558,7 @@
+           ]
+         },
+         "originator": {
+-          "description": "Originator recorded when the thread was created, independent of its current client or executor. Null when the recorded originator is unavailable.",
++          "description": "Originator recorded when the thread was created, independent of its current client or executor.\nNull when the recorded originator is unavailable.",
+           "type": [
+             "string",
+             "null"
+@@ -1565,7 +1572,7 @@
+           ]
+         },
+         "path": {
+-          "description": "[UNSTABLE] Path to the thread on disk.",
++          "description": "\\[UNSTABLE\\] Path to the thread on disk.",
+           "type": [
+             "string",
+             "null"
+@@ -1591,7 +1598,7 @@
+               "type": "null"
+             }
+           ],
+-          "description": "Current configured reasoning effort when loaded, otherwise the latest persisted effort. Null when unset or unavailable. This is not per-turn execution telemetry."
++          "description": "Current configured reasoning effort when loaded, otherwise the latest persisted effort.\nNull when unset or unavailable. This is not per-turn execution telemetry."
+         },
+         "recencyAt": {
+           "description": "Unix timestamp (in seconds) used for thread recency ordering.",
+@@ -1654,7 +1661,7 @@
+           "description": "Optional analytics source classification for this thread."
+         },
+         "turns": {
+-          "description": "Only populated on `thread/resume`, `thread/fork`, and `thread/read` (when `includeTurns` is true) responses. For all other responses and notifications returning a Thread, the turns field will be an empty list.",
++          "description": "Only populated on `thread/resume`, `thread/fork`, and `thread/read`\n(when `includeTurns` is true) responses.\nFor all other responses and notifications returning a Thread,\nthe turns field will be an empty list.",
+           "items": {
+             "$ref": "#/definitions/Turn"
+           },
+@@ -1667,19 +1674,19 @@
+         }
+       },
+       "required": [
+-        "cliVersion",
+-        "createdAt",
+-        "cwd",
+-        "ephemeral",
+         "id",
+-        "modelProvider",
++        "sessionId",
+         "preview",
++        "ephemeral",
+         "projectId",
+-        "sessionId",
+-        "source",
++        "modelProvider",
++        "createdAt",
++        "updatedAt",
+         "status",
+-        "turns",
+-        "updatedAt"
++        "cwd",
++        "cliVersion",
++        "source",
++        "turns"
+       ],
+       "type": "object"
+     },
+@@ -1707,8 +1714,8 @@
+         }
+       },
+       "required": [
+-        "cwd",
+         "environmentId",
++        "cwd",
+         "runtimeWorkspaceRoots"
+       ],
+       "type": "object"
+@@ -1756,9 +1763,9 @@
+             }
+           },
+           "required": [
+-            "content",
++            "type",
+             "id",
+-            "type"
++            "content"
+           ],
+           "title": "UserMessageThreadItem",
+           "type": "object"
+@@ -1783,9 +1790,9 @@
+             }
+           },
+           "required": [
+-            "fragments",
++            "type",
+             "id",
+-            "type"
++            "fragments"
+           ],
+           "title": "HookPromptThreadItem",
+           "type": "object"
+@@ -1873,9 +1880,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "text",
+-            "type"
++            "text"
+           ],
+           "title": "AgentMessageThreadItem",
+           "type": "object"
+@@ -1921,16 +1928,16 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+             "name",
+-            "output",
+-            "type"
++            "output"
+           ],
+           "title": "FunctionCallOutputThreadItem",
+           "type": "object"
+         },
+         {
+-          "description": "EXPERIMENTAL - proposed plan item content. The completed plan item is authoritative and may not match the concatenation of `PlanDelta` text.",
++          "description": "EXPERIMENTAL - proposed plan item content. The completed plan item is\nauthoritative and may not match the concatenation of `PlanDelta` text.",
+           "properties": {
+             "id": {
+               "type": "string"
+@@ -1947,9 +1954,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "text",
+-            "type"
++            "text"
+           ],
+           "title": "PlanThreadItem",
+           "type": "object"
+@@ -1982,8 +1989,8 @@
+             }
+           },
+           "required": [
+-            "id",
+-            "type"
++            "type",
++            "id"
+           ],
+           "title": "ReasoningThreadItem",
+           "type": "object"
+@@ -2002,7 +2009,7 @@
+               "type": "string"
+             },
+             "commandActions": {
+-              "description": "A best-effort parsing of the command to understand the action(s) it will perform. This returns a list of CommandAction objects because a single shell command may be composed of many commands piped together.",
++              "description": "A best-effort parsing of the command to understand the action(s) it will perform.\nThis returns a list of CommandAction objects because a single shell command may\nbe composed of many commands piped together.",
+               "items": {
+                 "$ref": "#/definitions/CommandAction"
+               },
+@@ -2078,12 +2085,12 @@
+             }
+           },
+           "required": [
++            "type",
++            "id",
+             "command",
+-            "commandActions",
+             "cwd",
+-            "id",
+             "status",
+-            "type"
++            "commandActions"
+           ],
+           "title": "CommandExecutionThreadItem",
+           "type": "object"
+@@ -2111,10 +2118,10 @@
+             }
+           },
+           "required": [
+-            "changes",
++            "type",
+             "id",
+-            "status",
+-            "type"
++            "changes",
++            "status"
+           ],
+           "title": "FileChangeThreadItem",
+           "type": "object"
+@@ -2218,12 +2225,12 @@
+             }
+           },
+           "required": [
+-            "arguments",
++            "type",
+             "id",
+             "server",
+-            "status",
+             "tool",
+-            "type"
++            "status",
++            "arguments"
+           ],
+           "title": "McpToolCallThreadItem",
+           "type": "object"
+@@ -2278,11 +2285,11 @@
+             }
+           },
+           "required": [
+-            "arguments",
++            "type",
+             "id",
+-            "status",
+             "tool",
+-            "type"
++            "arguments",
++            "status"
+           ],
+           "title": "DynamicToolCallThreadItem",
+           "type": "object"
+@@ -2326,7 +2333,7 @@
+               "description": "Reasoning effort requested for the spawned agent, when applicable."
+             },
+             "receiverThreadIds": {
+-              "description": "Thread ID of the receiving agent, when applicable. In case of spawn operation, this corresponds to the newly spawned agent.",
++              "description": "Thread ID of the receiving agent, when applicable. In case of spawn operation,\nthis corresponds to the newly spawned agent.",
+               "items": {
+                 "type": "string"
+               },
+@@ -2361,13 +2368,13 @@
+             }
+           },
+           "required": [
+-            "agentsStates",
++            "type",
+             "id",
+-            "receiverThreadIds",
+-            "senderThreadId",
+-            "status",
+             "tool",
+-            "type"
++            "status",
++            "senderThreadId",
++            "receiverThreadIds",
++            "agentsStates"
+           ],
+           "title": "CollabAgentToolCallThreadItem",
+           "type": "object"
+@@ -2413,11 +2420,11 @@
+             }
+           },
+           "required": [
+-            "agentPath",
+-            "agentThreadId",
++            "type",
+             "id",
+             "kind",
+-            "type"
++            "agentThreadId",
++            "agentPath"
+           ],
+           "title": "SubAgentActivityThreadItem",
+           "type": "object"
+@@ -2442,7 +2449,7 @@
+             },
+             "results": {
+               "default": null,
+-              "description": "Structured search results returned out-of-band by standalone web search.\n\nThese stay as opaque JSON at the extension/app-server boundary so new result fields and result types can pass through without a Codex release.",
++              "description": "Structured search results returned out-of-band by standalone web search.\n\nThese stay as opaque JSON at the extension/app-server boundary so new\nresult fields and result types can pass through without a Codex release.",
+               "items": true,
+               "type": [
+                 "array",
+@@ -2458,9 +2465,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "query",
+-            "type"
++            "query"
+           ],
+           "title": "WebSearchThreadItem",
+           "type": "object"
+@@ -2482,9 +2489,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "ImageViewThreadItem",
+           "type": "object"
+@@ -2494,7 +2501,7 @@
+           "properties": {
+             "durationMs": {
+               "format": "uint64",
+-              "minimum": 0.0,
++              "minimum": 0,
+               "type": "integer"
+             },
+             "id": {
+@@ -2509,9 +2516,9 @@
+             }
+           },
+           "required": [
+-            "durationMs",
++            "type",
+             "id",
+-            "type"
++            "durationMs"
+           ],
+           "title": "SleepThreadItem",
+           "type": "object"
+@@ -2543,7 +2550,7 @@
+               "type": "object"
+             }
+           ],
+-          "description": "Either inline generated-image data or its durable attachment-store identity.\n\n`File` must remain first so rollouts written during the migration, which contain both an empty `result` and a `fileId`, retain the file reference when deserialized.",
++          "description": "Either inline generated-image data or its durable attachment-store identity.\n\n`File` must remain first so rollouts written during the migration, which contain both an empty\n`result` and a `fileId`, retain the file reference when deserialized.",
+           "properties": {
+             "failure": {
+               "anyOf": [
+@@ -2614,9 +2621,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "status",
+-            "type"
++            "status"
+           ],
+           "title": "ImageGenerationThreadItem",
+           "type": "object"
+@@ -2638,9 +2645,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "review",
+-            "type"
++            "review"
+           ],
+           "title": "EnteredReviewModeThreadItem",
+           "type": "object"
+@@ -2662,9 +2669,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "review",
+-            "type"
++            "review"
+           ],
+           "title": "ExitedReviewModeThreadItem",
+           "type": "object"
+@@ -2683,8 +2690,8 @@
+             }
+           },
+           "required": [
+-            "id",
+-            "type"
++            "type",
++            "id"
+           ],
+           "title": "ContextCompactionThreadItem",
+           "type": "object"
+@@ -2830,8 +2837,8 @@
+             }
+           },
+           "required": [
+-            "activeFlags",
+-            "type"
++            "type",
++            "activeFlags"
+           ],
+           "title": "ActiveThreadStatus",
+           "type": "object"
+@@ -2902,7 +2909,7 @@
+           "description": "Describes how much of `items` has been loaded for this turn."
+         },
+         "rootTurnId": {
+-          "description": "ID of the first turn in the chain of work that led to this turn. Pass this as `rootTurnId` when starting work on behalf of this turn. May be null in older history or a `review/start` response.",
++          "description": "ID of the first turn in the chain of work that led to this turn.\nPass this as `rootTurnId` when starting work on behalf of this turn.\nMay be null in older history or a `review/start` response.",
+           "type": [
+             "string",
+             "null"
+@@ -3025,8 +3032,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "TextUserInput",
+           "type": "object"
+@@ -3109,8 +3116,8 @@
+             }
+           },
+           "required": [
+-            "path",
+-            "type"
++            "type",
++            "path"
+           ],
+           "title": "LocalImageUserInput",
+           "type": "object"
+@@ -3171,8 +3178,8 @@
+             }
+           },
+           "required": [
+-            "path",
+-            "type"
++            "type",
++            "path"
+           ],
+           "title": "LocalAudioUserInput",
+           "type": "object"
+@@ -3194,9 +3201,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "SkillUserInput",
+           "type": "object"
+@@ -3218,9 +3225,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "MentionUserInput",
+           "type": "object"
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/TurnCompletedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/TurnCompletedNotification.json
+index f002f5d958fafddf1c9c0f88eddebb817eefd714..91e073744944e3d32d80f4f47735d6fb19678caa 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/TurnCompletedNotification.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/TurnCompletedNotification.json
+@@ -2,7 +2,7 @@
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "definitions": {
+     "AbsolutePathBuf": {
+-      "description": "A path that is guaranteed to be absolute and normalized (though it is not guaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set using [AbsolutePathBufGuard::new]. If no base path is set, the deserialization will fail unless the path being deserialized is already absolute.",
++      "description": "A path that is guaranteed to be absolute and normalized (though it is not\nguaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set\nusing [AbsolutePathBufGuard::new]. If no base path is set, the\ndeserialization will fail unless the path being deserialized is already\nabsolute.",
+       "type": "string"
+     },
+     "AgentMessageDelivery": {
+@@ -40,14 +40,15 @@
+                 1
+               ],
+               "format": "uint8",
+-              "minimum": 0.0,
++              "maximum": 255,
++              "minimum": 0,
+               "type": "integer"
+             }
+           },
+           "required": [
+             "mode",
+-            "trustedContacts",
+-            "version"
++            "version",
++            "trustedContacts"
+           ],
+           "type": "object"
+         },
+@@ -67,14 +68,15 @@
+                 1
+               ],
+               "format": "uint8",
+-              "minimum": 0.0,
++              "maximum": 255,
++              "minimum": 0,
+               "type": "integer"
+             }
+           },
+           "required": [
+             "mode",
+-            "replacement",
+-            "version"
++            "version",
++            "replacement"
+           ],
+           "type": "object"
+         },
+@@ -94,14 +96,15 @@
+                 1
+               ],
+               "format": "uint8",
+-              "minimum": 0.0,
++              "maximum": 255,
++              "minimum": 0,
+               "type": "integer"
+             }
+           },
+           "required": [
+             "mode",
+-            "reason",
+-            "version"
++            "version",
++            "reason"
+           ],
+           "type": "object"
+         }
+@@ -247,18 +250,18 @@
+       "properties": {
+         "end": {
+           "format": "uint",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "start": {
+           "format": "uint",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         }
+       },
+       "required": [
+-        "end",
+-        "start"
++        "start",
++        "end"
+       ],
+       "type": "object"
+     },
+@@ -305,7 +308,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -329,7 +333,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -353,7 +358,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -377,7 +383,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -395,7 +402,7 @@
+         },
+         {
+           "additionalProperties": false,
+-          "description": "Returned when `turn/start` or `turn/steer` is submitted while the current active turn cannot accept same-turn steering, for example `/review` or manual `/compact`.",
++          "description": "Returned when `turn/start` or `turn/steer` is submitted while the current active turn\ncannot accept same-turn steering, for example `/review` or manual `/compact`.",
+           "properties": {
+             "activeTurnNotSteerable": {
+               "properties": {
+@@ -422,7 +429,7 @@
+           ]
+         }
+       ],
+-      "description": "This translation layer make sure that we expose codex error code in camel case.\n\nWhen an upstream HTTP status is available (for example, from the Responses API or a provider), it is forwarded in `httpStatusCode` on the relevant `codexErrorInfo` variant."
++      "description": "This translation layer make sure that we expose codex error code in camel case.\n\nWhen an upstream HTTP status is available (for example, from the Responses API or a provider),\nit is forwarded in `httpStatusCode` on the relevant `codexErrorInfo` variant."
+     },
+     "CollabAgentState": {
+       "properties": {
+@@ -498,10 +505,10 @@
+             }
+           },
+           "required": [
++            "type",
+             "command",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "ReadCommandAction",
+           "type": "object"
+@@ -526,8 +533,8 @@
+             }
+           },
+           "required": [
+-            "command",
+-            "type"
++            "type",
++            "command"
+           ],
+           "title": "ListFilesCommandAction",
+           "type": "object"
+@@ -558,8 +565,8 @@
+             }
+           },
+           "required": [
+-            "command",
+-            "type"
++            "type",
++            "command"
+           ],
+           "title": "SearchCommandAction",
+           "type": "object"
+@@ -578,8 +585,8 @@
+             }
+           },
+           "required": [
+-            "command",
+-            "type"
++            "type",
++            "command"
+           ],
+           "title": "UnknownCommandAction",
+           "type": "object"
+@@ -620,8 +627,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "InputTextDynamicToolCallOutputContentItem",
+           "type": "object"
+@@ -640,8 +647,8 @@
+             }
+           },
+           "required": [
+-            "imageUrl",
+-            "type"
++            "type",
++            "imageUrl"
+           ],
+           "title": "InputImageDynamicToolCallOutputContentItem",
+           "type": "object"
+@@ -660,8 +667,8 @@
+             }
+           },
+           "required": [
+-            "audioUrl",
+-            "type"
++            "type",
++            "audioUrl"
+           ],
+           "title": "InputAudioDynamicToolCallOutputContentItem",
+           "type": "object"
+@@ -689,9 +696,9 @@
+         }
+       },
+       "required": [
+-        "diff",
++        "path",
+         "kind",
+-        "path"
++        "diff"
+       ],
+       "type": "object"
+     },
+@@ -709,7 +716,7 @@
+       ]
+     },
+     "FunctionCallOutputContentItem": {
+-      "description": "Responses API compatible content items that can be returned by a tool call. This is a subset of ContentItem with the types we support as function call outputs.",
++      "description": "Responses API compatible content items that can be returned by a tool call.\nThis is a subset of ContentItem with the types we support as function call outputs.",
+       "oneOf": [
+         {
+           "properties": {
+@@ -725,8 +732,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "InputTextFunctionCallOutputContentItem",
+           "type": "object"
+@@ -840,8 +847,8 @@
+             }
+           },
+           "required": [
+-            "encrypted_content",
+-            "type"
++            "type",
++            "encrypted_content"
+           ],
+           "title": "EncryptedContentFunctionCallOutputContentItem",
+           "type": "object"
+@@ -874,8 +881,8 @@
+         }
+       },
+       "required": [
+-        "hookRunId",
+-        "text"
++        "text",
++        "hookRunId"
+       ],
+       "type": "object"
+     },
+@@ -911,8 +918,8 @@
+             }
+           },
+           "required": [
+-            "limitId",
+-            "type"
++            "type",
++            "limitId"
+           ],
+           "title": "UsageLimitExceededImageGenerationFailure",
+           "type": "object"
+@@ -957,8 +964,8 @@
+         }
+       },
+       "required": [
+-        "preferredModelDisplayMode",
+-        "resourceUri"
++        "resourceUri",
++        "preferredModelDisplayMode"
+       ],
+       "type": "object"
+     },
+@@ -1055,12 +1062,12 @@
+       "properties": {
+         "lineEnd": {
+           "format": "uint32",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "lineStart": {
+           "format": "uint32",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "note": {
+@@ -1071,15 +1078,15 @@
+         }
+       },
+       "required": [
+-        "lineEnd",
++        "path",
+         "lineStart",
+-        "note",
+-        "path"
++        "lineEnd",
++        "note"
+       ],
+       "type": "object"
+     },
+     "MessageFileEnvironment": {
+-      "description": "Environment selected for resolving file links when an assistant message was written. These paths describe the originating computer and confer no access to its files.",
++      "description": "Environment selected for resolving file links when an assistant message was written.\nThese paths describe the originating computer and confer no access to its files.",
+       "properties": {
+         "cwd": {
+           "anyOf": [
+@@ -1091,7 +1098,7 @@
+             }
+           ],
+           "default": null,
+-          "description": "Working directory of the originating step, used to resolve relative links. Earlier messages may contain only workspace roots."
++          "description": "Working directory of the originating step, used to resolve relative links.\nEarlier messages may contain only workspace roots."
+         },
+         "environmentId": {
+           "type": "string"
+@@ -1111,10 +1118,10 @@
+       "type": "object"
+     },
+     "MessagePhase": {
+-      "description": "Classifies assistant text as commentary, a partial answer, or a terminal answer.\n\nProviders do not emit this consistently, so callers must treat `None` as \"phase unknown\" and keep compatibility behavior for legacy models.",
++      "description": "Classifies assistant text as commentary, a partial answer, or a terminal answer.\n\nProviders do not emit this consistently, so callers must treat `None` as\n\"phase unknown\" and keep compatibility behavior for legacy models.",
+       "oneOf": [
+         {
+-          "description": "Mid-turn assistant text (for example preamble/progress narration).\n\nAdditional tool calls or assistant output may follow before turn completion.",
++          "description": "Mid-turn assistant text (for example preamble/progress narration).\n\nAdditional tool calls or assistant output may follow before turn\ncompletion.",
+           "enum": [
+             "commentary"
+           ],
+@@ -1280,8 +1287,8 @@
+       },
+       "required": [
+         "inputItemId",
+-        "labels",
+-        "scores"
++        "scores",
++        "labels"
+       ],
+       "type": "object"
+     },
+@@ -1351,9 +1358,9 @@
+             }
+           },
+           "required": [
+-            "content",
++            "type",
+             "id",
+-            "type"
++            "content"
+           ],
+           "title": "UserMessageThreadItem",
+           "type": "object"
+@@ -1378,9 +1385,9 @@
+             }
+           },
+           "required": [
+-            "fragments",
++            "type",
+             "id",
+-            "type"
++            "fragments"
+           ],
+           "title": "HookPromptThreadItem",
+           "type": "object"
+@@ -1468,9 +1475,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "text",
+-            "type"
++            "text"
+           ],
+           "title": "AgentMessageThreadItem",
+           "type": "object"
+@@ -1516,16 +1523,16 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+             "name",
+-            "output",
+-            "type"
++            "output"
+           ],
+           "title": "FunctionCallOutputThreadItem",
+           "type": "object"
+         },
+         {
+-          "description": "EXPERIMENTAL - proposed plan item content. The completed plan item is authoritative and may not match the concatenation of `PlanDelta` text.",
++          "description": "EXPERIMENTAL - proposed plan item content. The completed plan item is\nauthoritative and may not match the concatenation of `PlanDelta` text.",
+           "properties": {
+             "id": {
+               "type": "string"
+@@ -1542,9 +1549,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "text",
+-            "type"
++            "text"
+           ],
+           "title": "PlanThreadItem",
+           "type": "object"
+@@ -1577,8 +1584,8 @@
+             }
+           },
+           "required": [
+-            "id",
+-            "type"
++            "type",
++            "id"
+           ],
+           "title": "ReasoningThreadItem",
+           "type": "object"
+@@ -1597,7 +1604,7 @@
+               "type": "string"
+             },
+             "commandActions": {
+-              "description": "A best-effort parsing of the command to understand the action(s) it will perform. This returns a list of CommandAction objects because a single shell command may be composed of many commands piped together.",
++              "description": "A best-effort parsing of the command to understand the action(s) it will perform.\nThis returns a list of CommandAction objects because a single shell command may\nbe composed of many commands piped together.",
+               "items": {
+                 "$ref": "#/definitions/CommandAction"
+               },
+@@ -1673,12 +1680,12 @@
+             }
+           },
+           "required": [
++            "type",
++            "id",
+             "command",
+-            "commandActions",
+             "cwd",
+-            "id",
+             "status",
+-            "type"
++            "commandActions"
+           ],
+           "title": "CommandExecutionThreadItem",
+           "type": "object"
+@@ -1706,10 +1713,10 @@
+             }
+           },
+           "required": [
+-            "changes",
++            "type",
+             "id",
+-            "status",
+-            "type"
++            "changes",
++            "status"
+           ],
+           "title": "FileChangeThreadItem",
+           "type": "object"
+@@ -1813,12 +1820,12 @@
+             }
+           },
+           "required": [
+-            "arguments",
++            "type",
+             "id",
+             "server",
+-            "status",
+             "tool",
+-            "type"
++            "status",
++            "arguments"
+           ],
+           "title": "McpToolCallThreadItem",
+           "type": "object"
+@@ -1873,11 +1880,11 @@
+             }
+           },
+           "required": [
+-            "arguments",
++            "type",
+             "id",
+-            "status",
+             "tool",
+-            "type"
++            "arguments",
++            "status"
+           ],
+           "title": "DynamicToolCallThreadItem",
+           "type": "object"
+@@ -1921,7 +1928,7 @@
+               "description": "Reasoning effort requested for the spawned agent, when applicable."
+             },
+             "receiverThreadIds": {
+-              "description": "Thread ID of the receiving agent, when applicable. In case of spawn operation, this corresponds to the newly spawned agent.",
++              "description": "Thread ID of the receiving agent, when applicable. In case of spawn operation,\nthis corresponds to the newly spawned agent.",
+               "items": {
+                 "type": "string"
+               },
+@@ -1956,13 +1963,13 @@
+             }
+           },
+           "required": [
+-            "agentsStates",
++            "type",
+             "id",
+-            "receiverThreadIds",
+-            "senderThreadId",
+-            "status",
+             "tool",
+-            "type"
++            "status",
++            "senderThreadId",
++            "receiverThreadIds",
++            "agentsStates"
+           ],
+           "title": "CollabAgentToolCallThreadItem",
+           "type": "object"
+@@ -2008,11 +2015,11 @@
+             }
+           },
+           "required": [
+-            "agentPath",
+-            "agentThreadId",
++            "type",
+             "id",
+             "kind",
+-            "type"
++            "agentThreadId",
++            "agentPath"
+           ],
+           "title": "SubAgentActivityThreadItem",
+           "type": "object"
+@@ -2037,7 +2044,7 @@
+             },
+             "results": {
+               "default": null,
+-              "description": "Structured search results returned out-of-band by standalone web search.\n\nThese stay as opaque JSON at the extension/app-server boundary so new result fields and result types can pass through without a Codex release.",
++              "description": "Structured search results returned out-of-band by standalone web search.\n\nThese stay as opaque JSON at the extension/app-server boundary so new\nresult fields and result types can pass through without a Codex release.",
+               "items": true,
+               "type": [
+                 "array",
+@@ -2053,9 +2060,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "query",
+-            "type"
++            "query"
+           ],
+           "title": "WebSearchThreadItem",
+           "type": "object"
+@@ -2077,9 +2084,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "ImageViewThreadItem",
+           "type": "object"
+@@ -2089,7 +2096,7 @@
+           "properties": {
+             "durationMs": {
+               "format": "uint64",
+-              "minimum": 0.0,
++              "minimum": 0,
+               "type": "integer"
+             },
+             "id": {
+@@ -2104,9 +2111,9 @@
+             }
+           },
+           "required": [
+-            "durationMs",
++            "type",
+             "id",
+-            "type"
++            "durationMs"
+           ],
+           "title": "SleepThreadItem",
+           "type": "object"
+@@ -2138,7 +2145,7 @@
+               "type": "object"
+             }
+           ],
+-          "description": "Either inline generated-image data or its durable attachment-store identity.\n\n`File` must remain first so rollouts written during the migration, which contain both an empty `result` and a `fileId`, retain the file reference when deserialized.",
++          "description": "Either inline generated-image data or its durable attachment-store identity.\n\n`File` must remain first so rollouts written during the migration, which contain both an empty\n`result` and a `fileId`, retain the file reference when deserialized.",
+           "properties": {
+             "failure": {
+               "anyOf": [
+@@ -2209,9 +2216,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "status",
+-            "type"
++            "status"
+           ],
+           "title": "ImageGenerationThreadItem",
+           "type": "object"
+@@ -2233,9 +2240,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "review",
+-            "type"
++            "review"
+           ],
+           "title": "EnteredReviewModeThreadItem",
+           "type": "object"
+@@ -2257,9 +2264,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "review",
+-            "type"
++            "review"
+           ],
+           "title": "ExitedReviewModeThreadItem",
+           "type": "object"
+@@ -2278,8 +2285,8 @@
+             }
+           },
+           "required": [
+-            "id",
+-            "type"
++            "type",
++            "id"
+           ],
+           "title": "ContextCompactionThreadItem",
+           "type": "object"
+@@ -2371,7 +2378,7 @@
+           "description": "Describes how much of `items` has been loaded for this turn."
+         },
+         "rootTurnId": {
+-          "description": "ID of the first turn in the chain of work that led to this turn. Pass this as `rootTurnId` when starting work on behalf of this turn. May be null in older history or a `review/start` response.",
++          "description": "ID of the first turn in the chain of work that led to this turn.\nPass this as `rootTurnId` when starting work on behalf of this turn.\nMay be null in older history or a `review/start` response.",
+           "type": [
+             "string",
+             "null"
+@@ -2494,8 +2501,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "TextUserInput",
+           "type": "object"
+@@ -2578,8 +2585,8 @@
+             }
+           },
+           "required": [
+-            "path",
+-            "type"
++            "type",
++            "path"
+           ],
+           "title": "LocalImageUserInput",
+           "type": "object"
+@@ -2640,8 +2647,8 @@
+             }
+           },
+           "required": [
+-            "path",
+-            "type"
++            "type",
++            "path"
+           ],
+           "title": "LocalAudioUserInput",
+           "type": "object"
+@@ -2663,9 +2670,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "SkillUserInput",
+           "type": "object"
+@@ -2687,9 +2694,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "MentionUserInput",
+           "type": "object"
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/TurnDiffUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/TurnDiffUpdatedNotification.json
+index b694ce254ce4e47ad04579aefe7e6527142689a5..dafe106c1bd291ace93d530894aaf9c2e272f7b8 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/TurnDiffUpdatedNotification.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/TurnDiffUpdatedNotification.json
+@@ -1,6 +1,6 @@
+ {
+   "$schema": "http://json-schema.org/draft-07/schema#",
+-  "description": "Notification that the turn-level unified diff has changed. Contains the latest aggregated diff across all file changes in the turn.",
++  "description": "Notification that the turn-level unified diff has changed.\nContains the latest aggregated diff across all file changes in the turn.",
+   "properties": {
+     "diff": {
+       "type": "string"
+@@ -13,9 +13,9 @@
+     }
+   },
+   "required": [
+-    "diff",
+     "threadId",
+-    "turnId"
++    "turnId",
++    "diff"
+   ],
+   "title": "TurnDiffUpdatedNotification",
+   "type": "object"
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/TurnModerationMetadataNotification.json b/codex-rs/app-server-protocol/schema/json/v2/TurnModerationMetadataNotification.json
+index 273bd41061964f5079bc4ab064811df68af6f68a..748c1bc885c69e2ec8748a38a4db8c1aaeb600fa 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/TurnModerationMetadataNotification.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/TurnModerationMetadataNotification.json
+@@ -10,9 +10,9 @@
+     }
+   },
+   "required": [
+-    "metadata",
+     "threadId",
+-    "turnId"
++    "turnId",
++    "metadata"
+   ],
+   "title": "TurnModerationMetadataNotification",
+   "type": "object"
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json
+index 5a28ffbf17d185238a2c7a9187e5a5ccafd89968..1eee701390808e6fe6f579905400cff78d9d4fdf 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/TurnPlanUpdatedNotification.json
+@@ -11,8 +11,8 @@
+         }
+       },
+       "required": [
+-        "status",
+-        "step"
++        "step",
++        "status"
+       ],
+       "type": "object"
+     },
+@@ -46,9 +46,9 @@
+     }
+   },
+   "required": [
+-    "plan",
+     "threadId",
+-    "turnId"
++    "turnId",
++    "plan"
+   ],
+   "title": "TurnPlanUpdatedNotification",
+   "type": "object"
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/TurnStartParams.json b/codex-rs/app-server-protocol/schema/json/v2/TurnStartParams.json
+index 64516a13bf507852ec9a14877f30c831d600e172..d669980f8ec1addc2ddb75c084ecaa2007a06ad5 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/TurnStartParams.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/TurnStartParams.json
+@@ -2,7 +2,7 @@
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "definitions": {
+     "AbsolutePathBuf": {
+-      "description": "A path that is guaranteed to be absolute and normalized (though it is not guaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set using [AbsolutePathBufGuard::new]. If no base path is set, the deserialization will fail unless the path being deserialized is already absolute.",
++      "description": "A path that is guaranteed to be absolute and normalized (though it is not\nguaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set\nusing [AbsolutePathBufGuard::new]. If no base path is set, the\ndeserialization will fail unless the path being deserialized is already\nabsolute.",
+       "type": "string"
+     },
+     "AdditionalContextEntry": {
+@@ -22,8 +22,8 @@
+         }
+       },
+       "required": [
+-        "kind",
+-        "value"
++        "value",
++        "kind"
+       ],
+       "type": "object"
+     },
+@@ -77,9 +77,9 @@
+                 }
+               },
+               "required": [
+-                "mcp_elicitations",
++                "sandbox_approval",
+                 "rules",
+-                "sandbox_approval"
++                "mcp_elicitations"
+               ],
+               "type": "object"
+             }
+@@ -96,18 +96,18 @@
+       "properties": {
+         "end": {
+           "format": "uint",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "start": {
+           "format": "uint",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         }
+       },
+       "required": [
+-        "end",
+-        "start"
++        "start",
++        "end"
+       ],
+       "type": "object"
+     },
+@@ -128,7 +128,7 @@
+       "type": "object"
+     },
+     "CyberAccessProgram": {
+-      "description": "Requested cyber treatment for an OpenAI model turn. Authorization and model-tier restrictions remain server-owned.",
++      "description": "Requested cyber treatment for an OpenAI model turn.\nAuthorization and model-tier restrictions remain server-owned.",
+       "enum": [
+         "standard",
+         "daybreakBlue",
+@@ -150,7 +150,7 @@
+       ]
+     },
+     "FunctionCallOutputContentItem": {
+-      "description": "Responses API compatible content items that can be returned by a tool call. This is a subset of ContentItem with the types we support as function call outputs.",
++      "description": "Responses API compatible content items that can be returned by a tool call.\nThis is a subset of ContentItem with the types we support as function call outputs.",
+       "oneOf": [
+         {
+           "properties": {
+@@ -166,8 +166,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "InputTextFunctionCallOutputContentItem",
+           "type": "object"
+@@ -281,8 +281,8 @@
+             }
+           },
+           "required": [
+-            "encrypted_content",
+-            "type"
++            "type",
++            "encrypted_content"
+           ],
+           "title": "EncryptedContentFunctionCallOutputContentItem",
+           "type": "object"
+@@ -319,7 +319,7 @@
+       "type": "string"
+     },
+     "MultiAgentMode": {
+-      "description": "Controls the effective multi-agent delegation instructions for a turn. `custom` means the configured mode hint defines the policy instead of a built-in policy.",
++      "description": "Controls the effective multi-agent delegation instructions for a turn. `custom` means the\nconfigured mode hint defines the policy instead of a built-in policy.",
+       "oneOf": [
+         {
+           "enum": [
+@@ -365,7 +365,7 @@
+       "type": "string"
+     },
+     "ReasoningSummary": {
+-      "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries",
++      "description": "A summary of the reasoning performed by the model. This can be useful for\ndebugging and understanding the model's reasoning process.\nSee <https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries>",
+       "oneOf": [
+         {
+           "enum": [
+@@ -554,8 +554,8 @@
+         }
+       },
+       "required": [
+-        "cwd",
+-        "environmentId"
++        "environmentId",
++        "cwd"
+       ],
+       "type": "object"
+     },
+@@ -570,7 +570,7 @@
+               "type": "null"
+             }
+           ],
+-          "description": "Delegation and automation prompts require string output. Only an opening prompt can appear in a turn summary. Omit or pass null for legacy detection."
++          "description": "Delegation and automation prompts require string output. Only an opening\nprompt can appear in a turn summary. Omit or pass null for legacy detection."
+         },
+         "name": {
+           "type": "string"
+@@ -619,8 +619,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "TextUserInput",
+           "type": "object"
+@@ -703,8 +703,8 @@
+             }
+           },
+           "required": [
+-            "path",
+-            "type"
++            "type",
++            "path"
+           ],
+           "title": "LocalImageUserInput",
+           "type": "object"
+@@ -765,8 +765,8 @@
+             }
+           },
+           "required": [
+-            "path",
+-            "type"
++            "type",
++            "path"
+           ],
+           "title": "LocalAudioUserInput",
+           "type": "object"
+@@ -788,9 +788,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "SkillUserInput",
+           "type": "object"
+@@ -812,9 +812,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "MentionUserInput",
+           "type": "object"
+@@ -843,7 +843,7 @@
+           "type": "null"
+         }
+       ],
+-      "description": "Override where approval requests are routed for review on this turn and subsequent turns."
++      "description": "Override where approval requests are routed for review on this turn and\nsubsequent turns."
+     },
+     "clientUserMessageId": {
+       "type": [
+@@ -859,7 +859,7 @@
+       ]
+     },
+     "disabledPluginIds": {
+-      "description": "Replace this thread's disabled plugin IDs. Omitted/null preserves the list; [] clears it.",
++      "description": "Replace this thread's disabled plugin IDs.\nOmitted/null preserves the list; [] clears it.",
+       "items": {
+         "type": "string"
+       },
+@@ -893,10 +893,10 @@
+       ]
+     },
+     "outputSchema": {
+-      "description": "Optional JSON Schema used to constrain the final assistant message for this turn."
++      "description": "Optional JSON Schema used to constrain the final assistant message for\nthis turn."
+     },
+     "parentTurnId": {
+-      "description": "ID of the turn that caused this new turn to start.\n\nSet this when starting work on behalf of another turn, such as delegated work in a different thread. Leave unset for work started directly by the user. Ignored when this request adds input to an active turn.",
++      "description": "ID of the turn that caused this new turn to start.\n\nSet this when starting work on behalf of another turn, such as delegated\nwork in a different thread. Leave unset for work started directly by the\nuser. Ignored when this request adds input to an active turn.",
+       "type": [
+         "string",
+         "null"
+@@ -911,10 +911,10 @@
+           "type": "null"
+         }
+       ],
+-      "description": "@deprecated `friendly` and `pragmatic` no longer select a style. Changing this does not rewrite the thread's existing instructions."
++      "description": "@deprecated `friendly` and `pragmatic` no longer select a style.\nChanging this does not rewrite the thread's existing instructions."
+     },
+     "rootTurnId": {
+-      "description": "ID of the first turn in the chain of work that led to this new turn.\n\nWhen setting `parentTurnId`, set this to the parent turn's `rootTurnId` when known. This keeps descendant work attributed to the original turn. If omitted, the new turn becomes its own root. Ignored when this request adds input to an active turn.",
++      "description": "ID of the first turn in the chain of work that led to this new turn.\n\nWhen setting `parentTurnId`, set this to the parent turn's `rootTurnId`\nwhen known. This keeps descendant work attributed to the original turn.\nIf omitted, the new turn becomes its own root. Ignored when this request\nadds input to an active turn.",
+       "type": [
+         "string",
+         "null"
+@@ -939,7 +939,7 @@
+       ]
+     },
+     "serviceTierForTurn": {
+-      "description": "Override the service tier only when this request starts a new turn. Use \"default\" for standard speed. Omitted or null inherits the thread's tier. Does not change the thread's tier or a turn being steered.",
++      "description": "Override the service tier only when this request starts a new turn.\nUse \"default\" for standard speed. Omitted or null inherits the thread's tier.\nDoes not change the thread's tier or a turn being steered.",
+       "type": [
+         "string",
+         "null"
+@@ -970,7 +970,7 @@
+       ]
+     },
+     "turnTrigger": {
+-      "description": "Optional source classification for the caller that starts this turn. Ignored when this request steers an already-active turn.",
++      "description": "Optional source classification for the caller that starts this turn.\nIgnored when this request steers an already-active turn.",
+       "type": [
+         "string",
+         "null"
+@@ -978,8 +978,8 @@
+     }
+   },
+   "required": [
+-    "input",
+-    "threadId"
++    "threadId",
++    "input"
+   ],
+   "title": "TurnStartParams",
+   "type": "object"
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/TurnStartResponse.json b/codex-rs/app-server-protocol/schema/json/v2/TurnStartResponse.json
+index 4e2ed2af3499f58f7bf07383d8e5d873fcf0be5b..24a0b668cb7cf59548a1b94d6260381461bef4f3 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/TurnStartResponse.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/TurnStartResponse.json
+@@ -2,7 +2,7 @@
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "definitions": {
+     "AbsolutePathBuf": {
+-      "description": "A path that is guaranteed to be absolute and normalized (though it is not guaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set using [AbsolutePathBufGuard::new]. If no base path is set, the deserialization will fail unless the path being deserialized is already absolute.",
++      "description": "A path that is guaranteed to be absolute and normalized (though it is not\nguaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set\nusing [AbsolutePathBufGuard::new]. If no base path is set, the\ndeserialization will fail unless the path being deserialized is already\nabsolute.",
+       "type": "string"
+     },
+     "AgentMessageDelivery": {
+@@ -40,14 +40,15 @@
+                 1
+               ],
+               "format": "uint8",
+-              "minimum": 0.0,
++              "maximum": 255,
++              "minimum": 0,
+               "type": "integer"
+             }
+           },
+           "required": [
+             "mode",
+-            "trustedContacts",
+-            "version"
++            "version",
++            "trustedContacts"
+           ],
+           "type": "object"
+         },
+@@ -67,14 +68,15 @@
+                 1
+               ],
+               "format": "uint8",
+-              "minimum": 0.0,
++              "maximum": 255,
++              "minimum": 0,
+               "type": "integer"
+             }
+           },
+           "required": [
+             "mode",
+-            "replacement",
+-            "version"
++            "version",
++            "replacement"
+           ],
+           "type": "object"
+         },
+@@ -94,14 +96,15 @@
+                 1
+               ],
+               "format": "uint8",
+-              "minimum": 0.0,
++              "maximum": 255,
++              "minimum": 0,
+               "type": "integer"
+             }
+           },
+           "required": [
+             "mode",
+-            "reason",
+-            "version"
++            "version",
++            "reason"
+           ],
+           "type": "object"
+         }
+@@ -247,18 +250,18 @@
+       "properties": {
+         "end": {
+           "format": "uint",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "start": {
+           "format": "uint",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         }
+       },
+       "required": [
+-        "end",
+-        "start"
++        "start",
++        "end"
+       ],
+       "type": "object"
+     },
+@@ -305,7 +308,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -329,7 +333,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -353,7 +358,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -377,7 +383,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -395,7 +402,7 @@
+         },
+         {
+           "additionalProperties": false,
+-          "description": "Returned when `turn/start` or `turn/steer` is submitted while the current active turn cannot accept same-turn steering, for example `/review` or manual `/compact`.",
++          "description": "Returned when `turn/start` or `turn/steer` is submitted while the current active turn\ncannot accept same-turn steering, for example `/review` or manual `/compact`.",
+           "properties": {
+             "activeTurnNotSteerable": {
+               "properties": {
+@@ -422,7 +429,7 @@
+           ]
+         }
+       ],
+-      "description": "This translation layer make sure that we expose codex error code in camel case.\n\nWhen an upstream HTTP status is available (for example, from the Responses API or a provider), it is forwarded in `httpStatusCode` on the relevant `codexErrorInfo` variant."
++      "description": "This translation layer make sure that we expose codex error code in camel case.\n\nWhen an upstream HTTP status is available (for example, from the Responses API or a provider),\nit is forwarded in `httpStatusCode` on the relevant `codexErrorInfo` variant."
+     },
+     "CollabAgentState": {
+       "properties": {
+@@ -498,10 +505,10 @@
+             }
+           },
+           "required": [
++            "type",
+             "command",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "ReadCommandAction",
+           "type": "object"
+@@ -526,8 +533,8 @@
+             }
+           },
+           "required": [
+-            "command",
+-            "type"
++            "type",
++            "command"
+           ],
+           "title": "ListFilesCommandAction",
+           "type": "object"
+@@ -558,8 +565,8 @@
+             }
+           },
+           "required": [
+-            "command",
+-            "type"
++            "type",
++            "command"
+           ],
+           "title": "SearchCommandAction",
+           "type": "object"
+@@ -578,8 +585,8 @@
+             }
+           },
+           "required": [
+-            "command",
+-            "type"
++            "type",
++            "command"
+           ],
+           "title": "UnknownCommandAction",
+           "type": "object"
+@@ -620,8 +627,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "InputTextDynamicToolCallOutputContentItem",
+           "type": "object"
+@@ -640,8 +647,8 @@
+             }
+           },
+           "required": [
+-            "imageUrl",
+-            "type"
++            "type",
++            "imageUrl"
+           ],
+           "title": "InputImageDynamicToolCallOutputContentItem",
+           "type": "object"
+@@ -660,8 +667,8 @@
+             }
+           },
+           "required": [
+-            "audioUrl",
+-            "type"
++            "type",
++            "audioUrl"
+           ],
+           "title": "InputAudioDynamicToolCallOutputContentItem",
+           "type": "object"
+@@ -689,9 +696,9 @@
+         }
+       },
+       "required": [
+-        "diff",
++        "path",
+         "kind",
+-        "path"
++        "diff"
+       ],
+       "type": "object"
+     },
+@@ -709,7 +716,7 @@
+       ]
+     },
+     "FunctionCallOutputContentItem": {
+-      "description": "Responses API compatible content items that can be returned by a tool call. This is a subset of ContentItem with the types we support as function call outputs.",
++      "description": "Responses API compatible content items that can be returned by a tool call.\nThis is a subset of ContentItem with the types we support as function call outputs.",
+       "oneOf": [
+         {
+           "properties": {
+@@ -725,8 +732,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "InputTextFunctionCallOutputContentItem",
+           "type": "object"
+@@ -840,8 +847,8 @@
+             }
+           },
+           "required": [
+-            "encrypted_content",
+-            "type"
++            "type",
++            "encrypted_content"
+           ],
+           "title": "EncryptedContentFunctionCallOutputContentItem",
+           "type": "object"
+@@ -874,8 +881,8 @@
+         }
+       },
+       "required": [
+-        "hookRunId",
+-        "text"
++        "text",
++        "hookRunId"
+       ],
+       "type": "object"
+     },
+@@ -911,8 +918,8 @@
+             }
+           },
+           "required": [
+-            "limitId",
+-            "type"
++            "type",
++            "limitId"
+           ],
+           "title": "UsageLimitExceededImageGenerationFailure",
+           "type": "object"
+@@ -957,8 +964,8 @@
+         }
+       },
+       "required": [
+-        "preferredModelDisplayMode",
+-        "resourceUri"
++        "resourceUri",
++        "preferredModelDisplayMode"
+       ],
+       "type": "object"
+     },
+@@ -1055,12 +1062,12 @@
+       "properties": {
+         "lineEnd": {
+           "format": "uint32",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "lineStart": {
+           "format": "uint32",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "note": {
+@@ -1071,15 +1078,15 @@
+         }
+       },
+       "required": [
+-        "lineEnd",
++        "path",
+         "lineStart",
+-        "note",
+-        "path"
++        "lineEnd",
++        "note"
+       ],
+       "type": "object"
+     },
+     "MessageFileEnvironment": {
+-      "description": "Environment selected for resolving file links when an assistant message was written. These paths describe the originating computer and confer no access to its files.",
++      "description": "Environment selected for resolving file links when an assistant message was written.\nThese paths describe the originating computer and confer no access to its files.",
+       "properties": {
+         "cwd": {
+           "anyOf": [
+@@ -1091,7 +1098,7 @@
+             }
+           ],
+           "default": null,
+-          "description": "Working directory of the originating step, used to resolve relative links. Earlier messages may contain only workspace roots."
++          "description": "Working directory of the originating step, used to resolve relative links.\nEarlier messages may contain only workspace roots."
+         },
+         "environmentId": {
+           "type": "string"
+@@ -1111,10 +1118,10 @@
+       "type": "object"
+     },
+     "MessagePhase": {
+-      "description": "Classifies assistant text as commentary, a partial answer, or a terminal answer.\n\nProviders do not emit this consistently, so callers must treat `None` as \"phase unknown\" and keep compatibility behavior for legacy models.",
++      "description": "Classifies assistant text as commentary, a partial answer, or a terminal answer.\n\nProviders do not emit this consistently, so callers must treat `None` as\n\"phase unknown\" and keep compatibility behavior for legacy models.",
+       "oneOf": [
+         {
+-          "description": "Mid-turn assistant text (for example preamble/progress narration).\n\nAdditional tool calls or assistant output may follow before turn completion.",
++          "description": "Mid-turn assistant text (for example preamble/progress narration).\n\nAdditional tool calls or assistant output may follow before turn\ncompletion.",
+           "enum": [
+             "commentary"
+           ],
+@@ -1280,8 +1287,8 @@
+       },
+       "required": [
+         "inputItemId",
+-        "labels",
+-        "scores"
++        "scores",
++        "labels"
+       ],
+       "type": "object"
+     },
+@@ -1351,9 +1358,9 @@
+             }
+           },
+           "required": [
+-            "content",
++            "type",
+             "id",
+-            "type"
++            "content"
+           ],
+           "title": "UserMessageThreadItem",
+           "type": "object"
+@@ -1378,9 +1385,9 @@
+             }
+           },
+           "required": [
+-            "fragments",
++            "type",
+             "id",
+-            "type"
++            "fragments"
+           ],
+           "title": "HookPromptThreadItem",
+           "type": "object"
+@@ -1468,9 +1475,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "text",
+-            "type"
++            "text"
+           ],
+           "title": "AgentMessageThreadItem",
+           "type": "object"
+@@ -1516,16 +1523,16 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+             "name",
+-            "output",
+-            "type"
++            "output"
+           ],
+           "title": "FunctionCallOutputThreadItem",
+           "type": "object"
+         },
+         {
+-          "description": "EXPERIMENTAL - proposed plan item content. The completed plan item is authoritative and may not match the concatenation of `PlanDelta` text.",
++          "description": "EXPERIMENTAL - proposed plan item content. The completed plan item is\nauthoritative and may not match the concatenation of `PlanDelta` text.",
+           "properties": {
+             "id": {
+               "type": "string"
+@@ -1542,9 +1549,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "text",
+-            "type"
++            "text"
+           ],
+           "title": "PlanThreadItem",
+           "type": "object"
+@@ -1577,8 +1584,8 @@
+             }
+           },
+           "required": [
+-            "id",
+-            "type"
++            "type",
++            "id"
+           ],
+           "title": "ReasoningThreadItem",
+           "type": "object"
+@@ -1597,7 +1604,7 @@
+               "type": "string"
+             },
+             "commandActions": {
+-              "description": "A best-effort parsing of the command to understand the action(s) it will perform. This returns a list of CommandAction objects because a single shell command may be composed of many commands piped together.",
++              "description": "A best-effort parsing of the command to understand the action(s) it will perform.\nThis returns a list of CommandAction objects because a single shell command may\nbe composed of many commands piped together.",
+               "items": {
+                 "$ref": "#/definitions/CommandAction"
+               },
+@@ -1673,12 +1680,12 @@
+             }
+           },
+           "required": [
++            "type",
++            "id",
+             "command",
+-            "commandActions",
+             "cwd",
+-            "id",
+             "status",
+-            "type"
++            "commandActions"
+           ],
+           "title": "CommandExecutionThreadItem",
+           "type": "object"
+@@ -1706,10 +1713,10 @@
+             }
+           },
+           "required": [
+-            "changes",
++            "type",
+             "id",
+-            "status",
+-            "type"
++            "changes",
++            "status"
+           ],
+           "title": "FileChangeThreadItem",
+           "type": "object"
+@@ -1813,12 +1820,12 @@
+             }
+           },
+           "required": [
+-            "arguments",
++            "type",
+             "id",
+             "server",
+-            "status",
+             "tool",
+-            "type"
++            "status",
++            "arguments"
+           ],
+           "title": "McpToolCallThreadItem",
+           "type": "object"
+@@ -1873,11 +1880,11 @@
+             }
+           },
+           "required": [
+-            "arguments",
++            "type",
+             "id",
+-            "status",
+             "tool",
+-            "type"
++            "arguments",
++            "status"
+           ],
+           "title": "DynamicToolCallThreadItem",
+           "type": "object"
+@@ -1921,7 +1928,7 @@
+               "description": "Reasoning effort requested for the spawned agent, when applicable."
+             },
+             "receiverThreadIds": {
+-              "description": "Thread ID of the receiving agent, when applicable. In case of spawn operation, this corresponds to the newly spawned agent.",
++              "description": "Thread ID of the receiving agent, when applicable. In case of spawn operation,\nthis corresponds to the newly spawned agent.",
+               "items": {
+                 "type": "string"
+               },
+@@ -1956,13 +1963,13 @@
+             }
+           },
+           "required": [
+-            "agentsStates",
++            "type",
+             "id",
+-            "receiverThreadIds",
+-            "senderThreadId",
+-            "status",
+             "tool",
+-            "type"
++            "status",
++            "senderThreadId",
++            "receiverThreadIds",
++            "agentsStates"
+           ],
+           "title": "CollabAgentToolCallThreadItem",
+           "type": "object"
+@@ -2008,11 +2015,11 @@
+             }
+           },
+           "required": [
+-            "agentPath",
+-            "agentThreadId",
++            "type",
+             "id",
+             "kind",
+-            "type"
++            "agentThreadId",
++            "agentPath"
+           ],
+           "title": "SubAgentActivityThreadItem",
+           "type": "object"
+@@ -2037,7 +2044,7 @@
+             },
+             "results": {
+               "default": null,
+-              "description": "Structured search results returned out-of-band by standalone web search.\n\nThese stay as opaque JSON at the extension/app-server boundary so new result fields and result types can pass through without a Codex release.",
++              "description": "Structured search results returned out-of-band by standalone web search.\n\nThese stay as opaque JSON at the extension/app-server boundary so new\nresult fields and result types can pass through without a Codex release.",
+               "items": true,
+               "type": [
+                 "array",
+@@ -2053,9 +2060,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "query",
+-            "type"
++            "query"
+           ],
+           "title": "WebSearchThreadItem",
+           "type": "object"
+@@ -2077,9 +2084,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "ImageViewThreadItem",
+           "type": "object"
+@@ -2089,7 +2096,7 @@
+           "properties": {
+             "durationMs": {
+               "format": "uint64",
+-              "minimum": 0.0,
++              "minimum": 0,
+               "type": "integer"
+             },
+             "id": {
+@@ -2104,9 +2111,9 @@
+             }
+           },
+           "required": [
+-            "durationMs",
++            "type",
+             "id",
+-            "type"
++            "durationMs"
+           ],
+           "title": "SleepThreadItem",
+           "type": "object"
+@@ -2138,7 +2145,7 @@
+               "type": "object"
+             }
+           ],
+-          "description": "Either inline generated-image data or its durable attachment-store identity.\n\n`File` must remain first so rollouts written during the migration, which contain both an empty `result` and a `fileId`, retain the file reference when deserialized.",
++          "description": "Either inline generated-image data or its durable attachment-store identity.\n\n`File` must remain first so rollouts written during the migration, which contain both an empty\n`result` and a `fileId`, retain the file reference when deserialized.",
+           "properties": {
+             "failure": {
+               "anyOf": [
+@@ -2209,9 +2216,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "status",
+-            "type"
++            "status"
+           ],
+           "title": "ImageGenerationThreadItem",
+           "type": "object"
+@@ -2233,9 +2240,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "review",
+-            "type"
++            "review"
+           ],
+           "title": "EnteredReviewModeThreadItem",
+           "type": "object"
+@@ -2257,9 +2264,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "review",
+-            "type"
++            "review"
+           ],
+           "title": "ExitedReviewModeThreadItem",
+           "type": "object"
+@@ -2278,8 +2285,8 @@
+             }
+           },
+           "required": [
+-            "id",
+-            "type"
++            "type",
++            "id"
+           ],
+           "title": "ContextCompactionThreadItem",
+           "type": "object"
+@@ -2371,7 +2378,7 @@
+           "description": "Describes how much of `items` has been loaded for this turn."
+         },
+         "rootTurnId": {
+-          "description": "ID of the first turn in the chain of work that led to this turn. Pass this as `rootTurnId` when starting work on behalf of this turn. May be null in older history or a `review/start` response.",
++          "description": "ID of the first turn in the chain of work that led to this turn.\nPass this as `rootTurnId` when starting work on behalf of this turn.\nMay be null in older history or a `review/start` response.",
+           "type": [
+             "string",
+             "null"
+@@ -2494,8 +2501,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "TextUserInput",
+           "type": "object"
+@@ -2578,8 +2585,8 @@
+             }
+           },
+           "required": [
+-            "path",
+-            "type"
++            "type",
++            "path"
+           ],
+           "title": "LocalImageUserInput",
+           "type": "object"
+@@ -2640,8 +2647,8 @@
+             }
+           },
+           "required": [
+-            "path",
+-            "type"
++            "type",
++            "path"
+           ],
+           "title": "LocalAudioUserInput",
+           "type": "object"
+@@ -2663,9 +2670,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "SkillUserInput",
+           "type": "object"
+@@ -2687,9 +2694,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "MentionUserInput",
+           "type": "object"
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/TurnStartedNotification.json b/codex-rs/app-server-protocol/schema/json/v2/TurnStartedNotification.json
+index 06a4a14534a29f41dcba540ec6d6a07418889385..f2497eb6d805532e9b2d437e56e2dc164d4bbaf1 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/TurnStartedNotification.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/TurnStartedNotification.json
+@@ -2,7 +2,7 @@
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "definitions": {
+     "AbsolutePathBuf": {
+-      "description": "A path that is guaranteed to be absolute and normalized (though it is not guaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set using [AbsolutePathBufGuard::new]. If no base path is set, the deserialization will fail unless the path being deserialized is already absolute.",
++      "description": "A path that is guaranteed to be absolute and normalized (though it is not\nguaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set\nusing [AbsolutePathBufGuard::new]. If no base path is set, the\ndeserialization will fail unless the path being deserialized is already\nabsolute.",
+       "type": "string"
+     },
+     "AgentMessageDelivery": {
+@@ -40,14 +40,15 @@
+                 1
+               ],
+               "format": "uint8",
+-              "minimum": 0.0,
++              "maximum": 255,
++              "minimum": 0,
+               "type": "integer"
+             }
+           },
+           "required": [
+             "mode",
+-            "trustedContacts",
+-            "version"
++            "version",
++            "trustedContacts"
+           ],
+           "type": "object"
+         },
+@@ -67,14 +68,15 @@
+                 1
+               ],
+               "format": "uint8",
+-              "minimum": 0.0,
++              "maximum": 255,
++              "minimum": 0,
+               "type": "integer"
+             }
+           },
+           "required": [
+             "mode",
+-            "replacement",
+-            "version"
++            "version",
++            "replacement"
+           ],
+           "type": "object"
+         },
+@@ -94,14 +96,15 @@
+                 1
+               ],
+               "format": "uint8",
+-              "minimum": 0.0,
++              "maximum": 255,
++              "minimum": 0,
+               "type": "integer"
+             }
+           },
+           "required": [
+             "mode",
+-            "reason",
+-            "version"
++            "version",
++            "reason"
+           ],
+           "type": "object"
+         }
+@@ -247,18 +250,18 @@
+       "properties": {
+         "end": {
+           "format": "uint",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "start": {
+           "format": "uint",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         }
+       },
+       "required": [
+-        "end",
+-        "start"
++        "start",
++        "end"
+       ],
+       "type": "object"
+     },
+@@ -305,7 +308,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -329,7 +333,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -353,7 +358,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -377,7 +383,8 @@
+               "properties": {
+                 "httpStatusCode": {
+                   "format": "uint16",
+-                  "minimum": 0.0,
++                  "maximum": 65535,
++                  "minimum": 0,
+                   "type": [
+                     "integer",
+                     "null"
+@@ -395,7 +402,7 @@
+         },
+         {
+           "additionalProperties": false,
+-          "description": "Returned when `turn/start` or `turn/steer` is submitted while the current active turn cannot accept same-turn steering, for example `/review` or manual `/compact`.",
++          "description": "Returned when `turn/start` or `turn/steer` is submitted while the current active turn\ncannot accept same-turn steering, for example `/review` or manual `/compact`.",
+           "properties": {
+             "activeTurnNotSteerable": {
+               "properties": {
+@@ -422,7 +429,7 @@
+           ]
+         }
+       ],
+-      "description": "This translation layer make sure that we expose codex error code in camel case.\n\nWhen an upstream HTTP status is available (for example, from the Responses API or a provider), it is forwarded in `httpStatusCode` on the relevant `codexErrorInfo` variant."
++      "description": "This translation layer make sure that we expose codex error code in camel case.\n\nWhen an upstream HTTP status is available (for example, from the Responses API or a provider),\nit is forwarded in `httpStatusCode` on the relevant `codexErrorInfo` variant."
+     },
+     "CollabAgentState": {
+       "properties": {
+@@ -498,10 +505,10 @@
+             }
+           },
+           "required": [
++            "type",
+             "command",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "ReadCommandAction",
+           "type": "object"
+@@ -526,8 +533,8 @@
+             }
+           },
+           "required": [
+-            "command",
+-            "type"
++            "type",
++            "command"
+           ],
+           "title": "ListFilesCommandAction",
+           "type": "object"
+@@ -558,8 +565,8 @@
+             }
+           },
+           "required": [
+-            "command",
+-            "type"
++            "type",
++            "command"
+           ],
+           "title": "SearchCommandAction",
+           "type": "object"
+@@ -578,8 +585,8 @@
+             }
+           },
+           "required": [
+-            "command",
+-            "type"
++            "type",
++            "command"
+           ],
+           "title": "UnknownCommandAction",
+           "type": "object"
+@@ -620,8 +627,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "InputTextDynamicToolCallOutputContentItem",
+           "type": "object"
+@@ -640,8 +647,8 @@
+             }
+           },
+           "required": [
+-            "imageUrl",
+-            "type"
++            "type",
++            "imageUrl"
+           ],
+           "title": "InputImageDynamicToolCallOutputContentItem",
+           "type": "object"
+@@ -660,8 +667,8 @@
+             }
+           },
+           "required": [
+-            "audioUrl",
+-            "type"
++            "type",
++            "audioUrl"
+           ],
+           "title": "InputAudioDynamicToolCallOutputContentItem",
+           "type": "object"
+@@ -689,9 +696,9 @@
+         }
+       },
+       "required": [
+-        "diff",
++        "path",
+         "kind",
+-        "path"
++        "diff"
+       ],
+       "type": "object"
+     },
+@@ -709,7 +716,7 @@
+       ]
+     },
+     "FunctionCallOutputContentItem": {
+-      "description": "Responses API compatible content items that can be returned by a tool call. This is a subset of ContentItem with the types we support as function call outputs.",
++      "description": "Responses API compatible content items that can be returned by a tool call.\nThis is a subset of ContentItem with the types we support as function call outputs.",
+       "oneOf": [
+         {
+           "properties": {
+@@ -725,8 +732,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "InputTextFunctionCallOutputContentItem",
+           "type": "object"
+@@ -840,8 +847,8 @@
+             }
+           },
+           "required": [
+-            "encrypted_content",
+-            "type"
++            "type",
++            "encrypted_content"
+           ],
+           "title": "EncryptedContentFunctionCallOutputContentItem",
+           "type": "object"
+@@ -874,8 +881,8 @@
+         }
+       },
+       "required": [
+-        "hookRunId",
+-        "text"
++        "text",
++        "hookRunId"
+       ],
+       "type": "object"
+     },
+@@ -911,8 +918,8 @@
+             }
+           },
+           "required": [
+-            "limitId",
+-            "type"
++            "type",
++            "limitId"
+           ],
+           "title": "UsageLimitExceededImageGenerationFailure",
+           "type": "object"
+@@ -957,8 +964,8 @@
+         }
+       },
+       "required": [
+-        "preferredModelDisplayMode",
+-        "resourceUri"
++        "resourceUri",
++        "preferredModelDisplayMode"
+       ],
+       "type": "object"
+     },
+@@ -1055,12 +1062,12 @@
+       "properties": {
+         "lineEnd": {
+           "format": "uint32",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "lineStart": {
+           "format": "uint32",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "note": {
+@@ -1071,15 +1078,15 @@
+         }
+       },
+       "required": [
+-        "lineEnd",
++        "path",
+         "lineStart",
+-        "note",
+-        "path"
++        "lineEnd",
++        "note"
+       ],
+       "type": "object"
+     },
+     "MessageFileEnvironment": {
+-      "description": "Environment selected for resolving file links when an assistant message was written. These paths describe the originating computer and confer no access to its files.",
++      "description": "Environment selected for resolving file links when an assistant message was written.\nThese paths describe the originating computer and confer no access to its files.",
+       "properties": {
+         "cwd": {
+           "anyOf": [
+@@ -1091,7 +1098,7 @@
+             }
+           ],
+           "default": null,
+-          "description": "Working directory of the originating step, used to resolve relative links. Earlier messages may contain only workspace roots."
++          "description": "Working directory of the originating step, used to resolve relative links.\nEarlier messages may contain only workspace roots."
+         },
+         "environmentId": {
+           "type": "string"
+@@ -1111,10 +1118,10 @@
+       "type": "object"
+     },
+     "MessagePhase": {
+-      "description": "Classifies assistant text as commentary, a partial answer, or a terminal answer.\n\nProviders do not emit this consistently, so callers must treat `None` as \"phase unknown\" and keep compatibility behavior for legacy models.",
++      "description": "Classifies assistant text as commentary, a partial answer, or a terminal answer.\n\nProviders do not emit this consistently, so callers must treat `None` as\n\"phase unknown\" and keep compatibility behavior for legacy models.",
+       "oneOf": [
+         {
+-          "description": "Mid-turn assistant text (for example preamble/progress narration).\n\nAdditional tool calls or assistant output may follow before turn completion.",
++          "description": "Mid-turn assistant text (for example preamble/progress narration).\n\nAdditional tool calls or assistant output may follow before turn\ncompletion.",
+           "enum": [
+             "commentary"
+           ],
+@@ -1280,8 +1287,8 @@
+       },
+       "required": [
+         "inputItemId",
+-        "labels",
+-        "scores"
++        "scores",
++        "labels"
+       ],
+       "type": "object"
+     },
+@@ -1351,9 +1358,9 @@
+             }
+           },
+           "required": [
+-            "content",
++            "type",
+             "id",
+-            "type"
++            "content"
+           ],
+           "title": "UserMessageThreadItem",
+           "type": "object"
+@@ -1378,9 +1385,9 @@
+             }
+           },
+           "required": [
+-            "fragments",
++            "type",
+             "id",
+-            "type"
++            "fragments"
+           ],
+           "title": "HookPromptThreadItem",
+           "type": "object"
+@@ -1468,9 +1475,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "text",
+-            "type"
++            "text"
+           ],
+           "title": "AgentMessageThreadItem",
+           "type": "object"
+@@ -1516,16 +1523,16 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+             "name",
+-            "output",
+-            "type"
++            "output"
+           ],
+           "title": "FunctionCallOutputThreadItem",
+           "type": "object"
+         },
+         {
+-          "description": "EXPERIMENTAL - proposed plan item content. The completed plan item is authoritative and may not match the concatenation of `PlanDelta` text.",
++          "description": "EXPERIMENTAL - proposed plan item content. The completed plan item is\nauthoritative and may not match the concatenation of `PlanDelta` text.",
+           "properties": {
+             "id": {
+               "type": "string"
+@@ -1542,9 +1549,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "text",
+-            "type"
++            "text"
+           ],
+           "title": "PlanThreadItem",
+           "type": "object"
+@@ -1577,8 +1584,8 @@
+             }
+           },
+           "required": [
+-            "id",
+-            "type"
++            "type",
++            "id"
+           ],
+           "title": "ReasoningThreadItem",
+           "type": "object"
+@@ -1597,7 +1604,7 @@
+               "type": "string"
+             },
+             "commandActions": {
+-              "description": "A best-effort parsing of the command to understand the action(s) it will perform. This returns a list of CommandAction objects because a single shell command may be composed of many commands piped together.",
++              "description": "A best-effort parsing of the command to understand the action(s) it will perform.\nThis returns a list of CommandAction objects because a single shell command may\nbe composed of many commands piped together.",
+               "items": {
+                 "$ref": "#/definitions/CommandAction"
+               },
+@@ -1673,12 +1680,12 @@
+             }
+           },
+           "required": [
++            "type",
++            "id",
+             "command",
+-            "commandActions",
+             "cwd",
+-            "id",
+             "status",
+-            "type"
++            "commandActions"
+           ],
+           "title": "CommandExecutionThreadItem",
+           "type": "object"
+@@ -1706,10 +1713,10 @@
+             }
+           },
+           "required": [
+-            "changes",
++            "type",
+             "id",
+-            "status",
+-            "type"
++            "changes",
++            "status"
+           ],
+           "title": "FileChangeThreadItem",
+           "type": "object"
+@@ -1813,12 +1820,12 @@
+             }
+           },
+           "required": [
+-            "arguments",
++            "type",
+             "id",
+             "server",
+-            "status",
+             "tool",
+-            "type"
++            "status",
++            "arguments"
+           ],
+           "title": "McpToolCallThreadItem",
+           "type": "object"
+@@ -1873,11 +1880,11 @@
+             }
+           },
+           "required": [
+-            "arguments",
++            "type",
+             "id",
+-            "status",
+             "tool",
+-            "type"
++            "arguments",
++            "status"
+           ],
+           "title": "DynamicToolCallThreadItem",
+           "type": "object"
+@@ -1921,7 +1928,7 @@
+               "description": "Reasoning effort requested for the spawned agent, when applicable."
+             },
+             "receiverThreadIds": {
+-              "description": "Thread ID of the receiving agent, when applicable. In case of spawn operation, this corresponds to the newly spawned agent.",
++              "description": "Thread ID of the receiving agent, when applicable. In case of spawn operation,\nthis corresponds to the newly spawned agent.",
+               "items": {
+                 "type": "string"
+               },
+@@ -1956,13 +1963,13 @@
+             }
+           },
+           "required": [
+-            "agentsStates",
++            "type",
+             "id",
+-            "receiverThreadIds",
+-            "senderThreadId",
+-            "status",
+             "tool",
+-            "type"
++            "status",
++            "senderThreadId",
++            "receiverThreadIds",
++            "agentsStates"
+           ],
+           "title": "CollabAgentToolCallThreadItem",
+           "type": "object"
+@@ -2008,11 +2015,11 @@
+             }
+           },
+           "required": [
+-            "agentPath",
+-            "agentThreadId",
++            "type",
+             "id",
+             "kind",
+-            "type"
++            "agentThreadId",
++            "agentPath"
+           ],
+           "title": "SubAgentActivityThreadItem",
+           "type": "object"
+@@ -2037,7 +2044,7 @@
+             },
+             "results": {
+               "default": null,
+-              "description": "Structured search results returned out-of-band by standalone web search.\n\nThese stay as opaque JSON at the extension/app-server boundary so new result fields and result types can pass through without a Codex release.",
++              "description": "Structured search results returned out-of-band by standalone web search.\n\nThese stay as opaque JSON at the extension/app-server boundary so new\nresult fields and result types can pass through without a Codex release.",
+               "items": true,
+               "type": [
+                 "array",
+@@ -2053,9 +2060,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "query",
+-            "type"
++            "query"
+           ],
+           "title": "WebSearchThreadItem",
+           "type": "object"
+@@ -2077,9 +2084,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "ImageViewThreadItem",
+           "type": "object"
+@@ -2089,7 +2096,7 @@
+           "properties": {
+             "durationMs": {
+               "format": "uint64",
+-              "minimum": 0.0,
++              "minimum": 0,
+               "type": "integer"
+             },
+             "id": {
+@@ -2104,9 +2111,9 @@
+             }
+           },
+           "required": [
+-            "durationMs",
++            "type",
+             "id",
+-            "type"
++            "durationMs"
+           ],
+           "title": "SleepThreadItem",
+           "type": "object"
+@@ -2138,7 +2145,7 @@
+               "type": "object"
+             }
+           ],
+-          "description": "Either inline generated-image data or its durable attachment-store identity.\n\n`File` must remain first so rollouts written during the migration, which contain both an empty `result` and a `fileId`, retain the file reference when deserialized.",
++          "description": "Either inline generated-image data or its durable attachment-store identity.\n\n`File` must remain first so rollouts written during the migration, which contain both an empty\n`result` and a `fileId`, retain the file reference when deserialized.",
+           "properties": {
+             "failure": {
+               "anyOf": [
+@@ -2209,9 +2216,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "status",
+-            "type"
++            "status"
+           ],
+           "title": "ImageGenerationThreadItem",
+           "type": "object"
+@@ -2233,9 +2240,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "review",
+-            "type"
++            "review"
+           ],
+           "title": "EnteredReviewModeThreadItem",
+           "type": "object"
+@@ -2257,9 +2264,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "id",
+-            "review",
+-            "type"
++            "review"
+           ],
+           "title": "ExitedReviewModeThreadItem",
+           "type": "object"
+@@ -2278,8 +2285,8 @@
+             }
+           },
+           "required": [
+-            "id",
+-            "type"
++            "type",
++            "id"
+           ],
+           "title": "ContextCompactionThreadItem",
+           "type": "object"
+@@ -2371,7 +2378,7 @@
+           "description": "Describes how much of `items` has been loaded for this turn."
+         },
+         "rootTurnId": {
+-          "description": "ID of the first turn in the chain of work that led to this turn. Pass this as `rootTurnId` when starting work on behalf of this turn. May be null in older history or a `review/start` response.",
++          "description": "ID of the first turn in the chain of work that led to this turn.\nPass this as `rootTurnId` when starting work on behalf of this turn.\nMay be null in older history or a `review/start` response.",
+           "type": [
+             "string",
+             "null"
+@@ -2494,8 +2501,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "TextUserInput",
+           "type": "object"
+@@ -2578,8 +2585,8 @@
+             }
+           },
+           "required": [
+-            "path",
+-            "type"
++            "type",
++            "path"
+           ],
+           "title": "LocalImageUserInput",
+           "type": "object"
+@@ -2640,8 +2647,8 @@
+             }
+           },
+           "required": [
+-            "path",
+-            "type"
++            "type",
++            "path"
+           ],
+           "title": "LocalAudioUserInput",
+           "type": "object"
+@@ -2663,9 +2670,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "SkillUserInput",
+           "type": "object"
+@@ -2687,9 +2694,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "MentionUserInput",
+           "type": "object"
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/TurnSteerParams.json b/codex-rs/app-server-protocol/schema/json/v2/TurnSteerParams.json
+index 6d18a861d32eadf3aabde43b9b43bc740834ec01..a27923ff1a4247aa248f8eb7106dcc42450d2033 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/TurnSteerParams.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/TurnSteerParams.json
+@@ -18,8 +18,8 @@
+         }
+       },
+       "required": [
+-        "kind",
+-        "value"
++        "value",
++        "kind"
+       ],
+       "type": "object"
+     },
+@@ -34,18 +34,18 @@
+       "properties": {
+         "end": {
+           "format": "uint",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         },
+         "start": {
+           "format": "uint",
+-          "minimum": 0.0,
++          "minimum": 0,
+           "type": "integer"
+         }
+       },
+       "required": [
+-        "end",
+-        "start"
++        "start",
++        "end"
+       ],
+       "type": "object"
+     },
+@@ -105,8 +105,8 @@
+             }
+           },
+           "required": [
+-            "text",
+-            "type"
++            "type",
++            "text"
+           ],
+           "title": "TextUserInput",
+           "type": "object"
+@@ -189,8 +189,8 @@
+             }
+           },
+           "required": [
+-            "path",
+-            "type"
++            "type",
++            "path"
+           ],
+           "title": "LocalImageUserInput",
+           "type": "object"
+@@ -251,8 +251,8 @@
+             }
+           },
+           "required": [
+-            "path",
+-            "type"
++            "type",
++            "path"
+           ],
+           "title": "LocalAudioUserInput",
+           "type": "object"
+@@ -274,9 +274,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "SkillUserInput",
+           "type": "object"
+@@ -298,9 +298,9 @@
+             }
+           },
+           "required": [
++            "type",
+             "name",
+-            "path",
+-            "type"
++            "path"
+           ],
+           "title": "MentionUserInput",
+           "type": "object"
+@@ -316,7 +316,7 @@
+       ]
+     },
+     "expectedTurnId": {
+-      "description": "Required active turn id precondition. The request fails when it does not match the currently active turn.",
++      "description": "Required active turn id precondition. The request fails when it does not\nmatch the currently active turn.",
+       "type": "string"
+     },
+     "input": {
+@@ -330,9 +330,9 @@
+     }
+   },
+   "required": [
+-    "expectedTurnId",
++    "threadId",
+     "input",
+-    "threadId"
++    "expectedTurnId"
+   ],
+   "title": "TurnSteerParams",
+   "type": "object"
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/WindowsSandboxSetupStartParams.json b/codex-rs/app-server-protocol/schema/json/v2/WindowsSandboxSetupStartParams.json
+index ed93913cb399337bb34ae6dd8fe920d78b95eb5e..2c3a9e1c04e378ea0b7d135f97d05674e7887916 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/WindowsSandboxSetupStartParams.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/WindowsSandboxSetupStartParams.json
+@@ -2,7 +2,7 @@
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "definitions": {
+     "AbsolutePathBuf": {
+-      "description": "A path that is guaranteed to be absolute and normalized (though it is not guaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set using [AbsolutePathBufGuard::new]. If no base path is set, the deserialization will fail unless the path being deserialized is already absolute.",
++      "description": "A path that is guaranteed to be absolute and normalized (though it is not\nguaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set\nusing [AbsolutePathBufGuard::new]. If no base path is set, the\ndeserialization will fail unless the path being deserialized is already\nabsolute.",
+       "type": "string"
+     },
+     "WindowsSandboxSetupMode": {
+diff --git a/codex-rs/app-server-protocol/schema/json/v2/WindowsWorldWritableWarningNotification.json b/codex-rs/app-server-protocol/schema/json/v2/WindowsWorldWritableWarningNotification.json
+index 893dbbaf107b23bb186e8fa51d582f504de851d6..fc8a412c6dab5366f569a4c21e9488853feeb4f8 100644
+--- a/codex-rs/app-server-protocol/schema/json/v2/WindowsWorldWritableWarningNotification.json
++++ b/codex-rs/app-server-protocol/schema/json/v2/WindowsWorldWritableWarningNotification.json
+@@ -3,7 +3,7 @@
+   "properties": {
+     "extraCount": {
+       "format": "uint",
+-      "minimum": 0.0,
++      "minimum": 0,
+       "type": "integer"
+     },
+     "failedScan": {
+@@ -17,9 +17,9 @@
+     }
+   },
+   "required": [
++    "samplePaths",
+     "extraCount",
+-    "failedScan",
+-    "samplePaths"
++    "failedScan"
+   ],
+   "title": "WindowsWorldWritableWarningNotification",
+   "type": "object"
+-- 
+2.43.0
+
