@@ -4,10 +4,14 @@ Date: Mon, 9 Nov 2026 11:13:20 -0500
 Subject: [PATCH] Adapt tests and runtime behavior to the upgraded releases
 
 Fix what the upgraded releases change at run time or in test expectations: rtc 0.21's interceptor API, tokio-util's Bytes requirement, jsonwebtoken 11's crypto backend, pulldown-cmark 0.13's task list output, opentelemetry-proto 0.33's string-encoded integers, the OpenTelemetry SDK's export error events, schemars 1's web.run schema hashes, and opentelemetry-otlp 0.33's retries, which need the real HTTP status. Two test servers now read the request before answering, which hyper requires under reqwest 0.13. unicode-width stays at 0.2.2, because ratatui-core 0.1.2 compensates for 0.2.2's zero-width halfwidth sound marks and would count them twice under 0.2.3.
+
+The OTLP exporter now writes histogram bucket counts as strings, and the enterprise login test passes its own
+running name to its child process, because the generated test-case names no longer match the hard-coded ones.
 ---
  codex-rs/Cargo.toml                           |  6 ++-
  .../protocol/v2/model_provider_error_tests.rs |  3 +-
  .../remote_control/server_api_tests.rs        | 19 ++++++++-
+ .../suite/v2/account_enterprise_tests.rs      | 12 ++----
  .../tests/suite/v2/git_attribution.rs         |  7 +---
  .../tests/suite/v2/plugin_runtime_auth.rs     |  2 +-
  .../app-server/tests/suite/v2/rate_limits.rs  |  4 +-
@@ -32,6 +36,7 @@ Fix what the upgraded releases change at run time or in test expectations: rtc 0
  codex-rs/otel/src/network_policy.rs           |  6 ++-
  codex-rs/otel/src/otlp.rs                     | 11 +++++
  codex-rs/otel/src/provider.rs                 |  4 ++
+ .../otel/tests/suite/otlp_http_loopback.rs    |  7 +++-
  .../tests/fixtures/plugin_process.rs          |  8 ++--
  codex-rs/state/src/log_db.rs                  | 11 +++++
  codex-rs/state/src/log_db_filter_tests.rs     |  1 +
@@ -39,7 +44,7 @@ Fix what the upgraded releases change at run time or in test expectations: rtc 0
  ...me_picker__tests__resume_picker_table.snap |  2 +-
  codex-rs/utils/cargo-bin/Cargo.toml           |  1 -
  codex-rs/utils/cargo-bin/src/lib.rs           | 41 +++++++++----------
- 34 files changed, 177 insertions(+), 102 deletions(-)
+ 36 files changed, 185 insertions(+), 113 deletions(-)
 
 diff --git a/codex-rs/Cargo.toml b/codex-rs/Cargo.toml
 index 53ab32ad..e82c51e1 100644
@@ -118,6 +123,30 @@ index a871b696..bb2dffa4 100644
              stream
                  .write_all(partial_response)
                  .await
+diff --git a/codex-rs/app-server/tests/suite/v2/account_enterprise_tests.rs b/codex-rs/app-server/tests/suite/v2/account_enterprise_tests.rs
+index 1a2d545e..018612d0 100644
+--- a/codex-rs/app-server/tests/suite/v2/account_enterprise_tests.rs
++++ b/codex-rs/app-server/tests/suite/v2/account_enterprise_tests.rs
+@@ -182,16 +182,10 @@ async fn enterprise_login_attempt_lifecycle(storage_refresh: bool) -> Result<()>
+             .expect(1)
+             .mount(&oauth_server)
+             .await;
++        let thread = std::thread::current();
++        let test_name = thread.name().context("the test thread has no name")?;
+         let output = Command::new(std::env::current_exe()?)
+-            .args([
+-                "--exact",
+-                if storage_refresh {
+-                    "suite::v2::account::enterprise_tests::enterprise_login_attempt_lifecycle::storage_refresh"
+-                } else {
+-                    "suite::v2::account::enterprise_tests::enterprise_login_attempt_lifecycle::login"
+-                },
+-                "--nocapture",
+-            ])
++            .args(["--exact", test_name, "--nocapture"])
+             .env(CHILD, "1")
+             .env("CODEX_HOME", home.path())
+             .env(
 diff --git a/codex-rs/app-server/tests/suite/v2/git_attribution.rs b/codex-rs/app-server/tests/suite/v2/git_attribution.rs
 index 681fa27c..4ddd9018 100644
 --- a/codex-rs/app-server/tests/suite/v2/git_attribution.rs
@@ -722,6 +751,29 @@ index c93e226f..9883072a 100644
                  .with_endpoint(endpoint)
                  .with_protocol(protocol)
                  .with_headers(headers);
+diff --git a/codex-rs/otel/tests/suite/otlp_http_loopback.rs b/codex-rs/otel/tests/suite/otlp_http_loopback.rs
+index 702efabd..be5db3f5 100644
+--- a/codex-rs/otel/tests/suite/otlp_http_loopback.rs
++++ b/codex-rs/otel/tests/suite/otlp_http_loopback.rs
+@@ -433,13 +433,16 @@ fn otlp_http_exports_paired_histograms_with_cumulative_temporality() -> Result<(
+         payload["explicitBounds"],
+         serde_json::json!([64.0, 256.0, 1024.0])
+     );
+-    assert_eq!(payload["bucketCounts"], serde_json::json!([0, 1, 0, 0]));
++    assert_eq!(
++        payload["bucketCounts"],
++        serde_json::json!(["0", "1", "0", "0"])
++    );
+     let populated_buckets = |counts: &serde_json::Value| {
+         counts
+             .as_array()
+             .expect("bucket counts")
+             .iter()
+-            .filter_map(serde_json::Value::as_u64)
++            .filter_map(|count| count.as_str()?.parse::<u64>().ok())
+             .filter(|&count| count > 0)
+             .collect::<Vec<_>>()
+     };
 diff --git a/codex-rs/plugin-host/tests/fixtures/plugin_process.rs b/codex-rs/plugin-host/tests/fixtures/plugin_process.rs
 index 25c7b1c3..ed8f93a8 100644
 --- a/codex-rs/plugin-host/tests/fixtures/plugin_process.rs

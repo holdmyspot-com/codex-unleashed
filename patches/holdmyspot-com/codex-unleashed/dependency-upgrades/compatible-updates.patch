@@ -9,15 +9,17 @@ dependencies change only where those releases require it. The tonic annotation f
 
 tonic 0.14.9 reports a 200 response that ends without a final status as an error. The Cloud client still retires
 that connection and returns an invalid response, as upstream's mutation tests require.
+
+A read can also send OK only in its headers, which the client removes so that tonic checks the trailers. The
+client now returns that removed OK when no trailer status replaces it, so such a read still succeeds. A
+connection test sends an explicit OK with its completed turn.
 ---
- MODULE.bazel                                  |    2 +-
- codex-rs/Cargo.lock                           | 2132 +++++++++--------
- codex-rs/Cargo.toml                           |   10 +-
- .../src/cloud_backend/connection_tests.rs     |   11 +-
- codex-rs/clippy.toml                         |    2 +-
- codex-rs/cloud-client/src/turns_tests.rs      |    6 +-
- codex-rs/deny.toml                            |    2 -
- 7 files changed, 1142 insertions(+), 1023 deletions(-)
+ MODULE.bazel                                  |  2 +-
+ .../src/cloud_backend/connection_tests.rs     | 13 ++++++--
+ codex-rs/cloud-client/src/transport.rs        | 22 +++++++++++--
+ codex-rs/cloud-client/src/turns.rs            | 31 ++++++++++++++++---
+ codex-rs/deny.toml                            |  2 --
+ 5 files changed, 57 insertions(+), 13 deletions(-)
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 index 98efe89a..62be1dca 100644
@@ -33,9 +35,18 @@ index 98efe89a..62be1dca 100644
  crate.annotation(
      crate = "zstd-sys",
 diff --git a/codex-rs/app-server-client/src/cloud_backend/connection_tests.rs b/codex-rs/app-server-client/src/cloud_backend/connection_tests.rs
-index b227a8d5..4b9d2cf9 100644
+index b227a8d5..374cb55f 100644
 --- a/codex-rs/app-server-client/src/cloud_backend/connection_tests.rs
 +++ b/codex-rs/app-server-client/src/cloud_backend/connection_tests.rs
+@@ -547,7 +547,7 @@ async fn failed_archive_loaded_list_tracks_attachment_not_cached_metadata() -> R
+                 2 => response.insert_header("grpc-status", "8"),
+                 3 => response.insert_header("grpc-status", "7"),
+                 // One completed turn "u".
+-                _ => response.set_body_bytes(
++                _ => response.insert_header("grpc-status", "0").set_body_bytes(
+                     b"\x00\x00\x00\x00\x09\x0a\x07\x0a\x05\x22\x01u\x40\x01".to_vec(),
+                 ),
+             }
 @@ -795,9 +795,15 @@ async fn failed_archive_loaded_list_tracks_attachment_not_cached_metadata() -> R
                  let index = attempt.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                  let response =
@@ -62,6 +73,60 @@ index b227a8d5..4b9d2cf9 100644
                          .set_body_bytes(body);
                      if outcome == "slow-history" {
                          response.set_delay(std::time::Duration::from_secs(10))
+diff --git a/codex-rs/cloud-client/src/transport.rs b/codex-rs/cloud-client/src/transport.rs
+index c5883db4..60612fdb 100644
+--- a/codex-rs/cloud-client/src/transport.rs
++++ b/codex-rs/cloud-client/src/transport.rs
+@@ -23,6 +23,7 @@ use std::sync::Mutex;
+ use std::sync::PoisonError;
+ use std::sync::atomic::AtomicBool;
+ use std::sync::atomic::Ordering;
++use std::task::Poll;
+ use std::time::Duration;
+ use tonic::Code;
+ use tonic::Status;
+@@ -199,6 +200,8 @@ impl HttpPool {
+         let headers = response.headers_mut();
+         self.check_status(&reply, headers, StatusBlock::Headers);
+         let initial = headers.get(Status::GRPC_STATUS).cloned();
++        // True while the OK removed from a read's headers is its only final status.
++        let header_ok = Arc::new(AtomicBool::new(false));
+         if initial.as_ref().is_some_and(|s| s == "0") {
+             if require_trailers {
+                 // Preserve the header so mutate rejects this unconfirmed response.
+@@ -207,15 +210,30 @@ impl HttpPool {
+                 // Some reads send OK with the payload. Let tonic check any trailers
+                 // too, since an initial OK would mask a subsequent error.
+                 headers.remove(Status::GRPC_STATUS);
++                header_ok.store(true, Ordering::Relaxed);
+             }
+         }
+         Ok(response.map(|body| {
+-            Body::new(body.map_frame(move |mut frame| {
++            let pending_ok = Arc::clone(&header_ok);
++            let body = body.map_frame(move |mut frame| {
+                 if let Some(trailers) = frame.trailers_mut() {
++                    if trailers.contains_key(Status::GRPC_STATUS) {
++                        pending_ok.store(false, Ordering::Relaxed);
++                    }
+                     self.check_status(&reply, trailers, StatusBlock::Trailers(initial.as_ref()));
+                 }
+                 frame
+-            }))
++            });
++            // Tonic 0.14.9 fails an HTTP 200 body that ends without a final
++            // status. Return the removed OK when no trailer status replaced it.
++            Body::new(body.with_trailers(std::future::poll_fn(move |_| {
++                Poll::Ready(header_ok.load(Ordering::Relaxed).then(|| {
++                    Ok(HeaderMap::from_iter([(
++                        Status::GRPC_STATUS,
++                        HeaderValue::from_static("0"),
++                    )]))
++                }))
++            })))
+         }))
+     }
+ 
 diff --git a/codex-rs/cloud-client/src/turns.rs b/codex-rs/cloud-client/src/turns.rs
 index 0bbf7855..b5a7bfb7 100644
 --- a/codex-rs/cloud-client/src/turns.rs
@@ -122,3 +187,6 @@ index 2a1dc367..1b8417e2 100644
  ]
  
  [sources.allow-org]
+-- 
+2.43.0
+

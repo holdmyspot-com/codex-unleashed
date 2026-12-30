@@ -4,21 +4,23 @@ Date: Sat, 7 Nov 2026 09:35:08 -0500
 Subject: [PATCH] Keep active-goal parents available while children run
 
 Automatic goal continuation no longer starts a parent turn while a V2 child is still running. The goal stays active, the parent can answer unrelated prompts, and the child's completion resumes the parent to finish the goal.
+
+The app-server test calls the goal tools under their `goals` namespace.
 ---
- .../suite/v2/background_subagent_tests.rs     | 294 ++++++++++++++++++
+ .../suite/v2/background_subagent_tests.rs     | 296 ++++++++++++++++++
  .../app-server/tests/suite/v2/turn_start.rs   |   3 +
  codex-rs/core/src/codex_thread.rs             |  39 +++
  .../tests/suite/background_subagent_tests.rs  |   6 +
  codex-rs/ext/goal/src/runtime.rs              |   8 +
- 5 files changed, 350 insertions(+)
+ 5 files changed, 352 insertions(+)
  create mode 100644 codex-rs/app-server/tests/suite/v2/background_subagent_tests.rs
 
 diff --git a/codex-rs/app-server/tests/suite/v2/background_subagent_tests.rs b/codex-rs/app-server/tests/suite/v2/background_subagent_tests.rs
 new file mode 100644
-index 00000000..77f5fe01
+index 00000000..15dc3ceb
 --- /dev/null
 +++ b/codex-rs/app-server/tests/suite/v2/background_subagent_tests.rs
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,296 @@
 +use super::*;
 +use codex_app_server_protocol::ThreadItemPayload;
 +use pretty_assertions::assert_eq;
@@ -44,8 +46,9 @@ index 00000000..77f5fe01
 +    }))?;
 +    let mut spawn_events = vec![responses::ev_response_created("spawn")];
 +    if goal == GoalScenario::ActiveGoal {
-+        spawn_events.push(responses::ev_function_call(
++        spawn_events.push(responses::ev_function_call_with_namespace(
 +            "background-create-goal",
++            "goals",
 +            "create_goal",
 +            r#"{"objective":"Complete the delegated work after the worker finishes"}"#,
 +        ));
@@ -125,8 +128,9 @@ index 00000000..77f5fe01
 +        .await;
 +        vec![
 +            responses::ev_response_created("resume"),
-+            responses::ev_function_call(
++            responses::ev_function_call_with_namespace(
 +                "background-complete-goal",
++                "goals",
 +                "update_goal",
 +                r#"{"status":"complete"}"#,
 +            ),
@@ -426,3 +430,6 @@ index fd96ea47..fe1ae83e 100644
          let start_options = thread
              .thread_extension_data()
              .get::<TurnStartOptions>()
+-- 
+2.43.0
+

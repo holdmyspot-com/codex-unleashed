@@ -11,13 +11,36 @@ fixture configuration; plugin-specific tests already enable it explicitly.
 Production defaults are unchanged.
 
 The regression expects the generic fixture to leave plugin startup disabled.
+
+A thread-usage test that needs plugins enables them after its app server starts, so that the server does not
+start the synchronization.
 ---
+ codex-rs/tui/src/app/tests/thread_usage.rs             |  6 +++++-
  codex-rs/tui/src/chatwidget/tests/helpers.rs           |  5 +++++
  .../tui/src/chatwidget/tests/plugin_catalog_tests.rs   | 10 ++++++++++
- 2 files changed, 15 insertions(+)
+ 3 files changed, 20 insertions(+), 1 deletion(-)
 
+diff --git a/codex-rs/tui/src/app/tests/thread_usage.rs b/codex-rs/tui/src/app/tests/thread_usage.rs
+index 311ded0f..2a9c59a9 100644
+--- a/codex-rs/tui/src/app/tests/thread_usage.rs
++++ b/codex-rs/tui/src/app/tests/thread_usage.rs
+@@ -63,9 +63,13 @@ async fn account_updated_with_backend_only_auth_enables_thread_usage() -> Result
+         thread_id,
+         test_path_buf("/tmp/project"),
+     ));
+-    while app_event_rx.try_recv().is_ok() {}
+     let app_server =
+         crate::start_embedded_app_server_for_picker(app.chat_widget.config_ref()).await?;
++    // The shared fixture disables plugins; the account update refreshes plugin mentions only when
++    // they are enabled. Enable them after the server starts so it does not sync the marketplace.
++    app.chat_widget
++        .set_feature_enabled(Feature::Plugins, /*enabled*/ true);
++    while app_event_rx.try_recv().is_ok() {}
+ 
+     app.handle_app_server_event(
+         &app_server,
 diff --git a/codex-rs/tui/src/chatwidget/tests/helpers.rs b/codex-rs/tui/src/chatwidget/tests/helpers.rs
-index c7efe308fd..70ca11921f 100644
+index 03a3e702..6186514e 100644
 --- a/codex-rs/tui/src/chatwidget/tests/helpers.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/helpers.rs
 @@ -25,6 +25,11 @@ pub(super) async fn test_config() -> (tempfile::TempDir, Config) {
@@ -33,10 +56,10 @@ index c7efe308fd..70ca11921f 100644
      config.model = Some("gpt-5.6-sol".to_string());
      config.codex_home = codex_home.path().abs();
 diff --git a/codex-rs/tui/src/chatwidget/tests/plugin_catalog_tests.rs b/codex-rs/tui/src/chatwidget/tests/plugin_catalog_tests.rs
-index 26c59d559b..7269dbf70a 100644
+index 7d1dd838..4f5989db 100644
 --- a/codex-rs/tui/src/chatwidget/tests/plugin_catalog_tests.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/plugin_catalog_tests.rs
-@@ -286,3 +286,13 @@ async fn plugin_detail_not_installable_plugin_disables_install_action() {
+@@ -737,3 +737,13 @@ async fn plugin_detail_not_installable_plugin_disables_install_action() {
          "expected navigation to skip the disabled install row"
      );
  }

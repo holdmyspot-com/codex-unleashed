@@ -20,45 +20,47 @@ name that repository. Package-manager installs get no upgrade action. Release ta
 
 Tests that rely on the old defaults now enable feedback or analytics explicitly.
 ---
- codex-rs/app-server/tests/common/config.rs    | 12 ++++-
- .../app-server/tests/suite/v2/analytics.rs    | 11 +++++
- .../suite/v2/auth_storage_originator_tests.rs | 13 ++++-
+ codex-rs/app-server/tests/common/config.rs    | 12 +++++-
+ .../app-server/tests/suite/v2/analytics.rs    | 11 ++++++
+ .../suite/v2/auth_storage_originator_tests.rs | 13 ++++++-
  .../tests/suite/v2/external_agent_config.rs   |  4 +-
- .../app-server/tests/suite/v2/feedback.rs     |  2 +
- .../tests/suite/v2/plugin_install.rs          |  9 +++-
- .../tests/suite/v2/plugin_uninstall.rs        |  5 +-
- .../tests/suite/v2/remote_control.rs          | 18 ++++---
+ .../app-server/tests/suite/v2/feedback.rs     |  3 ++
+ .../tests/suite/v2/plugin_install.rs          |  2 +-
+ .../tests/suite/v2/plugin_test_support.rs     |  7 ++++
+ .../tests/suite/v2/plugin_uninstall.rs        |  2 +-
+ .../tests/suite/v2/remote_control.rs          | 18 +++++----
  codex-rs/cli/src/main.rs                      |  3 ++
- codex-rs/cli/tests/doctor_path_safety.rs      |  8 ++-
+ codex-rs/cli/tests/doctor_path_safety.rs      |  8 +++-
  codex-rs/config/src/config_toml.rs            |  4 +-
- codex-rs/core/config.schema.json              |  4 +-
- codex-rs/core/src/config/config_tests.rs      | 49 ++++++++++++++-----
- codex-rs/core/src/config/mod.rs               | 13 +++--
+ codex-rs/core/src/config/mod.rs               | 13 +++++--
+ .../core/src/config/runtime_settings_tests.rs | 39 +++++++++++++++----
  codex-rs/core/src/guardian/tests.rs           |  2 +
  codex-rs/core/tests/common/lib.rs             |  3 ++
  .../suite/guardian_subagent_authorization.rs  |  2 +
+ codex-rs/otel/README.md                       |  3 ++
+ .../tests/app_server.rs                       |  3 ++
  codex-rs/tui/src/app/tests.rs                 |  2 +
- .../app/tests/local_command_scroll_tests.rs   | 34 -------------
+ .../tui/src/app/tests/cloud_feedback_tests.rs | 12 +++---
+ .../app/tests/local_command_scroll_tests.rs   | 34 ----------------
  .../tests/terminal_size_telemetry_tests.rs    |  3 +-
  .../chat_composer/reconnect_tests.rs          |  4 +-
  ...ect__tests__disconnected_command_menu.snap |  2 +-
- ...t__tests__feedback_command_suggestion.snap |  9 ----
+ ...t__tests__feedback_command_suggestion.snap |  9 -----
  .../tui/src/chatwidget/tests/app_server.rs    |  2 +
- .../chatwidget/tests/popups_and_settings.rs   | 17 ++-----
+ .../chatwidget/tests/popups_and_settings.rs   | 23 +++++------
  .../src/chatwidget/tests/status_and_layout.rs |  2 +
- codex-rs/tui/src/history_cell/notices.rs      |  9 ++--
- ...pdate_available_history_cell_snapshot.snap | 14 +++---
- ...pdate_available_history_cell_snapshot.snap |  7 +--
+ codex-rs/tui/src/history_cell/notices.rs      |  9 +++--
+ ...pdate_available_history_cell_snapshot.snap | 14 +++----
+ ...pdate_available_history_cell_snapshot.snap |  7 ++--
  ...pdate_available_history_cell_snapshot.snap |  4 +-
- codex-rs/tui/src/slash_command.rs             | 11 +++++
+ codex-rs/tui/src/slash_command.rs             | 11 ++++++
  ...__tests__update_picker_selected_28x12.snap |  4 +-
  ...te_prompt__tests__update_prompt_modal.snap |  3 +-
- codex-rs/tui/src/update_action.rs             | 37 ++++++++------
+ codex-rs/tui/src/update_action.rs             | 37 +++++++++++-------
  codex-rs/tui/src/update_prompt.rs             |  2 +-
- codex-rs/tui/src/update_versions.rs           | 30 ++++++++++--
+ codex-rs/tui/src/update_versions.rs           | 30 +++++++++++---
  codex-rs/tui/src/updates.rs                   |  3 +-
- codex-rs/otel/README.md | 3 +++
- 38 files changed, 229 insertions(+), 135 deletions(-)
+ 40 files changed, 236 insertions(+), 133 deletions(-)
  delete mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__feedback_command_suggestion.snap
 
 diff --git a/codex-rs/app-server/tests/common/config.rs b/codex-rs/app-server/tests/common/config.rs
@@ -164,10 +166,18 @@ index 46a32575..e16641e7 100644
      )
  }
 diff --git a/codex-rs/app-server/tests/suite/v2/feedback.rs b/codex-rs/app-server/tests/suite/v2/feedback.rs
-index 048f7728..18855019 100644
+index 048f7728..cdd19fa5 100644
 --- a/codex-rs/app-server/tests/suite/v2/feedback.rs
 +++ b/codex-rs/app-server/tests/suite/v2/feedback.rs
-@@ -237,6 +237,7 @@ async fn feedback_upload_limits_concurrency_and_releases_failed_uploads() -> Res
+@@ -41,6 +41,7 @@ model_providers.other.name = "Other"
+             codex_config::types::AuthCredentialsStoreMode::File,
+         )?;
+         let mut app = TestAppServer::builder()
++            .with_args(&["-c", "feedback.enabled=true"])
+             .with_codex_home(home.path())
+             .with_env_overrides(app_test_support::CLEARED_OPENAI_AUTH_ENV)
+             .build_initialized()
+@@ -237,6 +238,7 @@ async fn feedback_upload_limits_concurrency_and_releases_failed_uploads() -> Res
      let proxy = TcpListener::bind("127.0.0.1:0").await?;
      let proxy_uri = format!("http://{}", proxy.local_addr()?);
      let mut app_server = TestAppServer::builder()
@@ -175,7 +185,7 @@ index 048f7728..18855019 100644
          .with_env_overrides(&[
              ("HTTPS_PROXY", Some(proxy_uri.as_str())),
              ("https_proxy", Some(proxy_uri.as_str())),
-@@ -472,6 +473,7 @@ async fn feedback_upload_recovers_persisted_evidence_and_reports_sqlite_failures
+@@ -472,6 +474,7 @@ async fn feedback_upload_recovers_persisted_evidence_and_reports_sqlite_failures
      legacy_pool.close().await;
      // This new process can recover review context only from SQLite.
      let mut app_server = TestAppServer::builder()
@@ -290,7 +300,7 @@ index a91de8b9..86a1a1b3 100644
              ("PATH", Some(path.as_ref())),
              ("HOME", Some(home.as_ref())),
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
-index 23448944..fac8ab87 100644
+index 4a423071..4aa85009 100644
 --- a/codex-rs/config/src/config_toml.rs
 +++ b/codex-rs/config/src/config_toml.rs
 @@ -573,11 +573,11 @@ pub struct ConfigToml {
@@ -418,7 +428,7 @@ index fa7c9ee9..45d26b78 100644
      let models_manager = test_support::models_manager_with_provider(
          config.codex_home.to_path_buf(),
 diff --git a/codex-rs/core/tests/common/lib.rs b/codex-rs/core/tests/common/lib.rs
-index a2cfe0f5..ba54966e 100644
+index 1f502204..9330a0db 100644
 --- a/codex-rs/core/tests/common/lib.rs
 +++ b/codex-rs/core/tests/common/lib.rs
 @@ -266,6 +266,9 @@ pub async fn load_default_config_for_test_with_cloud_config_bundle(
@@ -458,6 +468,20 @@ index ec3a2f36..aecbbb3c 100644
  Statsig ingestion (OTLP/HTTP JSON) example:
  
  ```rust
+diff --git a/codex-rs/plugin-archive-verification/tests/app_server.rs b/codex-rs/plugin-archive-verification/tests/app_server.rs
+index 470bbb89..32baac46 100644
+--- a/codex-rs/plugin-archive-verification/tests/app_server.rs
++++ b/codex-rs/plugin-archive-verification/tests/app_server.rs
+@@ -56,6 +56,9 @@ openai_base_url = "{base_url}codex"
+ 
+ [features]
+ plugins = true
++
++[analytics]
++enabled = true
+ "#
+         ),
+     )?;
 diff --git a/codex-rs/tui/src/app/tests.rs b/codex-rs/tui/src/app/tests.rs
 index 9f7f819e..241fd629 100644
 --- a/codex-rs/tui/src/app/tests.rs
@@ -633,7 +657,7 @@ index c1491546..199a6ef9 100644
          crate::app_event::FeedbackCategory::Bug,
          crate::app_event::FeedbackConsent::NoteOnly,
 diff --git a/codex-rs/tui/src/chatwidget/tests/popups_and_settings.rs b/codex-rs/tui/src/chatwidget/tests/popups_and_settings.rs
-index 90f16d7b..cb61d9c7 100644
+index 90f16d7b..944482f2 100644
 --- a/codex-rs/tui/src/chatwidget/tests/popups_and_settings.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/popups_and_settings.rs
 @@ -4659,19 +4659,10 @@ async fn auto_model_advertising_advanced_effort_opens_reasoning_picker() {
@@ -678,6 +702,15 @@ index 90f16d7b..cb61d9c7 100644
      chat.open_feedback(ThreadParamsMode::Cloud, /*share*/ None);
      chat.config.feedback_enabled = false;
      chat.thread_id = Some(ThreadId::new());
+@@ -4744,6 +4739,8 @@ async fn feedback_upload_consent_popup_snapshot() {
+     use crate::app_event::FeedbackDestination;
+ 
+     let (mut chat, mut rx, _) = make_chatwidget_manual(/*model_override*/ None).await;
++    // Feedback is off by default in this build; Enter submits the note only when it is enabled.
++    chat.config.feedback_enabled = true;
+     let target = crate::app_event::FeedbackShareTarget {
+         thread_id: ThreadId::new(),
+         turn_id: "turn-1".into(),
 diff --git a/codex-rs/tui/src/chatwidget/tests/status_and_layout.rs b/codex-rs/tui/src/chatwidget/tests/status_and_layout.rs
 index 495d1986..0bcbe1de 100644
 --- a/codex-rs/tui/src/chatwidget/tests/status_and_layout.rs
@@ -1046,3 +1079,6 @@ index 9bbdf310..f1c2650e 100644
  
  #[derive(Deserialize, Debug, Clone)]
  struct ReleaseInfo {
+-- 
+2.43.0
+
