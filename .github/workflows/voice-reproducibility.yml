@@ -257,4 +257,4 @@ jobs:
           name: voice-runtime-${{ matrix.target }}-${{ matrix.copy }}
           path: ${{ runner.temp }}/voice-build-${{ matrix.target }}/release
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3

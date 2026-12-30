@@ -475,6 +475,10 @@ jobs:
         with:
           rust-version: ${{ steps.upstream-rust.outputs.channel }}
           manifest-path: ./codex-rs/Cargo.toml
+          # A stale exception or allowance fails the check, so that it is removed with the dependency it covered.
+          command: >-
+            check --deny unmatched-source --deny license-not-encountered
+            --deny unused-wrapper --deny advisory-not-detected
           # Name each download as it starts, so that a run that stalls shows which one it was.
           log-level: info
 
