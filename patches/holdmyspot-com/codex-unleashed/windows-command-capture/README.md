@@ -6,6 +6,13 @@ Patches to the Windows sandbox's command capture and its platform guards.
 - Prerequisites: every earlier patch in the queue.
 - Patches: `partial-output-errors.patch`, `platform-guards.patch`.
 
+## Behavior on a capture failure
+
+- `command/exec` returns an error whose `data` holds `exitCode`, `stdout` and `stderr` as recovered, in the shape of a
+  successful response.
+- The aggregated output of a shell command keeps stderr when stdout alone would fill the output limit.
+- The sandbox log records success only for a command that exited with 0 and whose output was fully captured.
+
 ## Red phase
 
 Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.

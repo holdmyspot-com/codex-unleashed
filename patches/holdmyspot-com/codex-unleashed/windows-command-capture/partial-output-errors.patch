@@ -9,19 +9,107 @@ that exited with 0 but whose output was truncated by a pipe read error is
 reported with exit code 253 (`EXEC_OUTPUT_TRUNCATED_EXIT_CODE`); a non-zero exit
 code of the command itself is kept.
 ---
- codex-rs/core/src/exec.rs                     | 141 +++++-
- codex-rs/core/src/exec_tests.rs               | 378 +++++++++++++++
+ codex-rs/app-server/src/command_exec.rs       |  48 +-
+ codex-rs/core/src/exec.rs                     | 142 +++++-
+ codex-rs/core/src/exec_tests.rs               | 382 ++++++++++++++
  codex-rs/core/src/tools/events.rs             |  74 +++
  codex-rs/protocol/src/error.rs                |   7 +
- codex-rs/windows-sandbox-rs/src/capture.rs    | 277 +++++++++++
- .../windows-sandbox-rs/src/capture_tests.rs   | 446 ++++++++++++++++++
- codex-rs/windows-sandbox-rs/src/lib.rs        | 263 ++++++-----
- 7 files changed, 1466 insertions(+), 120 deletions(-)
+ codex-rs/windows-sandbox-rs/src/capture.rs    | 287 +++++++++++
+ .../windows-sandbox-rs/src/capture_tests.rs   | 475 ++++++++++++++++++
+ codex-rs/windows-sandbox-rs/src/lib.rs        | 268 ++++++----
+ 8 files changed, 1557 insertions(+), 126 deletions(-)
  create mode 100644 codex-rs/windows-sandbox-rs/src/capture.rs
  create mode 100644 codex-rs/windows-sandbox-rs/src/capture_tests.rs
 
+diff --git a/codex-rs/app-server/src/command_exec.rs b/codex-rs/app-server/src/command_exec.rs
+index 64e839bbec..75f92793c1 100644
+--- a/codex-rs/app-server/src/command_exec.rs
++++ b/codex-rs/app-server/src/command_exec.rs
+@@ -23,6 +23,9 @@ use codex_core::exec::ExecExpiration;
+ use codex_core::exec::ExecExpirationOutcome;
+ use codex_core::exec::IO_DRAIN_TIMEOUT_MS;
+ use codex_core::sandboxing::PreparedLocalExecRequest;
++use codex_protocol::error::CodexErr;
++use codex_protocol::error::CodexErrorDetails;
++use codex_protocol::error::SandboxErr;
+ use codex_protocol::exec_output::bytes_to_string_smart;
+ use codex_sandboxing::SandboxType;
+ use codex_utils_pty::DEFAULT_OUTPUT_BYTES_CAP;
+@@ -222,7 +225,7 @@ impl CommandExecManager {
+                     }
+                     Err(err) => {
+                         outgoing
+-                            .send_error(request_id, internal_error(format!("exec failed: {err}")))
++                            .send_error(request_id, exec_failure_error(err))
+                             .await;
+                     }
+                 }
+@@ -682,6 +685,21 @@ fn command_no_longer_running_error(process_id: &InternalProcessId) -> JSONRPCErr
+     ))
+ }
+ 
++/// Builds the error for a command that could not be executed, or whose output was only partly captured. The latter
++/// carries the recovered result as `data`, in the shape of a successful response.
++fn exec_failure_error(err: CodexErr) -> JSONRPCErrorError {
++    let mut error = internal_error(format!("exec failed: {err}"));
++    if let CodexErrorDetails::Sandbox(SandboxErr::Capture { output, .. }) = err.details() {
++        error.data = serde_json::to_value(CommandExecResponse {
++            exit_code: output.exit_code,
++            stdout: output.stdout.text.clone(),
++            stderr: output.stderr.text.clone(),
++        })
++        .ok();
++    }
++    error
++}
++
+ #[cfg(test)]
+ mod tests {
+     use std::collections::HashMap;
+@@ -689,6 +707,8 @@ mod tests {
+     use crate::error_code::INVALID_REQUEST_ERROR_CODE;
+     use codex_core::exec::ExecCapturePolicy;
+     use codex_protocol::config_types::WindowsSandboxLevel;
++    use codex_protocol::exec_output::ExecToolCallOutput;
++    use codex_protocol::exec_output::StreamOutput;
+     use codex_protocol::models::PermissionProfile;
+     use codex_sandboxing::SandboxCommand;
+     use codex_sandboxing::SandboxExecutables;
+@@ -844,6 +864,32 @@ mod tests {
+         assert!(error.error.message.starts_with("exec failed:"));
+     }
+ 
++    #[test]
++    fn capture_failure_returns_the_recovered_output() {
++        let failure = CodexErr::Sandbox(SandboxErr::Capture {
++            output: Box::new(ExecToolCallOutput {
++                exit_code: 253,
++                stdout: StreamOutput::new("partial stdout".to_string()),
++                stderr: StreamOutput::new("partial stderr".to_string()),
++                ..Default::default()
++            }),
++            message: "stdout capture read failed".to_string(),
++        });
++
++        let error = exec_failure_error(failure);
++
++        assert!(error.message.starts_with("exec failed: "));
++        assert!(error.message.contains("stdout capture read failed"));
++        assert_eq!(
++            error.data,
++            Some(serde_json::json!({
++                "exitCode": 253,
++                "stdout": "partial stdout",
++                "stderr": "partial stderr",
++            }))
++        );
++    }
++
+     #[cfg(not(target_os = "windows"))]
+     #[tokio::test]
+     async fn cancellation_expiration_keeps_process_alive_until_terminated() {
 diff --git a/codex-rs/core/src/exec.rs b/codex-rs/core/src/exec.rs
-index 252d3de41a..e6fa2be9bb 100644
+index 252d3de41a..744e3972ce 100644
 --- a/codex-rs/core/src/exec.rs
 +++ b/codex-rs/core/src/exec.rs
 @@ -72,6 +72,15 @@ const SIGKILL_CODE: i32 = 9;
@@ -40,7 +128,7 @@ index 252d3de41a..e6fa2be9bb 100644
  const CANCELLATION_TERMINATION_GRACE_PERIOD: Duration = Duration::from_millis(50);
  
  // I/O buffer sizing
-@@ -706,26 +715,81 @@ async fn exec_windows_sandbox(
+@@ -706,26 +715,82 @@ async fn exec_windows_sandbox(
      })
      .await;
  
@@ -113,8 +201,9 @@ index 252d3de41a..e6fa2be9bb 100644
 +                truncated_after_lines: None,
 +            };
 +            let mut aggregate = format!("{diagnostic}\npartial output:\n").into_bytes();
-+            aggregate.extend_from_slice(&stdout.text);
-+            aggregate.extend_from_slice(&stderr.text);
++            // The same split as a successful capture, so a long stdout does not push stderr out.
++            let remaining = cap.map(|max_bytes| max_bytes.saturating_sub(aggregate.len()));
++            aggregate.extend_from_slice(&aggregate_output(&stdout, &stderr, remaining).text);
 +            if let Some(max_bytes) = cap {
 +                aggregate.truncate(max_bytes);
 +            }
@@ -135,7 +224,7 @@ index 252d3de41a..e6fa2be9bb 100644
      let mut stdout_text = capture.stdout;
      if let Some(max_bytes) = capture_policy.retained_bytes_cap()
          && stdout_text.len() > max_bytes
-@@ -754,6 +818,7 @@ async fn exec_windows_sandbox(
+@@ -754,6 +819,7 @@ async fn exec_windows_sandbox(
          stderr,
          aggregated_output,
          timed_out: capture.timed_out,
@@ -143,7 +232,7 @@ index 252d3de41a..e6fa2be9bb 100644
      })
  }
  
-@@ -780,13 +845,31 @@ fn finalize_exec_result(
+@@ -780,13 +846,31 @@ fn finalize_exec_result(
              }
  
              let mut exit_code = raw_output.exit_status.code().unwrap_or(-1);
@@ -176,7 +265,7 @@ index 252d3de41a..e6fa2be9bb 100644
              let exec_output = ExecToolCallOutput {
                  exit_code,
                  stdout,
-@@ -796,6 +879,13 @@ fn finalize_exec_result(
+@@ -796,6 +880,13 @@ fn finalize_exec_result(
                  timed_out,
              };
  
@@ -190,7 +279,7 @@ index 252d3de41a..e6fa2be9bb 100644
              if timed_out {
                  return Err(CodexErr::Sandbox(SandboxErr::Timeout {
                      output: Box::new(exec_output),
-@@ -821,6 +911,27 @@ fn finalize_exec_result(
+@@ -821,6 +912,27 @@ fn finalize_exec_result(
      }
  }
  
@@ -218,7 +307,7 @@ index 252d3de41a..e6fa2be9bb 100644
  #[derive(Debug)]
  struct RawExecToolCallOutput {
      pub exit_status: ExitStatus,
-@@ -828,6 +939,7 @@ struct RawExecToolCallOutput {
+@@ -828,6 +940,7 @@ struct RawExecToolCallOutput {
      pub stderr: StreamOutput<Vec<u8>>,
      pub aggregated_output: StreamOutput<Vec<u8>>,
      pub timed_out: bool,
@@ -226,7 +315,7 @@ index 252d3de41a..e6fa2be9bb 100644
  }
  
  #[inline]
-@@ -1157,6 +1269,7 @@ async fn consume_output(
+@@ -1157,6 +1270,7 @@ async fn consume_output(
          stderr,
          aggregated_output,
          timed_out,
@@ -235,7 +324,7 @@ index 252d3de41a..e6fa2be9bb 100644
  }
  
 diff --git a/codex-rs/core/src/exec_tests.rs b/codex-rs/core/src/exec_tests.rs
-index d0ca131874..182b638b55 100644
+index d0ca131874..52868c1172 100644
 --- a/codex-rs/core/src/exec_tests.rs
 +++ b/codex-rs/core/src/exec_tests.rs
 @@ -1,6 +1,7 @@
@@ -246,7 +335,7 @@ index d0ca131874..182b638b55 100644
  use codex_protocol::models::PermissionProfile;
  use codex_protocol::permissions::FileSystemAccessMode;
  use codex_protocol::permissions::FileSystemPath;
-@@ -19,6 +20,383 @@ use test_case::test_case;
+@@ -19,6 +20,387 @@ use test_case::test_case;
  use tokio::io::AsyncWriteExt;
  use tokio::time::timeout;
  
@@ -410,6 +499,10 @@ index d0ca131874..182b638b55 100644
 +            };
 +            assert_eq!(raw.stdout.text.len(), expected);
 +            assert_eq!(raw.stderr.text.len(), expected);
++            if policy == ExecCapturePolicy::ShellTool {
++                assert_eq!(raw.aggregated_output.text.len(), cap);
++                assert!(raw.aggregated_output.text.ends_with(b"eeee"));
++            }
 +        }
 +    }
 +}
@@ -749,10 +842,10 @@ index 0cfca0cb50..6e0b782293 100644
          "sandbox denied exec error, exit code: {}, stdout: {}, stderr: {}",
 diff --git a/codex-rs/windows-sandbox-rs/src/capture.rs b/codex-rs/windows-sandbox-rs/src/capture.rs
 new file mode 100644
-index 0000000000..2d32246daa
+index 0000000000..87b76b912f
 --- /dev/null
 +++ b/codex-rs/windows-sandbox-rs/src/capture.rs
-@@ -0,0 +1,277 @@
+@@ -0,0 +1,287 @@
 +use std::fmt;
 +use std::io;
 +use std::time::Duration;
@@ -978,6 +1071,16 @@ index 0000000000..2d32246daa
 +    pub error: io::Error,
 +}
 +
++/// Returns why a captured command did not succeed, or `None` when it exited with 0 and all of its output was read.
++#[cfg(any(test, target_os = "windows"))]
++pub(crate) fn failure_detail(result: &Result<CaptureResult, CaptureFailure>) -> Option<String> {
++    match result {
++        Ok(output) if output.exit_code == 0 => None,
++        Ok(output) => Some(format!("exit code {}", output.exit_code)),
++        Err(failure) => Some(failure.to_string()),
++    }
++}
++
 +pub(crate) fn collect_output(
 +    read_stdout: impl FnOnce(&mut Vec<u8>) -> Result<(), CaptureReadError> + Send,
 +    read_stderr: impl FnOnce(&mut Vec<u8>) -> Result<(), CaptureReadError> + Send,
@@ -1032,10 +1135,10 @@ index 0000000000..2d32246daa
 +}
 diff --git a/codex-rs/windows-sandbox-rs/src/capture_tests.rs b/codex-rs/windows-sandbox-rs/src/capture_tests.rs
 new file mode 100644
-index 0000000000..e1e148842e
+index 0000000000..07c22a44e1
 --- /dev/null
 +++ b/codex-rs/windows-sandbox-rs/src/capture_tests.rs
-@@ -0,0 +1,446 @@
+@@ -0,0 +1,475 @@
 +use std::cell::Cell;
 +use std::cell::RefCell;
 +use std::collections::VecDeque;
@@ -1050,6 +1153,7 @@ index 0000000000..e1e148842e
 +use crate::capture::CaptureStream;
 +use crate::capture::collect_output;
 +use crate::capture::drain_pipe;
++use crate::capture::failure_detail;
 +
 +fn read_error(operation: CaptureOperation, code: i32) -> CaptureReadError {
 +    CaptureReadError {
@@ -1482,8 +1586,36 @@ index 0000000000..e1e148842e
 +    assert_eq!(output.stdout, b"out");
 +    assert_eq!(output.stderr, b"err");
 +}
++
++#[test]
++fn only_a_fully_captured_zero_exit_is_a_success() {
++    let output = |exit_code| CaptureResult {
++        exit_code,
++        stdout: Vec::new(),
++        stderr: Vec::new(),
++        timed_out: false,
++    };
++    let failure = CaptureFailure::new(
++        output(0),
++        vec![CaptureStreamFailure {
++            stream: CaptureStream::Stdout,
++            operation: CaptureOperation::Read,
++            error: None,
++        }],
++    );
++
++    assert_eq!(failure_detail(&Ok(output(0))), None);
++    assert_eq!(
++        failure_detail(&Ok(output(3))),
++        Some("exit code 3".to_string())
++    );
++    assert_eq!(
++        failure_detail(&Err(failure)),
++        Some("stdout capture read failed; child exit code 0".to_string())
++    );
++}
 diff --git a/codex-rs/windows-sandbox-rs/src/lib.rs b/codex-rs/windows-sandbox-rs/src/lib.rs
-index e68cfe78ee..b8bc58f26d 100644
+index e68cfe78ee..c5f50fa515 100644
 --- a/codex-rs/windows-sandbox-rs/src/lib.rs
 +++ b/codex-rs/windows-sandbox-rs/src/lib.rs
 @@ -158,7 +158,14 @@ mod workspace_acl;
@@ -1619,7 +1751,7 @@ index e68cfe78ee..b8bc58f26d 100644
      enum WaitOutcome {
          Exited,
          TimedOut,
-@@ -878,74 +892,73 @@ mod windows_impl {
+@@ -878,74 +892,68 @@ mod windows_impl {
          let finished = Arc::new(AtomicBool::new(false));
          let stdout_finished = Arc::clone(&finished);
          let stderr_finished = Arc::clone(&finished);
@@ -1711,6 +1843,12 @@ index e68cfe78ee..b8bc58f26d 100644
 -            128 + 64
 -        } else {
 -            exit_code_u32 as i32
+-        };
+-
+-        if exit_code == 0 {
+-            log_success(&command, logs_base_dir);
+-        } else {
+-            log_failure(&command, &format!("exit code {exit_code}"), logs_base_dir);
 +                unsafe {
 +                    if !pi.hThread.is_null() {
 +                        CloseHandle(pi.hThread);
@@ -1728,15 +1866,9 @@ index e68cfe78ee..b8bc58f26d 100644
 +                (exit_code, timed_out)
 +            },
 +        );
-+        let exit_code = match &capture_result {
-+            Ok(output) => output.exit_code,
-+            Err(failure) => failure.output.exit_code,
-         };
--
-         if exit_code == 0 {
-             log_success(&command, logs_base_dir);
-         } else {
-             log_failure(&command, &format!("exit code {exit_code}"), logs_base_dir);
++        match super::capture::failure_detail(&capture_result) {
++            None => log_success(&command, logs_base_dir),
++            Some(detail) => log_failure(&command, &detail, logs_base_dir),
          }
 -
 -        Ok(CaptureResult {
@@ -1749,7 +1881,7 @@ index e68cfe78ee..b8bc58f26d 100644
      }
  
      pub fn run_windows_sandbox_legacy_preflight(
-@@ -993,7 +1006,45 @@ mod windows_impl {
+@@ -993,7 +1001,45 @@ mod windows_impl {
          use codex_protocol::models::PermissionProfile;
          use codex_protocol::permissions::NetworkSandboxPolicy;
          use std::collections::HashMap;
