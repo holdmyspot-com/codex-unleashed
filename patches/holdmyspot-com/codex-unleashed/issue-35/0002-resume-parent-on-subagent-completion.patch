@@ -4,15 +4,16 @@ Date: Sat, 7 Nov 2026 09:34:55 -0500
 Subject: [PATCH] Resume available parents when V2 subagents finish
 
 A child's completion or failure now starts a turn on an idle parent, unless the parent was interrupted, and the spawn guidance tells the model it may finish its turn while delegated work keeps running. The stable unleashed_background_subagents feature, enabled by default, controls both; disabling it keeps queue-only completion mail.
+
+The guidance is part of the spawn_agent tool description, so the request snapshots that record the multi-agent tool hashes are updated.
 ---
  .../tests/suite/v2/agent_message_board.rs     |   2 +
  .../tests/suite/v2/guardian_goal_tests.rs     |  12 +-
  .../app-server/tests/suite/v2/guardian_v2.rs  |  44 +-
  .../tests/suite/v2/thread_unsubscribe.rs      |  45 +-
- codex-rs/core/config.schema.json              |   6 +
  codex-rs/core/src/agent/control/completion.rs |  24 +-
  .../src/tools/handlers/multi_agents_tests.rs  |  12 +-
- codex-rs/core/src/tools/spec_plan.rs          |  18 +-
+ codex-rs/core/src/tools/spec_plan.rs          |  19 +-
  codex-rs/core/tests/common/test_codex.rs      |  11 +
  .../tests/suite/background_subagent_tests.rs  | 710 ++++++++++++++++++
  codex-rs/core/tests/suite/scenarios.rs        |   6 +-
@@ -20,9 +21,59 @@ A child's completion or failure now starts a turn on an idle parent, unless the 
  .../suite/scenarios_agent_message_board.rs    |   5 +
  .../tests/suite/scenarios_compaction_tests.rs |   4 +
  .../tests/suite/scenarios_encrypted_hooks.rs  |   5 +
+ ...s__astra_active_environment_selection.snap |   4 +-
+ ...a_async_compaction_with_framed_suffix.snap |   4 +-
+ ...tra_async_compaction_with_live_suffix.snap |  12 +-
+ ...rios__astra_async_question_and_answer.snap |   4 +-
+ ...cenarios__astra_code_mode_call_timing.snap |   4 +-
+ ...arios__astra_disabled_executor_skills.snap |   4 +-
+ ..._astra_executor_plugin_policy_refresh.snap |   4 +-
+ ...rios__astra_input_interrupts_response.snap |   4 +-
+ ...os__astra_input_yields_code_mode_cell.snap |   4 +-
+ ...tra_kickoff_remote_compaction_windows.snap |   8 +-
+ ...astra_plugin_policy_host_read_control.snap |   4 +-
+ ...stra_plugin_policy_host_read_pathless.snap |   4 +-
+ ...a_plugin_policy_limits_visible_skills.snap |   4 +-
+ ...in_policy_with_compressed_skill_paths.snap |   4 +-
+ ...gin_policy_without_skill_descriptions.snap |   4 +-
+ ...efresh_simplified_selection_hints_off.snap |   4 +-
+ ...refresh_simplified_selection_hints_on.snap |   4 +-
+ ...ra_settings_release_check_tool_shapes.snap |   4 +-
+ ...reserves_model_context_on_cold_resume.snap |   8 +-
+ ..._host_budget_context_after_compaction.snap |   8 +-
+ ...etion_wakes_parent_after_final_answer.snap |   8 +-
+ ...scenarios__code_mode_catalog_messages.snap |   4 +-
+ ...e_mode_catalog_messages_ranked_search.snap |   4 +-
+ ...ed_helpers__code_mode_settled_helpers.snap |   4 +-
+ ...essions__command_sessions_world_state.snap |  12 +-
+ ...ios__compaction__remote_slash_compact.snap |  12 +-
+ ...g_tools__live_settings_from_code_mode.snap |   4 +-
+ ...ves_pending_calls_and_survives_resume.snap |   8 +-
+ ...s_with_named_executor_request_history.snap |   4 +-
+ ...__catalog_indirect_namespace_prefixes.snap |   8 +-
+ ...ailure_preserves_ordinary_mcp_history.snap |   4 +-
+ ..._preserves_history_and_ordinary_tools.snap |   6 +-
+ ...ource_messages__mcp_resource_messages.snap |   4 +-
+ ...arios__multi_agent_catalog_parameters.snap |   4 +-
+ ...artial_answers__preserved_answer_fork.snap |   8 +-
+ ...e_refreshes_during_an_unattended_turn.snap |   4 +-
+ ..._deadline_refreshes_only_on_new_turns.snap |   4 +-
+ ...es_context_above_compaction_threshold.snap |   4 +-
+ ...ilities__custom_provider_capabilities.snap |   4 +-
+ ...tained_tool_output_retention_disabled.snap |  12 +-
+ ...output_survives_compaction_and_resume.snap |   8 +-
+ ...catalog_dedup__dedup_before_budgeting.snap |   4 +-
+ ...log_dedup__dedup_without_descriptions.snap |   4 +-
+ ...l_catalog_dedup__skill_catalog_deltas.snap |  16 +-
+ ...installation_recovery_request_history.snap |   4 +-
+ ...sline_mention_loads_the_bundled_skill.snap |   4 +-
+ ...3p_cache__strict_3p_mcp_catalog_cache.snap |   2 +-
+ ...e_rechecked_without_rewriting_history.snap |   8 +-
+ ...prefix__extension_window_prefix_local.snap |  12 +-
+ ...refix__extension_window_prefix_remote.snap |  12 +-
  .../tests/suite/subagent_notifications.rs     |   2 +
- codex-rs/features/src/lib.rs                  |   8 +
- 17 files changed, 882 insertions(+), 37 deletions(-)
+ codex-rs/features/src/lib.rs                  |   9 +
+ 66 files changed, 1026 insertions(+), 185 deletions(-)
  create mode 100644 codex-rs/core/tests/suite/background_subagent_tests.rs
 
 diff --git a/codex-rs/app-server/tests/suite/v2/agent_message_board.rs b/codex-rs/app-server/tests/suite/v2/agent_message_board.rs
@@ -1216,6 +1267,1510 @@ index 5ae3c3c0..2014637c 100644
          let mut servers = config.mcp_servers.get().clone();
          servers.insert(
              "memory".to_string(),
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_active_environment_selection.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_active_environment_selection.snap
+index b6400394..64b7a598 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_active_environment_selection.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_active_environment_selection.snap
+@@ -6,7 +6,7 @@ Scenario: Astra sees two environments with different permissions. One workspace
+ 
+ ## Window 1
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=a01eeae050da634f):
++00:additional_tools/developer (3; hash=f89752983e750cbd):
+         - namespace/functions; hash=63c5d48fac420328
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: Astra sees two environments with different permissions. One workspace
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_framed_suffix.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_framed_suffix.snap
+index 60957f8c..03847dbb 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_framed_suffix.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_framed_suffix.snap
+@@ -6,7 +6,7 @@ Scenario: Catalog instructions bracket the newer user message and completed tool
+ 
+ ## Window 1
+ -- request 1 (request) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: Catalog instructions bracket the newer user message and completed tool
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_live_suffix.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_live_suffix.snap
+index 7e4e3f08..27cf1531 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_live_suffix.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_live_suffix.snap
+@@ -6,7 +6,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
+ 
+ ## Window 1
+ -- request 1 (request) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -47,7 +47,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
+ 
+ ## Window 2 (after request 2: input diverged at item 09)
+ -- request 3 (request) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -55,7 +55,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -92,7 +92,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
+ 
+ ## Window 3 (after request 3: input diverged at item 02)
+ -- request 4 (request) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -100,7 +100,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_question_and_answer.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_question_and_answer.snap
+index fdbd6836..cb42e86e 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_question_and_answer.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_question_and_answer.snap
+@@ -6,14 +6,14 @@ Scenario: Astra uses the catalog question schema to ask who a launch update is f
+ 
+ ## Window 1
+ -- request 1 (request) --
+-00:additional_tools/developer (4; hash=050816e3fb73b1a7):
++00:additional_tools/developer (4; hash=c5f1e41b7c525a11):
+         - namespace/functions; hash=fabea3a73fba1913
+           - custom/exec
+           - function/wait
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_code_mode_call_timing.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_code_mode_call_timing.snap
+index e2ebbac7..8312aed3 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_code_mode_call_timing.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_code_mode_call_timing.snap
+@@ -6,7 +6,7 @@ Scenario: Astra reads code-mode timings and the collector notice even at zero to
+ 
+ ## Window 1
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: Astra reads code-mode timings and the collector notice even at zero to
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_disabled_executor_skills.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_disabled_executor_skills.snap
+index 129eac9b..fe3c4032 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_disabled_executor_skills.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_disabled_executor_skills.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (request) --
+-00:additional_tools/developer (3; hash=2624db467fcc794c):
++00:additional_tools/developer (3; hash=ddb8843ab6feb08a):
+         - namespace/functions; hash=5d72e839f9702c6d
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_executor_plugin_policy_refresh.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_executor_plugin_policy_refresh.snap
+index 6cfd78d7..ac96d0a3 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_executor_plugin_policy_refresh.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_executor_plugin_policy_refresh.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (request) --
+-00:additional_tools/developer (3; hash=2624db467fcc794c):
++00:additional_tools/developer (3; hash=ddb8843ab6feb08a):
+         - namespace/functions; hash=5d72e839f9702c6d
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_interrupts_response.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_interrupts_response.snap
+index a704d453..f26102c6 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_interrupts_response.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_interrupts_response.snap
+@@ -6,7 +6,7 @@ Scenario: Astra receives new user input after its unfinished response is interru
+ 
+ ## Window 1
+ -- request 1 (request) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: Astra receives new user input after its unfinished response is interru
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_yields_code_mode_cell.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_yields_code_mode_cell.snap
+index 0a826436..02ba524e 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_yields_code_mode_cell.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_input_yields_code_mode_cell.snap
+@@ -6,7 +6,7 @@ Scenario: Astra continues after new user input yields a running code cell, then
+ 
+ ## Window 1
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=281da436e908a220):
++00:additional_tools/developer (3; hash=7ebbcbb74ee0bab6):
+         - namespace/functions; hash=c1afd2dcb17838b1
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: Astra continues after new user input yields a running code cell, then
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_kickoff_remote_compaction_windows.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_kickoff_remote_compaction_windows.snap
+index 3d0047fe..eefb5219 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_kickoff_remote_compaction_windows.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_kickoff_remote_compaction_windows.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -175,7 +175,7 @@ Settings:
+ ## Window 2 (after request 3: input diverged at item 02)
+ Settings: same as window 1
+ -- request 4 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -183,7 +183,7 @@ Settings: same as window 1
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_host_read_control.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_host_read_control.snap
+index 015086e3..619ae49c 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_host_read_control.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_host_read_control.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=15d441bd3576701d):
++00:additional_tools/developer (3; hash=7b910f903760a2e7):
+         - namespace/functions; hash=99d4bc1f24186798
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_host_read_pathless.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_host_read_pathless.snap
+index 4ec8107a..b9b53739 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_host_read_pathless.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_host_read_pathless.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=15d441bd3576701d):
++00:additional_tools/developer (3; hash=7b910f903760a2e7):
+         - namespace/functions; hash=99d4bc1f24186798
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_limits_visible_skills.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_limits_visible_skills.snap
+index 37b9bb2e..dcc2eab2 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_limits_visible_skills.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_limits_visible_skills.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_with_compressed_skill_paths.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_with_compressed_skill_paths.snap
+index 6b048baf..bddc9cd4 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_with_compressed_skill_paths.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_with_compressed_skill_paths.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_without_skill_descriptions.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_without_skill_descriptions.snap
+index 5a81ac00..f10eeb38 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_without_skill_descriptions.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_without_skill_descriptions.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_off.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_off.snap
+index 2310745c..7313ffb3 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_off.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_off.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_on.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_on.snap
+index 3d28b9cb..f973f54a 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_on.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_refresh_simplified_selection_hints_on.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_settings_release_check_tool_shapes.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_settings_release_check_tool_shapes.snap
+index 1dc92dfb..e4c58e9e 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_settings_release_check_tool_shapes.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_settings_release_check_tool_shapes.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__attached_side_chat_preserves_model_context_on_cold_resume.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__attached_side_chat_preserves_model_context_on_cold_resume.snap
+index 76e7bb2b..0c4115f8 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__attached_side_chat_preserves_model_context_on_cold_resume.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__attached_side_chat_preserves_model_context_on_cold_resume.snap
+@@ -6,7 +6,7 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn,
+ 
+ ## Window 1
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn,
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -95,7 +95,7 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn,
+ 
+ ## Window 2 (after request 1: settings changed (prompt_cache_key))
+ -- request 2 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -103,7 +103,7 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn,
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__budget_context__host_budget_context_after_compaction.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__budget_context__host_budget_context_after_compaction.snap
+index b2ab88c9..9fba0307 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__budget_context__host_budget_context_after_compaction.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__budget_context__host_budget_context_after_compaction.snap
+@@ -6,7 +6,7 @@ Scenario: Core renders the host's roster with native World State cadence. Compac
+ 
+ ## Window 1
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: Core renders the host's roster with native World State cadence. Compac
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -65,7 +65,7 @@ Scenario: Core renders the host's roster with native World State cadence. Compac
+ 
+ ## Window 2 (after request 4: input diverged at item 02)
+ -- request 5 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -73,7 +73,7 @@ Scenario: Core renders the host's roster with native World State cadence. Compac
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__child_completion_wakes_parent_after_final_answer.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__child_completion_wakes_parent_after_final_answer.snap
+index fe69a7d4..5cde4718 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__child_completion_wakes_parent_after_final_answer.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__child_completion_wakes_parent_after_final_answer.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=4c16c43fd9239b73):
++00:additional_tools/developer (3; hash=201cc477cd965d99):
+         - namespace/functions; hash=7fe02d17aaa79e0c
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0f3e3d0abe142b30
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=c7262950f898218a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -56,14 +56,14 @@ Settings:
+ ## Window 2 (after request 3: input diverged at item 00)
+ Settings: same as window 1
+ -- request 4 (turn) --
+-00:additional_tools/developer (3; hash=96aa7d11e84c729e):
++00:additional_tools/developer (3; hash=7723222b680ee170):
+         - namespace/functions; hash=83f82954ca367353
+           - custom/exec
+           - function/wait
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0f3e3d0abe142b30
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=c7262950f898218a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages.snap
+index e39827c1..aff99d6a 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages.snap
+@@ -15,14 +15,14 @@ Settings:
+   stream: true
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+-  tools (7; hash=b2eefdfe50315018):
++  tools (7; hash=56cd6514a12fe742):
+     - custom/exec: Catalog exec instructions. Default yield: 1234 ms. `image(imageUrlOrItem: string | { image_url: s...; hash=038da7177c3a512d
+     - function/wait: Catalog wait instructions: resume the yielded cell.; args=[cell_id, max_tokens, terminate, yield_time_ms]; hash=67bc0f04da3505b3
+     - function/request_user_input_async: Ask the user one or more questions during ongoing work. Use this tool only to request missing inf...; args=[questions]; hash=d6d74f33db330162
+     - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+       - function/sleep
+     - function/list_agent_models: List currently available spawn_agent models, descriptions, supported reasoning efforts, defaults,...; args=[]; hash=dbf997f288246fa8
+-    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+       - function/followup_task
+       - function/interrupt_agent
+       - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages_ranked_search.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages_ranked_search.snap
+index 0bb6c9c7..00e349b2 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages_ranked_search.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_catalog_messages_ranked_search.snap
+@@ -15,14 +15,14 @@ Settings:
+   stream: true
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+-  tools (7; hash=d0a82d5eae16b1cd):
++  tools (7; hash=c97d1469567993ef):
+     - custom/exec: Catalog exec instructions. Default yield: 1234 ms. `image(imageUrlOrItem: string | { image_url: s...; hash=b9444e5a94f828c2
+     - function/wait: Catalog wait instructions: resume the yielded cell.; args=[cell_id, max_tokens, terminate, yield_time_ms]; hash=67bc0f04da3505b3
+     - function/request_user_input_async: Ask the user one or more questions during ongoing work. Use this tool only to request missing inf...; args=[questions]; hash=d6d74f33db330162
+     - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+       - function/sleep
+     - function/list_agent_models: List currently available spawn_agent models, descriptions, supported reasoning efforts, defaults,...; args=[]; hash=dbf997f288246fa8
+-    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+       - function/followup_task
+       - function/interrupt_agent
+       - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_settled_helpers__code_mode_settled_helpers.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_settled_helpers__code_mode_settled_helpers.snap
+index efe258da..5f6e35db 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_settled_helpers__code_mode_settled_helpers.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_settled_helpers__code_mode_settled_helpers.snap
+@@ -6,7 +6,7 @@ Scenario: Settlement helpers deliver fulfilled and rejected records with input i
+ 
+ ## Window 1
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: Settlement helpers deliver fulfilled and rejected records with input i
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__command_sessions__command_sessions_world_state.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__command_sessions__command_sessions_world_state.snap
+index 5faf2894..84e793b8 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__command_sessions__command_sessions_world_state.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__command_sessions__command_sessions_world_state.snap
+@@ -6,7 +6,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
+ 
+ ## Window 1
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -53,7 +53,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
+ 
+ ## Window 2 (after request 3: settings changed (model))
+ -- request 4 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -61,7 +61,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -113,7 +113,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
+ 
+ ## Window 3 (after request 5: input diverged at item 00, settings changed (model))
+ -- request 6 (turn) --
+-00:additional_tools/developer (3; hash=4a97a2e52d768f86):
++00:additional_tools/developer (3; hash=5b24fdcffab6ed28):
+         - namespace/functions; hash=d15cda816acf5849
+           - custom/exec
+           - function/wait
+@@ -121,7 +121,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__compaction__remote_slash_compact.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__compaction__remote_slash_compact.snap
+index f449027b..0b895376 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__compaction__remote_slash_compact.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__compaction__remote_slash_compact.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn; Before /compact) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -99,7 +99,7 @@ Settings:
+ ## Window 2 (after request 2: input diverged at item 07)
+ Settings: same as window 1
+ -- request 3 (compaction; Repeated /compact after resume) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -107,7 +107,7 @@ Settings: same as window 1
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -180,7 +180,7 @@ Settings: same as window 1
+ ## Window 3 (after request 3: input diverged at item 02)
+ Settings: same as window 1
+ -- request 4 (turn; First turn after /compact) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -188,7 +188,7 @@ Settings: same as window 1
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__config_tools__live_settings_from_code_mode.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__config_tools__live_settings_from_code_mode.snap
+index 1d842106..e7188451 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__config_tools__live_settings_from_code_mode.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__config_tools__live_settings_from_code_mode.snap
+@@ -6,7 +6,7 @@ Scenario: One approval changes both settings for this turn and later turns in th
+ 
+ ## Window 1
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: One approval changes both settings for this turn and later turns in th
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__dynamic_tools__dynamic_tools_update_preserves_pending_calls_and_survives_resume.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__dynamic_tools__dynamic_tools_update_preserves_pending_calls_and_survives_resume.snap
+index 57ebfd24..46900737 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__dynamic_tools__dynamic_tools_update_preserves_pending_calls_and_survives_resume.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__dynamic_tools__dynamic_tools_update_preserves_pending_calls_and_survives_resume.snap
+@@ -15,7 +15,7 @@ Settings:
+   stream: true
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+-  tools (11; hash=f43e709549780279):
++  tools (11; hash=b1fcb5144eab75cf):
+     - function/exec_command: Runs a command in a PTY, returning output or a session ID for ongoing interaction.; args=[cmd, justification, login, max_output_tokens, prefix_rule, sandbox_permissions, shell, tty, workdir, yield_time_ms]; hash=24f4b6739dd5d940
+     - function/write_stdin: Writes characters to an existing unified exec session and returns recent output.; args=[chars, max_output_tokens, session_id, yield_time_ms]; hash=7fb62d8a3e2df4e2
+     - function/request_user_input_async: Ask the user one or more questions during ongoing work. Use this tool only to request missing inf...; args=[questions]; hash=d6d74f33db330162
+@@ -25,7 +25,7 @@ Settings:
+     - custom/apply_patch: The `apply_patch` tool can be used to edit files. This is a FREEFORM tool, so do not wrap the pat...; hash=dea9f12b0111a4ba
+     - function/view_image: View a local image file from the filesystem when visual inspection is needed. Use this for images...; args=[path]; hash=1908de9c0be7118a
+     - function/list_agent_models: List currently available spawn_agent models, descriptions, supported reasoning efforts, defaults,...; args=[]; hash=dbf997f288246fa8
+-    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+       - function/followup_task
+       - function/interrupt_agent
+       - function/list_agents
+@@ -53,7 +53,7 @@ Settings:
+ 
+ ## Window 2 (after request 1)
+ Settings: relative to window 1
+-  tools (11; hash=10557fc3df8b3301):
++  tools (11; hash=57e4fef389182797):
+     - removed function/release
+     + function/deployment: Check deployment.; args=[]; hash=2e9a71e9a20e43ad
+ -- request 2 (turn) --
+@@ -85,7 +85,7 @@ Settings: relative to window 1
+ 
+ ## Window 3 (after request 4)
+ Settings: relative to window 2
+-  tools (10; hash=b4e49c7ef5eef5ab):
++  tools (10; hash=c9d15d2ba12523dd):
+     - removed function/deployment
+ -- request 5 (turn) --
+ 00:message/developer:
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__frozen_cloud_skills__frozen_cloud_skills_with_named_executor_request_history.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__frozen_cloud_skills__frozen_cloud_skills_with_named_executor_request_history.snap
+index 620d94ad..950037cc 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__frozen_cloud_skills__frozen_cloud_skills_with_named_executor_request_history.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__frozen_cloud_skills__frozen_cloud_skills_with_named_executor_request_history.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (request) --
+-00:additional_tools/developer (3; hash=22a0621da36424a2):
++00:additional_tools/developer (3; hash=bb33d61bbd207dcc):
+         - namespace/functions; hash=eb71596a5e9af5a3
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__indirect_namespace_prefixes__catalog_indirect_namespace_prefixes.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__indirect_namespace_prefixes__catalog_indirect_namespace_prefixes.snap
+index 04a8153b..f35ac0fe 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__indirect_namespace_prefixes__catalog_indirect_namespace_prefixes.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__indirect_namespace_prefixes__catalog_indirect_namespace_prefixes.snap
+@@ -15,8 +15,8 @@ Settings:
+   stream: true
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+-  tools (3; hash=a03396e5a24f967f):
+-    - custom/exec: Exec guidance.  Run JavaScript code to orchestrate/compose tool calls - Evaluates the provided Ja...; hash=0731546265b5d847
++  tools (3; hash=a40c62efcd7f380f):
++    - custom/exec: Exec guidance.  Run JavaScript code to orchestrate/compose tool calls - Evaluates the provided Ja...; hash=bbafe027957e8d77
+     - function/wait: Waits on a yielded `exec` cell and returns new output or completion. - Use `wait` only after `exe...; args=[cell_id, max_tokens, terminate, yield_time_ms]; hash=6692d8f6c55be489
+     - web_search; hash=e214d4db1bc49e89
+ -- request 1 (turn) --
+@@ -52,8 +52,8 @@ Settings:
+ ## Window 2 (after request 2)
+ Settings: relative to window 1
+   model: "prefixes-cleared"
+-  tools (3; hash=a48d680a755bfa41):
+-    ~ custom/exec: Run JavaScript code to orchestrate/compose tool calls - Evaluates the provided JavaScript code in...; hash=5ac691c8738893a9
++  tools (3; hash=8a49621a276c60d1):
++    ~ custom/exec: Run JavaScript code to orchestrate/compose tool calls - Evaluates the provided JavaScript code in...; hash=3ca4bf6c0220f6f9
+ -- request 3 (turn) --
+ 00:message/developer:
+     <MODEL_INSTRUCTIONS>
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_failure_preserves_ordinary_mcp_history.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_failure_preserves_ordinary_mcp_history.snap
+index e263020f..39936e0d 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_failure_preserves_ordinary_mcp_history.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_failure_preserves_ordinary_mcp_history.snap
+@@ -15,7 +15,7 @@ Settings:
+   stream: true
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+-  tools (14; hash=6f5ebe70e628b5e6):
++  tools (14; hash=002c7af53e47ce90):
+     - function/exec_command: Runs a command in a PTY, returning output or a session ID for ongoing interaction.; args=[cmd, justification, login, max_output_tokens, prefix_rule, sandbox_permissions, shell, tty, workdir, yield_time_ms]; hash=24f4b6739dd5d940
+     - function/write_stdin: Writes characters to an existing unified exec session and returns recent output.; args=[chars, max_output_tokens, session_id, yield_time_ms]; hash=7fb62d8a3e2df4e2
+     - function/list_mcp_resources: Lists resources provided by MCP servers. Resources allow servers to share data that provides cont...; args=[cursor, server]; hash=6792edaff13561bd
+@@ -30,7 +30,7 @@ Settings:
+     - custom/apply_patch: The `apply_patch` tool can be used to edit files. This is a FREEFORM tool, so do not wrap the pat...; hash=dea9f12b0111a4ba
+     - function/view_image: View a local image file from the filesystem when visual inspection is needed. Use this for images...; args=[path]; hash=1908de9c0be7118a
+     - function/list_agent_models: List currently available spawn_agent models, descriptions, supported reasoning efforts, defaults,...; args=[]; hash=dbf997f288246fa8
+-    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+       - function/followup_task
+       - function/interrupt_agent
+       - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_revocation_preserves_history_and_ordinary_tools.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_revocation_preserves_history_and_ordinary_tools.snap
+index 9ddf6d54..60e70dbe 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_revocation_preserves_history_and_ordinary_tools.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_ema__enterprise_revocation_preserves_history_and_ordinary_tools.snap
+@@ -15,7 +15,7 @@ Settings:
+   stream: true
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+-  tools (15; hash=f19505c7696d9e11):
++  tools (15; hash=3ad21af283efa59f):
+     - function/exec_command: Runs a command in a PTY, returning output or a session ID for ongoing interaction.; args=[cmd, justification, login, max_output_tokens, prefix_rule, sandbox_permissions, shell, tty, workdir, yield_time_ms]; hash=24f4b6739dd5d940
+     - function/write_stdin: Writes characters to an existing unified exec session and returns recent output.; args=[chars, max_output_tokens, session_id, yield_time_ms]; hash=7fb62d8a3e2df4e2
+     - function/list_mcp_resources: Lists resources provided by MCP servers. Resources allow servers to share data that provides cont...; args=[cursor, server]; hash=6792edaff13561bd
+@@ -30,7 +30,7 @@ Settings:
+     - custom/apply_patch: The `apply_patch` tool can be used to edit files. This is a FREEFORM tool, so do not wrap the pat...; hash=dea9f12b0111a4ba
+     - function/view_image: View a local image file from the filesystem when visual inspection is needed. Use this for images...; args=[path]; hash=1908de9c0be7118a
+     - function/list_agent_models: List currently available spawn_agent models, descriptions, supported reasoning efforts, defaults,...; args=[]; hash=dbf997f288246fa8
+-    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+       - function/followup_task
+       - function/interrupt_agent
+       - function/list_agents
+@@ -67,7 +67,7 @@ Settings:
+ 
+ ## Window 2 (after request 2)
+ Settings: relative to window 1
+-  tools (14; hash=6f5ebe70e628b5e6):
++  tools (14; hash=002c7af53e47ce90):
+     - removed namespace/mcp__enterprise
+ -- request 3 (turn) --
+ 00:message/developer:
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_resource_messages__mcp_resource_messages.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_resource_messages__mcp_resource_messages.snap
+index 02ef9159..ef8bc2e4 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_resource_messages__mcp_resource_messages.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__mcp_resource_messages__mcp_resource_messages.snap
+@@ -15,13 +15,13 @@ Settings:
+   stream: true
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+-  tools (6; hash=9d2964896aee4afa):
++  tools (6; hash=765eb46028216528):
+     - custom/exec: Run JavaScript code to orchestrate/compose tool calls - Evaluates the provided JavaScript code in...; hash=dc942f8d579dcbde
+     - function/wait: Waits on a yielded `exec` cell and returns new output or completion. - Use `wait` only after `exe...; args=[cell_id, max_tokens, terminate, yield_time_ms]; hash=6692d8f6c55be489
+     - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+       - function/sleep
+     - function/list_agent_models: List currently available spawn_agent models, descriptions, supported reasoning efforts, defaults,...; args=[]; hash=dbf997f288246fa8
+-    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+       - function/followup_task
+       - function/interrupt_agent
+       - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__multi_agent_catalog_parameters.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__multi_agent_catalog_parameters.snap
+index b93dc80e..b01bd5bf 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__multi_agent_catalog_parameters.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__multi_agent_catalog_parameters.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=7a1aee3fa5436681):
++00:additional_tools/developer (3; hash=4d91a262993b6147):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=50ff4cfa443cb83e
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=b776feb547da8a08
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__partial_answers__preserved_answer_fork.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__partial_answers__preserved_answer_fork.snap
+index ee1de070..a0307f01 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__partial_answers__preserved_answer_fork.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__partial_answers__preserved_answer_fork.snap
+@@ -6,13 +6,13 @@ Scenario: A worker inherits the parent prefix, then receives its own window hint
+ 
+ ## Window 1
+ -- request 1 (turn) --
+-00:additional_tools/developer (2; hash=647bb4b5dc9fbba7):
++00:additional_tools/developer (2; hash=e49e43d001aeb665):
+         - namespace/functions; hash=ee3a32feb4f04b44
+           - custom/exec
+           - function/wait
+           - function/new_context
+           - function/list_agent_models
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -64,13 +64,13 @@ Scenario: A worker inherits the parent prefix, then receives its own window hint
+ 
+ ## Window 2 (after request 3: input diverged at item 13)
+ -- request 4 (turn) --
+-00:additional_tools/developer (2; hash=647bb4b5dc9fbba7):
++00:additional_tools/developer (2; hash=e49e43d001aeb665):
+         - namespace/functions; hash=ee3a32feb4f04b44
+           - custom/exec
+           - function/wait
+           - function/new_context
+           - function/list_agent_models
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__persistent_deadline_refreshes_during_an_unattended_turn.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__persistent_deadline_refreshes_during_an_unattended_turn.snap
+index c4524d8c..757c3ca3 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__persistent_deadline_refreshes_during_an_unattended_turn.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__persistent_deadline_refreshes_during_an_unattended_turn.snap
+@@ -6,7 +6,7 @@ Scenario: Persistent renews the deadline at 12 and 24 hours without user input.
+ 
+ ## Window 1
+ -- request 1 (turn) --
+-00:additional_tools/developer (4; hash=db7496de3eef848a):
++00:additional_tools/developer (4; hash=8046700eb5809fc8):
+         - namespace/functions; hash=0fd0b8b78d51899b
+           - function/exec_command
+           - function/write_stdin
+@@ -17,7 +17,7 @@ Scenario: Persistent renews the deadline at 12 and 24 hours without user input.
+         - namespace/clock: Tools for reading and waiting on time.; hash=a80435c7a3a3943f
+           - function/curr_time
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__persistent_deadline_refreshes_only_on_new_turns.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__persistent_deadline_refreshes_only_on_new_turns.snap
+index aceed9e9..5f5f8f3a 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__persistent_deadline_refreshes_only_on_new_turns.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__persistent_deadline_refreshes_only_on_new_turns.snap
+@@ -6,7 +6,7 @@ Scenario: Persistent keeps standing guidance across turns and renews the deadlin
+ 
+ ## Window 1
+ -- request 1 (turn) --
+-00:additional_tools/developer (4; hash=1e16d7b2b1176791):
++00:additional_tools/developer (4; hash=084fa591ebec7d87):
+         - namespace/functions; hash=0fd0b8b78d51899b
+           - function/exec_command
+           - function/write_stdin
+@@ -16,7 +16,7 @@ Scenario: Persistent keeps standing guidance across turns and renews the deadlin
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=c927c78983a7a446
+           - function/curr_time
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__prediction_fork_preserves_context_above_compaction_threshold.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__prediction_fork_preserves_context_above_compaction_threshold.snap
+index 26aaefe8..d81fbbab 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__prediction_fork_preserves_context_above_compaction_threshold.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__prediction_fork_preserves_context_above_compaction_threshold.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=9e68fefb44cb048f):
++00:additional_tools/developer (3; hash=ab11f5f54edf1e7d):
+         - namespace/functions; hash=eff606341a642960
+           - custom/exec
+           - function/wait
+@@ -25,7 +25,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__provider_capabilities__custom_provider_capabilities.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__provider_capabilities__custom_provider_capabilities.snap
+index 5b97f488..25a001b1 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__provider_capabilities__custom_provider_capabilities.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__provider_capabilities__custom_provider_capabilities.snap
+@@ -15,11 +15,11 @@ Settings:
+   stream: true
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+-  tools (6; hash=a54b89ebebe7e655):
++  tools (6; hash=37a86d4864dd4e03):
+     - function/exec_command: Runs a command in a PTY, returning output or a session ID for ongoing interaction.; args=[cmd, justification, login, max_output_tokens, prefix_rule, sandbox_permissions, shell, tty, workdir, yield_time_ms]; hash=24f4b6739dd5d940
+     - function/write_stdin: Writes characters to an existing unified exec session and returns recent output.; args=[chars, max_output_tokens, session_id, yield_time_ms]; hash=7fb62d8a3e2df4e2
+     - function/view_image: View a local image file from the filesystem when visual inspection is needed. Use this for images...; args=[path]; hash=1908de9c0be7118a
+-    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=1658c50e022e1807
++    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a0a73957ad534b45
+       - function/followup_task
+       - function/interrupt_agent
+       - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_retention_disabled.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_retention_disabled.snap
+index 9c662a90..d74b98d2 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_retention_disabled.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_retention_disabled.snap
+@@ -6,7 +6,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
+ 
+ ## Window 1
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -47,7 +47,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
+ 
+ ## Window 2 (after request 3: input diverged at item 10)
+ -- request 4 (compaction) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -55,7 +55,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -88,7 +88,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
+ 
+ ## Window 3 (after request 4: input diverged at item 06)
+ -- request 5 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -96,7 +96,7 @@ Scenario: With retention disabled, the client can still send retain=true. Tool o
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_survives_compaction_and_resume.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_survives_compaction_and_resume.snap
+index d23fe6ab..3d2e1824 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_survives_compaction_and_resume.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_survives_compaction_and_resume.snap
+@@ -6,7 +6,7 @@ Scenario: Retained thread instructions stop emergency tool-output trimming. Comp
+ 
+ ## Window 1
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: Retained thread instructions stop emergency tool-output trimming. Comp
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -50,7 +50,7 @@ Scenario: Retained thread instructions stop emergency tool-output trimming. Comp
+ 
+ ## Window 2 (after request 4: input diverged at item 06)
+ -- request 5 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -58,7 +58,7 @@ Scenario: Retained thread instructions stop emergency tool-output trimming. Comp
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_before_budgeting.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_before_budgeting.snap
+index fd2380d6..2a33796d 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_before_budgeting.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_before_budgeting.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=2624db467fcc794c):
++00:additional_tools/developer (3; hash=ddb8843ab6feb08a):
+         - namespace/functions; hash=5d72e839f9702c6d
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_without_descriptions.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_without_descriptions.snap
+index 525c8da8..80902b8f 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_without_descriptions.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__dedup_without_descriptions.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=2624db467fcc794c):
++00:additional_tools/developer (3; hash=ddb8843ab6feb08a):
+         - namespace/functions; hash=5d72e839f9702c6d
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__skill_catalog_deltas.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__skill_catalog_deltas.snap
+index f18db176..5ae166c0 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__skill_catalog_deltas.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__skill_catalog_deltas.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -147,7 +147,7 @@ Settings:
+ ## Window 2 (after request 7: input diverged at item 02)
+ Settings: same as window 1
+ -- request 8 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -155,7 +155,7 @@ Settings: same as window 1
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -270,7 +270,7 @@ Settings: same as window 1
+ ## Window 3 (after request 11: input diverged at item 07)
+ Settings: same as window 1
+ -- request 12 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -278,7 +278,7 @@ Settings: same as window 1
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -399,7 +399,7 @@ Settings: same as window 1
+ ## Window 4 (after request 18: input diverged at item 10)
+ Settings: same as window 1
+ -- request 19 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -407,7 +407,7 @@ Settings: same as window 1
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_read_installation_recovery_request_history.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_read_installation_recovery_request_history.snap
+index 42fe47b5..27da1950 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_read_installation_recovery_request_history.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_read_installation_recovery_request_history.snap
+@@ -6,7 +6,7 @@ Scenario: Astra loads the explicitly selected env-04 skill, reads Cloud instruct
+ 
+ ## Window 1
+ -- request 1 (request) --
+-00:additional_tools/developer (3; hash=22a0621da36424a2):
++00:additional_tools/developer (3; hash=bb33d61bbd207dcc):
+         - namespace/functions; hash=eb71596a5e9af5a3
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: Astra loads the explicitly selected env-04 skill, reads Cloud instruct
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__statusline_authoring__explicit_statusline_mention_loads_the_bundled_skill.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__statusline_authoring__explicit_statusline_mention_loads_the_bundled_skill.snap
+index 2785ce16..028f81d2 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__statusline_authoring__explicit_statusline_mention_loads_the_bundled_skill.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__statusline_authoring__explicit_statusline_mention_loads_the_bundled_skill.snap
+@@ -6,7 +6,7 @@ Scenario: A user requests the bundled statusline skill by name.
+ 
+ ## Window 1
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: A user requests the bundled statusline skill by name.
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__strict_3p_cache__strict_3p_mcp_catalog_cache.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__strict_3p_cache__strict_3p_mcp_catalog_cache.snap
+index cc7d9c1c..05ab2369 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__strict_3p_cache__strict_3p_mcp_catalog_cache.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__strict_3p_cache__strict_3p_mcp_catalog_cache.snap
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__unavailable_images_are_rechecked_without_rewriting_history.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__unavailable_images_are_rechecked_without_rewriting_history.snap
+index e15d7fdc..5fba4d34 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__unavailable_images_are_rechecked_without_rewriting_history.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__unavailable_images_are_rechecked_without_rewriting_history.snap
+@@ -6,7 +6,7 @@ Scenario: Available file references pass through. A later request replaces missi
+ 
+ ## Window 1
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -14,7 +14,7 @@ Scenario: Available file references pass through. A later request replaces missi
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -44,7 +44,7 @@ Scenario: Available file references pass through. A later request replaces missi
+ 
+ ## Window 2 (after request 1: input diverged at item 06)
+ -- request 2 (turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -52,7 +52,7 @@ Scenario: Available file references pass through. A later request replaces missi
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_local.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_local.snap
+index 8e513364..3f546b70 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_local.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_local.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn; Initial policy A) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -120,7 +120,7 @@ Settings:
+ ## Window 2 (after request 4: input diverged at item 02)
+ Settings: unavailable (items only)
+ -- request 5 (items; Stored replacement before next turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -128,7 +128,7 @@ Settings: unavailable (items only)
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -205,7 +205,7 @@ Settings: unavailable (items only)
+ ## Window 3 (after request 5)
+ Settings: same as window 1
+ -- request 6 (turn; Unchanged policy C after compaction) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -213,7 +213,7 @@ Settings: same as window 1
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_remote.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_remote.snap
+index 07c9a3de..e74c5ae4 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_remote.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__world_state_prefix__extension_window_prefix_remote.snap
+@@ -16,7 +16,7 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn; Initial policy A) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -24,7 +24,7 @@ Settings:
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -110,7 +110,7 @@ Settings:
+ ## Window 2 (after request 4: input diverged at item 02)
+ Settings: unavailable (items only)
+ -- request 5 (items; Stored replacement before next turn) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -118,7 +118,7 @@ Settings: unavailable (items only)
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
+@@ -193,7 +193,7 @@ Settings: unavailable (items only)
+ ## Window 3 (after request 5)
+ Settings: same as window 1
+ -- request 6 (turn; Unchanged policy C after compaction) --
+-00:additional_tools/developer (3; hash=201f29b5f1f92e3f):
++00:additional_tools/developer (3; hash=bfc0acf1b6d705cd):
+         - namespace/functions; hash=7611e06869d676cc
+           - custom/exec
+           - function/wait
+@@ -201,7 +201,7 @@ Settings: same as window 1
+           - function/list_agent_models
+         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+           - function/sleep
+-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
++        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=774a9015c065ad2a
+           - function/followup_task
+           - function/interrupt_agent
+           - function/list_agents
 diff --git a/codex-rs/core/tests/suite/subagent_notifications.rs b/codex-rs/core/tests/suite/subagent_notifications.rs
 index 945a0587..611e6f6b 100644
 --- a/codex-rs/core/tests/suite/subagent_notifications.rs
@@ -1256,3 +2811,6 @@ index 9994331a..8ce61b79 100644
      FeatureSpec {
          id: Feature::AgentMessageBoard,
          audience: Audience::General,
+-- 
+2.43.0
+

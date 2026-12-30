@@ -1,4 +1,4 @@
-From 967d94107e215f6ee0cd27b6ba838f1f976d6780 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Mon, 9 Nov 2026 11:13:20 -0500
 Subject: [PATCH] Adapt tests and runtime behavior to the upgraded releases
@@ -12,6 +12,7 @@ Fix what the upgraded releases change at run time or in test expectations: rtc 0
  .../tests/suite/v2/plugin_runtime_auth.rs     |  2 +-
  .../app-server/tests/suite/v2/rate_limits.rs  |  4 +-
  .../tests/suite/v2/realtime_conversation.rs   | 14 +++----
+ ...ample__sample_inherits_parent_context.snap | 12 +++---
  .../tests/suite/v2/turn_cost_otel.rs          |  2 +-
  ..._server_help_documents_remote_options.snap |  7 ++--
  codex-rs/cli/tests/daemon_telemetry.rs        |  2 +-
@@ -21,7 +22,8 @@ Fix what the upgraded releases change at run time or in test expectations: rtc 0
  codex-rs/core/tests/common/runtime_auth.rs    | 14 +++++++
  .../tests/suite/realtime_sideband_endpoint.rs |  7 +---
  .../request_plugin_install_runtime_auth.rs    |  6 +--
- ...animation_and_replays_a_still_preview.snap |  2 +-
+ ...animation_and_replays_a_still_preview.snap |  4 +-
+ ...eb_search__literature_search_and_open.snap |  4 +-
  ...rch__literature_search_web_run_schema.snap | 12 +++---
  .../src/noise_relay/harness_tests.rs          | 29 ++++++++++---
  codex-rs/exec-server/src/remote.rs            |  6 +++
@@ -37,7 +39,7 @@ Fix what the upgraded releases change at run time or in test expectations: rtc 0
  ...me_picker__tests__resume_picker_table.snap |  2 +-
  codex-rs/utils/cargo-bin/Cargo.toml           |  1 -
  codex-rs/utils/cargo-bin/src/lib.rs           | 41 +++++++++----------
- 32 files changed, 169 insertions(+), 92 deletions(-)
+ 34 files changed, 177 insertions(+), 102 deletions(-)
 
 diff --git a/codex-rs/Cargo.toml b/codex-rs/Cargo.toml
 index 53ab32ad..e82c51e1 100644
@@ -190,6 +192,64 @@ index f01552a3..c3ef64f1 100644
          async {
              assert!(
                  realtime
+diff --git a/codex-rs/app-server/tests/suite/v2/snapshots/all__suite__v2__thread_sample__sample_inherits_parent_context.snap b/codex-rs/app-server/tests/suite/v2/snapshots/all__suite__v2__thread_sample__sample_inherits_parent_context.snap
+index 9734fdc6..2c6bc4ff 100644
+--- a/codex-rs/app-server/tests/suite/v2/snapshots/all__suite__v2__thread_sample__sample_inherits_parent_context.snap
++++ b/codex-rs/app-server/tests/suite/v2/snapshots/all__suite__v2__thread_sample__sample_inherits_parent_context.snap
+@@ -17,7 +17,7 @@ Settings:
+   stream_options: {"reasoning_summary_delivery":"sequential_cutoff"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (6; hash=a85918cc78ff0124):
++00:additional_tools/developer (6; hash=c3e6b453d32c6a2e):
+         - namespace/functions; hash=e8a9058f7666fba7
+           - function/exec_command
+           - function/write_stdin
+@@ -38,7 +38,7 @@ Settings:
+           - function/create_goal
+           - function/get_goal
+           - function/update_goal
+-        - namespace/web: Tools in the web namespace.; hash=1a408a0ca9ed6bd8
++        - namespace/web: Tools in the web namespace.; hash=7ff20f9ad29011d6
+           - function/run
+ 01:message/developer:
+     Retain these base instructions.
+@@ -81,7 +81,7 @@ Settings:
+ ## Window 2 (after request 2: input repeated)
+ Settings: same as window 1
+ -- request 3 (turn) --
+-00:additional_tools/developer (6; hash=a85918cc78ff0124):
++00:additional_tools/developer (6; hash=c3e6b453d32c6a2e):
+         - namespace/functions; hash=e8a9058f7666fba7
+           - function/exec_command
+           - function/write_stdin
+@@ -102,7 +102,7 @@ Settings: same as window 1
+           - function/create_goal
+           - function/get_goal
+           - function/update_goal
+-        - namespace/web: Tools in the web namespace.; hash=1a408a0ca9ed6bd8
++        - namespace/web: Tools in the web namespace.; hash=7ff20f9ad29011d6
+           - function/run
+ 01:message/developer:
+     Retain these base instructions.
+@@ -144,7 +144,7 @@ Settings: same as window 1
+ ## Window 3 (after request 3: input repeated)
+ Settings: same as window 1
+ -- request 4 (turn) --
+-00:additional_tools/developer (6; hash=a85918cc78ff0124):
++00:additional_tools/developer (6; hash=c3e6b453d32c6a2e):
+         - namespace/functions; hash=e8a9058f7666fba7
+           - function/exec_command
+           - function/write_stdin
+@@ -165,7 +165,7 @@ Settings: same as window 1
+           - function/create_goal
+           - function/get_goal
+           - function/update_goal
+-        - namespace/web: Tools in the web namespace.; hash=1a408a0ca9ed6bd8
++        - namespace/web: Tools in the web namespace.; hash=7ff20f9ad29011d6
+           - function/run
+ 01:message/developer:
+     Retain these base instructions.
 diff --git a/codex-rs/app-server/tests/suite/v2/turn_cost_otel.rs b/codex-rs/app-server/tests/suite/v2/turn_cost_otel.rs
 index 5f5c5f17..9ee1c920 100644
 --- a/codex-rs/app-server/tests/suite/v2/turn_cost_otel.rs
@@ -204,21 +264,28 @@ index 5f5c5f17..9ee1c920 100644
          .as_array()
          .expect("attributes")
 diff --git a/codex-rs/cli/src/snapshots/codex__exec_server_args_tests__exec_server_help_documents_remote_options.snap b/codex-rs/cli/src/snapshots/codex__exec_server_args_tests__exec_server_help_documents_remote_options.snap
-index 34d59c33..d2fc526a 100644
+index 34d59c33..8c69dbb8 100644
 --- a/codex-rs/cli/src/snapshots/codex__exec_server_args_tests__exec_server_help_documents_remote_options.snap
 +++ b/codex-rs/cli/src/snapshots/codex__exec_server_args_tests__exec_server_help_documents_remote_options.snap
-@@ -33,6 +33,10 @@ Options:
+@@ -25,7 +25,6 @@ Options:
+       --enable <FEATURE>
+           Enable a feature (repeatable)
+ 
+-
+       --linux-sandbox-pid-namespace <MODE>
+           Linux PID namespace: isolate (default) or inherit. Inherit allows
+           signals to other same-UID processes; enable only when provisioning a
+@@ -33,6 +32,9 @@ Options:
  
            [default: isolate]
  
 +      --disable <FEATURE>
-+          Disable a feature (repeatable). Equivalent to `-c
-+          features.<name>=false`
++          Disable a feature (repeatable)
 +
        --linux-sandbox-transparent-tcp
            Route managed Linux sandbox TCP through the SOCKS proxy
  
-@@ -40,9 +44,6 @@ Options:
+@@ -40,9 +42,6 @@ Options:
            Require this HTTP CONNECT proxy for raw TCP from the managed SOCKS
            listener
  
@@ -382,10 +449,18 @@ index eb0e51ec..a2f7f6ea 100644
      ).await?;
      let requests = server
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__gif_generation_preserves_animation_and_replays_a_still_preview.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__gif_generation_preserves_animation_and_replays_a_still_preview.snap
-index 6020ab40..20064c8e 100644
+index 6020ab40..06841e32 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__gif_generation_preserves_animation_and_replays_a_still_preview.snap
 +++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__gif_generation_preserves_animation_and_replays_a_still_preview.snap
-@@ -23,7 +23,7 @@ Settings:
+@@ -16,14 +16,14 @@ Settings:
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+ -- request 1 (turn) --
+-00:additional_tools/developer (3; hash=1eceb48fc2f46310):
++00:additional_tools/developer (3; hash=303a014126704808):
+         - namespace/functions; hash=d4e82db084513a6a
+           - function/exec_command
+           - function/write_stdin
            - custom/apply_patch
            - function/view_image
            - function/list_agent_models
@@ -394,6 +469,26 @@ index 6020ab40..20064c8e 100644
            - function/imagegen
          - tool_search: # Tool discovery  Searches over deferred tool metadata with BM25 and exposes matching tools for t...; args=[limit, query]; hash=b573ed69c0b0e6c7
  01:message/developer:
+diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_and_open.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_and_open.snap
+index 65545832..309417b4 100644
+--- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_and_open.snap
++++ b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_and_open.snap
+@@ -15,13 +15,13 @@ Settings:
+   stream: true
+   text: {"verbosity":"low"}
+   tool_choice: "auto"
+-  tools (7; hash=6502d86a2fc448e7):
++  tools (7; hash=2d0b2ca8c2b26849):
+     - function/exec_command: Runs a command in a PTY, returning output or a session ID for ongoing interaction.; args=[cmd, justification, login, max_output_tokens, prefix_rule, sandbox_permissions, shell, tty, workdir, yield_time_ms]; hash=24f4b6739dd5d940
+     - function/write_stdin: Writes characters to an existing unified exec session and returns recent output.; args=[chars, max_output_tokens, session_id, yield_time_ms]; hash=7fb62d8a3e2df4e2
+     - custom/apply_patch: The `apply_patch` tool can be used to edit files. This is a FREEFORM tool, so do not wrap the pat...; hash=dea9f12b0111a4ba
+     - function/view_image: View a local image file from the filesystem when visual inspection is needed. Use this for images...; args=[path]; hash=1908de9c0be7118a
+     - function/list_agent_models: List currently available spawn_agent models, descriptions, supported reasoning efforts, defaults,...; args=[]; hash=dbf997f288246fa8
+-    - namespace/web: Tools in the web namespace.; hash=23f88ffe27a48384
++    - namespace/web: Tools in the web namespace.; hash=36a1d2464f1f924e
+       - function/run
+     - tool_search: # Tool discovery  Searches over deferred tool metadata with BM25 and exposes matching tools for t...; args=[limit, query]; hash=b573ed69c0b0e6c7
+ -- request 1 (turn) --
 diff --git a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_web_run_schema.snap b/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_web_run_schema.snap
 index 653088f6..280d4394 100644
 --- a/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__literature_search_web_run_schema.snap
