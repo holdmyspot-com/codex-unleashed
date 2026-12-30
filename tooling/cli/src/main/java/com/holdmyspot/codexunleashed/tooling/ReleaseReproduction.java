@@ -172,7 +172,8 @@ public final class ReleaseReproduction
 			else if (release.target().contains("apple"))
 				runnerOs = "macOS";
 			ReleaseReproductionRecipe recipe = new ReleaseReproductionRecipe(scope, capture,
-				execute, variables, ReleaseReproductionRecipe.recordedSettings(compiledBy(operation, nativeBuild)), runnerOs);
+				execute, variables, ReleaseReproductionRecipe.recordedSettings(compiledBy(operation, nativeBuild)), runnerOs,
+				releaseDirectory.resolve(ReleaseManifestSchema.packageName(release.target())));
 			if (operation.equals("run-compile"))
 				return compile(scope, recipe, release, state, workspace, output, compileHost, variables, out, err);
 			String actual = null;
@@ -208,8 +209,9 @@ public final class ReleaseReproduction
 			{
 				status = 1;
 				diagnostic = failure.getMessage();
-				if (diagnostic.startsWith("prerequisite_unavailable:"))
-					result = "prerequisite_unavailable";
+				ReproductionFailure stopped = ReproductionFailure.of(failure);
+				result = stopped.result();
+				stage = stopped.stage();
 				if (actual != null)
 				{
 					Path report = output.resolve("reproduction-result.json");

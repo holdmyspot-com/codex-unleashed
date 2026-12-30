@@ -35,6 +35,8 @@ public final class ReleaseReproductionRecipeTest
 {
 	/** Target whose release compiles on a separate host. */
 	private static final String DARWIN = "x86_64-apple-darwin";
+	/** Executables of a fixture package whose rebuild matches its published copy. */
+	private static final Map<String, String> EXECUTABLES = Map.of("bin/codex", "codex executable");
 
 	/** Creates recipe checks. */
 	public ReleaseReproductionRecipeTest()
@@ -67,6 +69,10 @@ public final class ReleaseReproductionRecipeTest
 			input(source.resolve(".github/scripts/codex-voice-runtime.sh"));
 			input(state.root().resolve("fork_checkout/tooling/cli/pom.xml"));
 			input(state.root().resolve("fork_checkout/.github/scripts/verify-voice-installer.mjs"));
+			Map<String, String> published = Map.of("bin/codex", "codex executable",
+				"codex-resources/voice/bin/codex-voice-host", "voice host", "codex-resources/voice/runtime.json", "{}",
+				"codex-resources/voice/lib/libgstreamer.so", "library", "codex-resources/voice/LICENSE", "licence");
+			packageArchive(root.resolve("published.tar.gz"), published);
 			List<String> stages = new ArrayList<>();
 			List<List<String>> commands = new ArrayList<>();
 			Map<String, String> searchPaths = new HashMap<>();
@@ -97,12 +103,16 @@ public final class ReleaseReproductionRecipeTest
 						state.root().resolve("cargo_target").toString());
 					if (stage.equals("recorded-runtime"))
 						input(state.root().resolve("scratch/tooling/build/runtime/bin/codex-tooling"));
+					if (stage.equals("voice-build"))
+						voiceRelease(state, Map.of("codex-voice-host", "voice host", "runtime/runtime.json", "{}",
+							"runtime/lib/libgstreamer.so", "library"));
 					if (stage.equals("archive-packages"))
-						input(source.resolve("dist/x86_64-unknown-linux-musl/codex-package-x86_64-unknown-linux-musl.tar.gz"));
+						packageArchive(source.resolve(
+							"dist/x86_64-unknown-linux-musl/codex-package-x86_64-unknown-linux-musl.tar.gz"), EXECUTABLES);
 					return 0;
 				}, Map.of("EMPTY_INPUT", "", "ImageOS", "", "ImageVersion", "different-image", "CODEX_TOOLING_BASH",
 					RUNNER_BASH, "CODEX_PACKAGE_PYTHON", PACKAGE_PYTHON, "PATH", "/usr/bin", "TMPDIR", "/runner temporary"),
-					Map.of(), "Linux");
+					Map.of(), "Linux", root.resolve("published.tar.gz"));
 			Path archive = recipe.build(release(), state, source, null);
 			List<String> recorder = commands.getLast();
 			requireThat(recorder.contains("--image-os"), "presentEmptyImageRecorded").isTrue();
@@ -184,7 +194,7 @@ public final class ReleaseReproductionRecipeTest
 				{
 					throw new AssertionError("Unexpected native process");
 				},
-				Map.of(), Map.of(), "Linux");
+				Map.of(), Map.of(), "Linux", root.resolve("published.tar.gz"));
 			String diagnostic = "";
 			try
 			{
@@ -223,7 +233,7 @@ public final class ReleaseReproductionRecipeTest
 				}, (command, directory, environment, log) ->
 				{
 					throw new AssertionError("Preseeded input reached native execution");
-				}, Map.of(), Map.of(), "Linux");
+				}, Map.of(), Map.of(), "Linux", root.resolve("published.tar.gz"));
 			String detail = "";
 			try
 			{
@@ -270,7 +280,7 @@ public final class ReleaseReproductionRecipeTest
 					if (stage.equals("compiled-output-handoff"))
 						input(handoff.resolve("compiled-outputs.tar"));
 					return 0;
-				}, Map.of("RUNNER_ARCH", "ARM64", "RUSTY_V8_ARCHIVE", "/v8/archive.a"), Map.of(), "macOS");
+				}, Map.of("RUNNER_ARCH", "ARM64", "RUSTY_V8_ARCHIVE", "/v8/archive.a"), Map.of(), "macOS", root.resolve("published.tar.gz"));
 			inputs(source, state);
 			recipe.compile(release(DARWIN), state, source, handoff);
 			requireThat(stages, "compileStages").isEqualTo(List.of("recorded-runtime", "source-identity",
@@ -316,11 +326,13 @@ public final class ReleaseReproductionRecipeTest
 					if (stage.equals("recorded-runtime"))
 						input(state.root().resolve("scratch/tooling/build/runtime/bin/codex-tooling"));
 					if (stage.equals("archive-packages"))
-						input(source.resolve("dist").resolve(DARWIN).resolve(ReleaseManifestSchema.packageName(DARWIN)));
+						packageArchive(source.resolve("dist").resolve(DARWIN).resolve(
+							ReleaseManifestSchema.packageName(DARWIN)), EXECUTABLES);
 					return 0;
 				}, Map.of("RUNNER_ARCH", "X64", "RUSTY_V8_ARCHIVE", "/v8/archive.a", "CODEX_PACKAGE_PYTHON", PACKAGE_PYTHON),
-				Map.of(), "macOS");
+				Map.of(), "macOS", root.resolve("published.tar.gz"));
 			inputs(source, state);
+			packageArchive(root.resolve("published.tar.gz"), EXECUTABLES);
 			recipe.build(release(DARWIN), state, source, compiled);
 			List<String> build = commands.stream().filter(command -> command.contains("build-binaries")).
 				findFirst().orElseThrow();
@@ -361,11 +373,13 @@ public final class ReleaseReproductionRecipeTest
 					if (stage.equals("recorded-runtime"))
 						input(state.root().resolve("scratch/tooling/build/runtime/bin/codex-tooling"));
 					if (stage.equals("archive-packages"))
-						input(source.resolve("dist").resolve(target).resolve(ReleaseManifestSchema.packageName(target)));
+						packageArchive(source.resolve("dist").resolve(target).resolve(
+							ReleaseManifestSchema.packageName(target)), EXECUTABLES);
 					return 0;
 				}, Map.of("CODEX_PACKAGE_PYTHON", PACKAGE_PYTHON, "Path", "C:\\tools", "VOICE_WINDOWS_SYSTEM_ROOT",
-					"C:\\Windows", "VOICE_WINDOWS_HOST_ARCH", "AMD64"), Map.of(), "Windows");
+					"C:\\Windows", "VOICE_WINDOWS_HOST_ARCH", "AMD64"), Map.of(), "Windows", root.resolve("published.tar.gz"));
 			inputs(source, state);
+			packageArchive(root.resolve("published.tar.gz"), EXECUTABLES);
 			recipe.build(release(target), state, source, null);
 			Map<String, String> packaging = environments.get("archive-packages");
 			requireThat(packaging.get("Path"), "packagingPath").isEqualTo(PACKAGE_PYTHON_DIRECTORY + ";C:\\tools");
@@ -409,7 +423,7 @@ public final class ReleaseReproductionRecipeTest
 						input(handoff.resolve("compiled-outputs.tar"));
 					return 0;
 				}, Map.of("CFLAGS", "-current"), Map.of("CARGO_TARGET_DIR", target.toString(), "CFLAGS", "-recorded"),
-				"macOS");
+				"macOS", root.resolve("published.tar.gz"));
 			inputs(source, state);
 			recipe.compile(release(DARWIN), state, source, handoff);
 			for (String stage : List.of("build-binaries", "native-inputs"))
@@ -544,6 +558,161 @@ public final class ReleaseReproductionRecipeTest
 		finally
 		{
 			PathUtils.deleteDirectory(root);
+		}
+	}
+
+	/**
+	 * Stops before compiling when the rebuilt voice files differ from the published ones, and keeps the rebuilt files.
+	 *
+	 * @throws IOException if fixture operations fail
+	 */
+	@Test
+	public void voiceDifferenceStopsBeforeCompile() throws IOException
+	{
+		Path root = Files.createTempDirectory("reproduction-voice-difference-");
+		try (DefaultToolingScope scope = new DefaultToolingScope())
+		{
+			Rebuild rebuild = rebuild(scope, root, Map.of("bin/codex", "codex executable",
+					"codex-resources/voice/bin/codex-voice-host", "published host",
+					"codex-resources/voice/runtime.json", "{}", "codex-resources/voice/lib/libgstreamer.so", "published library"),
+				Map.of("codex-voice-host", "rebuilt host", "runtime/lib/libgstreamer.so", "rebuilt library"), EXECUTABLES);
+			requireThat(rebuild.diagnostic(), "diagnostic").isEqualTo("Rebuilt voice files differ from the published " +
+				"package: bin/codex-voice-host, lib/libgstreamer.so, runtime.json");
+			requireThat(rebuild.stages(), "stages").isEqualTo(List.of("recorded-runtime", "source-identity",
+				"voice-build"));
+			Path evidence = rebuild.buildResult().resolve("mismatch");
+			requireThat(Files.readString(evidence.resolve("codex-voice-host")), "keptHost").isEqualTo("rebuilt host");
+			requireThat(Files.readString(evidence.resolve("runtime/lib/libgstreamer.so")), "keptLibrary").
+				isEqualTo("rebuilt library");
+		}
+		finally
+		{
+			PathUtils.deleteDirectory(root);
+		}
+	}
+
+	/**
+	 * Stops after packaging when a rebuilt executable differs from the published one, and keeps the rebuilt package.
+	 *
+	 * @throws IOException if fixture operations fail
+	 */
+	@Test
+	public void executableDifferenceStopsEarly() throws IOException
+	{
+		Path root = Files.createTempDirectory("reproduction-executable-difference-");
+		try (DefaultToolingScope scope = new DefaultToolingScope())
+		{
+			Rebuild rebuild = rebuild(scope, root, EXECUTABLES, Map.of(), Map.of("bin/codex", "other executable"));
+			requireThat(rebuild.diagnostic(), "diagnostic").isEqualTo(
+				"Rebuilt executables differ from the published package: bin/codex");
+			requireThat(rebuild.stages(), "stages").isEqualTo(List.of("recorded-runtime", "source-identity",
+				"voice-build", "build-binaries", "archive-packages"));
+			requireThat(Files.isRegularFile(rebuild.buildResult().resolve("mismatch").
+				resolve(ReleaseManifestSchema.packageName("x86_64-unknown-linux-musl"))), "keptPackage").isTrue();
+		}
+		finally
+		{
+			PathUtils.deleteDirectory(root);
+		}
+	}
+
+	/**
+	 * Observable outcome of one rebuild.
+	 *
+	 * @param diagnostic message of the failure that ended the rebuild, or an empty string if it completed
+	 * @param stages     operations that ran, in order
+	 * @param buildResult directory of the attempt that the reproduction result retains in full
+	 */
+	private record Rebuild(String diagnostic, List<String> stages, Path buildResult)
+	{
+	}
+
+	/**
+	 * Rebuilds a Linux release whose operations write the given files.
+	 *
+	 * @param scope      tooling services
+	 * @param root       directory that the test owns
+	 * @param published  entries of the published package
+	 * @param voiceFiles files that the voice build writes to its release directory
+	 * @param packaged   entries of the package that the packaging operation writes
+	 * @return the outcome of the rebuild
+	 * @throws IOException if a fixture cannot be written
+	 */
+	private static Rebuild rebuild(DefaultToolingScope scope, Path root, Map<String, String> published,
+		Map<String, String> voiceFiles, Map<String, String> packaged) throws IOException
+	{
+		String target = "x86_64-unknown-linux-musl";
+		ReleaseReproductionState state = ReleaseReproductionState.allocate(scope, root, "a".repeat(64), target);
+		Path source = Files.createDirectory(root.resolve("source"));
+		inputs(source, state);
+		packageArchive(root.resolve("published.tar.gz"), published);
+		List<String> stages = new ArrayList<>();
+		ReleaseReproductionRecipe recipe = new ReleaseReproductionRecipe(scope, capture(),
+			(command, directory, environment, log) ->
+			{
+				String stage = log.getFileName().toString().replace(".log", "");
+				stages.add(stage);
+				if (stage.equals("recorded-runtime"))
+					input(state.root().resolve("scratch/tooling/build/runtime/bin/codex-tooling"));
+				if (stage.equals("voice-build"))
+					voiceRelease(state, voiceFiles);
+				if (stage.equals("archive-packages"))
+					packageArchive(source.resolve("dist").resolve(target).resolve(
+						ReleaseManifestSchema.packageName(target)), packaged);
+				return 0;
+			}, Map.of("CODEX_PACKAGE_PYTHON", PACKAGE_PYTHON), Map.of(), "Linux", root.resolve("published.tar.gz"));
+		String diagnostic = "";
+		try
+		{
+			recipe.build(release(target), state, source, null);
+		}
+		catch (IOException failure)
+		{
+			diagnostic = failure.getMessage();
+		}
+		return new Rebuild(diagnostic, stages, state.root().resolve("build_result"));
+	}
+
+	/**
+	 * Writes the files that a voice build leaves in its release directory.
+	 *
+	 * @param state owned attempt
+	 * @param files content of each file, keyed by its path in the release directory
+	 * @throws IOException if a file cannot be written
+	 */
+	private static void voiceRelease(ReleaseReproductionState state, Map<String, String> files) throws IOException
+	{
+		Path release = state.root().resolve("scratch/voice-build/release");
+		for (Map.Entry<String, String> file : files.entrySet())
+		{
+			Path path = release.resolve(file.getKey());
+			Files.createDirectories(path.getParent());
+			Files.writeString(path, file.getValue());
+		}
+	}
+
+	/**
+	 * Writes a gzip-compressed tar package.
+	 *
+	 * @param archive package to create
+	 * @param entries content of each entry, keyed by its name
+	 * @throws IOException if the package cannot be written
+	 */
+	private static void packageArchive(Path archive, Map<String, String> entries) throws IOException
+	{
+		Files.createDirectories(archive.getParent());
+		try (TarArchiveOutputStream tar = new TarArchiveOutputStream(
+			new GzipCompressorOutputStream(Files.newOutputStream(archive))))
+		{
+			for (Map.Entry<String, String> file : entries.entrySet())
+			{
+				byte[] content = file.getValue().getBytes(StandardCharsets.US_ASCII);
+				TarArchiveEntry entry = new TarArchiveEntry(file.getKey());
+				entry.setSize(content.length);
+				tar.putArchiveEntry(entry);
+				tar.write(content);
+				tar.closeArchiveEntry();
+			}
 		}
 	}
 

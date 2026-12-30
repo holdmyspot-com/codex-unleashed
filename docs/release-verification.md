@@ -118,6 +118,12 @@ exit 1 means authentication, source, prerequisite, build, cleanup, or digest fai
 unsupported target. Equal unpacked binary payloads cannot turn a compressed archive mismatch into success. Different
 observed host images, tool paths, or checkout paths are diagnostic and allow the unchanged recipe to attempt the build.
 
+To report a difference as soon as possible, the command also compares the voice files with the published package when
+the voice build finishes, and the executables in `bin/` when the package is built. A difference stops the attempt with
+`result` `digest_mismatch`, `failed_stage` `voice_files` or `executables`, exit 1, and the differing rebuilt voice files,
+or the whole rebuilt package for executables, under `build_result/mismatch` in the output directory. Later parts are not
+built or compared in that attempt. A matching part does not prove reproduction; only the matching final archive does.
+
 A receipt whose `inputs.native_build` has a `compile_host` came from a release that compiled the executables on one
 machine and packaged them on another; x86_64 macOS compiles on Apple silicon (`macos-15`) and packages on Intel
 (`macos-15-intel`). Reproduce each part on the same kind of machine as the release. Run `release-reproduction prepare`

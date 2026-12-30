@@ -1,5 +1,6 @@
 package com.holdmyspot.codexunleashed.tooling;
 
+import static io.github.cowwoc.requirements13.java.DefaultJavaValidators.requireThat;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -83,6 +84,8 @@ public final class ReleaseReproductionRecipe
 	private final Map<String, String> recorded;
 	/** Current native runner OS. */
 	private final String runnerOs;
+	/** Package archive that the release published for the rebuilt target; the rebuild is compared with it. */
+	private final Path publishedPackage;
 	/**
 	 * Shell that starts the recorded scripts and Maven: {@code CODEX_TOOLING_BASH} of the process environment, or
 	 * {@code bash} when the environment does not set it.
@@ -92,22 +95,26 @@ public final class ReleaseReproductionRecipe
 	/**
 	 * Retains explicit current process settings.
 	 *
-	 * @param scope borrowed JSON services
-	 * @param capture bounded small-process boundary
-	 * @param execute long-running operation boundary
-	 * @param environment complete current environment
-	 * @param recorded compile settings from {@code recordedSettings}; empty to build with the current settings
-	 * @param runnerOs Linux, macOS or Windows
+	 * @param scope            borrowed JSON services
+	 * @param capture          bounded small-process boundary
+	 * @param execute          long-running operation boundary
+	 * @param environment      complete current environment
+	 * @param recorded         compile settings from {@code recordedSettings}; empty to build with the current settings
+	 * @param runnerOs         Linux, macOS or Windows
+	 * @param publishedPackage package archive that the release published for the rebuilt target
+	 * @throws NullPointerException if {@code publishedPackage} is null
 	 */
 	public ReleaseReproductionRecipe(ToolingScope scope, SystemCommands.Capture capture, Execute execute,
-		Map<String, String> environment, Map<String, String> recorded, String runnerOs)
+		Map<String, String> environment, Map<String, String> recorded, String runnerOs, Path publishedPackage)
 	{
+		requireThat(publishedPackage, "publishedPackage").isNotNull();
 		this.scope = scope;
 		this.capture = capture;
 		this.execute = execute;
 		this.environment = Map.copyOf(environment);
 		this.recorded = Map.copyOf(recorded);
 		this.runnerOs = runnerOs;
+		this.publishedPackage = publishedPackage;
 		// Windows finds the Linux subsystem's bash by bare name, not the Git bash that the runner names here
 		this.bash = environment.getOrDefault("CODEX_TOOLING_BASH", "bash");
 	}
@@ -233,6 +240,8 @@ public final class ReleaseReproductionRecipe
 			throw new IOException("prerequisite_unavailable: the workflow did not supply CODEX_PACKAGE_PYTHON");
 		Path packagePythonDirectory = Path.of(packagePython).getParent();
 		Path voiceBuild = scratch.resolve("voice-build");
+		PublishedPackageComparison comparison = new PublishedPackageComparison(publishedPackage,
+			root.resolve("build_result").resolve("mismatch"));
 		// The voice script accepts only paths that start with a slash, so the shell converts them, and it starts the
 		// script by its relative path from the source directory
 		// Git bash renames the Windows variable SystemRoot and reports an ARM64 host as AMD64, so the shell sets both
@@ -246,6 +255,7 @@ public final class ReleaseReproductionRecipe
 				"--target \"$3\" --build-commit \"$4\" --result-dir \"$results/voice-build\"", "voice-build",
 			source.toString(), scratch.toString(), release.target(), release.sourceCommit()), source,
 			withRunnerTemporary(variables), scratch);
+		comparison.compareVoice(voiceBuild.resolve("release"));
 		Map<String, String> compileVariables = compileVariables(prepared);
 		// The release builds, packages and smoke-tests with a Python that it sets up after the voice build
 		run("build-binaries", buildBinaries(release, prepared, compiled, root), source.resolve("codex-rs"),
@@ -260,6 +270,8 @@ public final class ReleaseReproductionRecipe
 			voiceBuild.resolve("release").toString(), "--voice-build-commit", release.sourceCommit(),
 			"--tooling-launcher", launcher.toString()), source.resolve("codex-rs"), packageVariables, scratch);
 		Path archiveRoot = source.resolve("dist").resolve(release.target());
+		Path archive = archiveRoot.resolve(ReleaseManifestSchema.packageName(release.target()));
+		comparison.compareExecutables(archive);
 		String separator = ":";
 		if (runnerOs.equals("Windows"))
 			separator = ";";
@@ -286,7 +298,6 @@ public final class ReleaseReproductionRecipe
 		run("legal-finalize", helper(launcher, "package-license", "finalize", "--metadata-root", fork.toString(),
 			"--upstream-root", source.toString(), "--package-root", staging.toString(), "--archive-root",
 			archiveRoot.toString(), "--target", release.target()), source, variables, scratch);
-		Path archive = archiveRoot.resolve(ReleaseManifestSchema.packageName(release.target()));
 		verifyVoice(release, source, launcher, voiceBuild, archive, variables, scratch);
 		List<String> recorder = new ArrayList<>(helper(launcher, "release-native-inputs", "--build-result",
 			root.resolve("build_result").toString(), "--archive-result", root.resolve("archive_result").toString(),

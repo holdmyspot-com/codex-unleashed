@@ -35,11 +35,25 @@ public final class Sha256
 	public static String digest(Path file) throws IOException
 	{
 		Objects.requireNonNull(file, "file");
-		MessageDigest digest = newDigest();
-		try (InputStream input = new DigestInputStream(Files.newInputStream(file), digest))
+		try (InputStream input = Files.newInputStream(file))
 		{
-			input.transferTo(OutputStream.nullOutputStream());
+			return digest(input);
 		}
+	}
+
+	/**
+	 * Hashes the rest of a stream, which stays open.
+	 *
+	 * @param input stream to read to its end
+	 * @return the lowercase hexadecimal digest
+	 * @throws IOException if the stream cannot be read
+	 * @throws NullPointerException if {@code input} is null
+	 */
+	public static String digest(InputStream input) throws IOException
+	{
+		Objects.requireNonNull(input, "input");
+		MessageDigest digest = newDigest();
+		new DigestInputStream(input, digest).transferTo(OutputStream.nullOutputStream());
 		return HexFormat.of().formatHex(digest.digest());
 	}
 

@@ -3,6 +3,8 @@ package com.holdmyspot.codexunleashed.tooling.test;
 import tools.jackson.databind.JsonNode;
 import com.holdmyspot.codexunleashed.tooling.Main;
 import com.holdmyspot.codexunleashed.tooling.DefaultToolingScope;
+import com.holdmyspot.codexunleashed.tooling.PublishedPackageComparison;
+import com.holdmyspot.codexunleashed.tooling.ReproductionFailure;
 import com.holdmyspot.codexunleashed.tooling.ReleaseReproduction;
 import com.holdmyspot.codexunleashed.tooling.ReleaseReproductionSource;
 import com.holdmyspot.codexunleashed.tooling.ReleaseManifestSchema;
@@ -59,6 +61,18 @@ public final class ReleaseReproductionTest
 			requireThat(status, "status").isEqualTo(2);
 			requireThat(bytes.toString(StandardCharsets.UTF_8), "diagnostic").contains("Expected options");
 		}
+	}
+
+	/**
+	 * Reports a rebuild that stopped at a differing component as a mismatch of that component.
+	 */
+	@Test
+	public void componentMismatchIsNotABuildFailure()
+	{
+		ReproductionFailure failure = ReproductionFailure.of(new PublishedPackageComparison.MismatchException(
+			"voice_files", "Rebuilt voice files differ from the published package: runtime.json"));
+		requireThat(failure.result(), "result").isEqualTo("digest_mismatch");
+		requireThat(failure.stage(), "stage").isEqualTo("voice_files");
 	}
 
 	/**
