@@ -5,32 +5,45 @@ Subject: [PATCH] Preserve mailbox work across interrupted task starts
 
 Interrupting or replacing an automatic parent turn before its task registers no longer drops mail the turn had taken. Unobserved child results and unrelated input return to the session queue, and an interrupt keeps background results from waking the parent again.
 ---
- codex-rs/core/src/agent_communication.rs      |   5 +
+ codex-rs/core/src/agent_communication.rs      |  14 +-
  codex-rs/core/src/session/handlers.rs         |   4 +-
  codex-rs/core/src/session/inject.rs           |   1 +
- codex-rs/core/src/session/input_queue.rs      | 148 +++++++++--
+ codex-rs/core/src/session/input_queue.rs      | 157 +++++++++--
  .../src/session/mailbox_retention_tests.rs    |  65 +++++
+ codex-rs/core/src/session/prompts.rs          |   6 +-
  .../core/src/session/sampling_interrupt.rs    |   6 +-
  codex-rs/core/src/session/turn_input.rs       |   3 +
  codex-rs/core/src/state/turn.rs               |   3 +
  codex-rs/core/src/tasks/mailbox_wake_tests.rs | 248 ++++++++++++++++++
- codex-rs/core/src/tasks/mod.rs                | 115 ++++++--
+ codex-rs/core/src/tasks/mod.rs                |  73 +++++-
  codex-rs/core/src/tasks/mod_tests.rs          |   3 +
  codex-rs/protocol/src/lib.rs                  |   2 +
  codex-rs/protocol/src/mailbox_wake.rs         |  19 ++
  codex-rs/protocol/src/mailbox_wake_tests.rs   |  45 ++++
  codex-rs/protocol/src/protocol.rs             |   9 +
- 15 files changed, 629 insertions(+), 47 deletions(-)
+ 16 files changed, 614 insertions(+), 44 deletions(-)
  create mode 100644 codex-rs/core/src/session/mailbox_retention_tests.rs
  create mode 100644 codex-rs/core/src/tasks/mailbox_wake_tests.rs
  create mode 100644 codex-rs/protocol/src/mailbox_wake.rs
  create mode 100644 codex-rs/protocol/src/mailbox_wake_tests.rs
 
 diff --git a/codex-rs/core/src/agent_communication.rs b/codex-rs/core/src/agent_communication.rs
-index d364f95c..85f4020f 100644
+index d364f95c..5f625b37 100644
 --- a/codex-rs/core/src/agent_communication.rs
 +++ b/codex-rs/core/src/agent_communication.rs
-@@ -209,6 +209,11 @@ impl PendingAgentMessage {
+@@ -197,18 +197,14 @@ impl PendingAgentMessage {
+             .is_some_and(MessageDelivery::awaits_result_write)
+     }
+ 
+-    /// The interrupted turn already used the wake. Keep the report for the next turn.
+-    pub(crate) fn into_unread_result(mut self) -> Option<Self> {
+-        if !self.awaits_result_write() {
+-            return None;
+-        }
+-        self.communication.trigger_turn = false;
+-        Some(self)
+-    }
+-
      pub(crate) fn consumed(&self, recipient: ThreadId) -> Option<ResultWrite> {
          self.delivery.as_ref()?.consumed(recipient)
      }
@@ -1001,3 +1014,6 @@ index fbbd0679..25c75156 100644
          };
          communication.set_turn_id_if_missing("turn-1");
          let mut serialized_communication = communication.clone();
+-- 
+2.43.0
+
