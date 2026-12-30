@@ -193,7 +193,7 @@ Adapt markdown_copy/block.rs and markdown_render.rs to pulldown-cmark 0.13: Tag:
  codex-rs/tui/src/app/terminal_resume.rs       |   2 +-
  .../tui/src/bottom_pane/effort_ignition.rs    |   2 +-
  .../chatwidget/statusline_contract_tests.rs   |   5 +-
- .../src/custom_terminal/tests/cursor_tests.rs |  27 ++-
+ .../src/custom_terminal/tests/cursor_tests.rs |  55 +++--
  codex-rs/tui/src/inline_visualization.rs      |   2 +-
  codex-rs/tui/src/markdown.rs                  |   4 +-
  codex-rs/tui/src/markdown_copy/block.rs       |   4 +-
@@ -240,7 +240,7 @@ Adapt markdown_copy/block.rs and markdown_render.rs to pulldown-cmark 0.13: Tag:
  .../src/setup_provisioning.rs                 |   2 +-
  .../src/setup_provisioning/sandbox_users.rs   |  11 +-
  .../src/uninstall_windows/principals_tests.rs |   6 +-
- 230 files changed, 1031 insertions(+), 763 deletions(-)
+ 230 files changed, 1051 insertions(+), 771 deletions(-)
  create mode 100644 codex-rs/ext/extension-api/src/json_schema.rs
 
 diff --git a/codex-rs/.cargo/audit.toml b/codex-rs/.cargo/audit.toml
@@ -4779,7 +4779,7 @@ index 3a4bfd79..ce736c76 100644
      generated.push('\n');
      generated.push_str(&crate::ui_tree::typescript::reference(output)?);
 diff --git a/codex-rs/tui/src/custom_terminal/tests/cursor_tests.rs b/codex-rs/tui/src/custom_terminal/tests/cursor_tests.rs
-index 448aa787..6a31bdf3 100644
+index 448aa787..2392d291 100644
 --- a/codex-rs/tui/src/custom_terminal/tests/cursor_tests.rs
 +++ b/codex-rs/tui/src/custom_terminal/tests/cursor_tests.rs
 @@ -26,7 +26,11 @@ fn message_text_survives_a_double_width_bullet() {
@@ -4795,7 +4795,55 @@ index 448aa787..6a31bdf3 100644
          parser.process(text.as_bytes());
          parser.screen().contents()
      });
-@@ -87,8 +91,11 @@ fn terminal_draw_keeps_intermediate_cursor_positions_hidden() {
+@@ -43,10 +47,12 @@ fn message_text_survives_a_double_width_bullet() {
+ #[test]
+ fn emoji_redraw_keeps_sidebar_titles_and_resize_guides_in_their_columns() {
+     let size = Size::new(/*width*/ 16, /*height*/ 1);
+-    let mut terminal = Terminal::with_options(VT100Backend::new(size.width, size.height)).unwrap();
++    let mut terminal =
++        Terminal::with_options(CaptureBackend::new(size.width, size.height)).unwrap();
+     terminal.set_viewport_area(size.into());
+ 
+-    // Ratatui reserves two columns for both. VT100 advances one for ☁️ and two for ☕️.
++    // Ratatui reserves two columns for both emoji, and so does vt100. Remove ☁️'s variation
++    // selector from the output to simulate a terminal that advances one column for ☁️.
+     let [cloud_first, coffee_first] = ["☁️☕️ Task…", "☕️☁️ Task…"];
+     let mut screens = Vec::new();
+     for (title, divider) in [
+@@ -65,16 +71,26 @@ fn emoji_redraw_keeps_sidebar_titles_and_resize_guides_in_their_columns() {
+                 buf[(divider, 0)].set_symbol("│");
+             })
+             .unwrap();
+-        screens.push(terminal.backend().to_string());
++        let output = terminal
++            .backend()
++            .output()
++            .replace("\u{2601}\u{FE0F}", "\u{2601}");
++        let mut parser = vt100::Parser::new(
++            std::num::NonZeroU16::new(size.height).expect("rows"),
++            std::num::NonZeroU16::new(size.width).expect("cols"),
++            /*scrollback_len*/ 0,
++        );
++        parser.process(output.as_bytes());
++        screens.push(parser.screen().contents());
+     }
+     assert_snapshot!(screens.join("\n"), @r"
+     Research   │
+-    ☁️ ☕️ Task… │
++    ☁ ☕️ Task… │
+                │
+-     │☁️  Task…
+-    ☕️☁️│ Task…
+-    ☁️  │ Task…
+-    ☕️☁️  Task… │
++     │☁  Task…
++    ☕️☁│ Task…
++    ☁  │ Task…
++    ☕️☁  Task… │
+     ");
+ }
+ 
+@@ -87,8 +103,11 @@ fn terminal_draw_keeps_intermediate_cursor_positions_hidden() {
      );
      let cursor = (1, 4);
      terminal.set_viewport_area(area);
@@ -4809,7 +4857,7 @@ index 448aa787..6a31bdf3 100644
  
      for (index, (marker, show_cursor)) in [
          ("x", true),
-@@ -179,8 +186,11 @@ fn terminal_draw_repairs_styled_anchor_on_cursor_only_frames() {
+@@ -179,8 +198,11 @@ fn terminal_draw_repairs_styled_anchor_on_cursor_only_frames() {
          .set_cursor_style(SetCursorStyle::SteadyBar)
          .unwrap();
      let mut frames = Vec::new();
@@ -4823,7 +4871,7 @@ index 448aa787..6a31bdf3 100644
  
      for (x, style) in [
          (1, SetCursorStyle::DefaultUserShape),
-@@ -258,8 +268,11 @@ fn terminal_draw_repairs_single_column_without_scrolling() {
+@@ -258,8 +280,11 @@ fn terminal_draw_repairs_single_column_without_scrolling() {
          .set_cursor_style(SetCursorStyle::SteadyBar)
          .unwrap();
      let mut frames = Vec::new();
