@@ -5,12 +5,11 @@ Subject: [PATCH] Keep command previews readable and expandable
 
 Collapsed command previews keep executable names and arguments visible, shortening directory prefixes only when a path exceeds the available width. Clicking a command or its preview expands the full command and retained output, keyboard disclosure applies too, and block copy uses the original command. The stable unleashed_readable_commands feature, enabled by default, controls the presentation.
 ---
- codex-rs/core/config.schema.json              |   6 +
- codex-rs/features/src/lib.rs                  |   8 +
+ codex-rs/features/src/lib.rs                  |   9 +
  codex-rs/features/src/tests.rs                |  15 +
  .../tui/src/chatwidget/command_lifecycle.rs   |  25 +-
  codex-rs/tui/src/chatwidget/tests/helpers.rs  |   5 +
- .../chatwidget/tests/history_projection.rs    |  86 ++++
+ .../chatwidget/tests/history_projection.rs    |  87 ++++
  codex-rs/tui/src/exec_cell/compact.rs         |  40 ++
  codex-rs/tui/src/exec_cell/mod.rs             |   2 +
  codex-rs/tui/src/exec_cell/model.rs           |  35 +-
@@ -23,14 +22,14 @@ Collapsed command previews keep executable names and arguments visible, shorteni
  codex-rs/tui/src/thread_transcript/tools.rs   |  20 +-
  .../tui/src/thread_transcript/tools_tests.rs  |  78 +++-
  codex-rs/tui/src/transcript_view.rs           |  22 +-
- codex-rs/tui/src/transcript_view/commands.rs  |  92 +++++
+ codex-rs/tui/src/transcript_view/commands.rs  |  93 +++++
  .../tui/src/transcript_view/disclosure.rs     |   2 +-
  codex-rs/tui/src/transcript_view/footer.rs    |   7 +
  codex-rs/tui/src/transcript_view/input.rs     |  12 +-
- codex-rs/tui/src/transcript_view/layout.rs    |  33 +-
+ codex-rs/tui/src/transcript_view/layout.rs    |  41 +-
  codex-rs/tui/src/transcript_view/text.rs      |  36 ++
  codex-rs/tui/src/transcript_view_tests.rs     | 389 ++++++++++++++++++
- 25 files changed, 1267 insertions(+), 13 deletions(-)
+ 24 files changed, 1271 insertions(+), 14 deletions(-)
  create mode 100644 codex-rs/tui/src/exec_cell/preview.rs
  create mode 100644 codex-rs/tui/src/exec_cell/readable.rs
  create mode 100644 codex-rs/tui/src/transcript_view/commands.rs
@@ -180,10 +179,10 @@ index 8cfe9802..03a3e702 100644
  }
  
 diff --git a/codex-rs/tui/src/chatwidget/tests/history_projection.rs b/codex-rs/tui/src/chatwidget/tests/history_projection.rs
-index dee097e7..8983b313 100644
+index dee097e7..6ac75268 100644
 --- a/codex-rs/tui/src/chatwidget/tests/history_projection.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/history_projection.rs
-@@ -498,3 +498,89 @@ fn take_history_cells(
+@@ -498,3 +498,90 @@ fn take_history_cells(
          })
          .collect()
  }
@@ -215,6 +214,7 @@ index dee097e7..8983b313 100644
 +            aggregated_output: None,
 +            exit_code: None,
 +            duration_ms: None,
++            executor_environment_id: None,
 +        };
 +        let check = |cell: &dyn HistoryCell| {
 +            let lines = cell.compact_hyperlink_lines(/*width*/ 48);
@@ -1819,3 +1819,6 @@ index fc57fc71..f8a81b80 100644
 +    assert!(!view.disclosure.is_expanded(&cells[0].activity_ids()));
 +    assert!(view.disclosure.is_expanded(&cells[1].activity_ids()));
 +}
+-- 
+2.43.0
+

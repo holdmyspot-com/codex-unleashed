@@ -194,6 +194,7 @@ The release applies these patches in this order:
 180. [regenerated-outputs/regenerate-app-server-exports-1.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-app-server-exports-1.patch)
 181. [regenerated-outputs/regenerate-app-server-exports-2.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-app-server-exports-2.patch)
 182. [regenerated-outputs/regenerate-bindings-and-config-schemas.patch](holdmyspot-com/codex-unleashed/regenerated-outputs/regenerate-bindings-and-config-schemas.patch)
+183. [release-build-warnings/unused-test-imports.patch](holdmyspot-com/codex-unleashed/release-build-warnings/unused-test-imports.patch)
 
 These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`, `rust-v0.172.0` or `rust-v0.174.0`:
 

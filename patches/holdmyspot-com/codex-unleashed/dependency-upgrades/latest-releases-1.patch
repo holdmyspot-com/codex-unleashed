@@ -218,6 +218,7 @@ Adapt markdown_copy/block.rs and markdown_render.rs to pulldown-cmark 0.13: Tag:
  codex-rs/tui/src/ui_tree/generated_tests.rs   |   2 +-
  codex-rs/tui/src/ui_tree/typescript.rs        |   3 +-
  codex-rs/tui/tests/suite/focus_palette.rs     |   4 +-
+ .../tui/tests/suite/live_palette_tests.rs     |   4 +-
  codex-rs/user-verification/Cargo.toml         |   4 +-
  .../user-verification/src/credential_tests.rs |   2 +-
  codex-rs/utils/cached-str/src/lib.rs          |  21 +-
@@ -239,7 +240,7 @@ Adapt markdown_copy/block.rs and markdown_render.rs to pulldown-cmark 0.13: Tag:
  .../src/setup_provisioning.rs                 |   2 +-
  .../src/setup_provisioning/sandbox_users.rs   |  11 +-
  .../src/uninstall_windows/principals_tests.rs |   6 +-
- 229 files changed, 1029 insertions(+), 761 deletions(-)
+ 230 files changed, 1031 insertions(+), 763 deletions(-)
  create mode 100644 codex-rs/ext/extension-api/src/json_schema.rs
 
 diff --git a/codex-rs/.cargo/audit.toml b/codex-rs/.cargo/audit.toml
@@ -5535,6 +5536,21 @@ index 16eec14e..5364cfc4 100644
              ),
              output: Vec::new(),
              cursor_answered: false,
+diff --git a/codex-rs/tui/tests/suite/live_palette_tests.rs b/codex-rs/tui/tests/suite/live_palette_tests.rs
+index 6aec9b25..c68cdccb 100644
+--- a/codex-rs/tui/tests/suite/live_palette_tests.rs
++++ b/codex-rs/tui/tests/suite/live_palette_tests.rs
+@@ -85,8 +85,8 @@ impl PtyCodex {
+     fn draft_color(&self) -> Option<vt100::Color> {
+         let screen = self.parser.screen();
+         let (rows, columns) = screen.size();
+-        (0..rows)
+-            .flat_map(|row| (0..columns).map(move |column| (row, column)))
++        (0..rows.get())
++            .flat_map(|row| (0..columns.get()).map(move |column| (row, column)))
+             .filter_map(|(row, column)| screen.cell(row, column))
+             .find(|cell| cell.contents() == "λ")
+             .map(vt100::Cell::bgcolor)
 diff --git a/codex-rs/user-verification/Cargo.toml b/codex-rs/user-verification/Cargo.toml
 index 50aa5109..f1e524e6 100644
 --- a/codex-rs/user-verification/Cargo.toml
@@ -6023,3 +6039,6 @@ index 919ac7c7..9ea1fbf7 100644
      let user_info = network::USER_INFO_1 {
          usri1_name: username.as_ptr().cast_mut(),
          usri1_password: password.as_ptr().cast_mut(),
+-- 
+2.43.0
+

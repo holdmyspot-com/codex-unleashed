@@ -6,11 +6,11 @@ Subject: [PATCH] feature: support persistent picker controls with empty
 
 Subagent filters need to retain selection and query state and accept filter shortcuts even when no rows match. Add opt-in state callbacks and row-independent keyboard actions while preserving the existing picker defaults.
 ---
- .../src/bottom_pane/list_selection_view.rs    | 263 ++++++++++++++++--
- 1 file changed, 242 insertions(+), 21 deletions(-)
+ .../src/bottom_pane/list_selection_view.rs    | 295 +++++++++++++++---
+ 1 file changed, 258 insertions(+), 37 deletions(-)
 
 diff --git a/codex-rs/tui/src/bottom_pane/list_selection_view.rs b/codex-rs/tui/src/bottom_pane/list_selection_view.rs
-index 84fcb2a1..0d842cbd 100644
+index 84fcb2a1..86f4f669 100644
 --- a/codex-rs/tui/src/bottom_pane/list_selection_view.rs
 +++ b/codex-rs/tui/src/bottom_pane/list_selection_view.rs
 @@ -128,6 +128,11 @@ pub(crate) enum SelectionRowDisplay {
@@ -224,7 +224,7 @@ index 84fcb2a1..0d842cbd 100644
 +                ..Default::default()
 +            },
 +            AppEventSender::new(tx_raw),
-+            crate::keymap::RuntimeKeymap::defaults().list,
++            crate::keymap::RuntimeKeymap::default_list(),
 +        );
 +        view.handle_key_event(KeyEvent::from(KeyCode::F(6)));
 +        assert_eq!(view.selected_actual_idx(), Some(0));
@@ -259,7 +259,7 @@ index 84fcb2a1..0d842cbd 100644
 +                ..Default::default()
 +            },
 +            AppEventSender::new(tx_raw),
-+            crate::keymap::RuntimeKeymap::defaults().list,
++            crate::keymap::RuntimeKeymap::default_list(),
 +        );
 +
 +        view.handle_key_event(KeyEvent::from(KeyCode::Char('b')));
@@ -309,7 +309,7 @@ index 84fcb2a1..0d842cbd 100644
 +                    ..Default::default()
 +                },
 +                AppEventSender::new(tx_raw),
-+                crate::keymap::RuntimeKeymap::defaults().list,
++                crate::keymap::RuntimeKeymap::default_list(),
 +            );
 +
 +            view.handle_key_event(KeyEvent::from(key));
@@ -339,7 +339,7 @@ index 84fcb2a1..0d842cbd 100644
 +                ..Default::default()
 +            },
 +            AppEventSender::new(tx_raw),
-+            crate::keymap::RuntimeKeymap::defaults().list,
++            crate::keymap::RuntimeKeymap::default_list(),
 +        );
 +
 +        empty_view.handle_key_event(KeyEvent::from(KeyCode::F(6)));
@@ -367,7 +367,7 @@ index 84fcb2a1..0d842cbd 100644
 +                ..Default::default()
 +            },
 +            AppEventSender::new(tx_raw),
-+            crate::keymap::RuntimeKeymap::defaults().list,
++            crate::keymap::RuntimeKeymap::default_list(),
 +        );
 +
 +        view.handle_key_event(KeyEvent::from(KeyCode::Down));
@@ -381,3 +381,6 @@ index 84fcb2a1..0d842cbd 100644
      struct MarkerRenderable {
          marker: &'static str,
          height: u16,
+-- 
+2.43.0
+

@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Wed, 30 Dec 2026 10:34:59 -0500
+Subject: [PATCH] Remove two unused imports from the session tests
+
+The platform lint runs Clippy on test targets with -D warnings. On
+rust-v0.180.0 it reports unused_imports for crate::SleepFuture and
+crate::SleepRequest in core/src/session/tests.rs, which nothing in that
+module names, so codex-core's test build fails the check.
+---
+ codex-rs/core/src/session/tests.rs | 2 --
+ 1 file changed, 2 deletions(-)
+
+diff --git a/codex-rs/core/src/session/tests.rs b/codex-rs/core/src/session/tests.rs
+index c6149076..6bb0fa15 100644
+--- a/codex-rs/core/src/session/tests.rs
++++ b/codex-rs/core/src/session/tests.rs
+@@ -1,6 +1,4 @@
+ use crate::McpRefreshReason;
+-use crate::SleepFuture;
+-use crate::SleepRequest;
+ use crate::agent::LocalAgentControl;
+ use codex_mcp::McpServerKey;
+ use codex_protocol::ContextWindowId;
+-- 
+2.43.0
+
