@@ -52,6 +52,10 @@ on:
         description: Optional earlier run whose test archive to reuse instead of building one; its patches and upstream commit must match
         type: string
         default: ""
+      removal_patches:
+        description: Optional numbers of queue patches, as patches/README.md numbers them; runs each patch's tests with its production change removed instead of a test selection, and keeps the verdicts in the windows-removal-evidence-TARGET artifact. patches must list the whole queue
+        type: string
+        default: ""
       target:
         description: Native Windows target from the existing free release matrix
         type: choice
