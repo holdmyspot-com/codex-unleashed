@@ -344,3 +344,5 @@ without it.
 	their `git` still ran, and in all but one case the test started its next process only when that `git` exited. That
 	github.com answered slowly in the failing run is an inference.
 - Scope: only the harness that `codex-exec` tests share. Other tests that run `codex exec` still start the sync.
+- Proof on Windows ARM64 (run 52977786949): with the harness leaving plugins on, the new test failed both tries and the
+	other 157 `codex-exec` tests passed; with the patch all 158 passed.
