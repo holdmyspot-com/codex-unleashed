@@ -2,7 +2,7 @@
 
 - Applies to: the queue through `dependency-upgrades/transitive-updates.patch`, which sits on upstream `openai/codex` tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`.
 - Prerequisites: every earlier patch in the queue, through `dependency-upgrades/transitive-updates.patch`. The patches below apply in this order and do not depend on each other.
-- Patches: `wine-pty-timeout.patch`, `rollout-trace.patch`, `compaction-request-parsing.patch`, `file-watcher-paused-time.patch` (patches 32–35), `subagent-stop-hook-wait.patch` (patch 51), `app-server-client-leak-timeout.patch` (patch 52), `startup-probe-da1-last.patch` (patch 53), `feedback-upload-timeout.patch` (patch 55), `windows-sandbox-helper-sharing-violation.patch` (patch 56) and `windows-arm64-load-timeouts.patch` (patch 57) and `macos-arm64-daemon-timeouts.patch` (patch 58), which apply after every earlier patch, `slow-host-test-waits.patch` (patch 117) (patch 118), and `fork-child-turn-start-hold.patch`, `non-tty-ctrl-c-readiness-polls.patch`, `daybreak-exec-sse-server.patch` and `tui-session-readiness-bound.patch`, `git-enrichment-wait.patch`, `config-panel-notification-timer-start.patch`, `oversized-exchange-client-close.patch` and `windows-x64-event-waits.patch`, `tcp-tunnel-test-port-reservation.patch` (patches 134–142) and `windows-database-backup-rename-retry.patch` (patch 146), `shell-snapshot-cleanup-state-db.patch` (patch 147), `exec-test-websocket-refusal.patch` (patch 148) and `macos-x86-64-cpu-bound-test-timeouts.patch` (patch 149), which apply after the whole queue. `windows-parser-archive-scheduling.patch` in release-test-fixtures also gives the PowerShell parser tests a 240-second slow timeout, and `scenario-request-order.patch` (patch 152), and `worktree-browser-wait-bound.patch` (patch 161), and `v2-discovery-helper-copy.patch` (patch 173).
+- Patches: `wine-pty-timeout.patch`, `rollout-trace.patch`, `compaction-request-parsing.patch`, `file-watcher-paused-time.patch` (patches 32–35), `subagent-stop-hook-wait.patch` (patch 51), `app-server-client-leak-timeout.patch` (patch 52), `startup-probe-da1-last.patch` (patch 53), `feedback-upload-timeout.patch` (patch 55), `windows-sandbox-helper-sharing-violation.patch` (patch 56) and `windows-arm64-load-timeouts.patch` (patch 57) and `macos-arm64-daemon-timeouts.patch` (patch 58), which apply after every earlier patch, `slow-host-test-waits.patch` (patch 117) (patch 118), and `fork-child-turn-start-hold.patch`, `non-tty-ctrl-c-readiness-polls.patch`, `daybreak-exec-sse-server.patch` and `tui-session-readiness-bound.patch`, `git-enrichment-wait.patch`, `config-panel-notification-timer-start.patch`, `oversized-exchange-client-close.patch` and `windows-x64-event-waits.patch`, `tcp-tunnel-test-port-reservation.patch` (patches 134–142) and `windows-database-backup-rename-retry.patch` (patch 146), `shell-snapshot-cleanup-state-db.patch` (patch 147), `exec-test-websocket-refusal.patch` (patch 148) and `macos-x86-64-cpu-bound-test-timeouts.patch` (patch 149), which apply after the whole queue. `windows-parser-archive-scheduling.patch` in release-test-fixtures also gives the PowerShell parser tests a 240-second slow timeout, and `scenario-request-order.patch` (patch 152), and `worktree-browser-wait-bound.patch` (patch 161), and `v2-discovery-helper-copy.patch` (patch 173), and `worktree-exec-websocket-refusal.patch` (patch 186).
 
 ## Intent
 
@@ -310,3 +310,18 @@ without it.
 - Under an added artificial load of 12 busy loops, 5 of the 9 tests still failed in each of 4 runs.
 - Proof with the whole queue applied: the 8 tests under `tui::windows_console_tests` passed on Windows x64 (run
 	52938470132) and Windows ARM64 (run 52938470393), and both Windows lint jobs passed (run 52938470606).
+
+## Worktree exec WebSocket refusal
+
+`worktree-exec-websocket-refusal.patch` (patch 186) changes `codex-exec`
+`suite::worktree::worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume`.
+
+- Failing condition: the test runs five `codex-exec` processes against wiremock servers from `start_mock_server`, which
+	answers the Responses WebSocket upgrade with 404. Each process retried the upgrade five times with doubling backoff,
+	about 6.5 seconds, before it fell back to HTTP.
+- Failure: Windows ARM64 (run 52950791116), `rust-v0.180.0` with our patches: both tries exceeded nextest's 120 second
+	limit.
+- Measurement on a Windows ARM64 runner with that run's build: the test took 49.4 to 55 seconds alone, and the trace
+	logs of its `codex-exec` processes showed the retries and then `falling back to HTTP` with status 404.
+- Change: the servers come from `start_sse_server`, which refuses the upgrade with 426, so each process selects HTTP
+	at once. The test fails when a server receives more than one upgrade attempt.

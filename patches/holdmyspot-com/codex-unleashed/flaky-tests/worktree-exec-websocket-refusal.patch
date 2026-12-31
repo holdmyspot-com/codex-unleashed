@@ -1,0 +1,109 @@
+From 4166cf4309f798eff3fff73a2c902a110110a9fe Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Thu, 31 Dec 2026 08:09:24 -0500
+Subject: [PATCH] test: Send the worktree exec test straight to HTTP instead of
+ retrying WebSocket
+
+worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume runs five
+`codex-exec` processes, each against its own wiremock server from
+`start_mock_server`, which answers the Responses WebSocket upgrade with 404.
+A 404 is a retryable error, so each process retried the upgrade five times
+with doubling backoff, about 6.5 seconds of sleep, before it fell back to
+HTTP. On a Windows ARM64 runner the test took about 50 seconds alone, over
+30 of them asleep, and exceeded nextest's 120 second limit on both tries in a
+full run. The servers now come from `start_sse_server`, which refuses the
+upgrade with 426 so that each process selects HTTP at once, as the daybreak
+and cyber access program tests do.
+---
+ codex-rs/exec/tests/suite/worktree.rs | 33 ++++++++++++++++++++++++---
+ 1 file changed, 30 insertions(+), 3 deletions(-)
+
+diff --git a/codex-rs/exec/tests/suite/worktree.rs b/codex-rs/exec/tests/suite/worktree.rs
+index 16bd830b..45dac935 100644
+--- a/codex-rs/exec/tests/suite/worktree.rs
++++ b/codex-rs/exec/tests/suite/worktree.rs
+@@ -58,6 +58,28 @@ fn started_thread(output: Output) -> anyhow::Result<String> {
+         .context("exec should report its thread id")
+ }
+ 
++/// Panics when `server`, which served one `codex-exec` process, received more than one Responses
++/// WebSocket upgrade attempt. The process does not retry an upgrade refused with 426, but retries
++/// one refused with 404 several times with growing waits.
++async fn assert_at_most_one_websocket_upgrade(server: &wiremock::MockServer) {
++    let attempts = server
++        .received_requests()
++        .await
++        .expect("the mock server records requests")
++        .iter()
++        .filter(|request| {
++            request
++                .headers
++                .get("upgrade")
++                .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"websocket"))
++        })
++        .count();
++    assert!(
++        attempts <= 1,
++        "{attempts} WebSocket upgrade attempts from one process"
++    );
++}
++
+ #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+ async fn worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume() -> anyhow::Result<()> {
+     let test = test_codex_exec();
+@@ -121,7 +143,9 @@ async fn worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume() -> a
+         responses::ev_assistant_message("message_1", "done"),
+         responses::ev_completed("response_1"),
+     ]);
+-    let server = responses::start_mock_server().await;
++    // Each server serves one `codex-exec` process. Refusing the WebSocket upgrade with 426 sends it
++    // straight to HTTP instead of retrying the upgrade for about 6 seconds.
++    let server = responses::start_sse_server().await;
+     let seed_mock = responses::mount_sse_once(&server, body.clone()).await;
+     let legacy_id = started_thread(
+         test.cmd_with_server(&server)
+@@ -130,6 +154,7 @@ async fn worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume() -> a
+             .output()?,
+     )?;
+     seed_mock.single_request();
++    assert_at_most_one_websocket_upgrade(&server).await;
+     legacy_manager.bind_thread(&legacy.root, &legacy_id)?;
+     fs::write(source.join("AGENTS.md"), "uncommitted source instructions")?;
+     fs::create_dir(source.join(".codex"))?;
+@@ -156,7 +181,7 @@ async fn worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume() -> a
+         (true, vec!["--cd".to_owned(), extra.display().to_string()]),
+     ] {
+         let explicit_cd = overrides.first().is_some_and(|arg| arg == "--cd");
+-        let server = responses::start_mock_server().await;
++        let server = responses::start_sse_server().await;
+         let observed_owner = Arc::new(Mutex::<Option<String>>::default());
+         let captured_owner = Arc::clone(&observed_owner);
+         let observed_manager = manager.clone();
+@@ -201,6 +226,7 @@ async fn worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume() -> a
+             .find(|checkout| !known_roots.contains(&checkout.root))
+             .context("one new shared checkout")?;
+         let request = response_mock.single_request();
++        assert_at_most_one_websocket_upgrade(&server).await;
+         let context = request
+             .message_input_texts("user")
+             .into_iter()
+@@ -240,7 +266,7 @@ async fn worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume() -> a
+         known_roots.push(checkout.root);
+     }
+ 
+-    let server = responses::start_mock_server().await;
++    let server = responses::start_sse_server().await;
+     let resume_mock = responses::mount_sse_once(&server, body).await;
+     let resumed_id = started_thread(
+         test.cmd_with_server(&server)
+@@ -249,6 +275,7 @@ async fn worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume() -> a
+             .output()?,
+     )?;
+     assert_eq!(resumed_id, legacy_id);
++    assert_at_most_one_websocket_upgrade(&server).await;
+     assert_eq!(legacy_manager.owner(&legacy.root)?, Some(legacy_id.clone()));
+     let legacy_cwd =
+         AbsolutePathBuf::from_absolute_path(legacy.cwd.join("extra"))?.canonicalize()?;
+-- 
+2.43.0
+

@@ -216,3 +216,4 @@ These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`,
 - `flaky-tests/otel-policy-export.patch` is dropped: upstream changed the test to log in with an API key before starting the server, and 1000 of 1000 loaded iterations pass on plain `rust-v0.174.0` (`48398907884`).
 - `flaky-tests/focus-palette.patch` is dropped: with `mcp-startup-ctrl-c.patch` and `startup-probe-da1-last.patch` the focus palette exit test passes 1000 of 1000 with and without it (`48391112933`, `48391097061`).
 185. [flaky-tests/console-paste-report-wait.patch](holdmyspot-com/codex-unleashed/flaky-tests/console-paste-report-wait.patch)
+186. [flaky-tests/worktree-exec-websocket-refusal.patch](holdmyspot-com/codex-unleashed/flaky-tests/worktree-exec-websocket-refusal.patch)
