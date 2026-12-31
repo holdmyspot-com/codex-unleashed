@@ -325,3 +325,19 @@ without it.
 	logs of its `codex-exec` processes showed the retries and then `falling back to HTTP` with status 404.
 - Change: the servers come from `start_sse_server`, which refuses the upgrade with 426, so each process selects HTTP
 	at once. The test fails when a server receives more than one upgrade attempt.
+
+## Exec tests plugin sync
+
+`exec-tests-plugin-sync.patch` (patch 187) turns the plugins feature off in the `codex-exec` test harness and adds
+`suite::plugin_sync::test_runs_start_no_curated_plugins_sync`.
+
+- Failing condition: with plugins on, `codex-exec` runs `git ls-remote` against github.com in a background thread. On
+	Windows that `git` inherits the output pipes of `codex-exec`, so a test reading them waits until `git` exits, even
+	after `codex-exec` has exited.
+- Failure: Windows ARM64 (run 52950791116), `rust-v0.180.0` with our patches:
+	`suite::daybreak::exec_custom_provider_daybreak_uses_capability`, which runs `codex-exec` six times, exceeded
+	nextest's time limit on both tries.
+- Observation (run 52974084863, the same tests replayed with a process trace): 10 `codex-exec` processes exited while
+	their `git` still ran, and in all but one case the test started its next process only when that `git` exited. That
+	github.com answered slowly in the failing run is an inference.
+- Scope: only the harness that `codex-exec` tests share. Other tests that run `codex exec` still start the sync.

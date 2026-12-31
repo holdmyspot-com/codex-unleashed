@@ -1,0 +1,87 @@
+From b8cd6a9212b81e1d2e71dbd09eb8146131ed7431 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Thu, 31 Dec 2026 08:58:53 -0500
+Subject: [PATCH] test: Stop codex-exec tests from fetching plugins from
+ github.com
+
+With the plugins feature on, `codex-exec` starts a background sync of the
+curated plugins that runs `git ls-remote` against github.com. On Windows that
+`git` inherits the output pipes that a test reads from `codex-exec`, so the
+test waits for `git` even after `codex-exec` exits. A process trace on a Windows
+ARM64 runner showed tests starting their next `codex-exec` only when the
+previous one's `git` had exited, and in a full run a test that launches six of
+them exceeded nextest's time limit on both tries. The test harness now turns the
+plugins feature off.
+---
+ codex-rs/core/tests/common/test_codex_exec.rs |  6 +++-
+ codex-rs/exec/tests/suite/mod.rs              |  1 +
+ codex-rs/exec/tests/suite/plugin_sync.rs      | 28 +++++++++++++++++++
+ 3 files changed, 34 insertions(+), 1 deletion(-)
+ create mode 100644 codex-rs/exec/tests/suite/plugin_sync.rs
+
+diff --git a/codex-rs/core/tests/common/test_codex_exec.rs b/codex-rs/core/tests/common/test_codex_exec.rs
+index fabd3426..040bb640 100644
+--- a/codex-rs/core/tests/common/test_codex_exec.rs
++++ b/codex-rs/core/tests/common/test_codex_exec.rs
+@@ -19,7 +19,11 @@ impl TestCodexExecBuilder {
+             .env("TOKIO_WORKER_THREADS", "2")
+             .env("CODEX_HOME", self.home.path())
+             .env("CODEX_SQLITE_HOME", self.home.path())
+-            .env(CODEX_API_KEY_ENV_VAR, "dummy");
++            .env(CODEX_API_KEY_ENV_VAR, "dummy")
++            // With plugins on, `codex-exec` runs `git` against github.com in the background. On
++            // Windows that `git` holds this process's output pipes open after `codex-exec` exits, so
++            // a slow github.com runs the test into its time limit.
++            .args(["-c", "features.plugins=false"]);
+         cmd
+     }
+     pub fn cmd_with_server(&self, server: &MockServer) -> assert_cmd::Command {
+diff --git a/codex-rs/exec/tests/suite/mod.rs b/codex-rs/exec/tests/suite/mod.rs
+index 781fe015..02391f30 100644
+--- a/codex-rs/exec/tests/suite/mod.rs
++++ b/codex-rs/exec/tests/suite/mod.rs
+@@ -16,6 +16,7 @@ mod memories;
+ mod originator;
+ mod output_last_message;
+ mod output_schema;
++mod plugin_sync;
+ mod prompt_stdin;
+ mod resume;
+ mod sandbox;
+diff --git a/codex-rs/exec/tests/suite/plugin_sync.rs b/codex-rs/exec/tests/suite/plugin_sync.rs
+new file mode 100644
+index 00000000..60d05ed4
+--- /dev/null
++++ b/codex-rs/exec/tests/suite/plugin_sync.rs
+@@ -0,0 +1,28 @@
++#![allow(clippy::unwrap_used)]
++
++use core_test_support::responses;
++use core_test_support::test_codex_exec::test_codex_exec;
++
++/// A test run of `codex-exec` starts no plugin sync, which would fetch from github.com. The sync
++/// creates its lock file in the Codex home before it fetches anything.
++#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++async fn test_runs_start_no_curated_plugins_sync() -> anyhow::Result<()> {
++    let test = test_codex_exec();
++    let server = responses::start_mock_server().await;
++    let body = responses::sse(vec![
++        responses::ev_response_created("response_1"),
++        responses::ev_assistant_message("response_1", "Task completed"),
++        responses::ev_completed("response_1"),
++    ]);
++    responses::mount_sse_once(&server, body).await;
++
++    test.cmd_with_server(&server)
++        .arg("--skip-git-repo-check")
++        .arg("say done")
++        .assert()
++        .code(0);
++
++    assert!(!test.home_path().join(".tmp/plugins.sync.lock").exists());
++
++    Ok(())
++}
+-- 
+2.43.0
+
