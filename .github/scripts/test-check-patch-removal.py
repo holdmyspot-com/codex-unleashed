@@ -119,6 +119,9 @@ class PatchRemovalTest(unittest.TestCase):
         patches = pathlib.Path(directory.name)
         (patches / "README.md").write_text("1. [a](group/a.patch)\n")
         results = patches / "results.jsonl"
+        # A restored build cache gives source files an old modification time, which Git's index does not record.
+        untouched = self.repo / "crate" / "Cargo.toml"
+        os.utime(untouched, (0, 0))
         arguments = [str(patches), str(results), "1", "--", "true", "--", "sh", "-c", "test -e crate/src/old.rs"]
 
         previous = os.getcwd()
@@ -131,6 +134,8 @@ class PatchRemovalTest(unittest.TestCase):
         self.assertEqual(
             {"number": 1, "patch": "group/a.patch", "verdict": "passes-without-patch", "tests": ["keeps_other"]},
             json.loads(results.read_text()))
+        # Cargo rebuilds a crate whose file is newer than its outputs, so a file that no patch check changed keeps its time.
+        self.assertEqual(0, untouched.stat().st_mtime)
         self.assertEqual("", self.git("status", "--porcelain"))
 
 

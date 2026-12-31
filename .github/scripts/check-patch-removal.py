@@ -253,6 +253,9 @@ def main(arguments):
         verdict, names = check(repo, patches, patch, commits[number - 1], prepare, test)
         # The reset leaves the files that the revert created again after a patch had deleted them.
         git(repo, "clean", "-q", "-f", "--", *changed_files(repo, commits[number - 1]))
+        # Without the refresh, the reset also rewrites each unchanged file whose modification time the build cache
+        # restore changed, and Cargo then rebuilds every crate.
+        git(repo, "update-index", "-q", "--refresh")
         git(repo, "reset", "-q", "--hard", "HEAD")
         print("::endgroup::", flush=True)
         line = json.dumps({"number": number, "patch": patch, "verdict": verdict, "tests": names})
