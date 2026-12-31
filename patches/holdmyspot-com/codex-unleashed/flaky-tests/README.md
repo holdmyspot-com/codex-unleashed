@@ -265,8 +265,8 @@ without it.
 - Failing order: the test's mock model chose each reply to the parent agent by counting the parent's requests. A child
 	agent that finishes sends the parent a message, which can start a parent turn before the test sends "Resume the
 	worker". That turn took the reply meant for the resume turn.
-- Failure without the patch: `deadline has elapsed` on a Windows ARM64 runner (run 52834616338, upstream `rust-v0.180.0`
-	with no patches). With 10 copies of the test running at once on such a runner (run 52855266317), a loop that stops at
+- Failure without the patch: `deadline has elapsed` on a Windows ARM64 runner (run 52834616338,
+	`rust-v0.180.0` with the 183 patches that preceded this one). With 10 copies of the test running at once on such a runner (run 52855266317), a loop that stops at
 	the first failure ended with 5 failed runs, showing `deadline has elapsed` or `missing output for parent-read`, and the logged requests showed a new parent turn whose
 	last item was the child's completion message. Delaying one parent reply by 3 seconds and waiting 1 second before
 	"Resume the worker" made it fail in 3 of 3 runs, both when the delayed reply was the one to the resume request and
