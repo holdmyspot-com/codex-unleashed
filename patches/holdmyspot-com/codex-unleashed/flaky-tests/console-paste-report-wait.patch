@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Thu, 31 Dec 2026 04:16:21 -0500
+Subject: [PATCH] test: give the console paste tests time to read their
+ injected reports
+
+The Windows framed paste tests inject the terminal's two mode reports and
+then run the product's probe, which gives up after 250 ms. The probe reads
+one console record per poll, so on a loaded machine the reply was not fully
+read in that time, framed paste stayed off and the tests failed.
+
+Pass the probe's timeout in, keep 250 ms in the product and wait up to
+10 seconds in the tests. The probe still returns as soon as both reports
+have arrived.
+---
+ codex-rs/tui/src/terminal_capabilities/terminal_probe.rs | 9 +++++++--
+ codex-rs/tui/src/tui.rs                                  | 6 +++---
+ codex-rs/tui/src/tui/windows_console.rs                  | 7 ++++---
+ codex-rs/tui/src/tui/windows_console_tests.rs            | 7 +++++--
+ 4 files changed, 19 insertions(+), 10 deletions(-)
+
+diff --git a/codex-rs/tui/src/terminal_capabilities/terminal_probe.rs b/codex-rs/tui/src/terminal_capabilities/terminal_probe.rs
+index a88f8593..0e1c7b24 100644
+--- a/codex-rs/tui/src/terminal_capabilities/terminal_probe.rs
++++ b/codex-rs/tui/src/terminal_capabilities/terminal_probe.rs
+@@ -28,9 +28,14 @@ mod windows_replay;
+ pub(crate) const DEFAULT_TIMEOUT: Duration = Duration::from_millis(/*millis*/ 250);
+ 
+ /// Query bracketed paste and Win32 reporting with the shared event reader paused.
++///
++/// Returns as soon as the terminal has sent both reports, or `None` if they do not arrive
++/// within `timeout`.
+ #[cfg(windows)]
+-pub(crate) fn prepare_framed_paste() -> std::io::Result<Option<crossterm::event::Win32InputMode>> {
+-    crossterm::event::prepare_windows_framed_paste(DEFAULT_TIMEOUT)
++pub(crate) fn prepare_framed_paste(
++    timeout: Duration,
++) -> std::io::Result<Option<crossterm::event::Win32InputMode>> {
++    crossterm::event::prepare_windows_framed_paste(timeout)
+ }
+ 
+ /// A complete foreground/background pair from the Windows probe or a test fixture.
+diff --git a/codex-rs/tui/src/tui.rs b/codex-rs/tui/src/tui.rs
+index 72d7e017..15db9dea 100644
+--- a/codex-rs/tui/src/tui.rs
++++ b/codex-rs/tui/src/tui.rs
+@@ -526,7 +526,7 @@ pub(crate) fn init() -> Result<InitializedTerminal> {
+     set_panic_hook();
+ 
+     #[cfg(windows)]
+-    windows_console::negotiate_framed_paste();
++    windows_console::negotiate_framed_paste(crate::terminal_probe::DEFAULT_TIMEOUT);
+ 
+     #[cfg(unix)]
+     let backend = CrosstermBackend::new(stdout());
+@@ -1066,7 +1066,7 @@ impl Tui {
+         #[cfg(windows)]
+         {
+             self.pause_events();
+-            windows_console::negotiate_framed_paste();
++            windows_console::negotiate_framed_paste(crate::terminal_probe::DEFAULT_TIMEOUT);
+             self.resume_events();
+         }
+         self._stderr_guard.recover_after_caught_panic()?;
+@@ -1257,7 +1257,7 @@ impl Tui {
+         // After the external program `f` finishes, reset terminal state and flush any buffered keypresses.
+         flush_terminal_input_buffer();
+         #[cfg(windows)]
+-        windows_console::negotiate_framed_paste();
++        windows_console::negotiate_framed_paste(crate::terminal_probe::DEFAULT_TIMEOUT);
+ 
+         if was_alt_screen {
+             let _ = self.enter_alt_screen();
+diff --git a/codex-rs/tui/src/tui/windows_console.rs b/codex-rs/tui/src/tui/windows_console.rs
+index a1752dc3..14695adc 100644
+--- a/codex-rs/tui/src/tui/windows_console.rs
++++ b/codex-rs/tui/src/tui/windows_console.rs
+@@ -109,10 +109,11 @@ fn set_reporting(mode: Win32InputMode) -> std::io::Result<()> {
+ 
+ // StartupDraft takes input as soon as the terminal is initialized. Use the
+ // persistent event reader for the mode reports so it keeps ownership of late
+-// replies and queues unrelated typeahead for the draft.
++// replies and queues unrelated typeahead for the draft. Framed paste stays as it
++// was when the reports do not arrive within `timeout`.
+ #[cfg(windows)]
+-pub(super) fn negotiate_framed_paste() {
+-    let result = crate::terminal_capabilities::terminal_probe::prepare_framed_paste()
++pub(super) fn negotiate_framed_paste(timeout: std::time::Duration) {
++    let result = crate::terminal_capabilities::terminal_probe::prepare_framed_paste(timeout)
+         .and_then(|mode| mode.map(enable_framed_paste).transpose());
+     if let Err(err) = result {
+         tracing::debug!(%err, "failed to enable framed paste");
+diff --git a/codex-rs/tui/src/tui/windows_console_tests.rs b/codex-rs/tui/src/tui/windows_console_tests.rs
+index 96e5cf94..108d62eb 100644
+--- a/codex-rs/tui/src/tui/windows_console_tests.rs
++++ b/codex-rs/tui/src/tui/windows_console_tests.rs
+@@ -39,6 +39,9 @@ use windows_sys::Win32::System::Console::WriteConsoleInputW;
+ use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+ 
+ const CHILD_ENV: &str = "CODEX_TUI_CONSOLE_TEST_CHILD";
++/// How long a test waits for the mode reports that it injected. The probe reads one console
++/// record per poll, and on a loaded machine that takes longer than the product's probe budget.
++const INJECTED_REPORT_TIMEOUT: Duration = Duration::from_secs(/*secs*/ 10);
+ 
+ fn console_mode(input: &File) -> u32 {
+     let mut mode = 0;
+@@ -239,7 +242,7 @@ impl InputConsole {
+     fn framed(test: &str) -> Option<Self> {
+         let console = Self::new(test)?;
+         console.inject("\x1b[?2004;1$y\x1b[?9001;2$y");
+-        super::windows_console::negotiate_framed_paste();
++        super::windows_console::negotiate_framed_paste(INJECTED_REPORT_TIMEOUT);
+         assert!(super::windows_console::framed_paste_enabled());
+         Some(console)
+     }
+@@ -332,7 +335,7 @@ async fn editor_handoff_preserves_partial_paste_and_discards_queued_enter() {
+     };
+     let console = InputConsole::new(test).unwrap();
+     console.inject(&format!("\x1b[?2004;1$y\x1b[?9001;{report}$y"));
+-    super::windows_console::negotiate_framed_paste();
++    super::windows_console::negotiate_framed_paste(INJECTED_REPORT_TIMEOUT);
+     let mut tui = super::test_support::make_test_tui().unwrap();
+     let framed_mode = console_mode(&console.input);
+     assert_ne!(framed_mode & ENABLE_VIRTUAL_TERMINAL_INPUT, 0);
+-- 
+2.43.0
+

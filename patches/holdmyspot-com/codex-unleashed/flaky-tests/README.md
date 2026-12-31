@@ -291,3 +291,20 @@ without it.
 	output still open, and holds its stdout and stderr. The failing test runs the CLI with `RUST_LOG=info`.
 - Verification: with the reporting removed, both new tests failed on Windows x64 (run 52480674849). With the patch,
 	the 11 `cli_stream` tests passed on Windows x64 (that run) and Linux x64 (run 52480641056).
+
+## Console paste reports
+
+`console-paste-report-wait.patch` (patch 185) changes the Windows framed paste tests in `codex-tui`
+`tui::windows_console_tests`.
+
+- Failing condition: the tests inject the terminal's two mode reports and run the product's probe, which gives up after
+	250 ms. The probe reads one console record per poll, about every 20 ms on a loaded runner, so it gave up before it had
+	read the 22 records of the reply, and `assert!(super::windows_console::framed_paste_enabled())` failed.
+- Failures: Windows x64 (run 52834616070) and Windows ARM64 (run 52834616338), `rust-v0.180.0` with our patches.
+- Change: `negotiate_framed_paste` takes the timeout. The product passes the 250 ms that it passed before; the tests
+	pass 10 seconds. The probe returns as soon as both reports have arrived.
+- Why 10 seconds: in 147 probes that succeeded beside the full `codex-tui` suite on a Windows x64 runner, the slowest
+	took 473 ms.
+- Measurement on that runner (run 52918435871), with the 9 console tests run repeatedly beside the full `codex-tui`
+	suite: without the patch, 4 of 5 runs failed; with it, 40 of 40 runs passed.
+- Under an added artificial load of 12 busy loops, 5 of the 9 tests still failed in each of 4 runs.
