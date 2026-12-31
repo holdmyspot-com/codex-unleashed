@@ -1,6 +1,6 @@
 # MXC replaces the temp variables
 
-- Applies to: the whole queue, on upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`.
+- Applies to: the whole queue, on upstream `openai/codex` tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`.
 - Prerequisites: `flaky-tests/windows-sandbox-helper-sharing-violation.patch` (patch 55), which also edits `codex-rs/exec-server/tests/exec_process/windows_sandbox.rs`.
 - Depends on: https://github.com/microsoft/mxc/issues/2014 (our observation: https://github.com/microsoft/mxc/issues/2014#issuecomment-7781028822). Drop this patch when that issue is resolved in a way that keeps a caller-supplied `TEMP` and `TMP`, and the case passes on a Windows arm64 runner without it.
 

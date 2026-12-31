@@ -1,6 +1,6 @@
 # Empty workspace roots launcher dependencies
 
-- Applies to: the queue through `old-main-test-fixes/windows-markdown-fixture.patch`, on upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`.
+- Applies to: the queue through `old-main-test-fixes/windows-markdown-fixture.patch`, on upstream `openai/codex` tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`.
 - Prerequisites: none; the patch changes only `codex-rs/exec-server/tests/exec_process.rs`.
 - Tracking: https://github.com/holdmyspot-com/codex-unleashed/issues/66
 

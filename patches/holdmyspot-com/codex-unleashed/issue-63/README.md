@@ -1,6 +1,6 @@
 # Root metadata fixture identities
 
-- Applies to: the queue through `regenerated-outputs/regenerate-bindings-and-config-schemas.patch`, on upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`.
+- Applies to: the queue through `regenerated-outputs/regenerate-bindings-and-config-schemas.patch`, on upstream `openai/codex` tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`.
 - Prerequisites: none; the patch changes only `codex-rs/linux-sandbox/tests/suite/root_metadata_tests.rs`.
 - Tracking: https://github.com/holdmyspot-com/codex-unleashed/issues/63
 

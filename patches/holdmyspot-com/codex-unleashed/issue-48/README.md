@@ -1,6 +1,6 @@
 # WSL masks keep an inherited procfs
 
-- Applies to: the queue through `issue-66/provide-empty-roots-launcher-dependencies.patch`, on upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`.
+- Applies to: the queue through `issue-66/provide-empty-roots-launcher-dependencies.patch`, on upstream `openai/codex` tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`.
 - Prerequisites: none; the patch changes `codex-rs/linux-sandbox/src/bwrap.rs`, its `bwrap_wslg_tests.rs` and the
   `managed_proxy` probe tests.
 - Tracking: https://github.com/holdmyspot-com/codex-unleashed/issues/48

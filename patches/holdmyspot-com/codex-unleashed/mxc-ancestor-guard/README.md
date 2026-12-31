@@ -12,7 +12,7 @@
 MXC applies these restrictions to the sandboxed command. An unrestricted host process can still move protected
 paths while the command runs.
 
-- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`. The
+- Applies to: upstream `openai/codex` tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`. The
   patch changes only `codex-rs/mxc-sandbox/src/policy.rs` and `policy_tests.rs`, which no earlier queue entry changes,
   so it applies after any prefix of the queue. See the [patch queue](../../../README.md) for its current position.
 

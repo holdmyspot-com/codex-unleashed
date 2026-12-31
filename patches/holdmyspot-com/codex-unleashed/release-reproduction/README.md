@@ -1,8 +1,8 @@
 # Deterministic release tar archives
 
-- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`, after the 60 patches selected before this patch.
-- Prerequisites: all 60 earlier patches in `patches/README.md`.
-- Patch: `deterministic-archives.patch` (queue entry 58).
+- Applies to: upstream `openai/codex` tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`, after every patch listed before it in `patches/README.md`.
+- Prerequisites: every earlier patch in `patches/README.md`.
+- Patch: `deterministic-archives.patch`.
 
 ## Intent
 
@@ -18,8 +18,8 @@ The focused tests compare gzip and zstd SHA-256 for separately staged equivalent
 
 ## Shared package operations
 
-- Applies after upstream tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`, the 60 earlier selected patches, and queue entry 61 (`deterministic-archives.patch`).
-- Patch: `shared-package-builder.patch` (queue entry 59).
+- Applies after upstream tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`, and every patch listed before this one in `patches/README.md`, `deterministic-archives.patch` included.
+- Patch: `shared-package-builder.patch`.
 
 The Cargo package action and package assembly action use `.github/scripts/codex-package-operations.sh` for binary selection, profile setup, Cargo builds, symbol/PDB preparation, and both package variants. The standalone caller can invoke the same operations and receives the same fixed binary list, ordered Cargo arguments, platform branches, and package arguments. Rust setup, platform tool setup, Bazel builds, Python/uv setup, and smoke tests remain in their existing action steps.
 

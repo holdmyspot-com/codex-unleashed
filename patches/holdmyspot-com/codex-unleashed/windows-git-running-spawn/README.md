@@ -1,6 +1,6 @@
 # Windows Git subprocesses start running
 
-- Applies to: the whole queue, on upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`.
+- Applies to: the whole queue, on upstream `openai/codex` tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`.
 - Prerequisites: none; the patch changes `codex-rs/utils/pty/src/win/job.rs`, its `job_tests.rs` and `codex-rs/git-utils/src/git_process.rs`, which no other patch touches.
 - Source: a backport of upstream `openai/codex#66474` (`c1e167d84c`, merged 2026-12-08, after `rust-v0.174.0`). Drop this patch at the first port whose base contains that commit.
 

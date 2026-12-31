@@ -1,6 +1,6 @@
 # Shared Codex Unleashed configuration table
 
-- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`. No downstream prerequisites.
+- Applies to: upstream `openai/codex` tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`. No downstream prerequisites.
 
 ## Intent
 

@@ -1,6 +1,6 @@
 # Old-main test fixes (T9)
 
-- Applies to: the queue through `flaky-tests/rollout-trace.patch` (patch 33), which sits on upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`.
+- Applies to: the queue through `flaky-tests/rollout-trace.patch`, which sits on upstream `openai/codex` tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`.
 - Prerequisites: every earlier patch in the queue. The patches below apply in the order listed. `legacy-powershell-environment.patch` needs `windows-capture-reader-drain.patch`; the others do not depend on each other.
 - Patches: the 14 files listed under "What changed", in that order. Three more patches, `windows-test-executable-extensions.patch`, `gov-cloud-quit-closed-pty.patch` and `windows-profile-unload-polling.patch`, apply later in the queue (entries 105 to 107, after `rmcp-stdio/close-after-oversized-line.patch`) and are listed under "Owner-approved additions (2026-11-25)".
 
@@ -58,14 +58,14 @@ Eighteen of the twenty patches apply with `git am -3` unchanged. `interrupt-host
 
 The owner approved migrating three more old-main test fixes in the per-item review of 2026-11-25. Each fails in the recorded Windows or macOS Bazel baseline of upstream's version on our build server at `rust-v0.167.0` (`docs/test-baselines/086ccc833b.../*.json`; no `rust-v0.171.0` baseline exists). None has run on a native runner at `rust-v0.171.0`.
 
-- Applies to: the queue through `rmcp-stdio/close-after-oversized-line.patch` (entry 104), on upstream `openai/codex` tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`. The patches apply in the order listed and do not depend on each other.
+- Applies to: the queue through `rmcp-stdio/close-after-oversized-line.patch`, on upstream `openai/codex` tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`. The patches apply in the order listed and do not depend on each other.
 - `windows-test-executable-extensions.patch`: forwards `PATHEXT` into Bazel's Windows test environment (`.bazelrc`) and adds a diagnostic message to the `git.environment` assertion of `doctor_path_safety`. On upstream's version on our build server, `cli-doctor_path_safety-test` fails on Windows Bazel (gnullvm shard 4, msvc shard 1). Verify by re-running that target on Windows Bazel (MSVC and gnullvm).
 - `gov-cloud-quit-closed-pty.patch`: `gov_cloud_startup_persists_only_acknowledgment` accepts a quit whose repeated input reaches a PTY that already closed (EIO), only after an earlier input succeeded and the child exits successfully within the original deadline. Other write errors and unsuccessful exits still fail. On upstream's version on our build server, this test fails on macOS x86 Bazel. Verify by re-running `tui` `gov_cloud_guidance_tests` on Intel macOS Bazel.
 - `windows-profile-unload-polling.patch`: the profile fixture keeps polling while the profile hive is marked deleted (`ERROR_KEY_DELETED`) instead of failing; the deadline and every other error still fail. The `use` lines are re-based on upstream's imports. On upstream's version on our build server, `profile_cleanup_preserves_account_until_profile_can_be_deleted` fails on Windows Bazel. Verify by re-running that test on Windows Bazel.
 
 ## Windows Markdown fixture (2026-12-10)
 
-- Applies to: the whole queue through `release-build-warnings/clippy-findings.patch` (entry 139), on upstream `openai/codex` `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`. It comes from the old `main` candidate `zzzz-0052`.
+- Applies to: the whole queue through `release-build-warnings/clippy-findings.patch`, on upstream `openai/codex` `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`. It comes from the old `main` candidate `zzzz-0052`.
 - `windows-markdown-fixture.patch`: `file_citation_after_local_link_soft_break_starts_a_new_line_snapshot` builds a Markdown link destination from `std::env::temp_dir()` with `display()`. On our Windows runners the temporary directory is `D:\a\_temp\tmp`, and Markdown reads the backslash before `_` as an escape, so the link renders as `D:/a_temp/tmp/first.txt` and the snapshot shows `first (D:/a_temp/tmp/first.txt)` where it expects `first (first.txt)`. The patch writes the destination with forward slashes, which cannot be escaped, and leaves the rendering assertion unchanged. The same test fails in the full-suite runs of the queue on Windows x64 (`48481584128`, shard 3) and arm64 (`48481587958`, shard 8), whose shard jobs are green because the failure appears only in each shard's nextest summary.
 
 ## Red phase

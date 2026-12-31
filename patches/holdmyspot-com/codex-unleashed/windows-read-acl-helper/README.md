@@ -1,6 +1,6 @@
 # Start the background Windows read-ACL helper without inherited handles
 
-- Applies to: upstream `openai/codex` tag `rust-v0.174.0`, commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`. The
+- Applies to: upstream `openai/codex` tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`. The
   patch changes only `codex-rs/windows-sandbox-rs/src/setup_launch.rs`, `setup_launch_tests.rs` and
   `setup_provisioning.rs`, which no earlier queue entry changes, so it applies after any prefix of the queue. It is
   queue entry 88 and is listed last.
