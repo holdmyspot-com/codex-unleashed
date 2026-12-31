@@ -346,3 +346,19 @@ without it.
 - Scope: only the harness that `codex-exec` tests share. Other tests that run `codex exec` still start the sync.
 - Proof on Windows ARM64 (run 52977786949): with the harness leaving plugins on, the new test failed both tries and the
 	other 157 `codex-exec` tests passed; with the patch all 158 passed.
+
+## Connection events resumed executor
+
+`connection-events-resumed-executor.patch` (patch 188) answers the requests that reach the reconnected fake executor in
+`connection_events_follow_the_active_turn_environment_selection`.
+
+- Failing condition: the test accepts the executor's reconnection and never answers on it. In some runs the running turn
+  asks for `.git` in the remote workspace over that connection (`fs/getMetadata` for three paths), and the turn cannot
+  complete until it gets the answers.
+- Failure: Linux (run 52995397075), `rust-v0.180.0` with our patches: the test exceeded its time limit.
+- Why the change covers it: the helper that serves the first connection now serves the new one until the test ends, so
+  every request on it is answered. In other runs nothing is asked there, and the test passed in those without the change.
+- Measurement (run 53013768009, one Linux x86_64 runner, the two builds run alternately while a test shard ran in a
+  loop): without the change 25 of 71 runs did not complete within 8 seconds, exactly the runs that asked for `.git` on the new
+  connection. With it, 0 of 71 failed, although 22 of those asked. Both builds carried logging that records those
+  requests.

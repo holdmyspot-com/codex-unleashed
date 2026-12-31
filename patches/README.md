@@ -218,3 +218,4 @@ These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`,
 185. [flaky-tests/console-paste-report-wait.patch](holdmyspot-com/codex-unleashed/flaky-tests/console-paste-report-wait.patch)
 186. [flaky-tests/worktree-exec-websocket-refusal.patch](holdmyspot-com/codex-unleashed/flaky-tests/worktree-exec-websocket-refusal.patch)
 187. [flaky-tests/exec-tests-plugin-sync.patch](holdmyspot-com/codex-unleashed/flaky-tests/exec-tests-plugin-sync.patch)
+188. [flaky-tests/connection-events-resumed-executor.patch](holdmyspot-com/codex-unleashed/flaky-tests/connection-events-resumed-executor.patch)

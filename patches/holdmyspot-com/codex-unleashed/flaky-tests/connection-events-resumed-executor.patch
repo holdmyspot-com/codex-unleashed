@@ -1,0 +1,50 @@
+From f2faf2c588c00c55e39a4d369eea3f5196695cde Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Thu, 31 Dec 2026 15:11:46 -0500
+Subject: [PATCH] test: Answer the reconnected executor's requests in the
+ connection events test
+
+connection_events_follow_the_active_turn_environment_selection disconnects
+its fake remote executor, accepts the reconnection and then never answers
+it. Depending on timing, the running turn looks for `.git` in the remote
+workspace over the new connection, and then it cannot complete. The test now
+serves the new connection with the helper that serves the first one.
+
+---
+ .../suite/step_settings/environment_selection.rs    | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/codex-rs/core/tests/suite/step_settings/environment_selection.rs b/codex-rs/core/tests/suite/step_settings/environment_selection.rs
+index 2b2c8c72..aba7fd9e 100644
+--- a/codex-rs/core/tests/suite/step_settings/environment_selection.rs
++++ b/codex-rs/core/tests/suite/step_settings/environment_selection.rs
+@@ -25,6 +25,7 @@ use tokio::sync::oneshot;
+ 
+ use crate::suite::remote_env::accept_initialized_exec_server;
+ use crate::suite::remote_env::serve_environment_with_agents_md;
++use crate::suite::remote_env::serve_instruction_file_requests;
+ 
+ /// Holds one startup after environment selection and before the thread publishes SessionConfigured.
+ #[derive(Default)]
+@@ -195,7 +196,17 @@ async fn check_connection_events_for_active_selection(scheduler_idle: Arc<Notify
+         .send(())
+         .expect("exec-server should be connected when the test requests a disconnect");
+     executor.await?;
+-    let _resumed_socket = accept_initialized_exec_server(resume_listener).await;
++    let resumed_socket = accept_initialized_exec_server(resume_listener).await;
++    // The running turn reads the remote workspace again once the executor is back.
++    let (_stop_serving, stop) = oneshot::channel();
++    let _resumed_executor = tokio::spawn(serve_instruction_file_requests(
++        resumed_socket,
++        /*contents*/ "",
++        /*skill*/ None,
++        /*file*/ None,
++        stop,
++        std::time::Duration::ZERO,
++    ));
+     wait_for_connection(&control).await;
+     wait_for_connection(&thread).await;
+     assert_no_connection_events(&thread, "duplicate connection event").await?;
+-- 
+2.43.0
+
