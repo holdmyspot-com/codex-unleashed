@@ -308,3 +308,5 @@ without it.
 - Measurement on that runner (run 52918435871), with the 9 console tests run repeatedly beside the full `codex-tui`
 	suite: without the patch, 4 of 5 runs failed; with it, 40 of 40 runs passed.
 - Under an added artificial load of 12 busy loops, 5 of the 9 tests still failed in each of 4 runs.
+- Proof with the whole queue applied: the 8 tests under `tui::windows_console_tests` passed on Windows x64 (run
+	52938470132) and Windows ARM64 (run 52938470393), and both Windows lint jobs passed (run 52938470606).
