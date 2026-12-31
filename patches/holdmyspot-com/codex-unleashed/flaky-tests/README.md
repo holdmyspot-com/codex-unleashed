@@ -325,6 +325,9 @@ without it.
 	logs of its `codex-exec` processes showed the retries and then `falling back to HTTP` with status 404.
 - Change: the servers come from `start_sse_server`, which refuses the upgrade with 426, so each process selects HTTP
 	at once. The test fails when a server receives more than one upgrade attempt.
+- Proof on Windows ARM64 (run 52970810400): with the servers answering 404 again, the worktree start and fork test
+	failed both tries with `7 WebSocket upgrade attempts from one process`; with the patch the 4 worktree tests passed,
+	that one in 15.3 s.
 
 ## Exec tests plugin sync
 
