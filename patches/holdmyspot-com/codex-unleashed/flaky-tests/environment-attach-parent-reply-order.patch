@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Wed, 30 Dec 2026 20:47:40 -0500
+Subject: [PATCH] test: pick each parent reply from its request in the
+ environment attach test
+
+A child agent that finishes sends the parent a message, which can start a
+parent turn of its own. The environment attach test chose the parent's
+replies by counting requests, so that turn took the reply meant for the
+turn that the test starts with "Resume the worker", and the test failed.
+
+Choose each parent reply from what the request holds.
+---
+ codex-rs/app-server/tests/suite/v2/environment_attach.rs | 20 ++++++++++++++--
+ 1 file changed, 17 insertions(+), 3 deletions(-)
+
+diff --git a/codex-rs/app-server/tests/suite/v2/environment_attach.rs b/codex-rs/app-server/tests/suite/v2/environment_attach.rs
+--- a/codex-rs/app-server/tests/suite/v2/environment_attach.rs
++++ b/codex-rs/app-server/tests/suite/v2/environment_attach.rs
+@@ -126,12 +126,26 @@
+         executors.push(executor);
+     }
+ 
+-    let parent_steps = AtomicUsize::default();
+     let child_steps = AtomicUsize::default();
+     let requests = responses::mount_response_handler(&server, move |req| {
+         let child = is_child(&req);
+-        let steps = if child { &child_steps } else { &parent_steps };
+-        let step = steps.fetch_add(1, Ordering::Relaxed);
++        // A child that finishes sends the parent a message, which can start a parent turn before the
++        // test sends "Resume the worker". Counting parent requests would give that turn the reply
++        // meant for the resume turn, so pick each parent reply from what its request holds.
++        let has_output = |call_id| req.function_call_output_text(call_id).is_some();
++        let step = if child {
++            child_steps.fetch_add(1, Ordering::Relaxed)
++        } else if !has_output("spawn_agent") {
++            0
++        } else if !req.body_contains_text("Resume the worker") {
++            1
++        } else if !has_output("followup_task") {
++            2
++        } else if !has_output("parent-read") {
++            3
++        } else {
++            4
++        };
+         let body = match (child, step) {
+             (false, 0) => tool(
+                 "collaboration",

@@ -257,6 +257,26 @@ made it fail with the same assertion, and the server's request log showed the co
 Measurement with the patch: on the same runner both cases of the test passed 5 of 5 runs with the delay and 5 of 5
 without it.
 
+## Environment attach parent replies
+
+`environment-attach-parent-reply-order.patch` changes `codex-app-server`
+`suite::v2::environment_attach::native_child_inherits_environments_attached_during_one_tool_call`.
+
+- Failing order: the test's mock model chose each reply to the parent agent by counting the parent's requests. A child
+	agent that finishes sends the parent a message, which can start a parent turn before the test sends "Resume the
+	worker". That turn took the reply meant for the resume turn.
+- Failure without the patch: `deadline has elapsed` on a Windows ARM64 runner (run 52834616338, upstream `rust-v0.180.0`
+	with no patches). With 10 copies of the test running at once on such a runner (run 52855266317), a loop that stops at
+	the first failure ended with 5 failed runs, showing `deadline has elapsed` or `missing output for parent-read`, and the logged requests showed a new parent turn whose
+	last item was the child's completion message. Delaying one parent reply by 3 seconds and waiting 1 second before
+	"Resume the worker" made it fail in 3 of 3 runs, both when the delayed reply was the one to the resume request and
+	when it was the one after the follow-up.
+- Change: the mock chooses each parent reply from what the request holds (which calls have output, and whether it holds
+	"Resume the worker"), so a turn that the child's message starts gets the reply for its own state. No wait or timeout
+	changes.
+- Measurement with the patch (run 52855266317): 200 of 200 runs passed, 10 copies at once. Under each of the two forced
+	delays, 3 of 3 runs passed.
+
 ## Timed-out CLI process output
 
 `cli-timeout-output.patch` (patch 180) does not fix a failure. It makes the next one show its cause.
