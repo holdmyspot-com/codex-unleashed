@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Runs each selected downstream patch's tests with that patch's production change taken out of the patched source.
+
+Usage: check-patch-removal.py <patches directory> <results file> <patch numbers...> -- <command to run before the
+tests> -- <test command>
+
+The current directory is the upstream checkout whose newest commits are the patches listed in
+<patches directory>/README.md, one commit per patch and in that order. A patch number is its position in that list.
+The test command is given `-p <package>` for each package and one `-E <filter>` that selects the patch's tests.
+
+Each patch appends one JSON line to the results file with its `verdict`:
+- `passes-without-patch`: every selected test passed, so upstream may provide the change.
+- `needed`: a selected test failed.
+- `build-failed`: the source without the patch did not compile.
+- `no-test-matched`: the test command found none of the selected tests on this platform.
+- `no-mapped-test`: the patch names no Rust test.
+- `conflict`: a later patch changes the same lines, so this script cannot take the patch out.
+- `error`: a command exited with a status that has none of the meanings above.
+The checkout is restored to its newest commit after each patch.
+"""
+
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+FUNCTION = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([A-Za-z0-9_]+)")
+TEST_ATTRIBUTE = re.compile(r"#\[(?:tokio::|test_log::)?test\b|#\[test_case")
+TEST_MODULE = re.compile(r"#\[cfg\((?:test\b|all\(test\b)")
+HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+# cargo-nextest's exit statuses for a run that found no test, a failed test and a failed build.
+NO_TESTS, TESTS_FAILED, BUILD_FAILED = 4, 100, 101
+
+
+class Conflict(Exception):
+    """A patch's change cannot be taken out of the newest commit without also changing a later patch's lines."""
+
+
+def git(repo, *arguments):
+    return subprocess.run(["git", "-C", str(repo), *arguments], check=True, capture_output=True).stdout
+
+
+def blob(repo, revision, path):
+    """The file's bytes at the revision, or None when the revision has no such file."""
+    found = subprocess.run(["git", "-C", str(repo), "cat-file", "blob", f"{revision}:{path}"], capture_output=True)
+    return found.stdout if found.returncode == 0 else None
+
+
+def lines_of(content):
+    return content.decode("utf-8", "surrogateescape").splitlines(keepends=True)
+
+
+def is_test_file(path):
+    return "/tests/" in f"/{path}" or path.endswith(("_tests.rs", "/tests.rs", ".snap"))
+
+
+def block_end(lines, start):
+    """The index after the closing line of the item whose declaration starts at `start`."""
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    if lines[start].rstrip().endswith(";"):
+        return start + 1
+    for index in range(start + 1, len(lines)):
+        if lines[index].startswith(" " * indent + "}") and len(lines[index]) - len(lines[index].lstrip()) == indent:
+            return index + 1
+    return len(lines)
+
+
+def test_spans(lines):
+    """The line ranges, counted from 1, of test modules and test functions, with each test function's name."""
+    spans, attribute = [], None
+    for index, line in enumerate(lines):
+        if TEST_MODULE.search(line):
+            item = index + 1
+            while item < len(lines) and lines[item].lstrip().startswith(("#[", "//")):
+                item += 1
+            if item < len(lines):
+                spans.append((index + 1, block_end(lines, item), None))
+        if TEST_ATTRIBUTE.search(line):
+            attribute = index if attribute is None else attribute
+        function = FUNCTION.match(line)
+        if function and attribute is not None:
+            spans.append((attribute + 1, block_end(lines, index), function.group(1)))
+            attribute = None
+    return spans
+
+
+def hunks(repo, commit, path):
+    """The commit's hunks of the file as (old start, old count, new start, new count)."""
+    diff = git(repo, "diff", "-U0", "--no-renames", f"{commit}~1", commit, "--", path).decode("utf-8", "replace")
+    for line in diff.splitlines():
+        found = HUNK.match(line)
+        if found:
+            old_start, old_count, new_start, new_count = found.groups()
+            yield (int(old_start), int(old_count or 1), int(new_start), int(new_count or 1))
+
+
+def changed_files(repo, commit):
+    return git(repo, "diff", "--name-only", "--no-renames", f"{commit}~1", commit).decode().splitlines()
+
+
+def is_test_only(repo, commit):
+    """Indicates whether every change of the commit is in a test file or inside a test module or function."""
+    for path in changed_files(repo, commit):
+        if is_test_file(path):
+            continue
+        content = blob(repo, commit, path)
+        if not path.endswith(".rs") or content is None:
+            return False
+        spans = test_spans(lines_of(content))
+        for _, _, start, count in hunks(repo, commit, path):
+            if not any(first <= start and start + max(count, 1) - 1 <= last for first, last, _ in spans):
+                return False
+    return True
+
+
+def without_production_change(repo, commit, path):
+    """The file as the patch's parent has it, plus the patch's changes inside test modules and test functions."""
+    old, new = blob(repo, f"{commit}~1", path), blob(repo, commit, path)
+    if old is None or new is None or not path.endswith(".rs"):
+        return old
+    before, after = lines_of(old), lines_of(new)
+    spans = test_spans(after)
+    result, taken = [], 0
+    for old_start, old_count, new_start, new_count in hunks(repo, commit, path):
+        # A hunk that only adds lines is numbered after the old line it follows.
+        first_old = old_start if old_count == 0 else old_start - 1
+        last_new = new_start + max(new_count, 1) - 1
+        if any(first <= new_start and last_new <= last for first, last, _ in spans):
+            result += before[taken:first_old]
+            result += after[new_start - 1:new_start - 1 + new_count]
+            taken = first_old + old_count
+    result += before[taken:]
+    return "".join(result).encode("utf-8", "surrogateescape")
+
+
+def revert(repo, commit):
+    """Takes the commit's production change out of the working tree, keeping the commit's tests and later commits.
+
+    A commit that changes only tests is taken out entirely, which restores upstream's tests.
+    Raises `Conflict`, and may leave some files changed, when a later commit changes the same lines.
+    """
+    repo = pathlib.Path(repo)
+    test_only = is_test_only(repo, commit)
+    for path in changed_files(repo, commit):
+        # Cargo and Bazel rewrite their lock files to match the manifests.
+        if path.endswith(".lock") or (is_test_file(path) and not test_only):
+            continue
+        current = repo / path
+        patched = blob(repo, commit, path)
+        wanted = blob(repo, f"{commit}~1", path) if test_only else without_production_change(repo, commit, path)
+        present = current.read_bytes() if current.exists() else None
+        if present == patched:
+            merged = wanted
+        elif present is None or patched is None or wanted is None:
+            raise Conflict(path)
+        else:
+            with tempfile.TemporaryDirectory() as directory:
+                base, theirs = pathlib.Path(directory, "base"), pathlib.Path(directory, "theirs")
+                base.write_bytes(patched)
+                theirs.write_bytes(wanted)
+                result = subprocess.run(["git", "merge-file", "-p", str(current), str(base), str(theirs)],
+                                        capture_output=True)
+            if result.returncode != 0:
+                raise Conflict(path)
+            merged = result.stdout
+        if merged is None:
+            current.unlink()
+        else:
+            current.parent.mkdir(parents=True, exist_ok=True)
+            current.write_bytes(merged)
+
+
+def package(repo, commit, path):
+    """The name of the Cargo package that holds the file, or None outside a package."""
+    for directory in pathlib.PurePosixPath(path).parents:
+        manifest = blob(repo, commit, str(directory / "Cargo.toml"))
+        if manifest is None:
+            continue
+        found = re.search(r'^\[package\].*?^name\s*=\s*"([^"]+)"', manifest.decode(), re.M | re.S)
+        if found:
+            return found.group(1)
+    return None
+
+
+def patch_tests(repo, commit):
+    """The (package, test function) pairs of the test functions that the commit adds or changes."""
+    tests = set()
+    for path in changed_files(repo, commit):
+        content = blob(repo, commit, path)
+        if not path.endswith(".rs") or content is None:
+            continue
+        changed = set()
+        for _, _, start, count in hunks(repo, commit, path):
+            changed.update(range(start, start + max(count, 1)))
+        for first, last, name in test_spans(lines_of(content)):
+            if name and changed.intersection(range(first, last + 1)):
+                tests.add((package(repo, commit, path), name))
+    return sorted(tests, key=str)
+
+
+def readme_tests(patches, patch):
+    """The test names that the patch's README paragraphs quote, for a patch that changes no test itself."""
+    directory, name = patch.rsplit("/", 1)
+    readme = patches.parent / directory / "README.md"
+    if not readme.is_file():
+        return []
+    paragraphs = re.split(r"\n\s*\n|\n(?=- )", readme.read_text())
+    return sorted({found for paragraph in paragraphs if name in paragraph
+                   for found in re.findall(r"`(?:[a-z0-9_]+::)*([a-z0-9]+(?:_[a-z0-9]+){2,})`", paragraph)})
+
+
+def check(repo, patches, patch, commit, prepare, test):
+    """Returns the patch's verdict and the tests that were selected."""
+    tests = patch_tests(repo, commit)
+    packages = sorted({found for found, _ in tests if found})
+    names = sorted({name for _, name in tests})
+    if not names:
+        names = readme_tests(patches, patch)
+        packages = sorted({found for found in (package(repo, commit, path) for path in changed_files(repo, commit))
+                           if found})
+    if not names or not packages:
+        return "no-mapped-test", names
+    try:
+        revert(repo, commit)
+    except Conflict:
+        return "conflict", names
+    if subprocess.run(prepare).returncode != 0:
+        return "build-failed", names
+    selection = [argument for found in packages for argument in ("-p", found)]
+    expression = f"test(/(^|::)({'|'.join(names)})(::|$)/)"
+    status = subprocess.run([*test, *selection, "-E", expression]).returncode
+    verdicts = {0: "passes-without-patch", NO_TESTS: "no-test-matched", TESTS_FAILED: "needed",
+                BUILD_FAILED: "build-failed"}
+    return verdicts.get(status, "error"), names
+
+
+def main(arguments):
+    patches, results = pathlib.Path(arguments[0]).resolve(), pathlib.Path(arguments[1]).resolve()
+    first = arguments.index("--")
+    second = arguments.index("--", first + 1)
+    numbers = [int(number) for number in arguments[2:first]]
+    prepare, test = arguments[first + 1:second], arguments[second + 1:]
+    repo = pathlib.Path(git(".", "rev-parse", "--show-toplevel").decode().strip())
+    queue = re.findall(r"^\d+\. \[[^\]]+\]\(([^)]+)\)", (patches / "README.md").read_text(), re.M)
+    commits = git(repo, "rev-list", "--first-parent", "--reverse", f"--max-count={len(queue)}", "HEAD").decode().split()
+    if len(commits) != len(queue):
+        sys.exit(f"The checkout has {len(commits)} commits, fewer than the queue's {len(queue)} patches.")
+    for number in numbers:
+        patch = queue[number - 1]
+        print(f"::group::patch {number} {patch}", flush=True)
+        verdict, names = check(repo, patches, patch, commits[number - 1], prepare, test)
+        # The reset leaves the files that the revert created again after a patch had deleted them.
+        git(repo, "clean", "-q", "-f", "--", *changed_files(repo, commits[number - 1]))
+        git(repo, "reset", "-q", "--hard", "HEAD")
+        print("::endgroup::", flush=True)
+        line = json.dumps({"number": number, "patch": patch, "verdict": verdict, "tests": names})
+        print(f"REMOVAL {line}", flush=True)
+        with results.open("a") as stream:
+            stream.write(line + "\n")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

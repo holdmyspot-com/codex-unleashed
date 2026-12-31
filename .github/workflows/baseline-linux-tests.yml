@@ -55,6 +55,10 @@ on:
         description: Optional public SSH key for a client that connects after the remote test environment is ready and keeps the shard alive until its shell exits
         type: string
         default: ""
+      removal_patches:
+        description: Space-separated numbers in patches/README.md; runs each of those patches' tests with its production change removed, instead of the test suite. patches must list the whole queue
+        type: string
+        default: ""
   workflow_call:
     inputs:
       public_key:
@@ -84,7 +88,8 @@ jobs:
   archive:
     name: Build nextest archive
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    # A removal check compiles the source again for each of its patches.
+    timeout-minutes: ${{ inputs.removal_patches != '' && 350 || 150 }}
     outputs:
       upstream_commit: ${{ steps.inputs.outputs.commit }}
       patched_commit: ${{ steps.patched.outputs.commit }}
@@ -139,7 +144,12 @@ jobs:
             "$RUNNER_TEMP/"
           cp restart-metadata/.github/cargo-cache-package "$evidence/cargo-cache-package"
           git -C restart-metadata rev-parse HEAD > "$evidence/restart-commit"
+          cp restart-metadata/.github/scripts/check-patch-removal.py "$RUNNER_TEMP/"
           printf 'commit=%s\n' "$(cat "$evidence/upstream-commit")" >> "$GITHUB_OUTPUT"
+
+      - name: Test the patch removal script
+        if: inputs.removal_patches != ''
+        run: python3 restart-metadata/.github/scripts/test-check-patch-removal.py
 
       - name: Validate the focused process-trace request
         if: inputs.trace_shell_startup
@@ -385,6 +395,55 @@ jobs:
             -p codex-rmcp-client --bins \
             2>&1 | tee "$RUNNER_TEMP/baseline-test-evidence/test-helper-build.log"
           test -x "$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/ci-test/test_stdio_server"
+
+      - name: Stage the debug connection action
+        if: inputs.removal_patches != '' && inputs.public_key != ''
+        run: |
+          set -euo pipefail
+          mkdir -p .github/actions
+          cp -r restart-metadata/.github/actions/debug-failed-runner .github/actions/debug-failed-runner
+      - name: Connect before the removal check
+        id: removal-debug
+        if: inputs.removal_patches != '' && inputs.public_key != ''
+        uses: ./.github/actions/debug-failed-runner
+        with:
+          public-key: ${{ inputs.public_key }}
+      - name: Wait for authenticated client readiness
+        if: steps.removal-debug.outcome == 'success'
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS+600))
+          until [[ -f "$RUNNER_TEMP/client-ready" ]]; do
+            if (( SECONDS >= deadline )); then
+              printf 'The authenticated client did not publish readiness within ten minutes.\n' >&2
+              exit 1
+            fi
+            sleep 2
+          done
+
+      - name: Test each selected patch with its production change removed
+        if: inputs.removal_patches != ''
+        working-directory: codex-rs
+        env:
+          REMOVAL_PATCHES: ${{ inputs.removal_patches }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/baseline-test-evidence"
+          # The script takes each patch from the newest commits, so the applied patches must be the whole queue in order.
+          diff <(grep -oE '^[0-9]+\. \[[^]]+\]\([^)]+\)' "$RUNNER_TEMP/downstream-patches/README.md" |
+              sed -E 's/.*\((.*)\)$/patches\/\1/') <(awk '{print $2}' "$evidence/applied-patches.txt")
+          helper="$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/ci-test/codex-linux-sandbox"
+          # Tests start these executables, so they are built again from each patch's reduced source.
+          build='cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-linux-sandbox -p codex-bwrap --bin codex-linux-sandbox --bin bwrap -p codex-rmcp-client --bins &&
+            cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-cli --bin codex'
+          read -r -a numbers <<< "$REMOVAL_PATCHES"
+          python3 "$RUNNER_TEMP/check-patch-removal.py" "$RUNNER_TEMP/downstream-patches" \
+            "$evidence/removal-results.jsonl" "${numbers[@]}" \
+            -- bash "$RUNNER_TEMP/run-memory-limited.sh" bash -c "$build" \
+            -- env "CARGO_BIN_EXE_codex-linux-sandbox=$helper" "CARGO_BIN_EXE_codex_linux_sandbox=$helper" \
+            bash "$RUNNER_TEMP/run-memory-limited.sh" cargo-nextest nextest run --target x86_64-unknown-linux-gnu \
+            --cargo-profile ci-test --config 'profile.ci-test.package."*".opt-level=3' --no-fail-fast \
+            2>&1 | tee "$evidence/removal-check.log"
       # Upstream splits its Linux tests by environment: the Bazel jobs and its other platforms run with no remote
       # environment, and its x86-64 nextest job (rust-ci-full's tests_linux_x64_remote) runs with the Docker one. The
       # tests built for one environment fail in the other (a local stdio MCP server needs a local environment that a
@@ -397,6 +456,7 @@ jobs:
       # selection.
       - name: Select the test lanes and shards
         id: lanes
+        if: inputs.removal_patches == ''
         env:
           REQUESTED_LANES: ${{ inputs.lanes }}
           SINGLE_LANE_MODE: ${{ inputs.accept_snapshots || inputs.compare_upstream_image || inputs.trace_shell_startup }}
@@ -453,6 +513,7 @@ jobs:
       # comparison runs reuse it instead of compiling again.
       - name: Build the nextest archive
         id: archive
+        if: inputs.removal_patches == ''
         working-directory: codex-rs
         env:
           BASELINE_TEST_PACKAGE: ${{ inputs.package }}
@@ -479,7 +540,7 @@ jobs:
           sha256sum "$RUNNER_TEMP/baseline-test-archive.tar.zst" > "$RUNNER_TEMP/baseline-test-evidence/archive.sha256"
 
       - name: Save compiled dependencies and test outputs
-        if: ${{ always() && steps.cache.outcome == 'success' }}
+        if: ${{ always() && steps.cache.outcome == 'success' && inputs.removal_patches == '' }}
         continue-on-error: true
         uses: ./restart-metadata/.github/actions/test-compiled-cache-save
         with:
@@ -495,7 +556,7 @@ jobs:
           restart-root: ${{ github.workspace }}/restart-metadata
 
       - name: Regenerate the precomputed stable app-server exports
-        if: inputs.regenerate_app_server_schema
+        if: inputs.regenerate_app_server_schema && inputs.removal_patches == ''
         working-directory: codex-rs
         run: |
           set -euo pipefail
@@ -511,7 +572,7 @@ jobs:
           git -C .. diff --cached --binary > "$RUNNER_TEMP/baseline-test-evidence/regenerated-app-server-schema.diff"
 
       - name: Run the red phase with the production changes withheld
-        if: inputs.red_restore != ''
+        if: inputs.red_restore != '' && inputs.removal_patches == ''
         env:
           BASELINE_TEST_PACKAGE: ${{ inputs.package }}
           BASELINE_TEST_FILTER: ${{ inputs.filter }}
@@ -573,6 +634,7 @@ jobs:
           fi
 
       - name: Fail on build or nextest configuration warnings
+        if: inputs.removal_patches == ''
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/baseline-test-evidence"
@@ -597,6 +659,7 @@ jobs:
       # The shards test the exact tree that this job built, so the red phase's restored files, the regenerated
       # schema and the applied patches reach them unchanged. Artifacts drop file modes, so the shards restore them.
       - name: Package the inputs of the test shards
+        if: inputs.removal_patches == ''
         run: |
           set -euo pipefail
           inputs="$RUNNER_TEMP/baseline-test-inputs"
@@ -624,6 +687,7 @@ jobs:
 
       # The inputs are already compressed, so the artifact stores them as they are.
       - name: Upload the inputs of the test shards
+        if: inputs.removal_patches == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: baseline-linux-test-inputs
@@ -655,6 +719,7 @@ jobs:
   shard:
     name: Linux tests shard ${{ matrix.shard }}/${{ needs.archive.outputs.shard_count }}
     needs: archive
+    if: inputs.removal_patches == ''
     runs-on: ubuntu-24.04
     # A single-shard run covers a stress, snapshot, comparison or full-length selection that one job executes alone.
     timeout-minutes: ${{ needs.archive.outputs.shard_count == '1' && 240 || 90 }}
@@ -1264,7 +1329,7 @@ jobs:
   results:
     name: Linux test results
     needs: [archive, shard]
-    if: ${{ !cancelled() && needs.archive.result == 'success' }}
+    if: ${{ !cancelled() && needs.archive.result == 'success' && inputs.removal_patches == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

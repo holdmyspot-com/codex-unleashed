@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Tests check-patch-removal.py against a small Git repository that stands for upstream plus the patch queue."""
+
+import importlib.util
+import json
+import os
+import pathlib
+import subprocess
+import tempfile
+import unittest
+
+_SPEC = importlib.util.spec_from_file_location(
+    "check_patch_removal", pathlib.Path(__file__).with_name("check-patch-removal.py"))
+removal = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(removal)
+
+LIBRARY = """pub fn answer() -> u32 {
+    1
+}
+
+pub fn other() -> u32 {
+    10
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_other() {
+        assert_eq!(other(), 10);
+    }
+}
+"""
+
+
+class PatchRemovalTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.repo = pathlib.Path(directory.name)
+        self.git("init", "-q")
+        self.commit({"crate/Cargo.toml": '[package]\nname = "crate-under-test"\n', "crate/src/lib.rs": LIBRARY})
+
+    def git(self, *arguments):
+        return subprocess.run(
+            ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.com", *arguments],
+            check=True, capture_output=True, text=True).stdout
+
+    def commit(self, files):
+        for name, text in files.items():
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        self.git("add", "--", *files)
+        self.git("commit", "-q", "-m", "change")
+        return self.git("rev-parse", "HEAD").strip()
+
+    def read(self, name):
+        return (self.repo / name).read_text()
+
+    def test_reverting_keeps_the_patch_tests_and_later_patches(self):
+        fixed = LIBRARY.replace("    1\n", "    2\n").replace(
+            "    #[test]\n    fn keeps_other",
+            "    #[test]\n    fn answers_two() {\n        assert_eq!(answer(), 2);\n    }\n\n"
+            "    #[test]\n    fn keeps_other")
+        first = self.commit({"crate/src/lib.rs": fixed})
+        self.commit({"crate/src/lib.rs": fixed.replace("    10\n", "    11\n")})
+
+        removal.revert(self.repo, first)
+
+        library = self.read("crate/src/lib.rs")
+        self.assertIn("    1\n", library)
+        self.assertIn("fn answers_two", library)
+        self.assertIn("    11\n", library)
+        self.assertEqual([("crate-under-test", "answers_two")], removal.patch_tests(self.repo, first))
+
+    def test_reverting_a_test_only_patch_restores_the_upstream_test(self):
+        patch = self.commit({"crate/src/lib.rs": LIBRARY.replace("assert_eq!(other(), 10);", "assert!(other() > 9);")})
+
+        removal.revert(self.repo, patch)
+
+        self.assertEqual(LIBRARY, self.read("crate/src/lib.rs"))
+        self.assertEqual([("crate-under-test", "keeps_other")], removal.patch_tests(self.repo, patch))
+
+    def test_reverting_removes_an_added_production_file_and_keeps_an_added_test_file(self):
+        patch = self.commit({"crate/src/helper.rs": "pub fn helper() {}\n",
+                             "crate/tests/helper.rs": "#[test]\nfn helps() {}\n"})
+
+        removal.revert(self.repo, patch)
+
+        self.assertFalse((self.repo / "crate/src/helper.rs").exists())
+        self.assertTrue((self.repo / "crate/tests/helper.rs").exists())
+
+    def test_reverting_a_change_that_a_later_patch_rewrote_is_a_conflict(self):
+        first = self.commit({"crate/src/lib.rs": LIBRARY.replace("    1\n", "    2\n")})
+        self.commit({"crate/src/lib.rs": LIBRARY.replace("    1\n", "    3\n")})
+
+        with self.assertRaises(removal.Conflict):
+            removal.revert(self.repo, first)
+
+    def test_reverting_leaves_the_lock_file_for_cargo_to_resolve(self):
+        self.commit({"Cargo.lock": "old\n"})
+        patch = self.commit({"Cargo.lock": "new\n"})
+
+        removal.revert(self.repo, patch)
+
+        self.assertEqual("new\n", self.read("Cargo.lock"))
+
+    def test_each_patch_gets_a_verdict_and_the_checkout_is_restored(self):
+        (self.repo / "crate" / "src" / "old.rs").write_text("pub fn old() {}\n")
+        self.git("add", "crate/src/old.rs")
+        self.git("commit", "-q", "-m", "upstream")
+        self.git("rm", "-q", "crate/src/old.rs")
+        fixed = LIBRARY.replace("    1\n", "    2\n").replace("assert_eq!(other(), 10);", "assert_eq!(other(), 10); ")
+        self.commit({"crate/src/lib.rs": fixed})
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        patches = pathlib.Path(directory.name)
+        (patches / "README.md").write_text("1. [a](group/a.patch)\n")
+        results = patches / "results.jsonl"
+        arguments = [str(patches), str(results), "1", "--", "true", "--", "sh", "-c", "test -e crate/src/old.rs"]
+
+        previous = os.getcwd()
+        os.chdir(self.repo)
+        try:
+            removal.main(arguments)
+        finally:
+            os.chdir(previous)
+
+        self.assertEqual(
+            {"number": 1, "patch": "group/a.patch", "verdict": "passes-without-patch", "tests": ["keeps_other"]},
+            json.loads(results.read_text()))
+        self.assertEqual("", self.git("status", "--porcelain"))
+
+
+if __name__ == "__main__":
+    unittest.main()
