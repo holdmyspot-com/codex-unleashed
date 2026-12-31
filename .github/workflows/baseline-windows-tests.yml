@@ -76,6 +76,10 @@ on:
         description: Space-separated Cargo packages to test with nextest, or --workspace for every package
         type: string
         default: ""
+      removal_patches:
+        description: Optional numbers of queue patches, as patches/README.md numbers them; runs each patch's tests with its production change removed instead of a test selection, and keeps the verdicts in the windows-removal-evidence-TARGET artifact. patches must list the whole queue
+        type: string
+        default: ""
       target:
         description: Native Windows target
         type: string
@@ -120,9 +124,15 @@ jobs:
           RED_PATCH_COUNT: ${{ inputs.red_patch_count }}
           RED_DIFF: ${{ inputs.red_diff }}
           STRESS_COUNT: ${{ inputs.stress_count }}
+          REMOVAL_PATCHES: ${{ inputs.removal_patches }}
         run: |
           set -euo pipefail
-          if [[ -n "$TEST_PACKAGE" && -n "$TEST_SCRIPT" ]] || [[ -z "$TEST_PACKAGE" && -z "$TEST_SCRIPT" ]]; then
+          if [[ -n "$REMOVAL_PATCHES" ]]; then
+            if [[ -n "$TEST_PACKAGE$TEST_SCRIPT" || ! "$REMOVAL_PATCHES" =~ ^[1-9][0-9]*(\ [1-9][0-9]*)*$ ]]; then
+              printf 'removal_patches must be patch numbers separated by spaces, without package or script.\n' >&2
+              exit 1
+            fi
+          elif [[ -n "$TEST_PACKAGE" && -n "$TEST_SCRIPT" ]] || [[ -z "$TEST_PACKAGE" && -z "$TEST_SCRIPT" ]]; then
             printf 'Select exactly one of package or script.\n' >&2
             exit 1
           fi
@@ -162,11 +172,12 @@ jobs:
   # A Cargo selection is compiled once, on x64 for both targets as upstream does, and the shards run the archive.
   # A script selection and a rerun that reuses an earlier archive build nothing.
   archive:
-    name: Build the test archive - ${{ inputs.target }}
+    name: ${{ (inputs.removal_patches != '' && 'Check patch removal') || 'Build the test archive' }} - ${{ inputs.target }}
     needs: plan
-    if: ${{ inputs.package != '' && inputs.archive_run_id == '' }}
+    if: ${{ (inputs.package != '' && inputs.archive_run_id == '') || inputs.removal_patches != '' }}
     runs-on: windows-2025
-    timeout-minutes: 240
+    # A removal check compiles the source again for each of its patches.
+    timeout-minutes: ${{ (inputs.removal_patches != '' && 350) || 240 }}
     permissions:
       contents: read
       packages: write
@@ -206,6 +217,17 @@ jobs:
 
       - name: Allow long paths
         run: git config --global core.longpaths true
+
+      # The removal check compares working files with the committed bytes, so Git must not convert line endings.
+      - name: Check out upstream without line ending conversion
+        if: inputs.removal_patches != ''
+        run: git config --global core.autocrlf false
+
+      - name: Test the patch removal script
+        if: inputs.removal_patches != ''
+        env:
+          PYTHONUTF8: '1'
+        run: python .github/scripts/test-check-patch-removal.py
 
       - name: Retrieve pristine selected upstream
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -347,8 +369,67 @@ jobs:
             printf 'CARGO_BIN_EXE_codex_command_runner=%s\n' "$(cygpath -w "$target_dir/codex-command-runner.exe")"
           } >> "$GITHUB_ENV"
 
+      - name: Connect before the removal check
+        id: removal-debug
+        if: inputs.removal_patches != '' && inputs.public_key != ''
+        uses: ./.github/actions/debug-failed-runner
+        with:
+          public-key: ${{ inputs.public_key }}
+      - name: Wait for authenticated client readiness
+        if: steps.removal-debug.outcome == 'success'
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS+600))
+          until [[ -f "$RUNNER_TEMP/client-ready" ]]; do
+            if (( SECONDS >= deadline )); then
+              printf 'The authenticated client did not publish readiness within ten minutes.\n' >&2
+              exit 1
+            fi
+            sleep 2
+          done
+
+      - name: Test each selected patch with its production change removed
+        if: inputs.removal_patches != ''
+        env:
+          REMOVAL_PATCHES: ${{ inputs.removal_patches }}
+          DOWNSTREAM_PATCHES: ${{ inputs.patches }}
+          # The script reads the patch READMEs, which are UTF-8.
+          PYTHONUTF8: '1'
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/removal-evidence"
+          mkdir -p "$evidence"
+          # The script takes each patch from the newest commits, so the applied patches must be the whole queue in order.
+          diff <(grep -oE '^[0-9]+\. \[[^]]+\]\([^)]+\)' patches/README.md | sed -E 's/.*\((.*)\)\r?$/patches\/\1/') \
+            <(tr -s '[:space:]' '\n' <<< "$DOWNSTREAM_PATCHES") || {
+              printf 'patches must list every patch of patches/README.md, in its order.\n' >&2
+              exit 1
+            }
+          scripts="$GITHUB_WORKSPACE/.github/scripts"
+          # Python starts these commands, and Windows would find another bash.exe on its own.
+          shell="$(cygpath -w "$BASH")"
+          # Tests start these executables, so they are built again from each patch's reduced source.
+          build="cargo build --target $TARGET --profile ci-test -p codex-windows-sandbox --bin codex-windows-sandbox-setup --bin codex-command-runner &&
+            cargo build --target $TARGET --profile ci-test -p codex-cli --bin codex"
+          patches_directory="$(cygpath -w "$GITHUB_WORKSPACE/patches")"
+          results="$(cygpath -w "$evidence/removal-results.jsonl")"
+          read -r -a numbers <<< "$REMOVAL_PATCHES"
+          cd upstream/codex-rs
+          python "$(cygpath -w "$scripts/check-patch-removal.py")" "$patches_directory" "$results" "${numbers[@]}" \
+            -- "$shell" "$(cygpath -m "$scripts/run-memory-limited.sh")" bash -c "$build" \
+            -- "$shell" "$(cygpath -m "$scripts/run-windows-selected-test.sh")" removal-test \
+            2>&1 | tee "$evidence/removal-check.log"
+
+      - name: Keep the removal check's results
+        if: always() && inputs.removal_patches != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-removal-evidence-${{ inputs.target }}
+          path: ${{ runner.temp }}/removal-evidence
+          if-no-files-found: ignore
+
       - name: Build the test archive without the production changes
-        if: inputs.red_restore != '' || inputs.red_diff != ''
+        if: (inputs.red_restore != '' || inputs.red_diff != '') && inputs.removal_patches == ''
         run: |
           set -euo pipefail
           if [[ -n "$RED_DIFF" ]]; then
@@ -365,6 +446,7 @@ jobs:
           git -C upstream checkout HEAD -- "${red_paths[@]}"
 
       - name: Build the test archive with the patches applied
+        if: inputs.removal_patches == ''
         run: |
           set -euo pipefail
           git -C upstream diff --exit-code HEAD -- . ':(exclude)codex-rs/Cargo.lock'
@@ -395,7 +477,7 @@ jobs:
 
       - name: Save compiled dependencies and test outputs
         continue-on-error: true
-        if: ${{ always() && steps.cache.outcome == 'success' }}
+        if: ${{ always() && steps.cache.outcome == 'success' && inputs.removal_patches == '' }}
         uses: ./.github/actions/test-compiled-cache-save
         with:
           state: ${{ steps.cache.outputs.state }}
@@ -414,7 +496,7 @@ jobs:
   shard:
     name: Tests shard ${{ matrix.shard }}/${{ needs.plan.outputs.shard_count }} - ${{ inputs.target }}
     needs: [plan, archive]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.archive.result == 'success' || needs.archive.result == 'skipped') }}
+    if: ${{ !cancelled() && inputs.removal_patches == '' && needs.plan.result == 'success' && (needs.archive.result == 'success' || needs.archive.result == 'skipped') }}
     runs-on: ${{ (inputs.target == 'aarch64-pc-windows-msvc' && 'windows-11-arm') || 'windows-2025' }}
     # A whole-workspace shard targets 30 minutes; any other selection runs everything in its one shard.
     timeout-minutes: ${{ needs.plan.outputs.shard_count == '1' && 240 || 90 }}
@@ -718,7 +800,7 @@ jobs:
   report:
     name: Merge the shard reports and compare with the baseline - ${{ inputs.target }}
     needs: [plan, archive, shard]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && inputs.removal_patches == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

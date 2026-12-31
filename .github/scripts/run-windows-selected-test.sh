@@ -2,13 +2,17 @@
 # Builds the selected Windows nextest archive, or runs or lists the selected tests from one.
 #
 # Usage: run-windows-selected-test.sh archive|run|list ARCHIVE_FILE
+#        run-windows-selected-test.sh removal-test NEXTEST_ARGUMENT...
+#
+# removal-test builds and runs the tests that the arguments select from the current directory's workspace, for the
+# patch removal check.
 #
 # archive builds the selected packages into ARCHIVE_FILE. run executes the selection from ARCHIVE_FILE, or runs the
 # selected PowerShell script, which has no archive and needs no ARCHIVE_FILE. A run covers only the hash partition
 # SHARD_INDEX of SHARD_COUNT when SHARD_COUNT is above 1. list prints to standard output the listing of
 # cargo nextest list --message-format json for ARCHIVE_FILE and TEST_FILTER, over every partition, and nothing else.
 #
-# A run or listing sets TEMP, TMP and TMPDIR for the programs it starts: to a directory under RUNNER_TEMP, or to one on
+# A run, listing or removal-test sets TEMP, TMP and TMPDIR for the programs it starts: to a directory under RUNNER_TEMP, or to one on
 # the system drive when RUNNER_TEMP is on a Dev Drive.
 #
 # Environment: GITHUB_WORKSPACE (holds the upstream checkout), RUNNER_TEMP, SYSTEMDRIVE, TARGET, TEST_PACKAGE (packages
@@ -16,10 +20,10 @@
 set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-mode=${1:?mode: archive, run or list}
+mode=${1:?mode: archive, run, list or removal-test}
 archive=${2:-}
 
-if [[ "$mode" == run || "$mode" == list ]]; then
+if [[ "$mode" == run || "$mode" == list || "$mode" == removal-test ]]; then
   # The tests' temporary files go under RUNNER_TEMP, which hosted images place on a local disk (D: on windows-11-arm).
   # With them on the system drive instead, 10 Windows ARM64 tests that start commands timed out on both tries in
   # full-workspace runs 46887839500 and 46887853101, although they took 3 to 68 seconds and passed in the strict
@@ -45,6 +49,14 @@ if [[ "$mode" == run || "$mode" == list ]]; then
   TEMP=$(cygpath -w "$test_temp")
   export TEMP TMP="$TEMP" TMPDIR="$TEMP"
   printf 'The tests use %s for temporary files.\n' "$TEMP" >&2
+fi
+
+if [[ "$mode" == removal-test ]]; then
+  # A test expression holds slashes, which MSYS would otherwise rewrite as a path.
+  export MSYS2_ARG_CONV_EXCL='test('
+  bash "$script_dir/run-memory-limited.sh" cargo nextest run --target "$TARGET" --cargo-profile ci-test \
+    --config 'profile.ci-test.package."*".opt-level=3' --test-threads 8 --no-fail-fast "${@:2}"
+  exit
 fi
 
 if [[ -n "$TEST_SCRIPT" ]]; then
