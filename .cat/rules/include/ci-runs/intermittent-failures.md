@@ -12,6 +12,11 @@ decide that it is gone, such as after moving to another upstream commit. A force
 decides whether the failure happens, such as a delay, an order of events or requests, an input size or a resource limit,
 so that the failure happens on every run. A run without one, however often it passes, shows none of those things.
 
+When the failure takes time to appear, control the clock that the code reads instead of waiting, such as by pausing and
+advancing Tokio's clock or passing a fake clock in. When the code reads a clock that you cannot control, shorten the
+time limit through a setting, and when the failure depends on work that piles up over time, start the test from state
+that is nearly full. Use neither to change what the fix changes.
+
 Commit the trigger so that later runs can repeat it. For a downstream patch, put the trigger in
 `.github/patch-removal/<patch path without .patch>.trigger.diff`, and beside it a `.diff` that takes the fix out, whose
 header lines name the tests (`Tests:`) and text of the recorded failure (`Expect:`). The removal check applies the
