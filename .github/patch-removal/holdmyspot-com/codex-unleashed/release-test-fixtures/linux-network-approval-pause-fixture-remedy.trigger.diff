@@ -1,0 +1,14 @@
+diff --git a/codex-rs/core/tests/suite/network_approval.rs b/codex-rs/core/tests/suite/network_approval.rs
+index bc0c5ed..f063caa 100644
+--- a/codex-rs/core/tests/suite/network_approval.rs
++++ b/codex-rs/core/tests/suite/network_approval.rs
+@@ -3686,7 +3686,8 @@ fn network_exec_args(command: &str) -> Value {
+ 
+ fn network_probe_args(command: &str, environment_id: &str) -> Value {
+     // Remote executors accept only their configured shell.
+-    json!({ "cmd": command, "environment_id": environment_id, "login": false, "yield_time_ms": 10_000 })
++    // Forced delay: each probe outlives its reply, so it ends while another review is pending.
++    json!({ "cmd": format!("{command}; sleep 2"), "environment_id": environment_id, "login": false, "yield_time_ms": 10_000 })
+ }
+ 
+ fn assert_network_probe_allowed(responses: &ResponseMock, id: &str) {

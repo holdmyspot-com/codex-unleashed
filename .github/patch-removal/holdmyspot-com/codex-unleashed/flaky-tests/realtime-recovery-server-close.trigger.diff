@@ -1,0 +1,13 @@
+diff --git a/codex-rs/core/src/realtime_conversation.rs b/codex-rs/core/src/realtime_conversation.rs
+index 7102437..92c0dd2 100644
+--- a/codex-rs/core/src/realtime_conversation.rs
++++ b/codex-rs/core/src/realtime_conversation.rs
+@@ -2656,6 +2656,8 @@ pub(crate) async fn handle_speech(
+ }
+ 
+ pub(crate) async fn handle_close(sess: &Arc<Session>, sub_id: String) {
++    // Forced order: a close from the server finishes the call before this request is handled.
++    tokio::time::sleep(Duration::from_secs(1)).await;
+     let has_conversation = {
+         let mut state = sess.conversation.state.lock().await;
+         if sess.conversation.history_recovery_required() {
