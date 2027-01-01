@@ -14,7 +14,7 @@ index 567262e..abccc48 100644
          println!("cargo:rustc-link-arg=-ObjC");
      }
 diff --git a/codex-rs/cli/src/main.rs b/codex-rs/cli/src/main.rs
-index 88cfb4f..987c82c 100644
+index 88cfb4f..9e6d962 100644
 --- a/codex-rs/cli/src/main.rs
 +++ b/codex-rs/cli/src/main.rs
 @@ -109,17 +109,10 @@ use codex_protocol::user_input::UserInput;
@@ -92,30 +92,27 @@ index 88cfb4f..987c82c 100644
  fn profile_v2_for_subcommand<'a>(
      interactive: &'a TuiCli,
      subcommand: &Subcommand,
-@@ -3068,7 +3033,7 @@ enabled = true
+@@ -3068,7 +3033,6 @@ enabled = true
              interactive,
              config_overrides: root_overrides,
              subcommand,
 -            build_info: _,
-+            ..,
              feature_toggles: _,
              remote: _,
          } = cli;
-@@ -3102,7 +3067,7 @@ enabled = true
+@@ -3102,7 +3066,6 @@ enabled = true
              interactive,
              config_overrides: root_overrides,
              subcommand,
 -            build_info: _,
-+            ..,
              feature_toggles: _,
              remote: _,
          } = cli;
-@@ -3143,7 +3108,7 @@ enabled = true
+@@ -3143,7 +3106,6 @@ enabled = true
              interactive,
              config_overrides: root_overrides,
              subcommand,
 -            build_info: _,
-+            ..,
              feature_toggles: _,
              remote: _,
          } = cli;
