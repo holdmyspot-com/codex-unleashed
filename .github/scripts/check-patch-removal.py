@@ -14,8 +14,11 @@ Each patch appends one JSON line to the results file with its `verdict`:
 - `build-failed`: the source without the patch did not compile.
 - `no-test-matched`: the test command found none of the selected tests on this platform.
 - `no-mapped-test`: the patch names no Rust test.
-- `conflict`: a later patch changes the same lines, so this script cannot take the patch out.
+- `conflict`: the patch's change cannot be taken out, even from the source as it was right after the patch.
 - `error`: a command exited with a status that has none of the meanings above.
+When a later patch changes the same lines, the later patches cannot stay: the script then takes the patch out of the
+source as it was right after that patch and adds `"later_patches_left_out": true` to the line. A failed test there shows
+that upstream and the earlier patches do not provide the change.
 The checkout is restored to its newest commit after each patch.
 """
 
@@ -212,7 +215,7 @@ def readme_tests(patches, patch):
 
 
 def check(repo, patches, patch, commit, prepare, test):
-    """Returns the patch's verdict and the tests that were selected."""
+    """Returns the patch's verdict, the tests that were selected and whether the later patches were left out."""
     tests = patch_tests(repo, commit)
     packages = sorted({found for found, _ in tests if found})
     names = sorted({name for _, name in tests})
@@ -221,19 +224,27 @@ def check(repo, patches, patch, commit, prepare, test):
         packages = sorted({found for found in (package(repo, commit, path) for path in changed_files(repo, commit))
                            if found})
     if not names or not packages:
-        return "no-mapped-test", names
+        return "no-mapped-test", names, False
+    later_left_out = False
     try:
         revert(repo, commit)
     except Conflict:
-        return "conflict", names
+        # The failed attempt may have changed or created files, which must not reach the older source.
+        git(repo, "clean", "-q", "-f", "--", *changed_files(repo, commit))
+        git(repo, "reset", "-q", "--hard", commit)
+        later_left_out = True
+        try:
+            revert(repo, commit)
+        except Conflict:
+            return "conflict", names, later_left_out
     if subprocess.run(prepare).returncode != 0:
-        return "build-failed", names
+        return "build-failed", names, later_left_out
     selection = [argument for found in packages for argument in ("-p", found)]
     expression = f"test(/(^|::)({'|'.join(names)})(::|$)/)"
     status = subprocess.run([*test, *selection, "-E", expression]).returncode
     verdicts = {0: "passes-without-patch", NO_TESTS: "no-test-matched", TESTS_FAILED: "needed",
                 BUILD_FAILED: "build-failed"}
-    return verdicts.get(status, "error"), names
+    return verdicts.get(status, "error"), names, later_left_out
 
 
 def main(arguments):
@@ -247,18 +258,22 @@ def main(arguments):
     commits = git(repo, "rev-list", "--first-parent", "--reverse", f"--max-count={len(queue)}", "HEAD").decode().split()
     if len(commits) != len(queue):
         sys.exit(f"The checkout has {len(commits)} commits, fewer than the queue's {len(queue)} patches.")
+    head = git(repo, "rev-parse", "HEAD").decode().strip()
     for number in numbers:
         patch = queue[number - 1]
         print(f"::group::patch {number} {patch}", flush=True)
-        verdict, names = check(repo, patches, patch, commits[number - 1], prepare, test)
+        verdict, names, later_left_out = check(repo, patches, patch, commits[number - 1], prepare, test)
         # The reset leaves the files that the revert created again after a patch had deleted them.
         git(repo, "clean", "-q", "-f", "--", *changed_files(repo, commits[number - 1]))
         # Without the refresh, the reset also rewrites each unchanged file whose modification time the build cache
         # restore changed, and Cargo then rebuilds every crate.
         git(repo, "update-index", "-q", "--refresh")
-        git(repo, "reset", "-q", "--hard", "HEAD")
+        git(repo, "reset", "-q", "--hard", head)
         print("::endgroup::", flush=True)
-        line = json.dumps({"number": number, "patch": patch, "verdict": verdict, "tests": names})
+        result = {"number": number, "patch": patch, "verdict": verdict, "tests": names}
+        if later_left_out:
+            result["later_patches_left_out"] = True
+        line = json.dumps(result)
         print(f"REMOVAL {line}", flush=True)
         with results.open("a") as stream:
             stream.write(line + "\n")

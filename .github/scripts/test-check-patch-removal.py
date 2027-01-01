@@ -107,6 +107,33 @@ class PatchRemovalTest(unittest.TestCase):
 
         self.assertEqual("new\n", self.read("Cargo.lock"))
 
+    def test_a_conflicting_patch_is_checked_without_the_later_patches(self):
+        fixed = LIBRARY.replace("    1\n", "    2\n").replace("assert_eq!(other(), 10);", "assert_eq!(other(), 10); ")
+        self.commit({"crate/src/lib.rs": fixed})
+        self.commit({"crate/src/lib.rs": fixed.replace("    2\n", "    3\n")})
+        head = self.git("rev-parse", "HEAD")
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        patches = pathlib.Path(directory.name)
+        (patches / "README.md").write_text("1. [a](group/a.patch)\n2. [b](group/b.patch)\n")
+        results = patches / "results.jsonl"
+        arguments = [str(patches), str(results), "1", "--", "true", "--",
+                     "sh", "-c", "grep -qx '    1' crate/src/lib.rs"]
+
+        previous = os.getcwd()
+        os.chdir(self.repo)
+        try:
+            removal.main(arguments)
+        finally:
+            os.chdir(previous)
+
+        self.assertEqual(
+            {"number": 1, "patch": "group/a.patch", "verdict": "passes-without-patch", "tests": ["keeps_other"],
+             "later_patches_left_out": True},
+            json.loads(results.read_text()))
+        self.assertEqual(head, self.git("rev-parse", "HEAD"))
+        self.assertEqual("", self.git("status", "--porcelain"))
+
     def test_each_patch_gets_a_verdict_and_the_checkout_is_restored(self):
         (self.repo / "crate" / "src" / "old.rs").write_text("pub fn old() {}\n")
         self.git("add", "crate/src/old.rs")
