@@ -10,12 +10,17 @@ it. Depending on timing, the running turn looks for `.git` in the remote
 workspace over the new connection, and then it cannot complete. The test now
 serves the new connection with the helper that serves the first one.
 
+On Windows, sockets accepted from a cloned listener are in blocking mode
+even when the original listener is non-blocking. Serving such a socket
+blocks the test runtime's only worker thread, which the client also needs,
+so the test now sets non-blocking mode on the clone.
+
 ---
- .../suite/step_settings/environment_selection.rs    | 13 ++++++++++++-
- 1 file changed, 12 insertions(+), 1 deletion(-)
+ .../suite/step_settings/environment_selection.rs    | 18 +++++++++++++--
+ 1 file changed, 16 insertions(+), 2 deletions(-)
 
 diff --git a/codex-rs/core/tests/suite/step_settings/environment_selection.rs b/codex-rs/core/tests/suite/step_settings/environment_selection.rs
-index 2b2c8c72..aba7fd9e 100644
+index 2b2c8c72..9b5f7311 100644
 --- a/codex-rs/core/tests/suite/step_settings/environment_selection.rs
 +++ b/codex-rs/core/tests/suite/step_settings/environment_selection.rs
 @@ -25,6 +25,7 @@ use tokio::sync::oneshot;
@@ -26,7 +31,19 @@ index 2b2c8c72..aba7fd9e 100644
  
  /// Holds one startup after environment selection and before the thread publishes SessionConfigured.
  #[derive(Default)]
-@@ -195,7 +196,17 @@ async fn check_connection_events_for_active_selection(scheduler_idle: Arc<Notify
+@@ -89,7 +90,10 @@ async fn check_connection_events_for_active_selection(scheduler_idle: Arc<Notify
+         .await?;
+     let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+     listener.set_nonblocking(true)?;
+-    let resume_listener = TcpListener::from_std(listener.try_clone()?)?;
++    let resume_listener = listener.try_clone()?;
++    // On Windows, a clone accepts blocking sockets unless non-blocking mode is set on the clone itself.
++    resume_listener.set_nonblocking(true)?;
++    let resume_listener = TcpListener::from_std(resume_listener)?;
+     let listener = TcpListener::from_std(listener)?;
+     let remote_id = "watched";
+     test.thread_manager
+@@ -195,7 +199,17 @@ async fn check_connection_events_for_active_selection(scheduler_idle: Arc<Notify
          .send(())
          .expect("exec-server should be connected when the test requests a disconnect");
      executor.await?;

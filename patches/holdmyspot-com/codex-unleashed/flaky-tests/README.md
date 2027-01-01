@@ -363,6 +363,12 @@ without it.
   connection. With it, 0 of 71 failed, although 22 of those asked. Both builds carried logging that records those
   requests.
 
+- Windows: sockets accepted from a cloned listener are in blocking mode, although the original listener is
+  non-blocking. Serving the accepted socket therefore blocks the runtime's only worker thread, which the client also
+  needs, and the test exceeded its time limit on Windows x86_64 and arm64 (runs 53107854518 and 53122609797). The test
+  now sets non-blocking mode on the clone. A probe on a Windows arm64 runner showed that a read on a socket accepted
+  from the clone waited for its 2 second timeout without this setting and returned `WouldBlock` at once with it.
+
 ## Replacement config server credentials time limit
 
 No patch: the Windows test runs allow
