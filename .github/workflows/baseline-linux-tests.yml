@@ -48,7 +48,7 @@ on:
         type: boolean
         default: false
       lanes:
-        description: "Space-separated test lanes: local (no remote environment) and remote (upstream's Docker exec-server). Empty runs both; snapshot, comparison and trace runs use local only"
+        description: "Space-separated test lanes: local (no remote environment) and remote (upstream's Docker exec-server). Empty runs both; snapshot, comparison and trace runs use local only. With removal_patches: local or remote, and empty means local"
         type: string
         default: ""
       public_key:
@@ -56,7 +56,7 @@ on:
         type: string
         default: ""
       removal_patches:
-        description: Space-separated numbers in patches/README.md; runs each of those patches' tests with its production change removed, instead of the test suite. patches must list the whole queue
+        description: Space-separated numbers in patches/README.md; runs each of those patches' tests with its production change removed, instead of the test suite. patches must list the whole queue. With lanes set to remote, the tests run against the Docker exec-server, first with the patch applied, and its codex binary keeps every patch, so use it for patches that change only tests
         type: string
         default: ""
   workflow_call:
@@ -427,6 +427,7 @@ jobs:
         working-directory: codex-rs
         env:
           REMOVAL_PATCHES: ${{ inputs.removal_patches }}
+          REMOVAL_LANE: ${{ inputs.lanes }}
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/baseline-test-evidence"
@@ -448,8 +449,23 @@ jobs:
             fi &&
             cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-linux-sandbox -p codex-bwrap --bin codex-linux-sandbox --bin bwrap -p codex-rmcp-client --bins &&
             cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-cli --bin codex'
+          options=()
+          case "$REMOVAL_LANE" in
+            '' | local) ;;
+            remote)
+              bash "$RUNNER_TEMP/run-memory-limited.sh" bash -c "$build"
+              bash "$GITHUB_WORKSPACE/restart-metadata/.github/scripts/start-remote-test-environment.sh" "$GITHUB_WORKSPACE" \
+                "$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/ci-test/codex" \
+                "codex-remote-test-env-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-removal" "$RUNNER_TEMP/remote-test-env.sh"
+              # shellcheck source=/dev/null
+              source "$RUNNER_TEMP/remote-test-env.sh"
+              # A test that fails with its patch applied, such as when the server is down, shows nothing about the patch.
+              options+=(--control)
+              ;;
+            *) printf 'A removal check takes lanes=local or lanes=remote; got %s.\n' "$REMOVAL_LANE" >&2; exit 1 ;;
+          esac
           read -r -a numbers <<< "$REMOVAL_PATCHES"
-          python3 "$RUNNER_TEMP/check-patch-removal.py" "$RUNNER_TEMP/downstream-patches" \
+          python3 "$RUNNER_TEMP/check-patch-removal.py" "${options[@]}" "$RUNNER_TEMP/downstream-patches" \
             "$RUNNER_TEMP/patch-removal" "$evidence/removal-results.jsonl" "${numbers[@]}" \
             -- bash "$RUNNER_TEMP/run-memory-limited.sh" bash -c "$build" \
             -- env "CARGO_BIN_EXE_codex-linux-sandbox=$helper" "CARGO_BIN_EXE_codex_linux_sandbox=$helper" \
@@ -880,77 +896,18 @@ jobs:
           : > "$directory/.curlrc"
           printf 'CURL_HOME=%s\n' "$directory" >> "$GITHUB_ENV"
 
-      # Mirrors upstream's rust-ci-full-nextest-platform.yml: the debug codex binary runs `codex exec-server` in a
-      # privileged ubuntu container. The environment variables go into a file that only the remote lane sources. The
-      # container name is unique to the shard. The archive job built the binary that upstream's script would build
-      # here, so a cargo shim that answers only that build command lets the script find it without a second build.
+      # The environment variables go into a file that only the remote lane sources. The container name is unique to the
+      # shard.
       - name: Set up the remote test environment (Docker)
         if: needs.archive.outputs.lane_remote == 'true'
-        working-directory: codex-rs
         env:
           SHARD: ${{ matrix.shard }}
         run: |
           set -euo pipefail
-          mkdir -p "$CARGO_TARGET_DIR/debug"
-          cp "$RUNNER_TEMP/baseline-test-inputs/helpers/codex" "$CARGO_TARGET_DIR/debug/codex"
-          chmod +x "$CARGO_TARGET_DIR/debug/codex"
-          shim="$RUNNER_TEMP/prebuilt-codex-shim"
-          mkdir -p "$shim"
-          printf '%s\n' '#!/usr/bin/env bash' \
-            "if [[ \"\$*\" == 'build -p codex-cli --bin codex' ]]; then exit 0; fi" \
-            "exec '$(command -v cargo)' \"\$@\"" > "$shim/cargo"
-          chmod +x "$shim/cargo"
-          original_path="$PATH"
-          # Tests that run a command in the local environment use the working directory the remote environment names,
-          # /tmp/codex-core-test-cwd-<id>. With a private container /tmp that directory exists only in the container, so the
-          # host's chdir fails with ENOENT ("Failed to create unified exec process: No such file or directory"). Sharing /tmp
-          # lets both sides see it. upstream's script has no hook for extra docker arguments, so a docker wrapper adds the mount.
-          real_docker="$(command -v docker)"
-          printf '%s\n' '#!/usr/bin/env bash' \
-            "if [[ \"\${1:-}\" == run ]]; then shift; exec '$real_docker' run -v /tmp:/tmp \"\$@\"; fi" \
-            "exec '$real_docker' \"\$@\"" > "$shim/docker"
-          chmod +x "$shim/docker"
-          # The remote lane's exec-server runs as uid 1001 (next step), but the tests prepare their directories with
-          # `docker exec`, which runs as root and leaves directories that the server cannot write into ("bwrap: Can't
-          # mkdir ...: Permission denied"). During the test run, a docker wrapper makes `docker exec` run as uid 1001
-          # unless the caller names a user. The setup steps do not use it, so useradd and chown still run as root.
-          exec_shim="$RUNNER_TEMP/docker-exec-user-shim"
-          mkdir -p "$exec_shim"
-          printf '%s\n' '#!/usr/bin/env bash' \
-            "if [[ \"\${1:-}\" == exec ]]; then shift; case \" \$* \" in *' -u '*|*' --user'*) exec '$real_docker' exec \"\$@\" ;; esac; exec '$real_docker' exec -u 1001:1001 \"\$@\"; fi" \
-            "exec '$real_docker' \"\$@\"" > "$exec_shim/docker"
-          chmod +x "$exec_shim/docker"
-          export CODEX_TEST_REMOTE_ENV_CONTAINER_NAME="codex-remote-test-env-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${SHARD}"
-          export PATH="$shim:$PATH"
-          source "${GITHUB_WORKSPACE}/scripts/test-remote-env.sh"
-          export PATH="$original_path"
-          {
-            printf 'export CODEX_TEST_ENVIRONMENT=%q\n' "${CODEX_TEST_ENVIRONMENT}"
-            printf 'export CODEX_TEST_REMOTE_ENV=%q\n' "${CODEX_TEST_REMOTE_ENV}"
-            printf 'export CODEX_TEST_REMOTE_ENV_CONTAINER_NAME=%q\n' "${CODEX_TEST_REMOTE_ENV_CONTAINER_NAME}"
-            printf 'export CODEX_TEST_REMOTE_EXEC_SERVER_URL=%q\n' "${CODEX_TEST_REMOTE_EXEC_SERVER_URL}"
-            printf 'export PATH=%s:%s\n' "$exec_shim" "\$PATH"
-          } > "$RUNNER_TEMP/remote-test-env.sh"
+          bash restart-metadata/.github/scripts/start-remote-test-environment.sh "$GITHUB_WORKSPACE" \
+            "$RUNNER_TEMP/baseline-test-inputs/helpers/codex" \
+            "codex-remote-test-env-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${SHARD}" "$RUNNER_TEMP/remote-test-env.sh"
           df -h / | tee -a "$RUNNER_TEMP/baseline-test-evidence/disk-after-remote-env.txt"
-      # Upstream's script starts the exec-server as root. The sandbox helper refuses a PATH bwrap that the current
-      # user can modify, so as root every command that needs the system bubblewrap panics with "bubblewrap is
-      # unavailable" (no bundled copy sits next to the container's codex). Running the server as an unprivileged
-      # user keeps /usr/bin/bwrap host-protected, as on a real installation.
-      - name: Run the remote exec-server as an unprivileged user
-        if: needs.archive.outputs.lane_remote == 'true'
-        env:
-          SHARD: ${{ matrix.shard }}
-        run: |
-          set -euo pipefail
-          c="codex-remote-test-env-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${SHARD}"
-          docker exec "$c" sh -c 'useradd -m -u 1001 -s /bin/bash codex && chown -R codex /tmp/codex-remote-env && pkill -x codex || true'
-          sleep 2
-          docker exec -d "$c" su codex -c 'cd /tmp/codex-remote-env && nohup ./codex exec-server --listen ws://0.0.0.0:31987 > exec-server.stdout 2>&1'
-          for _ in $(seq 1 30); do
-            docker exec "$c" bash -c 'exec 3<>/dev/tcp/127.0.0.1/31987' 2>/dev/null && break
-            sleep 1
-          done
-          docker exec "$c" sh -c 'ps -o user,pid,cmd -C codex | cut -c1-100'
       # A client that supplies a key connects here, before the tests run, and the shard stays alive through its
       # remote shell, so a failure can be observed on this runner instead of inferred from logs.
       - name: Stage the debug action

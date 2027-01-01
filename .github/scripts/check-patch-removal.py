@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """Runs each selected downstream patch's tests with that patch's production change taken out of the patched source.
 
-Usage: check-patch-removal.py <patches directory> <removal diffs directory> <results file> <patch numbers...> -- <command to run before the
+Usage: check-patch-removal.py [--control] <patches directory> <removal diffs directory> <results file> <patch numbers...> -- <command to run before the
 tests> -- <test command>
 
 The current directory is the upstream checkout whose newest commits are the patches listed in
 <patches directory>/README.md, one commit per patch and in that order. A patch number is its position in that list.
 The test command is given `-p <package>` for each package and one `-E <filter>` that selects the patch's tests.
 
+With `--control`, each patch's selected tests first run with the whole queue applied, so that a test which cannot pass in
+this environment, for example because a server that it needs is down, does not count as showing that the patch is needed.
+A patch with a trigger already has that run.
+
 Each patch appends one JSON line to the results file with its `verdict`:
 - `passes-without-patch`: every selected test passed, so upstream may provide the change.
 - `needed`: a selected test failed, and its output held the expected text when the removal diff states one.
 - `failed-otherwise`: a selected test failed without the expected text, so something else may have failed.
+- `failed-with-patch`: with `--control`, a selected test did not pass with the patch applied, so this run proves nothing.
+  `control_verdict` holds that run's verdict.
 - `failed-with-trigger`: a selected test did not pass with the trigger and the patch applied, so the trigger proves
   nothing. `trigger_verdict` holds that run's verdict.
 - `build-failed`: the source without the patch did not compile.
@@ -233,7 +239,7 @@ def apply_diff(repo, diff):
     return subprocess.run(["git", "-C", str(repo), "apply", str(diff)]).returncode == 0
 
 
-def check_with_diff(repo, removal_diff, trigger, prepare, test):
+def check_with_diff(repo, removal_diff, trigger, prepare, test, control):
     """Returns the verdict of a patch that has a removal diff, the named tests and the result line's other fields."""
     lines = removal_diff.read_text().splitlines()
     tag, package_list, *names = lines[0].split()
@@ -254,18 +260,22 @@ def check_with_diff(repo, removal_diff, trigger, prepare, test):
         verdict = run_tests(packages, names, prepare, test)
         if verdict != "passes-without-patch":
             return "failed-with-trigger", names, {**fields, "trigger_verdict": verdict}
+    elif control:
+        verdict = run_tests(packages, names, prepare, test)
+        if verdict != "passes-without-patch":
+            return "failed-with-patch", names, {"control_verdict": verdict}
 
     if not apply_diff(repo, removal_diff):
         return "conflict", names, fields
     return run_tests(packages, names, prepare, test, expected), names, fields
 
 
-def check(repo, patches, diffs, patch, commit, prepare, test):
+def check(repo, patches, diffs, patch, commit, prepare, test, control):
     """Returns the patch's verdict, the tests that were selected and the result line's other fields."""
     stem = patch.removesuffix(".patch")
     removal_diff, trigger = diffs / (stem + ".diff"), diffs / (stem + ".trigger.diff")
     if removal_diff.is_file():
-        return check_with_diff(repo, removal_diff, trigger, prepare, test)
+        return check_with_diff(repo, removal_diff, trigger, prepare, test, control)
     if trigger.is_file():
         sys.exit(f"{trigger} has no removal diff {removal_diff}.")
     tests = patch_tests(repo, commit)
@@ -277,6 +287,10 @@ def check(repo, patches, diffs, patch, commit, prepare, test):
                            if found})
     if not names or not packages:
         return "no-mapped-test", names, {}
+    if control:
+        verdict = run_tests(packages, names, prepare, test)
+        if verdict != "passes-without-patch":
+            return "failed-with-patch", names, {"control_verdict": verdict}
     fields = {}
     try:
         revert(repo, commit)
@@ -326,6 +340,8 @@ def run_tests(packages, names, prepare, test, expected=()):
 
 
 def main(arguments):
+    control = arguments[:1] == ["--control"]
+    arguments = arguments[1:] if control else arguments
     patches, diffs, results = (pathlib.Path(argument).resolve() for argument in arguments[:3])
     first = arguments.index("--")
     second = arguments.index("--", first + 1)
@@ -342,7 +358,7 @@ def main(arguments):
     for number in numbers:
         patch = queue[number - 1]
         print(f"::group::patch {number} {patch}", flush=True)
-        verdict, names, fields = check(repo, patches, diffs, patch, commits[number - 1], prepare, test)
+        verdict, names, fields = check(repo, patches, diffs, patch, commits[number - 1], prepare, test, control)
         # The reset leaves the files that the revert created again after a patch had deleted them.
         git(repo, "clean", "-q", "-f", "--", *changed_files(repo, commits[number - 1]))
         # Without the refresh, the reset also rewrites each unchanged file whose modification time the build cache

@@ -215,9 +215,12 @@ class PatchRemovalTest(unittest.TestCase):
                 json.loads(results.read_text()))
         self.assertIn("    2\n", self.read("crate/src/lib.rs"))
 
-    def check_with_diffs(self, diffs_of_patch, command):
-        """Runs the check of one patch that changes `answer` from 1 to 2, with `command` standing for the tests."""
-        self.commit({"crate/src/lib.rs": LIBRARY.replace("    1\n", "    2\n")})
+    def check_with_diffs(self, diffs_of_patch, command, options=(), patched=LIBRARY.replace("    1\n", "    2\n")):
+        """Runs the check of one patch that turns the library into `patched`, with `command` standing for the tests.
+
+        By default the patch changes `answer` from 1 to 2.
+        """
+        self.commit({"crate/src/lib.rs": patched})
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         patches = pathlib.Path(directory.name)
@@ -230,7 +233,7 @@ class PatchRemovalTest(unittest.TestCase):
         previous = os.getcwd()
         os.chdir(self.repo)
         try:
-            removal.main([str(patches), str(patches / "diffs"), str(results), "1", "--", "true", "--",
+            removal.main([*options, str(patches), str(patches / "diffs"), str(results), "1", "--", "true", "--",
                           "sh", "-c", command, "test"])
         finally:
             os.chdir(previous)
@@ -272,6 +275,23 @@ class PatchRemovalTest(unittest.TestCase):
 
         result = self.check_with_diffs(
             {"a.diff": expecting}, 'case "$*" in "-p first -p second "*) echo deadline passed; exit 100;; esac; exit 2')
+
+        self.assertEqual("needed", result["verdict"])
+
+    def test_the_control_run_reports_tests_that_fail_with_the_patch_applied(self):
+        test_only = LIBRARY.replace("assert_eq!(other(), 10);", "assert!(other() > 9);")
+        for diffs, patched in (({}, test_only), ({"a.diff": REMOVE_ANSWER}, LIBRARY.replace("    1\n", "    2\n"))):
+            with self.subTest(diffs=diffs):
+                self.setUp()
+
+                result = self.check_with_diffs(diffs, "exit 100", ["--control"], patched)
+
+                self.assertEqual(("failed-with-patch", "needed"), (result["verdict"], result["control_verdict"]))
+
+    def test_the_control_run_is_followed_by_the_run_without_the_patch(self):
+        # The command fails only when the patch's change is gone.
+        result = self.check_with_diffs({"a.diff": REMOVE_ANSWER}, "! grep -qx '    1' crate/src/lib.rs || exit 100",
+                                       ["--control"])
 
         self.assertEqual("needed", result["verdict"])
 
