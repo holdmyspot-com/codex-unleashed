@@ -1,5 +1,5 @@
 diff --git a/codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs b/codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs
-index b48f0e1..a59dd05 100644
+index b48f0e1..ea1f411 100644
 --- a/codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs
 +++ b/codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs
 @@ -48,6 +48,8 @@ impl ToolExecutor<ToolInvocation> for Handler {
@@ -11,3 +11,20 @@ index b48f0e1..a59dd05 100644
              let completed_at_ms = now_unix_timestamp_ms();
              let (status, receiver_thread_ids, agents_states) = match &result {
                  Ok((_, thread_id, agent_status, _)) => (
+diff --git a/codex-rs/core/tests/suite/scenarios.rs b/codex-rs/core/tests/suite/scenarios.rs
+index c702708..4d53aa4 100644
+--- a/codex-rs/core/tests/suite/scenarios.rs
++++ b/codex-rs/core/tests/suite/scenarios.rs
+@@ -2635,6 +2635,12 @@ async fn child_completion_wakes_parent_after_final_answer() -> Result<()> {
+ 
+     let mut requests = responses::received_responses_requests(&server).await;
+     assert_eq!(requests.len(), 5);
++    // Forced order: the child's first request arrived before the parent's second.
++    assert_ne!(
++        requests[1].header("thread-id").as_deref(),
++        Some(parent_id.as_str()),
++        "the forced request order did not happen"
++    );
+     // Preserve each complete stream while removing parent/child scheduling order.
+     requests
+         .sort_by_key(|request| request.header("thread-id").as_deref() != Some(parent_id.as_str()));
