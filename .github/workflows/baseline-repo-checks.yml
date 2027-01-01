@@ -1,8 +1,8 @@
 name: Stable upstream repository checks
 
 # Runs upstream openai/codex's cheap static CI checks (rust-ci.yml, repo-checks.yml, cargo-deny.yml and
-# codespell.yml; its Bazel checks are not run) against the pinned upstream source with the selected downstream
-# patches applied. Each check is its own job so every check reports even when another fails.
+# codespell.yml; of its Bazel checks, only the lock file check) against the pinned upstream source with the selected
+# downstream patches applied. Each check is its own job so every check reports even when another fails.
 
 on:
   workflow_dispatch:
@@ -26,6 +26,13 @@ permissions:
   contents: read
 
 jobs:
+  bazel-lock:
+    name: Bazel lock file
+    uses: ./.github/workflows/bazel-lock-check.yml
+    with:
+      patches: ${{ inputs.patches }}
+      upstream_commit: ${{ inputs.upstream_commit }}
+
   cargo-fmt:
     name: cargo fmt
     runs-on: ubuntu-24.04

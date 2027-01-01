@@ -1,0 +1,127 @@
+name: Bazel lock file check
+
+# Runs upstream openai/codex's MODULE.bazel.lock check (bazel.yml) against the pinned upstream source with the
+# downstream patches applied, so that a patch or dependency change that leaves the lock stale fails here and not in a
+# release. Regenerate the lock with baseline-platform-lints.yml and generators=bazel-lock.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "patches/**"
+      - "!patches/proofs.md"
+      - ".github/upstream-commit"
+      - ".github/workflows/bazel-lock-check.yml"
+  workflow_dispatch:
+    inputs:
+      patches:
+        description: Space-separated repository paths of downstream patches; empty applies every patch in patches/README.md
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      patches:
+        description: Space-separated repository paths of downstream patches; empty applies every patch in patches/README.md
+        type: string
+        default: ""
+      upstream_commit:
+        description: Optional upstream commit to check instead of .github/upstream-commit
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# A newer push replaces the check of an older one. Dispatched and called runs never cancel each other.
+concurrency:
+  group: bazel-lock-check::${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  bazel-lock:
+    name: MODULE.bazel.lock is up to date
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Retrieve restart inputs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: restart-metadata
+          persist-credentials: false
+
+      - name: Guard the runner against memory exhaustion
+        uses: ./restart-metadata/.github/actions/oom-guard
+
+      - name: Set up the Java tooling runtime
+        uses: ./restart-metadata/.github/actions/setup-tooling
+        with:
+          tooling-root: restart-metadata
+
+      - name: Preserve restart inputs outside the source checkout
+        id: inputs
+        env:
+          DOWNSTREAM_PATCHES: ${{ inputs.patches }}
+          UPSTREAM_COMMIT: ${{ inputs.upstream_commit }}
+        run: |
+          set -euo pipefail
+          patches="$DOWNSTREAM_PATCHES"
+          if [[ -z "$patches" ]]; then
+            patches="$(cd restart-metadata && bash "$CODEX_TOOLING" upstream-auto-release patches --readme patches/README.md)"
+          fi
+          test -n "$patches"
+          # The upstream checkout below cleans the workspace, removing restart-metadata.
+          cp -R restart-metadata/patches "$RUNNER_TEMP/downstream-patches"
+          printf 'patches=%s\n' "$patches" >> "$GITHUB_OUTPUT"
+          printf 'commit=%s\n' "${UPSTREAM_COMMIT:-$(cat restart-metadata/.github/upstream-commit)}" >> "$GITHUB_OUTPUT"
+
+      - name: Retrieve the exact stable upstream source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: openai/codex
+          ref: ${{ steps.inputs.outputs.commit }}
+          persist-credentials: false
+
+      - name: Verify pristine upstream source identity
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ steps.inputs.outputs.commit }}"
+          changes="$(git status --porcelain)"
+          test -z "$changes"
+
+      - name: Apply the downstream patches
+        env:
+          DOWNSTREAM_PATCHES: ${{ steps.inputs.outputs.patches }}
+        run: |
+          set -euo pipefail
+          read -r -d '' -a patch_paths <<< "$DOWNSTREAM_PATCHES" || true
+          # Snapshot files and nested patch files contain intended trailing spaces; tell git am they are not whitespace errors.
+          printf '%s\n' '*.snap -whitespace' '*.patch -whitespace' >> "$(git rev-parse --git-path info/attributes)"
+          # Match the source that baseline-platform-lints.yml regenerates the lock from.
+          perl -pi -e '$w = /^\[workspace\.package\]\r?$/ ? 1 : /^\[/ ? 0 : $w;' \
+            -e 's/^version = "[^"]+"(\r?)$/version = "0.0.0"$1/ if $w' codex-rs/Cargo.toml
+          if ! git diff --quiet -- codex-rs/Cargo.toml; then
+            git -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
+              commit -q -m "Test with upstream's development version 0.0.0" -- codex-rs/Cargo.toml
+          fi
+          for patch in "${patch_paths[@]}"; do
+            git -c core.longpaths=true -c user.name='Gili Tzabari' -c user.email='cowwoc2020@gmail.com' \
+              am --quiet --committer-date-is-author-date "$RUNNER_TEMP/downstream-$patch"
+          done
+
+      - name: Check MODULE.bazel.lock is up to date
+        run: bash "$RUNNER_TEMP/oom-guard/run-memory-limited.sh" ./scripts/check-module-bazel-lock.sh
+
+      - name: Remove the owned tooling runtime
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/codex-tooling"
+
+      # The upstream checkout cleaned the workspace, deleting restart-metadata that the local action's post steps need at
+      # job end; check it out again last.
+      - name: Restore restart inputs for the post steps
+        if: always()
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: restart-metadata
+          persist-credentials: false
