@@ -1,0 +1,19 @@
+Tests: codex-responses-api-proxy oversized_exchange_never_becomes_a_cached_credential
+Expect: TIMEOUT
+
+diff --git a/codex-rs/responses-api-proxy/src/auth_tests.rs b/codex-rs/responses-api-proxy/src/auth_tests.rs
+index 594f9f8..bea85ce 100644
+--- a/codex-rs/responses-api-proxy/src/auth_tests.rs
++++ b/codex-rs/responses-api-proxy/src/auth_tests.rs
+@@ -253,11 +253,6 @@ fn oversized_exchange_never_becomes_a_cached_credential() {
+         unreachable!()
+     };
+     assert!(state.lock().unwrap().cached.is_none());
+-    // The client stops reading after 64 KiB of the 384 KiB response, but its connection task runs
+-    // only while the runtime is driven, so the socket stays open and the server's write blocks
+-    // once the loopback buffers fill. Dropping the auth closes the connection, which fails that
+-    // write and lets the server thread end.
+-    drop(auth);
+     worker.join().unwrap();
+ }
+ 

@@ -1,0 +1,25 @@
+Tests: codex-core captured_step_controls_exec_completion_and_write_stdin_output
+Expect: panicked at core/tests/suite/step_settings.rs
+
+diff --git a/codex-rs/core/tests/suite/step_settings.rs b/codex-rs/core/tests/suite/step_settings.rs
+index e08b4b9..cf75aa2 100644
+--- a/codex-rs/core/tests/suite/step_settings.rs
++++ b/codex-rs/core/tests/suite/step_settings.rs
+@@ -2839,8 +2839,6 @@ async fn captured_step_controls_exec_completion_and_write_stdin_output() -> Resu
+     let server = start_mock_server().await;
+     let output = "abcdefghij".repeat(100);
+     let command = format!("sleep 0.5; stty -echo; printf '{output}'; read line; printf '{output}'; exit 7");
+-    // The first response must include output from the PTY. The command waits for write_stdin
+-    // before it can exit, so give PTY setup and the first print time to complete.
+     let responses = mount_sse_sequence(
+         &server,
+         vec![
+@@ -2851,7 +2849,7 @@ async fn captured_step_controls_exec_completion_and_write_stdin_output() -> Resu
+                     "exec-b",
+                     "exec_command",
+                     &json!({
+-                        "cmd": command, "tty": true, "yield_time_ms": 2000,
++                        "cmd": command, "tty": true, "yield_time_ms": 10,
+                     })
+                     .to_string(),
+                 ),

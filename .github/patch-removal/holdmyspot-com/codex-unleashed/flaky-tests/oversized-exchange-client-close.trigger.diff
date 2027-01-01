@@ -1,0 +1,14 @@
+diff --git a/codex-rs/responses-api-proxy/src/auth_tests.rs b/codex-rs/responses-api-proxy/src/auth_tests.rs
+index d704675..594f9f8 100644
+--- a/codex-rs/responses-api-proxy/src/auth_tests.rs
++++ b/codex-rs/responses-api-proxy/src/auth_tests.rs
+@@ -231,7 +231,8 @@ fn oversized_exchange_never_becomes_a_cached_credential() {
+     let (server, url) = server();
+     let worker = thread::spawn(move || {
+         let body = json!({
+-            "access_token": "secret".repeat(MAX_RESPONSE_BYTES),
++            // Forced condition: a reply far beyond what the socket buffers hold.
++            "access_token": "secret".repeat(MAX_RESPONSE_BYTES * 64),
+             "token_type": "Bearer",
+             "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
+             "expires_in": 300,

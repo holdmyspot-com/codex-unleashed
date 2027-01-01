@@ -1,0 +1,13 @@
+diff --git a/codex-rs/tui/src/worktree_browser.rs b/codex-rs/tui/src/worktree_browser.rs
+index aa3664d..d4611c7 100644
+--- a/codex-rs/tui/src/worktree_browser.rs
++++ b/codex-rs/tui/src/worktree_browser.rs
+@@ -111,6 +111,8 @@ pub(crate) fn fetch(
+         }
+         .await
+         .map_err(|error| error.to_string());
++        // Forced delay: a loaded runner lists the worktrees this late.
++        tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+         tx.send(AppEvent::ManagedWorktreesLoaded { request, result });
+     });
+ }

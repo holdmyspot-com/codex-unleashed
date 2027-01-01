@@ -1,0 +1,58 @@
+Tests: codex-exec-server registration_requires_a_confirmed_pre_write_failure_before_replay
+Expect: must enter backoff
+Expect: unexpected registration failure kind
+
+diff --git a/codex-rs/exec-server/src/remote/registration_retry_tests.rs b/codex-rs/exec-server/src/remote/registration_retry_tests.rs
+index f68c1b2..c7b724b 100644
+--- a/codex-rs/exec-server/src/remote/registration_retry_tests.rs
++++ b/codex-rs/exec-server/src/remote/registration_retry_tests.rs
+@@ -275,27 +275,16 @@ async fn registration_requires_a_confirmed_pre_write_failure_before_replay(
+         if body_delay.is_zero() {
+             // Forced delay: a loaded runner answers this late.
+             sleep(Duration::from_millis(1500)).await;
+-            let response = format!("{headers}{body}");
+-            stream.write_all(response.as_bytes()).await?;
+-        } else {
+-            stream.write_all(headers.as_bytes()).await?;
+-            sleep(body_delay).await;
+-            stream.write_all(body.as_bytes()).await?;
+         }
++        stream.write_all(headers.as_bytes()).await?;
++        sleep(body_delay).await;
++        stream.write_all(body.as_bytes()).await?;
+         std::future::pending::<()>().await;
+         anyhow::Ok(())
+     }));
+     let auth = Arc::new(RegistrationAuthProvider::default());
+     let mut client = EnvironmentRegistryClient::new(registry_url, auth.clone())?;
+-    // Give immediate responses time to reach the client on a busy runner.
+-    // Delayed responses use the shorter budget to exercise the body deadline.
+-    let test_timeout = if body_delay.is_zero() {
+-        client.connect_timeout = Duration::from_secs(5);
+-        Duration::from_secs(10)
+-    } else {
+-        client.connect_timeout = Duration::from_millis(500);
+-        Duration::from_secs(1)
+-    };
++    client.connect_timeout = Duration::from_millis(500);
+     let request =
+         EnvironmentRegistryRegistrationRequest::new(NoiseChannelIdentity::generate()?.public_key());
+     let retry = Arc::new(Notify::new());
+@@ -316,7 +305,7 @@ async fn registration_requires_a_confirmed_pre_write_failure_before_replay(
+             ))
+             || (status == 502 && body == AUTH_UNAVAILABLE_BODY))
+     {
+-        timeout(test_timeout, async {
++        timeout(Duration::from_secs(1), async {
+             tokio::select! {
+                 _ = retry.notified() => anyhow::Ok(()),
+                 _ = &mut registration => anyhow::bail!("a confirmed pre-write failure must enter backoff"),
+@@ -332,7 +321,7 @@ async fn registration_requires_a_confirmed_pre_write_failure_before_replay(
+         return Ok(());
+     }
+ 
+-    let error = timeout(test_timeout, registration)
++    let error = timeout(Duration::from_secs(1), registration)
+         .await?
+         .expect_err("an unconfirmed registration outcome must not be replayed");
+     assert_eq!(auth.calls.load(Ordering::Relaxed), 1);

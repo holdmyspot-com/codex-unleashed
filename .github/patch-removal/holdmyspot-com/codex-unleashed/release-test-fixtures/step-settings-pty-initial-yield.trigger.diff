@@ -1,0 +1,13 @@
+diff --git a/codex-rs/core/tests/suite/step_settings.rs b/codex-rs/core/tests/suite/step_settings.rs
+index 10bb5a9..e08b4b9 100644
+--- a/codex-rs/core/tests/suite/step_settings.rs
++++ b/codex-rs/core/tests/suite/step_settings.rs
+@@ -2838,7 +2838,7 @@ async fn captured_step_controls_exec_completion_and_write_stdin_output() -> Resu
+     skip_if_no_network!(Ok(()));
+     let server = start_mock_server().await;
+     let output = "abcdefghij".repeat(100);
+-    let command = format!("stty -echo; printf '{output}'; read line; printf '{output}'; exit 7");
++    let command = format!("sleep 0.5; stty -echo; printf '{output}'; read line; printf '{output}'; exit 7");
+     // The first response must include output from the PTY. The command waits for write_stdin
+     // before it can exit, so give PTY setup and the first print time to complete.
+     let responses = mount_sse_sequence(

@@ -1,0 +1,13 @@
+diff --git a/codex-rs/exec-server/src/remote/registration_retry_tests.rs b/codex-rs/exec-server/src/remote/registration_retry_tests.rs
+index c2b7ecb..f68c1b2 100644
+--- a/codex-rs/exec-server/src/remote/registration_retry_tests.rs
++++ b/codex-rs/exec-server/src/remote/registration_retry_tests.rs
+@@ -273,6 +273,8 @@ async fn registration_requires_a_confirmed_pre_write_failure_before_replay(
+             body.len()
+         );
+         if body_delay.is_zero() {
++            // Forced delay: a loaded runner answers this late.
++            sleep(Duration::from_millis(1500)).await;
+             let response = format!("{headers}{body}");
+             stream.write_all(response.as_bytes()).await?;
+         } else {

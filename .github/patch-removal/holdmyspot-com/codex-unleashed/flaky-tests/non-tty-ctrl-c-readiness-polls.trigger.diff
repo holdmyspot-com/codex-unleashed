@@ -1,0 +1,22 @@
+diff --git a/codex-rs/core/tests/suite/unified_exec.rs b/codex-rs/core/tests/suite/unified_exec.rs
+index a332d73..6118fa2 100644
+--- a/codex-rs/core/tests/suite/unified_exec.rs
++++ b/codex-rs/core/tests/suite/unified_exec.rs
+@@ -2631,7 +2631,7 @@ async fn write_stdin_ctrl_c_interrupts_non_tty_session() -> Result<()> {
+     skip_if_target_windows!(Ok(()), "asserts Unix SIGINT and trap semantics");
+     assert_write_stdin_ctrl_c_interrupts_non_tty_session(
+         "trap",
+-        "trap 'echo INT-TRAP; exit 42' INT; echo READY; while true; do sleep 30; done",
++        "trap 'echo INT-TRAP; exit 42' INT; sleep 1; echo READY; while true; do sleep 30; done",
+         /*expected_exit_code*/ 42,
+         Some("INT-TRAP"),
+     )
+@@ -2644,7 +2644,7 @@ async fn write_stdin_ctrl_c_default_interrupt_reports_130_for_non_tty_session()
+     skip_if_target_windows!(Ok(()), "asserts Unix SIGINT and exit-code semantics");
+     assert_write_stdin_ctrl_c_interrupts_non_tty_session(
+         "default",
+-        "echo READY; exec sleep 30",
++        "sleep 1; echo READY; exec sleep 30",
+         /*expected_exit_code*/ 130,
+         /*expected_interrupt_output*/ None,
+     )

@@ -1,0 +1,38 @@
+Tests: codex-tui managed_worktree_transitions_bind_owner_and_preserve_only_fork_history
+Expect: deadline has elapsed
+
+diff --git a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
+index c35bd88..ec0b35b 100644
+--- a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
++++ b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
+@@ -9643,7 +9643,7 @@ terminal_visualization_instructions = true
+         result: Ok(entries),
+         ..
+     }) = tokio::time::timeout(
+-        std::time::Duration::from_secs(/*secs*/ 120),
++        std::time::Duration::from_secs(/*secs*/ 5),
+         browser_rx.recv(),
+     )
+     .await?
+@@ -9755,11 +9755,7 @@ terminal_visualization_instructions = true
+     let Some(AppEvent::ManagedWorktreesLoaded {
+         result: Ok(compressed_entries),
+         ..
+-    }) = tokio::time::timeout(
+-        std::time::Duration::from_secs(/*secs*/ 120),
+-        browser_rx.recv(),
+-    )
+-    .await?
++    }) = tokio::time::timeout(std::time::Duration::from_secs(10), browser_rx.recv()).await?
+     else {
+         panic!("browser must return compressed owner metadata");
+     };
+@@ -9783,7 +9779,7 @@ terminal_visualization_instructions = true
+         result: Ok(entries),
+         ..
+     }) = tokio::time::timeout(
+-        std::time::Duration::from_secs(/*secs*/ 120),
++        std::time::Duration::from_secs(/*secs*/ 10),
+         browser_rx.recv(),
+     )
+     .await?
