@@ -2,17 +2,18 @@ diff --git a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs b/cod
 index e34f323..d33b373 100644
 --- a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
 +++ b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
-@@ -800,6 +800,14 @@ if payload["tool_input"]["command"] != "echo score-seed":
+@@ -800,6 +800,15 @@ if payload["tool_input"]["command"] != "echo score-seed":
      } else {
          "score-seed"
      };
 +    // Forced order: the seed command's review arrives before its score is released.
 +    if !input_is_rewritten {
-+        let _ = tokio::time::timeout(
++        tokio::time::timeout(
 +            Duration::from_secs(10),
 +            reviewer.wait_for_request_count(/*count*/ 1),
 +        )
-+        .await;
++        .await
++        .expect("the forced request order did not happen");
 +    }
      let publish_score = async {
          release_score.send(()).expect("release original low score");
