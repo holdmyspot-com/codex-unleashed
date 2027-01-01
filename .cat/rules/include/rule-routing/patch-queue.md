@@ -16,3 +16,6 @@ When adding, removing or re-versioning a Cargo dependency, editing `codex-rs/Car
 dispatching a release or rehearsal, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/include/patch-queue/bazel-lock.md`.
 
 When stating that something fails on upstream or on our build server, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/include/ci-runs/failures.md`.
+
+When a failure happens on only some runs, before writing, keeping or removing a fix for it, or deciding whether it is
+still there, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/include/ci-runs/intermittent-failures.md`.

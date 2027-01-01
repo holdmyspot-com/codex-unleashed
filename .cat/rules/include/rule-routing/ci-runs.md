@@ -23,3 +23,6 @@ Before dispatching, rerunning or waiting on any run, lazy load `${CAT_PROJECT_RO
 
 When about to dispatch, claim, connect to, or run commands on a remote runner over SSH or Upterm, including a retained
 CI worker under test or diagnosis, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/include/common/remote-runner-ssh.md`.
+
+When a failure happens on only some runs, before writing, keeping or removing a fix for it, or deciding whether it is
+still there, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/include/ci-runs/intermittent-failures.md`.

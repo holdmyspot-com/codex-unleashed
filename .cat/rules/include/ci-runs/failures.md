@@ -103,12 +103,13 @@ hanging, and set it well above the slowest observed passing time, several times 
 fallback. When the root cause is genuinely slow work rather
 than a wait, and the test's result is correct but arrives late, such as a slow but correct process start, report the
 slowness and consider raising that test's timeout, scoped to the affected tests, to several times the slowest observed
-passing time. Prove the fix under the load the failing gate actually produces:
-the same runner type, test parallelism and co-scheduled targets, without synthetic load such as CPU spinners, repeated
-often enough that the test failed within that repeat count before the fix. During those runs, sample the runner's
-memory use and swap activity (for example `vm_stat` and `memory_pressure` on macOS, `vmstat` on Linux) and keep the
-samples as evidence, because swapping stalls threads much as CPU starvation does. Use synthetic load only as a
-separate diagnostic, and do not judge slowness under it as a product defect without reporting it as such.
+passing time. Prove the fix with a forced trigger, as
+`${CAT_PROJECT_ROOT}/.cat/rules/include/ci-runs/intermittent-failures.md` directs. While you
+measure how long the real work takes under the failing gate's load (the same runner type, test parallelism and
+co-scheduled targets), sample the runner's memory use and swap activity (for example `vm_stat` and `memory_pressure` on
+macOS, `vmstat` on Linux) and keep the samples as evidence, because swapping stalls threads much as CPU starvation does.
+Use synthetic load, such as CPU spinners, only as a separate diagnostic, and do not judge slowness under it as a product
+defect without reporting it as such.
 
 A fix for a failure that did not reproduce, in either the control or the fixed runs, is unproven. Keep it only when the
 code shows the defect directly, such as a fixed sleep racing the work, and drop a change that only widens a timeout.
