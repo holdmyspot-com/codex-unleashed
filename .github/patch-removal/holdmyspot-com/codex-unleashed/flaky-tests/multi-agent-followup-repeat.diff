@@ -1,5 +1,5 @@
 Tests: codex-app-server direct_input_to_multi_agent_v2_subagent_is_rejected
-Expect: left: Failed
+Expect: assertion failed: `(left == right)`
 
 diff --git a/codex-rs/app-server/tests/suite/v2/turn_start.rs b/codex-rs/app-server/tests/suite/v2/turn_start.rs
 index bb54e1d..3fcb6fc 100644

@@ -1,5 +1,5 @@
 Tests: codex-file-watcher throttled_receiver_coalesces_within_interval debounced_receiver_coalesces_each_event_batch
-Expect: assertion `left == right` failed
+Expect: assertion failed: `(left == right)`
 
 diff --git a/codex-rs/file-watcher/src/file_watcher_tests.rs b/codex-rs/file-watcher/src/file_watcher_tests.rs
 index 4bcc2ff..d17b73b 100644

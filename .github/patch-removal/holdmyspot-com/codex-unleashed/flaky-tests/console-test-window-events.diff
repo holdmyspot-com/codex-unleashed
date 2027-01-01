@@ -1,5 +1,5 @@
 Tests: codex-tui release_probe_preserves_console_input
-Expect: left: (true, [1, 16])
+Expect: assertion failed: `(left == right)`
 
 diff --git a/codex-rs/tui/src/tui/windows_console_tests.rs b/codex-rs/tui/src/tui/windows_console_tests.rs
 index 1b50013..409581f 100644
