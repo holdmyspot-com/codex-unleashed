@@ -1,0 +1,105 @@
+Tests: codex-network-proxy add_allowed_domain_removes_matching_deny_entry evaluate_host_policy_emits_domain_event_for_decider_allow_override evaluate_host_policy_emits_execution_id_for_baseline_allow host_blocked_requires_allowlist_match http_connect_accept_blocks_in_limited_mode http_connect_accept_defers_brokered_host_mitm_until_protocol_detection http_connect_accept_passes_environment_id_to_decider policy_audit_observer_receives_domain_and_non_domain_decisions
+Expect: assertion failed
+Expect: assertion `left == right` failed
+Expect: panicked at network-proxy/src/
+
+diff --git a/codex-rs/network-proxy/src/http_proxy.rs b/codex-rs/network-proxy/src/http_proxy.rs
+index 47ecfc2..85334af 100644
+--- a/codex-rs/network-proxy/src/http_proxy.rs
++++ b/codex-rs/network-proxy/src/http_proxy.rs
+@@ -1365,10 +1365,7 @@ mod tests {
+     #[tokio::test]
+     async fn http_connect_accept_blocks_in_limited_mode() {
+         let policy = {
+-            let mut policy = NetworkProxyConfig {
+-                allow_local_binding: Some(true),
+-                ..NetworkProxyConfig::default()
+-            };
++            let mut policy = NetworkProxyConfig::default();
+             policy.set_allowed_domains(vec!["example.com".to_string()]);
+             policy
+         };
+@@ -1466,10 +1463,7 @@ mod tests {
+ 
+     #[tokio::test]
+     async fn http_connect_accept_passes_environment_id_to_decider() {
+-        let state = Arc::new(network_proxy_state_for_policy(NetworkProxyConfig {
+-            allow_local_binding: Some(true),
+-            ..NetworkProxyConfig::default()
+-        }));
++        let state = Arc::new(network_proxy_state_for_policy(NetworkProxyConfig::default()));
+         let seen_environment_id = Arc::new(Mutex::new(None));
+         let decider: Arc<dyn NetworkPolicyDecider> = Arc::new({
+             let seen_environment_id = seen_environment_id.clone();
+@@ -1507,7 +1501,6 @@ mod tests {
+     #[tokio::test]
+     async fn http_connect_accept_defers_brokered_host_mitm_until_protocol_detection() {
+         let mut policy = NetworkProxyConfig {
+-            allow_local_binding: Some(true),
+             credential_broker: true,
+             mitm: true,
+             ..NetworkProxyConfig::default()
+diff --git a/codex-rs/network-proxy/src/network_policy.rs b/codex-rs/network-proxy/src/network_policy.rs
+index b95d21e..73d372c 100644
+--- a/codex-rs/network-proxy/src/network_policy.rs
++++ b/codex-rs/network-proxy/src/network_policy.rs
+@@ -768,7 +768,6 @@ mod tests {
+     #[tokio::test(flavor = "current_thread")]
+     async fn policy_audit_observer_receives_domain_and_non_domain_decisions() {
+         let mut state = network_proxy_state_for_policy(NetworkProxyConfig {
+-            allow_local_binding: Some(true),
+             allow_upstream_proxy: false,
+             ..Default::default()
+         });
+@@ -821,10 +820,7 @@ mod tests {
+ 
+     #[tokio::test(flavor = "current_thread")]
+     async fn evaluate_host_policy_emits_domain_event_for_decider_allow_override() {
+-        let state = network_proxy_state_for_policy(NetworkProxyConfig {
+-            allow_local_binding: Some(true),
+-            ..NetworkProxyConfig::default()
+-        });
++        let state = network_proxy_state_for_policy(NetworkProxyConfig::default());
+         let calls = Arc::new(AtomicUsize::new(0));
+         let decider: Arc<dyn NetworkPolicyDecider> = Arc::new({
+             let calls = calls.clone();
+@@ -893,10 +889,7 @@ mod tests {
+     #[tokio::test(flavor = "current_thread")]
+     async fn evaluate_host_policy_emits_execution_id_for_baseline_allow() {
+         let state = network_proxy_state_for_policy({
+-            let mut network = NetworkProxyConfig {
+-                allow_local_binding: Some(true),
+-                ..NetworkProxyConfig::default()
+-            };
++            let mut network = NetworkProxyConfig::default();
+             network.set_allowed_domains(vec!["example.com".to_string()]);
+             network
+         });
+diff --git a/codex-rs/network-proxy/src/runtime.rs b/codex-rs/network-proxy/src/runtime.rs
+index 7ff902f..ffeb6b8 100644
+--- a/codex-rs/network-proxy/src/runtime.rs
++++ b/codex-rs/network-proxy/src/runtime.rs
+@@ -1976,10 +1976,7 @@ mod tests {
+ 
+     #[tokio::test]
+     async fn host_blocked_requires_allowlist_match() {
+-        let state = network_proxy_state_for_policy(NetworkProxyConfig {
+-            allow_local_binding: Some(true),
+-            ..network_settings(&["example.com"], &[])
+-        });
++        let state = network_proxy_state_for_policy(network_settings(&["example.com"], &[]));
+ 
+         assert_eq!(
+             state
+@@ -2026,10 +2023,7 @@ mod tests {
+ 
+     #[tokio::test]
+     async fn add_allowed_domain_removes_matching_deny_entry() {
+-        let state = network_proxy_state_for_policy(NetworkProxyConfig {
+-            allow_local_binding: Some(true),
+-            ..network_settings(&[], &["example.com"])
+-        });
++        let state = network_proxy_state_for_policy(network_settings(&[], &["example.com"]));
+ 
+         state.add_allowed_domain("ExAmPlE.CoM").await.unwrap();
+ 

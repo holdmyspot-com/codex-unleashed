@@ -1,0 +1,13 @@
+diff --git a/codex-rs/core/tests/common/responses.rs b/codex-rs/core/tests/common/responses.rs
+index dc13b11..8e5013b 100644
+--- a/codex-rs/core/tests/common/responses.rs
++++ b/codex-rs/core/tests/common/responses.rs
+@@ -401,6 +401,8 @@ impl ResponsesRequest {
+     }
+ 
+     pub fn function_call_output(&self, call_id: &str) -> Value {
++        // Forced delay: each lookup parses the whole body this slowly on a loaded runner.
++        std::thread::sleep(std::time::Duration::from_millis(100));
+         self.call_output(call_id, "function_call_output")
+     }
+ 

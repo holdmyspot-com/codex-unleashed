@@ -1,0 +1,17 @@
+diff --git a/codex-rs/network-proxy/src/runtime.rs b/codex-rs/network-proxy/src/runtime.rs
+index f2c7848..7ff902f 100644
+--- a/codex-rs/network-proxy/src/runtime.rs
++++ b/codex-rs/network-proxy/src/runtime.rs
+@@ -1102,9 +1102,9 @@ impl NetworkProxyState {
+             allow_local_binding,
+             authorization,
+             |host, port| async move {
+-                lookup_host((host.as_str(), port))
+-                    .await
+-                    .map(Iterator::collect)
++                let _ = lookup_host((host.as_str(), port)).await;
++                // Forced condition: this machine cannot resolve names.
++                Err::<Vec<SocketAddr>, _>(std::io::Error::other("forced DNS failure"))
+             },
+         )
+         .await

@@ -1,0 +1,13 @@
+diff --git a/codex-rs/ext/skills/src/host_service.rs b/codex-rs/ext/skills/src/host_service.rs
+index fb01069..0b8ed1b 100644
+--- a/codex-rs/ext/skills/src/host_service.rs
++++ b/codex-rs/ext/skills/src/host_service.rs
+@@ -434,6 +434,8 @@ impl HostSkillsService {
+         skill_config_rules: &SkillConfigRules,
+         request_root_snapshots: Option<&RequestSkillRootSnapshots>,
+     ) -> SkillLoadOutcome {
++        // Forced delay: the session's skill discovery finishes after the test deletes the file.
++        std::thread::sleep(std::time::Duration::from_secs(2));
+         let accessors = roots
+             .iter()
+             .filter(|root| input.implicit_repository_skills || root.scope != SkillScope::Repo)

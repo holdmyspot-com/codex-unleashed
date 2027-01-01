@@ -1,0 +1,43 @@
+Tests: codex-core local_compaction_retries_preserve_instructions_and_tool_metadata
+Expect: TIMEOUT
+
+diff --git a/codex-rs/core/src/compact_tests.rs b/codex-rs/core/src/compact_tests.rs
+index a616093..21b9d0c 100644
+--- a/codex-rs/core/src/compact_tests.rs
++++ b/codex-rs/core/src/compact_tests.rs
+@@ -205,22 +205,6 @@ async fn local_compaction_retries_preserve_instructions_and_tool_metadata(
+             serde_json::to_value(&expected_code_mode_output)?,
+         );
+     }
+-    // Each lookup on a request decodes and parses its whole multi-megabyte body, so index the
+-    // compacted outputs once per request instead of once per source output.
+-    let compact_outputs_by_request = requests
+-        .iter()
+-        .map(|request| {
+-            let mut by_call_id = std::collections::HashMap::new();
+-            for item in request.inputs_of_type("function_call_output") {
+-                let call_id = item["call_id"]
+-                    .as_str()
+-                    .expect("compacted call id")
+-                    .to_string();
+-                by_call_id.entry(call_id).or_insert(item);
+-            }
+-            by_call_id
+-        })
+-        .collect::<Vec<_>>();
+     for mut output in outputs {
+         if !metadata_enabled {
+             let metadata = output["internal_chat_message_metadata_passthrough"]
+@@ -230,10 +214,8 @@ async fn local_compaction_retries_preserve_instructions_and_tool_metadata(
+             metadata.remove("tool_calls_complete");
+         }
+         let call_id = output["call_id"].as_str().expect("source call id");
+-        for compact_outputs in &compact_outputs_by_request {
+-            let compact_output = compact_outputs
+-                .get(call_id)
+-                .expect("function call output item not found in request");
++        for request in &requests {
++            let compact_output = request.function_call_output(call_id);
+             assert_eq!(compact_output["output"], json!("Plan updated"));
+             assert_eq!(
+                 compact_output["internal_chat_message_metadata_passthrough"],
