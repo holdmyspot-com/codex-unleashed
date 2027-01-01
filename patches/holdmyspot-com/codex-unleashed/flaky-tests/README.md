@@ -182,6 +182,8 @@ run 50680058291. Run alone, it passed 30 of 30 times in 2.8 seconds.
 With the denial, the test passed on its first try in 2.4 and 3.8 seconds in two full Windows x64 runs (50725366302 and
 50725369531).
 
+On `rust-v0.180.0` the fix is unproven and no trigger was made: why the Windows sandbox stalls is unknown.
+
 ## Worktree list wait bound
 
 `worktree-browser-wait-bound.patch` raises the three waits for the worktree list in the `codex-tui` test
