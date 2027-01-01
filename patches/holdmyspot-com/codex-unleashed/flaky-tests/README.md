@@ -362,3 +362,16 @@ without it.
   loop): without the change 25 of 71 runs did not complete within 8 seconds, exactly the runs that asked for `.git` on the new
   connection. With it, 0 of 71 failed, although 22 of those asked. Both builds carried logging that records those
   requests.
+
+## Replacement config server credentials time limit
+
+No patch: the Windows test runs allow
+`config_server::tests::policy_fetch_uses_replacement_config_server_credentials` (`codex-cloud-config`) 120 seconds
+instead of 60, in `.github/scripts/run-windows-selected-test.sh`. The test and the code it runs are unchanged.
+
+- Cause of the duration: the test reads and saves the encrypted secrets file many times, and each save or first read
+  derives the key with the same password-strengthening work as a released program, about 1 second.
+- Measurement: 32 to 56 seconds when it passed on Windows. In rehearsal run 52995397075 it was terminated at
+  60 seconds on both tries on Windows x86_64.
+- Upstream: its Bazel run passed the whole `cloud-config` unit test binary in 45.1 seconds on its own Windows runners
+  (<https://github.com/openai/codex/actions/runs/48370123825/job/148539763373>).

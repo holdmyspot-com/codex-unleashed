@@ -113,8 +113,8 @@ case "$mode" in
       fi
     fi
     # Keep passing tests' output in the JUnit report, where the skip check reads it.
-    # The override gives one test more than the 60 seconds that upstream's configuration allows: it starts several app
-    # servers and Git worktrees, and passes in 42 to 71 seconds on a loaded Windows x64 runner.
+    # The overrides give two tests more than the 60 seconds that upstream's configuration allows. The worktree test
+    # starts several app servers and Git worktrees, and passes in 42 to 71 seconds on a loaded Windows x64 runner.
     cat > "$RUNNER_TEMP/nextest-keep-output.toml" <<'TOML'
 [profile.default.junit]
 store-success-output = true
@@ -124,6 +124,13 @@ store-failure-output = true
 platform = 'cfg(windows)'
 filter = 'package(codex-tui) & test(=app::tests::session_lifecycle_requests::managed_worktree_transitions_bind_owner_and_preserve_only_fork_history)'
 slow-timeout = { period = "1m", terminate-after = 5 }
+
+# This sign-in test reads and saves the encrypted secrets file many times, about 1 second each time as in released
+# programs. It passes in 32 to 56 seconds on a Windows x64 runner, and one rehearsal timed it out at 60 seconds twice.
+[[profile.default.overrides]]
+platform = 'cfg(windows)'
+filter = 'package(codex-cloud-config) & test(=config_server::tests::policy_fetch_uses_replacement_config_server_credentials)'
+slow-timeout = { period = "1m", terminate-after = 2 }
 TOML
     run_args=(cargo nextest run --archive-file "$archive_windows" --workspace-remap "$(cygpath -w "$GITHUB_WORKSPACE/upstream/codex-rs")"
       --test-threads 8 --no-fail-fast
