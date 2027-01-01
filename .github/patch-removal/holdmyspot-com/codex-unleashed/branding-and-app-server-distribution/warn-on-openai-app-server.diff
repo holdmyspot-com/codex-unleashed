@@ -1,0 +1,116 @@
+Tests: codex-tui unleashed_client_warns_for_openai_server_and_accepts_unleashed_server
+diff --git a/codex-rs/tui/src/app/server_version_notice.rs b/codex-rs/tui/src/app/server_version_notice.rs
+index 83b14e9..b1b836b 100644
+--- a/codex-rs/tui/src/app/server_version_notice.rs
++++ b/codex-rs/tui/src/app/server_version_notice.rs
+@@ -60,7 +60,6 @@ impl App {
+             let comparison =
+                 match crate::update_versions::server_version_notice_kind(client_version, server)? {
+                     ServerVersionNoticeKind::Older => "<",
+-                    ServerVersionNoticeKind::Newer => ">",
+                     ServerVersionNoticeKind::Different => "≠",
+                 };
+             Some(format!(
+diff --git a/codex-rs/tui/src/status/remote_connection.rs b/codex-rs/tui/src/status/remote_connection.rs
+index 3d91798..2aae737 100644
+--- a/codex-rs/tui/src/status/remote_connection.rs
++++ b/codex-rs/tui/src/status/remote_connection.rs
+@@ -52,28 +52,8 @@ pub(crate) fn remote_connection_status_value(
+ 
+ pub(crate) fn server_version_notice(client: &str, server: Option<&str>) -> Option<String> {
+     let server = server?;
+-    let client_version = semver::Version::parse(client).ok()?;
+-    let server_version = semver::Version::parse(server).ok()?;
+-    let client_build = client_version.build.as_str();
+-    let client_is_unleashed = client_build == "dev"
+-        || crate::update_versions::is_numeric_vendor_build(&client_version.build);
+-    let kind = crate::update_versions::server_version_notice_kind(client, server)?;
+-    if client_is_unleashed
+-        && server_version.build.is_empty()
+-        && kind != ServerVersionNoticeKind::Newer
+-    {
+-        let comparison = if kind == ServerVersionNoticeKind::Older {
+-            format!(", older than your Codex CLI v{client}")
+-        } else {
+-            String::new()
+-        };
+-        return Some(format!(
+-            "The connected app-server identifies itself as OpenAI Codex v{server}{comparison}. Update it to a Codex Unleashed app-server to use Codex Unleashed server features."
+-        ));
+-    }
+-    let comparison = match kind {
++    let comparison = match crate::update_versions::server_version_notice_kind(client, server)? {
+         ServerVersionNoticeKind::Older => "older than",
+-        ServerVersionNoticeKind::Newer => "newer than",
+         ServerVersionNoticeKind::Different => "different from",
+     };
+     Some(format!(
+diff --git a/codex-rs/tui/src/update_versions.rs b/codex-rs/tui/src/update_versions.rs
+index dbd3386..5a9ff26 100644
+--- a/codex-rs/tui/src/update_versions.rs
++++ b/codex-rs/tui/src/update_versions.rs
+@@ -39,12 +39,10 @@ pub(crate) fn daemon_supports_search_mcp(client: &str, server: Option<&str>) ->
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub(crate) enum ServerVersionNoticeKind {
+     Older,
+-    Newer,
+     Different,
+ }
+ 
+-/// Numeric vendor builds compare release precedence before build metadata. Other
+-/// stable clients compare release precedence. Prerelease clients only order versions
++/// Stable clients compare release precedence. Prerelease clients only order versions
+ /// within the same release line; local builds and other release lines compare identity.
+ pub(crate) fn server_version_notice_kind(
+     client: &str,
+@@ -54,22 +52,6 @@ pub(crate) fn server_version_notice_kind(
+     let server = semver::Version::parse(server).ok()?;
+     let client_release = (client.major, client.minor, client.patch);
+     let server_release = (server.major, server.minor, server.patch);
+-    if client_release != (0, 0, 0) && is_numeric_vendor_build(&client.build) {
+-        let comparison = client.cmp_precedence(&server);
+-        let comparison = if comparison.is_eq() {
+-            if !server.build.is_empty() && !is_numeric_vendor_build(&server.build) {
+-                return (client != server).then_some(ServerVersionNoticeKind::Different);
+-            }
+-            client.build.cmp(&server.build)
+-        } else {
+-            comparison
+-        };
+-        return match comparison {
+-            std::cmp::Ordering::Greater => Some(ServerVersionNoticeKind::Older),
+-            std::cmp::Ordering::Less => Some(ServerVersionNoticeKind::Newer),
+-            std::cmp::Ordering::Equal => None,
+-        };
+-    }
+     let client_is_local = client_release == (0, 0, 0) || !client.build.is_empty();
+     if client_is_local || (!client.pre.is_empty() && client_release != server_release) {
+         return (client != server).then_some(ServerVersionNoticeKind::Different);
+@@ -78,10 +60,6 @@ pub(crate) fn server_version_notice_kind(
+         .then_some(ServerVersionNoticeKind::Older)
+ }
+ 
+-pub(crate) fn is_numeric_vendor_build(build: &semver::BuildMetadata) -> bool {
+-    !build.is_empty() && build.as_str().bytes().all(|byte| byte.is_ascii_digit())
+-}
+-
+ #[cfg(any(not(debug_assertions), test))]
+ fn parse_version(v: &str) -> Option<(u64, u64, u64, u64)> {
+     // Release tags carry a numeric build, as in `rust-v0.167.0+1`; no build sorts before build 1.
+@@ -132,16 +110,6 @@ mod tests {
+         }
+     }
+ 
+-    #[test]
+-    fn numeric_vendor_clients_recognize_newer_servers() {
+-        for server in ["0.161.0", "0.161.0+1", "0.160.0+42"] {
+-            assert_eq!(
+-                server_version_notice_kind("0.160.0+41", server),
+-                Some(ServerVersionNoticeKind::Newer),
+-                "{server}"
+-            );
+-        }
+-    }
+ 
+     #[test]
+     fn vendor_build_order_does_not_overflow_or_compare_lexically() {

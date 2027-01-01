@@ -1,0 +1,100 @@
+Tests: codex-app-server app_server_resumes_parent_after_background_child_finishes
+diff --git a/codex-rs/core/src/codex_thread.rs b/codex-rs/core/src/codex_thread.rs
+index b014c4d..51203f9 100644
+--- a/codex-rs/core/src/codex_thread.rs
++++ b/codex-rs/core/src/codex_thread.rs
+@@ -1702,45 +1702,6 @@ impl CodexThread {
+         })
+     }
+ 
+-    /// Reports whether a direct V2 child is running or starting with automatic
+-    /// completion delivery enabled. Idle goal continuation can defer to that
+-    /// child's result without blocking user input or loading historical children.
+-    pub async fn has_running_background_subagents(&self) -> CodexResult<bool> {
+-        if self.multi_agent_version() != Some(MultiAgentVersion::V2)
+-            || !self
+-                .session
+-                .get_config()
+-                .await
+-                .features
+-                .enabled(Feature::UnleashedBackgroundSubagents)
+-        {
+-            return Ok(false);
+-        }
+-
+-        let control = &self.session.services.agent_control;
+-        let children = control.child_agent_paths(self.session.thread_id).await;
+-        if children.is_empty() {
+-            return Ok(false);
+-        }
+-        let agents = control
+-            .list(
+-                self.session.thread_id,
+-                /*parent*/ None,
+-                &self.session_source,
+-                /*path_prefix*/ None,
+-            )
+-            .await?;
+-        Ok(agents.into_iter().any(|agent| {
+-            matches!(
+-                agent.status,
+-                AgentStatus::PendingInit | AgentStatus::Running
+-            ) && agent
+-                .metadata
+-                .agent_path
+-                .is_some_and(|path| children.contains(&path))
+-        }))
+-    }
+-
+     /// Shares an immutable view of the live parent model context and retained host facts.
+     pub async fn conversation_history_snapshot(&self) -> Arc<dyn ConversationHistorySnapshot> {
+         self.session.conversation_history_snapshot().await
+diff --git a/codex-rs/core/tests/suite/background_subagent_tests.rs b/codex-rs/core/tests/suite/background_subagent_tests.rs
+index 948f675..929a5aa 100644
+--- a/codex-rs/core/tests/suite/background_subagent_tests.rs
++++ b/codex-rs/core/tests/suite/background_subagent_tests.rs
+@@ -222,7 +222,6 @@ async fn background_subagent_guidance_reaches_model_only_with_wakeup_enabled(
+         .build_with_auto_env(&server)
+         .await?;
+ 
+-    assert!(!test.codex.has_running_background_subagents().await?);
+     test.submit_turn("Inspect the available tools.").await?;
+     let request = response.single_request();
+     let tools = request.body_json()["tools"].clone();
+@@ -386,10 +385,6 @@ async fn background_subagent_completion_coordinates_parent_turns(
+     let child = test.thread_manager.get_thread(child_id).await?;
+     wait_for_event(&child, |event| matches!(event, EventMsg::TurnStarted(_))).await;
+     assert_eq!(child.agent_status().await, AgentStatus::Running,);
+-    assert_eq!(
+-        test.codex.has_running_background_subagents().await?,
+-        !matches!(parent_state, BackgroundScenario::AutoResumeDisabled)
+-    );
+     if matches!(
+         parent_state,
+         BackgroundScenario::Answering | BackgroundScenario::ParentInterrupted
+@@ -711,6 +706,5 @@ async fn background_subagent_simultaneous_results_serialize_parent_turns() -> Re
+         }
+     })
+     .await?;
+-    assert!(!test.codex.has_running_background_subagents().await?);
+     Ok(())
+ }
+diff --git a/codex-rs/ext/goal/src/runtime.rs b/codex-rs/ext/goal/src/runtime.rs
+index fe1ae83..fd96ea4 100644
+--- a/codex-rs/ext/goal/src/runtime.rs
++++ b/codex-rs/ext/goal/src/runtime.rs
+@@ -480,14 +480,6 @@ impl GoalRuntimeHandle {
+             self.inner.accounting_state.clear_active_goal();
+             return Ok(());
+         }
+-        if thread
+-            .has_running_background_subagents()
+-            .await
+-            .map_err(|err| err.to_string())?
+-        {
+-            return Ok(());
+-        }
+-
+         let start_options = thread
+             .thread_extension_data()
+             .get::<TurnStartOptions>()

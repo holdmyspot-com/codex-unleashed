@@ -1,0 +1,258 @@
+Tests: codex-tui feedback_command_is_not_listed release_builds_compare_by_build_number
+diff --git a/codex-rs/cli/src/main.rs b/codex-rs/cli/src/main.rs
+index 88cfb4f..4e003f8 100644
+--- a/codex-rs/cli/src/main.rs
++++ b/codex-rs/cli/src/main.rs
+@@ -633,9 +633,6 @@ struct AppServerCommand {
+ 
+     /// Controls whether analytics are enabled by default.
+     ///
+-    /// This build also turns analytics off when `analytics.enabled` is unset, so this flag no
+-    /// longer enables them; only `analytics.enabled = true` in config.toml does.
+-    ///
+     /// Analytics are disabled by default for app-server. Users have to explicitly opt in
+     /// via the `analytics` section in the config.toml file.
+     ///
+diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
+index eb67e21..ab20a69 100644
+--- a/codex-rs/config/src/config_toml.rs
++++ b/codex-rs/config/src/config_toml.rs
+@@ -590,11 +590,11 @@ pub struct ConfigToml {
+ 
+     /// When `enabled` is `false`, disables OpenAI analytics across Codex product surfaces on this machine.
+     /// Custom OTLP metrics exporters are controlled by `otel.metrics_exporter`.
+-    /// When unset, analytics are off.
++    /// When unset, the default depends on the client.
+     pub analytics: Option<AnalyticsConfigToml>,
+ 
+     /// When `false`, disables feedback collection across Codex product surfaces.
+-    /// Defaults to `false`.
++    /// Defaults to `true`.
+     pub feedback: Option<FeedbackConfigToml>,
+ 
+     /// Settings for app-specific controls.
+diff --git a/codex-rs/core/src/config/mod.rs b/codex-rs/core/src/config/mod.rs
+index 4b29fd9..ce8c266 100644
+--- a/codex-rs/core/src/config/mod.rs
++++ b/codex-rs/core/src/config/mod.rs
+@@ -1313,11 +1313,11 @@ pub struct Config {
+ 
+     /// When `false`, disables OpenAI analytics across Codex product surfaces on this machine.
+     /// Custom OTLP metrics exporters are controlled by `otel.metrics_exporter`.
+-    /// Loading a configuration resolves an unset value to `false` for every client.
++    /// Voluntarily left as Optional because the default value might depend on the client.
+     pub analytics_enabled: Option<bool>,
+ 
+     /// When `false`, disables feedback uploads and background Guardian review retention. Explicit local exports remain available.
+-    /// Defaults to `false`.
++    /// Defaults to `true`.
+     pub feedback_enabled: bool,
+ 
+     /// Configured discoverable tools for tool suggestions.
+@@ -5221,17 +5221,12 @@ impl Config {
+                 .and_then(|tui| tui.disable_paste_burst)
+                 .or(cfg.disable_paste_burst)
+                 .unwrap_or(false),
+-            analytics_enabled: Some(
+-                cfg.analytics
+-                    .as_ref()
+-                    .and_then(|a| a.enabled)
+-                    .unwrap_or(false),
+-            ),
++            analytics_enabled: cfg.analytics.as_ref().and_then(|a| a.enabled),
+             feedback_enabled: cfg
+                 .feedback
+                 .as_ref()
+                 .and_then(|feedback| feedback.enabled)
+-                .unwrap_or(false),
++                .unwrap_or(true),
+             tool_suggest,
+             tui_notifications: cfg
+                 .tui
+diff --git a/codex-rs/otel/README.md b/codex-rs/otel/README.md
+index aecbbb3..ec3a2f3 100644
+--- a/codex-rs/otel/README.md
++++ b/codex-rs/otel/README.md
+@@ -273,9 +273,6 @@ the built-in Statsig exporter or on-demand runtime snapshots.
+ `codex-otel` also provides `OtelExporter::Statsig`, a shorthand for exporting OTLP/HTTP JSON metrics
+ to Statsig using Codex-internal defaults.
+ 
+-In this build `analytics.enabled` defaults to `false`, so the built-in Statsig exporter sends nothing unless the user
+-sets `analytics.enabled = true`.
+-
+ Statsig ingestion (OTLP/HTTP JSON) example:
+ 
+ ```rust
+diff --git a/codex-rs/tui/src/history_cell/notices.rs b/codex-rs/tui/src/history_cell/notices.rs
+index b1e9544..4a1b012 100644
+--- a/codex-rs/tui/src/history_cell/notices.rs
++++ b/codex-rs/tui/src/history_cell/notices.rs
+@@ -40,7 +40,7 @@ impl HistoryCell for UpdateAvailableHistoryCell {
+         } else {
+             line![
+                 "See ",
+-                "https://github.com/holdmyspot-com/codex-unleashed"
++                "https://github.com/openai/codex"
+                     .fg(accent_color())
+                     .underlined(),
+                 " for installation options."
+@@ -57,7 +57,7 @@ impl HistoryCell for UpdateAvailableHistoryCell {
+             update_instruction,
+             "",
+             "See full release notes:",
+-            "https://github.com/holdmyspot-com/codex-unleashed/releases/latest"
++            "https://github.com/openai/codex/releases/latest"
+                 .fg(accent_color())
+                 .underlined(),
+         ];
+@@ -74,8 +74,7 @@ impl HistoryCell for UpdateAvailableHistoryCell {
+         let update_instruction = if let Some(update_action) = self.update_action {
+             format!("Run {} to update.", update_action.command_str())
+         } else {
+-            "See https://github.com/holdmyspot-com/codex-unleashed for installation options."
+-                .to_string()
++            "See https://github.com/openai/codex for installation options.".to_string()
+         };
+         vec![
+             Line::from("Update available!"),
+@@ -83,7 +82,7 @@ impl HistoryCell for UpdateAvailableHistoryCell {
+             Line::from(update_instruction),
+             Line::from(""),
+             Line::from("See full release notes:"),
+-            Line::from("https://github.com/holdmyspot-com/codex-unleashed/releases/latest"),
++            Line::from("https://github.com/openai/codex/releases/latest"),
+         ]
+     }
+ 
+diff --git a/codex-rs/tui/src/slash_command.rs b/codex-rs/tui/src/slash_command.rs
+index 56ddf7a..b442862 100644
+--- a/codex-rs/tui/src/slash_command.rs
++++ b/codex-rs/tui/src/slash_command.rs
+@@ -343,8 +343,6 @@ impl SlashCommand {
+             SlashCommand::Copy => !cfg!(target_os = "android"),
+             SlashCommand::App => cfg!(any(target_os = "macos", target_os = "windows")),
+             SlashCommand::Voice => true,
+-            // This build uploads no feedback, so the command is neither listed nor resolved.
+-            SlashCommand::Feedback => false,
+             SlashCommand::Rollout | SlashCommand::TestApproval => cfg!(debug_assertions),
+             _ => true,
+         }
+diff --git a/codex-rs/tui/src/update_action.rs b/codex-rs/tui/src/update_action.rs
+index c7f27cf..06d2af1 100644
+--- a/codex-rs/tui/src/update_action.rs
++++ b/codex-rs/tui/src/update_action.rs
+@@ -22,7 +22,7 @@ pub enum UpdateAction {
+     BrewUpgrade,
+     /// Update via the standalone Unix installer.
+     StandaloneUnix,
+-    /// Update via `$env:CODEX_NON_INTERACTIVE=1; irm https://github.com/holdmyspot-com/codex-unleashed/releases/latest/download/install.ps1 | iex`.
++    /// Update via `$env:CODEX_NON_INTERACTIVE=1; irm https://chatgpt.com/codex/install.ps1 | iex`.
+     StandaloneWindows,
+ }
+ 
+@@ -30,13 +30,11 @@ impl UpdateAction {
+     #[cfg(any(not(debug_assertions), test))]
+     pub(crate) fn from_install_context(context: &InstallContext) -> Option<Self> {
+         match &context.method {
+-            // Those packages and the Homebrew cask are OpenAI's, so upgrading through them would
+-            // replace this build with OpenAI's.
+-            InstallMethod::Npm
+-            | InstallMethod::Bun
+-            | InstallMethod::VitePlus
+-            | InstallMethod::Pnpm
+-            | InstallMethod::Brew => None,
++            InstallMethod::Npm => Some(UpdateAction::NpmGlobalLatest),
++            InstallMethod::Bun => Some(UpdateAction::BunGlobalLatest),
++            InstallMethod::VitePlus => Some(UpdateAction::VitePlusGlobalLatest),
++            InstallMethod::Pnpm => Some(UpdateAction::PnpmGlobalLatest),
++            InstallMethod::Brew => Some(UpdateAction::BrewUpgrade),
+             InstallMethod::Standalone { platform, .. } => Some(match platform {
+                 StandalonePlatform::Unix => UpdateAction::StandaloneUnix,
+                 StandalonePlatform::Windows => UpdateAction::StandaloneWindows,
+@@ -58,7 +56,7 @@ impl UpdateAction {
+                 "sh",
+                 &[
+                     "-c",
+-                    r#"s=$(curl -fsSL https://github.com/holdmyspot-com/codex-unleashed/releases/latest/download/install.sh) && CODEX_NON_INTERACTIVE=1 eval "$s""#,
++                    r#"s=$(curl -fsSL https://chatgpt.com/codex/install.sh) && CODEX_NON_INTERACTIVE=1 eval "$s""#,
+                 ],
+             ),
+             UpdateAction::StandaloneWindows => (
+@@ -67,7 +65,7 @@ impl UpdateAction {
+                     "-ExecutionPolicy",
+                     "Bypass",
+                     "-c",
+-                    "$env:CODEX_NON_INTERACTIVE=1; irm https://github.com/holdmyspot-com/codex-unleashed/releases/latest/download/install.ps1 | iex",
++                    "$env:CODEX_NON_INTERACTIVE=1; irm https://chatgpt.com/codex/install.ps1 | iex",
+                 ],
+             ),
+         }
+diff --git a/codex-rs/tui/src/update_prompt.rs b/codex-rs/tui/src/update_prompt.rs
+index e80aa4a..205aa08 100644
+--- a/codex-rs/tui/src/update_prompt.rs
++++ b/codex-rs/tui/src/update_prompt.rs
+@@ -41,7 +41,7 @@ use ratatui::widgets::Wrap;
+ #[cfg(not(debug_assertions))]
+ use tokio_stream::StreamExt;
+ 
+-const RELEASE_NOTES_URL: &str = "https://github.com/holdmyspot-com/codex-unleashed/releases/latest";
++const RELEASE_NOTES_URL: &str = "https://github.com/openai/codex/releases/latest";
+ 
+ #[cfg(not(debug_assertions))]
+ pub(crate) enum UpdatePromptOutcome {
+diff --git a/codex-rs/tui/src/update_versions.rs b/codex-rs/tui/src/update_versions.rs
+index dbd3386..7009919 100644
+--- a/codex-rs/tui/src/update_versions.rs
++++ b/codex-rs/tui/src/update_versions.rs
+@@ -16,7 +16,7 @@ pub(crate) fn extract_version_from_latest_tag(latest_tag_name: &str) -> anyhow::
+ 
+ #[cfg(any(not(debug_assertions), test))]
+ pub(crate) fn is_source_build_version(version: &str) -> bool {
+-    matches!(parse_version(version), Some((0, 0, 0, _)))
++    parse_version(version) == Some((0, 0, 0))
+ }
+ 
+ /// Older daemons treat the preference as unconditional. Source builds have no release order.
+@@ -83,17 +83,12 @@ pub(crate) fn is_numeric_vendor_build(build: &semver::BuildMetadata) -> bool {
+ }
+ 
+ #[cfg(any(not(debug_assertions), test))]
+-fn parse_version(v: &str) -> Option<(u64, u64, u64, u64)> {
+-    // Release tags carry a numeric build, as in `rust-v0.167.0+1`; no build sorts before build 1.
+-    let (release, build) = match v.trim().split_once('+') {
+-        Some((release, build)) => (release, build.parse::<u64>().ok()?),
+-        None => (v.trim(), 0),
+-    };
+-    let mut iter = release.split('.');
++fn parse_version(v: &str) -> Option<(u64, u64, u64)> {
++    let mut iter = v.trim().split('.');
+     let maj = iter.next()?.parse::<u64>().ok()?;
+     let min = iter.next()?.parse::<u64>().ok()?;
+     let pat = iter.next()?.parse::<u64>().ok()?;
+-    Some((maj, min, pat, build))
++    Some((maj, min, pat))
+ }
+ 
+ #[cfg(test)]
+@@ -210,7 +205,6 @@ mod tests {
+ 
+     #[test]
+     fn whitespace_is_ignored() {
+-        assert_eq!(parse_version(" 1.2.3 \n"), Some((1, 2, 3, 0)));
+         assert_eq!(is_newer(" 1.2.3 ", "1.2.2"), Some(true));
+     }
+ 
+diff --git a/codex-rs/tui/src/updates.rs b/codex-rs/tui/src/updates.rs
+index f1c2650..9bbdf31 100644
+--- a/codex-rs/tui/src/updates.rs
++++ b/codex-rs/tui/src/updates.rs
+@@ -59,8 +59,7 @@ pub fn get_upgrade_version(config: &Config) -> Option<String> {
+ 
+ // We use the latest version from the cask if installation is via homebrew - homebrew does not immediately pick up the latest release and can lag behind.
+ const HOMEBREW_CASK_API_URL: &str = "https://formulae.brew.sh/api/cask/codex.json";
+-const LATEST_RELEASE_URL: &str =
+-    "https://api.github.com/repos/holdmyspot-com/codex-unleashed/releases/latest";
++const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/openai/codex/releases/latest";
+ 
+ #[derive(Deserialize, Debug, Clone)]
+ struct ReleaseInfo {
