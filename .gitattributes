@@ -12,3 +12,6 @@
 
 # The apt fallback tests compare deb822 fixtures byte for byte with LF line endings; a CRLF checkout fails them.
 /tooling/cli/src/test/resources/com/holdmyspot/codexunleashed/tooling/test/apt-fallback/** text eol=lf
+
+# The patch removal check applies these with git apply to an LF checkout.
+*.diff text eol=lf

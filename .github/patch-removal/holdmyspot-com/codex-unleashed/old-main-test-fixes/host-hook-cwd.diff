@@ -1,0 +1,110 @@
+Tests: codex-core hook_cwd_stays_on_host_when_only_a_remote_environment_is_selected
+diff --git a/codex-rs/core/src/hook_runtime.rs b/codex-rs/core/src/hook_runtime.rs
+index 5ae9d13..a681fef 100644
+--- a/codex-rs/core/src/hook_runtime.rs
++++ b/codex-rs/core/src/hook_runtime.rs
+@@ -169,7 +169,8 @@ pub(crate) async fn run_pending_session_start_hooks(
+         };
+         let request = codex_hooks::SessionStartRequest {
+             session_id: sess.session_id().into(),
+-            cwd: tool_hook_cwd(&turn_context.initial_environments, turn_context),
++            #[allow(deprecated)]
++            cwd: turn_context.cwd.clone(),
+             transcript_path: sess.hook_transcript_path().await,
+             model: turn_context.model_info().slug.clone(),
+             permission_mode: hook_permission_mode(turn_context.approval_policy()),
+@@ -298,14 +299,12 @@ pub(crate) async fn run_pre_tool_use_hooks(
+     }
+ }
+ 
+-pub(crate) fn tool_hook_cwd(
+-    environments: &TurnEnvironmentSnapshot,
+-    turn: &TurnContext,
+-) -> AbsolutePathBuf {
++#[allow(deprecated)]
++pub(crate) fn tool_hook_cwd(environments: &TurnEnvironmentSnapshot, turn: &TurnContext) -> AbsolutePathBuf {
+     // Hooks run on the host, so a remote workspace cannot replace the local fallback.
+     environments
+         .local_environment_cwd()
+-        .unwrap_or_else(|| turn.config.cwd.clone())
++        .unwrap_or_else(|| turn.cwd.clone())
+ }
+ 
+ fn tool_target_is_remote(
+@@ -496,7 +495,8 @@ pub(crate) async fn run_turn_stop_hooks(
+     let request = codex_hooks::StopRequest {
+         session_id: sess.session_id().into(),
+         turn_id: turn_context.sub_id.clone(),
+-        cwd: tool_hook_cwd(&step_context.environments, turn_context),
++        #[allow(deprecated)]
++        cwd: turn_context.cwd.clone(),
+         transcript_path,
+         model: turn_context.model_info().slug.clone(),
+         permission_mode: hook_permission_mode(turn_context.approval_policy()),
+@@ -552,7 +552,8 @@ pub(crate) async fn run_session_end_hooks(sess: &Arc<Session>) {
+     let request = codex_hooks::SessionEndRequest {
+         session_id: sess.session_id().into(),
+         turn_id: turn_context.sub_id.clone(),
+-        cwd: tool_hook_cwd(&environments, &turn_context),
++        #[allow(deprecated)]
++        cwd: turn_context.cwd.clone(),
+         transcript_path: sess.hook_transcript_path().await,
+     };
+     if let Err(err) = sess.flush_rollout().await {
+@@ -596,14 +597,8 @@ pub(crate) async fn run_turn_interrupt_hooks(
+     let request = InterruptRequest {
+         session_id: sess.session_id().into(),
+         turn_id: turn_context.sub_id.clone(),
+-        cwd: tool_hook_cwd(
+-            last_known_step_context
+-                .as_deref()
+-                .map_or(&turn_context.initial_environments, |step| {
+-                    &step.environments
+-                }),
+-            turn_context,
+-        ),
++        #[allow(deprecated)]
++        cwd: turn_context.cwd.clone(),
+         transcript_path: sess.hook_transcript_path().await,
+         model: turn_context.model_info().slug.clone(),
+         permission_mode: hook_permission_mode(turn_context.approval_policy()),
+@@ -627,7 +622,8 @@ pub(crate) async fn run_pre_compact_hooks(
+         session_id: sess.session_id().into(),
+         turn_id: turn_context.sub_id.clone(),
+         subagent: thread_spawn_subagent_hook_context(sess, turn_context),
+-        cwd: tool_hook_cwd(&turn_context.initial_environments, turn_context),
++        #[allow(deprecated)]
++        cwd: turn_context.cwd.clone(),
+         transcript_path: sess.hook_transcript_path().await,
+         model: turn_context.model_info().slug.clone(),
+         trigger: compaction_trigger_label(trigger).to_string(),
+@@ -668,7 +664,8 @@ pub(crate) async fn run_post_compact_hooks(
+         session_id: sess.session_id().into(),
+         turn_id: turn_context.sub_id.clone(),
+         subagent: thread_spawn_subagent_hook_context(sess, turn_context),
+-        cwd: tool_hook_cwd(&turn_context.initial_environments, turn_context),
++        #[allow(deprecated)]
++        cwd: turn_context.cwd.clone(),
+         transcript_path: sess.hook_transcript_path().await,
+         model: turn_context.model_info().slug.clone(),
+         trigger: compaction_trigger_label(trigger).to_string(),
+@@ -726,7 +723,8 @@ pub(crate) async fn run_legacy_after_agent_hook(
+     for hook_outcome in hooks
+         .dispatch(codex_hooks::HookPayload {
+             session_id: sess.session_id().into(),
+-            cwd: tool_hook_cwd(&turn_context.initial_environments, turn_context),
++            #[allow(deprecated)]
++            cwd: turn_context.cwd.clone(),
+             client: turn_context.app_server_client_name.clone(),
+             triggered_at: chrono::Utc::now(),
+             hook_event: codex_hooks::HookEvent::AfterAgent {
+@@ -803,7 +801,8 @@ pub(crate) async fn inspect_pending_input(
+                 session_id: sess.session_id().into(),
+                 turn_id: turn_context.sub_id.clone(),
+                 subagent: thread_spawn_subagent_hook_context(sess, turn_context),
+-                cwd: tool_hook_cwd(&turn_context.initial_environments, turn_context),
++                #[allow(deprecated)]
++                cwd: turn_context.cwd.clone(),
+                 transcript_path: sess.hook_transcript_path().await,
+                 model: turn_context.model_info().slug.clone(),
+                 permission_mode: hook_permission_mode(turn_context.approval_policy()),

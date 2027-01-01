@@ -434,10 +434,11 @@ jobs:
           build="cargo build --target $TARGET --profile ci-test -p codex-windows-sandbox --bin codex-windows-sandbox-setup --bin codex-command-runner &&
             cargo build --target $TARGET --profile ci-test -p codex-cli --bin codex"
           patches_directory="$(cygpath -w "$GITHUB_WORKSPACE/patches")"
+          diffs="$(cygpath -w "$GITHUB_WORKSPACE/.github/patch-removal")"
           results="$(cygpath -w "$evidence/removal-results.jsonl")"
           read -r -a numbers <<< "$REMOVAL_PATCHES"
           cd upstream/codex-rs
-          python "$(cygpath -w "$scripts/check-patch-removal.py")" "$patches_directory" "$results" "${numbers[@]}" \
+          python "$(cygpath -w "$scripts/check-patch-removal.py")" "$patches_directory" "$diffs" "$results" "${numbers[@]}" \
             -- "$shell" "$(cygpath -m "$scripts/run-memory-limited.sh")" bash -c "$build" \
             -- "$shell" "$(cygpath -m "$scripts/run-windows-selected-test.sh")" removal-test \
             2>&1 | tee "$evidence/removal-check.log"

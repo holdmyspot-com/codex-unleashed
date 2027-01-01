@@ -1,0 +1,18 @@
+Tests: codex-exec test_runs_start_no_curated_plugins_sync
+diff --git a/codex-rs/core/tests/common/test_codex_exec.rs b/codex-rs/core/tests/common/test_codex_exec.rs
+index 040bb64..fabd342 100644
+--- a/codex-rs/core/tests/common/test_codex_exec.rs
++++ b/codex-rs/core/tests/common/test_codex_exec.rs
+@@ -19,11 +19,7 @@ impl TestCodexExecBuilder {
+             .env("TOKIO_WORKER_THREADS", "2")
+             .env("CODEX_HOME", self.home.path())
+             .env("CODEX_SQLITE_HOME", self.home.path())
+-            .env(CODEX_API_KEY_ENV_VAR, "dummy")
+-            // With plugins on, `codex-exec` runs `git` against github.com in the background. On
+-            // Windows that `git` holds this process's output pipes open after `codex-exec` exits, so
+-            // a slow github.com runs the test into its time limit.
+-            .args(["-c", "features.plugins=false"]);
++            .env(CODEX_API_KEY_ENV_VAR, "dummy");
+         cmd
+     }
+     pub fn cmd_with_server(&self, server: &MockServer) -> assert_cmd::Command {

@@ -1,0 +1,198 @@
+Tests: codex-core cleanup_stale_snapshots_leaves_missing_state_db_row_absent
+diff --git a/codex-rs/core/src/rollout.rs b/codex-rs/core/src/rollout.rs
+index 9ef961b..ca1dcde 100644
+--- a/codex-rs/core/src/rollout.rs
++++ b/codex-rs/core/src/rollout.rs
+@@ -46,7 +46,7 @@ impl codex_rollout::RolloutConfigView for Config {
+ }
+ 
+ pub(crate) mod list {
+-    pub use codex_rollout::find_thread_path_by_id_str_without_repair;
++    pub use codex_rollout::find_thread_path_by_id_str;
+ }
+ 
+ #[cfg(test)]
+diff --git a/codex-rs/core/src/shell_snapshot.rs b/codex-rs/core/src/shell_snapshot.rs
+index bd388d4..39ef59e 100644
+--- a/codex-rs/core/src/shell_snapshot.rs
++++ b/codex-rs/core/src/shell_snapshot.rs
+@@ -7,7 +7,7 @@ use std::time::Duration;
+ use std::time::SystemTime;
+ 
+ use crate::StateDbHandle;
+-use crate::rollout::list::find_thread_path_by_id_str_without_repair;
++use crate::rollout::list::find_thread_path_by_id_str;
+ use crate::shell::Shell;
+ use crate::shell::ShellType;
+ use anyhow::Context;
+@@ -1179,11 +1179,8 @@ pub async fn cleanup_stale_snapshots(
+             continue;
+         }
+ 
+-        // Only the rollout's existence and age matter here. A lookup that repairs SQLite would
+-        // re-index a thread that the state database deliberately lacks.
+         let rollout_path =
+-            find_thread_path_by_id_str_without_repair(codex_home, session_id, state_db.as_deref())
+-                .await?;
++            find_thread_path_by_id_str(codex_home, session_id, state_db.as_deref()).await?;
+         let Some(rollout_path) = rollout_path else {
+             remove_snapshot_file(&path).await;
+             continue;
+diff --git a/codex-rs/rollout/src/lib.rs b/codex-rs/rollout/src/lib.rs
+index f81c8c1..491acaf 100644
+--- a/codex-rs/rollout/src/lib.rs
++++ b/codex-rs/rollout/src/lib.rs
+@@ -165,7 +165,6 @@ pub use list::find_rollout_paths_by_rollout_ids;
+ pub use list::find_thread_path_by_id_str;
+ #[deprecated(note = "use find_thread_path_by_id_str")]
+ pub use list::find_thread_path_by_id_str as find_conversation_path_by_id_str;
+-pub use list::find_thread_path_by_id_str_without_repair;
+ pub use list::get_threads;
+ pub use list::get_threads_in_root;
+ pub use list::matches_cwd_filters;
+diff --git a/codex-rs/rollout/src/list.rs b/codex-rs/rollout/src/list.rs
+index 7f9d4e5..e95febd 100644
+--- a/codex-rs/rollout/src/list.rs
++++ b/codex-rs/rollout/src/list.rs
+@@ -1299,7 +1299,6 @@ async fn find_thread_path_by_id_str_in_subdir(
+     subdir: &str,
+     id_str: &str,
+     state_db_ctx: Option<&codex_state::StateRuntime>,
+-    repair_state_db: bool,
+ ) -> io::Result<Option<PathBuf>> {
+     // Validate UUID format early.
+     if Uuid::parse_str(id_str).is_err() {
+@@ -1446,15 +1445,13 @@ async fn find_thread_path_by_id_str_in_subdir(
+                 /*telemetry_override*/ None,
+             );
+         }
+-        if repair_state_db {
+-            state_db::read_repair_rollout_path(
+-                state_db_ctx,
+-                thread_id,
+-                archived_only,
+-                found_path.as_path(),
+-            )
+-            .await;
+-        }
++        state_db::read_repair_rollout_path(
++            state_db_ctx,
++            thread_id,
++            archived_only,
++            found_path.as_path(),
++        )
++        .await;
+     }
+ 
+     Ok(found.or(unverified_db_path))
+@@ -1576,35 +1573,7 @@ pub async fn find_thread_path_by_id_str(
+     id_str: &str,
+     state_db_ctx: Option<&codex_state::StateRuntime>,
+ ) -> io::Result<Option<PathBuf>> {
+-    find_thread_path_by_id_str_in_subdir(
+-        codex_home,
+-        SESSIONS_SUBDIR,
+-        id_str,
+-        state_db_ctx,
+-        /*repair_state_db*/ true,
+-    )
+-    .await
+-}
+-
+-/// Locate the newest rollout file owned by a thread ID without writing to SQLite.
+-///
+-/// [`find_thread_path_by_id_str`] seeds a missing SQLite row, or repairs a stale one, from the
+-/// rollout file that it finds on disk. Use this lookup when a caller only needs the file's path,
+-/// such as to check whether it exists or how old it is, so that asking about a thread does not add
+-/// it to the index. SQLite is still consulted for the path; only the repair write is skipped.
+-pub async fn find_thread_path_by_id_str_without_repair(
+-    codex_home: &Path,
+-    id_str: &str,
+-    state_db_ctx: Option<&codex_state::StateRuntime>,
+-) -> io::Result<Option<PathBuf>> {
+-    find_thread_path_by_id_str_in_subdir(
+-        codex_home,
+-        SESSIONS_SUBDIR,
+-        id_str,
+-        state_db_ctx,
+-        /*repair_state_db*/ false,
+-    )
+-    .await
++    find_thread_path_by_id_str_in_subdir(codex_home, SESSIONS_SUBDIR, id_str, state_db_ctx).await
+ }
+ 
+ /// Locate the newest archived rollout file owned by a thread ID.
+@@ -1613,14 +1582,8 @@ pub async fn find_archived_thread_path_by_id_str(
+     id_str: &str,
+     state_db_ctx: Option<&codex_state::StateRuntime>,
+ ) -> io::Result<Option<PathBuf>> {
+-    find_thread_path_by_id_str_in_subdir(
+-        codex_home,
+-        ARCHIVED_SESSIONS_SUBDIR,
+-        id_str,
+-        state_db_ctx,
+-        /*repair_state_db*/ true,
+-    )
+-    .await
++    find_thread_path_by_id_str_in_subdir(codex_home, ARCHIVED_SESSIONS_SUBDIR, id_str, state_db_ctx)
++        .await
+ }
+ 
+ /// Locate one immutable rollout file by its rollout ID across unarchived and archived storage.
+diff --git a/codex-rs/rollout/src/tests.rs b/codex-rs/rollout/src/tests.rs
+index 73d6cef..23c8da1 100644
+--- a/codex-rs/rollout/src/tests.rs
++++ b/codex-rs/rollout/src/tests.rs
+@@ -26,7 +26,6 @@ use crate::RolloutItem;
+ use crate::RolloutLine;
+ use crate::find_rollout_path_by_rollout_id;
+ use crate::find_thread_path_by_id_str;
+-use crate::find_thread_path_by_id_str_without_repair;
+ use crate::list::ThreadItem;
+ use crate::list::ThreadSortKey;
+ use crate::list::ThreadsPage;
+@@ -396,44 +395,6 @@ async fn find_thread_path_repairs_missing_db_row_after_filesystem_fallback() {
+     assert_state_db_rollout_path(home, thread_id, Some(fs_rollout_path.as_path())).await;
+ }
+ 
+-#[tokio::test]
+-async fn find_thread_path_without_repair_leaves_missing_db_row_absent() {
+-    let temp = TempDir::new().unwrap();
+-    let home = temp.path();
+-    let uuid = Uuid::from_u128(304);
+-    let thread_id = ThreadId::from_string(&uuid.to_string()).expect("valid thread id");
+-    let ts = "2025-01-03T13-00-00";
+-    write_session_file(
+-        home,
+-        ts,
+-        uuid,
+-        /*num_records*/ 1,
+-        Some(SessionSource::Cli),
+-    )
+-    .unwrap();
+-    let fs_rollout_path = home.join(format!("sessions/2025/01/03/rollout-{ts}-{uuid}.jsonl"));
+-
+-    // An empty state DB sends the lookup to the filesystem, which finds the rollout. Unlike
+-    // `find_thread_path_by_id_str`, the lookup must not insert the thread it found.
+-    let runtime = codex_state::StateRuntime::init(
+-        codex_state::SqliteConfig::new_for_testing(home.abs()),
+-        TEST_PROVIDER.to_string(),
+-    )
+-    .await
+-    .expect("state db should initialize");
+-    runtime
+-        .mark_backfill_complete(/*last_watermark*/ None)
+-        .await
+-        .expect("backfill should be complete");
+-
+-    let found =
+-        find_thread_path_by_id_str_without_repair(home, &uuid.to_string(), Some(runtime.as_ref()))
+-            .await
+-            .expect("lookup should succeed");
+-    assert_eq!(found, Some(fs_rollout_path));
+-    assert_state_db_rollout_path(home, thread_id, /*expected_path*/ None).await;
+-}
+-
+ #[tokio::test]
+ async fn find_thread_path_accepts_existing_state_db_path_without_canonical_filename() {
+     let temp = TempDir::new().unwrap();

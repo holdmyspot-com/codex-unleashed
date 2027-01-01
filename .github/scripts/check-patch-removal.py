@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs each selected downstream patch's tests with that patch's production change taken out of the patched source.
 
-Usage: check-patch-removal.py <patches directory> <results file> <patch numbers...> -- <command to run before the
+Usage: check-patch-removal.py <patches directory> <removal diffs directory> <results file> <patch numbers...> -- <command to run before the
 tests> -- <test command>
 
 The current directory is the upstream checkout whose newest commits are the patches listed in
@@ -16,6 +16,10 @@ Each patch appends one JSON line to the results file with its `verdict`:
 - `no-mapped-test`: the patch names no Rust test.
 - `conflict`: the patch's change cannot be taken out, even from the source as it was right after the patch.
 - `error`: a command exited with a status that has none of the meanings above.
+A file `<patch path without .patch>.diff` under <removal diffs directory> replaces the automatic choice, for a patch
+whose automatically reduced source does not build or whose test the automatic revert takes out. Its first line is
+`Tests: <package> <test function>...`, and the rest is a diff against the patched source that leaves out what the
+patch fixes. The script applies that diff and runs the named tests of that package.
 When a later patch changes the same lines, the later patches cannot stay: the script then takes the patch out of the
 source as it was right after that patch and adds `"later_patches_left_out": true` to the line. A failed test there shows
 that upstream and the earlier patches do not provide the change.
@@ -215,8 +219,16 @@ def readme_tests(patches, patch):
                    for found in re.findall(r"`(?:[a-z0-9_]+::)*([a-z0-9]+(?:_[a-z0-9]+){2,})`", paragraph)})
 
 
-def check(repo, patches, patch, commit, prepare, test):
+def check(repo, patches, diffs, patch, commit, prepare, test):
     """Returns the patch's verdict, the tests that were selected and whether the later patches were left out."""
+    removal_diff = diffs / (patch.removesuffix(".patch") + ".diff")
+    if removal_diff.is_file():
+        tag, package_name, *names = removal_diff.read_text().partition("\n")[0].split()
+        if tag != "Tests:" or not names:
+            sys.exit(f"{removal_diff} does not start with `Tests: <package> <test function>...`.")
+        if subprocess.run(["git", "-C", str(repo), "apply", str(removal_diff)]).returncode != 0:
+            return "conflict", names, False
+        return *run_tests([package_name], names, prepare, test), False
     tests = patch_tests(repo, commit)
     packages = sorted({found for found, _ in tests if found})
     names = sorted({name for _, name in tests})
@@ -238,21 +250,26 @@ def check(repo, patches, patch, commit, prepare, test):
             revert(repo, commit)
         except Conflict:
             return "conflict", names, later_left_out
+    return *run_tests(packages, names, prepare, test), later_left_out
+
+
+def run_tests(packages, names, prepare, test):
+    """Builds with `prepare`, runs the named tests of the packages and returns the verdict with the names."""
     if subprocess.run(prepare).returncode != 0:
-        return "build-failed", names, later_left_out
+        return "build-failed", names
     selection = [argument for found in packages for argument in ("-p", found)]
     expression = f"test(/(^|::)({'|'.join(names)})(::|$)/)"
     status = subprocess.run([*test, *selection, "-E", expression]).returncode
     verdicts = {0: "passes-without-patch", NO_TESTS: "no-test-matched", TESTS_FAILED: "needed",
                 BUILD_FAILED: "build-failed"}
-    return verdicts.get(status, "error"), names, later_left_out
+    return verdicts.get(status, "error"), names
 
 
 def main(arguments):
-    patches, results = pathlib.Path(arguments[0]).resolve(), pathlib.Path(arguments[1]).resolve()
+    patches, diffs, results = (pathlib.Path(argument).resolve() for argument in arguments[:3])
     first = arguments.index("--")
     second = arguments.index("--", first + 1)
-    numbers = [int(number) for number in arguments[2:first]]
+    numbers = [int(number) for number in arguments[3:first]]
     prepare, test = arguments[first + 1:second], arguments[second + 1:]
     repo = pathlib.Path(git(".", "rev-parse", "--show-toplevel").decode().strip())
     if git(repo, "status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude,glob)**/*.lock"):
@@ -265,7 +282,7 @@ def main(arguments):
     for number in numbers:
         patch = queue[number - 1]
         print(f"::group::patch {number} {patch}", flush=True)
-        verdict, names, later_left_out = check(repo, patches, patch, commits[number - 1], prepare, test)
+        verdict, names, later_left_out = check(repo, patches, diffs, patch, commits[number - 1], prepare, test)
         # The reset leaves the files that the revert created again after a patch had deleted them.
         git(repo, "clean", "-q", "-f", "--", *changed_files(repo, commits[number - 1]))
         # Without the refresh, the reset also rewrites each unchanged file whose modification time the build cache

@@ -126,7 +126,7 @@ class PatchRemovalTest(unittest.TestCase):
         patches = pathlib.Path(directory.name)
         (patches / "README.md").write_text("1. [a](group/a.patch)\n2. [b](group/b.patch)\n")
         results = patches / "results.jsonl"
-        arguments = [str(patches), str(results), "1", "--", "true", "--",
+        arguments = [str(patches), str(patches / "diffs"), str(results), "1", "--", "true", "--",
                      "sh", "-c", "grep -qx '    1' crate/src/lib.rs"]
 
         previous = os.getcwd()
@@ -158,7 +158,7 @@ class PatchRemovalTest(unittest.TestCase):
         # A restored build cache gives source files an old modification time, which Git's index does not record.
         untouched = self.repo / "crate" / "Cargo.toml"
         os.utime(untouched, (0, 0))
-        arguments = [str(patches), str(results), "1", "--", "true", "--", "sh", "-c", "test -e crate/src/old.rs"]
+        arguments = [str(patches), str(patches / "diffs"), str(results), "1", "--", "true", "--", "sh", "-c", "test -e crate/src/old.rs"]
 
         previous = os.getcwd()
         os.chdir(self.repo)
@@ -174,6 +174,35 @@ class PatchRemovalTest(unittest.TestCase):
         self.assertEqual(0, untouched.stat().st_mtime)
         self.assertEqual("", self.git("status", "--porcelain"))
 
+    def test_a_diff_kept_for_the_patch_says_what_to_leave_out_and_which_tests_to_run(self):
+        self.commit({"crate/src/lib.rs": LIBRARY.replace("    1\n", "    2\n").replace("    10\n", "    12\n")})
+        with tempfile.TemporaryDirectory() as directory:
+            patches = pathlib.Path(directory)
+            diffs = patches / "diffs"
+            (diffs / "group").mkdir(parents=True)
+            (patches / "README.md").write_text("1. [a](group/a.patch)\n")
+            # Leaves out only one of the patch's two changes.
+            (diffs / "group" / "a.diff").write_text(
+                "Tests: crate-under-test keeps_other named_by_hand\n\n"
+                "diff --git a/crate/src/lib.rs b/crate/src/lib.rs\n"
+                "--- a/crate/src/lib.rs\n+++ b/crate/src/lib.rs\n"
+                "@@ -1,3 +1,3 @@\n pub fn answer() -> u32 {\n-    2\n+    1\n }\n")
+            results = patches / "results.jsonl"
+            check = 'test "$*" = "-p crate-under-test -E test(/(^|::)(keeps_other|named_by_hand)(::|$)/)" && ' \
+                "grep -qx '    1' crate/src/lib.rs && grep -qx '    12' crate/src/lib.rs"
+            previous = os.getcwd()
+            os.chdir(self.repo)
+            try:
+                removal.main([str(patches), str(diffs), str(results), "1", "--", "true", "--", "sh", "-c", check, "test"])
+            finally:
+                os.chdir(previous)
+
+            self.assertEqual(
+                {"number": 1, "patch": "group/a.patch", "verdict": "passes-without-patch",
+                 "tests": ["keeps_other", "named_by_hand"]},
+                json.loads(results.read_text()))
+        self.assertIn("    2\n", self.read("crate/src/lib.rs"))
+
     def test_a_checkout_with_uncommitted_changes_is_left_alone(self):
         self.commit({"crate/src/lib.rs": LIBRARY.replace("    1\n", "    2\n")})
         (self.repo / "notes.md").write_text("committed\n")
@@ -183,7 +212,7 @@ class PatchRemovalTest(unittest.TestCase):
             pathlib.Path(patches, "README.md").write_text("1. [first](a/first.patch)\n2. [second](a/second.patch)\n")
             script = pathlib.Path(__file__).with_name("check-patch-removal.py").resolve()
             run = subprocess.run(
-                [sys.executable, str(script), patches, str(pathlib.Path(patches, "results")), "1",
+                [sys.executable, str(script), patches, patches, str(pathlib.Path(patches, "results")), "1",
                  "--", sys.executable, "-c", "", "--", sys.executable, "-c", ""],
                 cwd=self.repo, capture_output=True, text=True)
 

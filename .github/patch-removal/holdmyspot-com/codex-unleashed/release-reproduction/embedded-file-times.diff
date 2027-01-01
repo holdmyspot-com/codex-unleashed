@@ -1,0 +1,14 @@
+Tests: codex-secrets embedded_files_record_no_build_machine_times
+diff --git a/codex-rs/secrets/Cargo.toml b/codex-rs/secrets/Cargo.toml
+index d116fac..d19a85b 100644
+--- a/codex-rs/secrets/Cargo.toml
++++ b/codex-rs/secrets/Cargo.toml
+@@ -16,8 +16,6 @@ codex-keyring-store = { workspace = true }
+ hex = { workspace = true }
+ rand = { workspace = true }
+ regex = { workspace = true }
+-# Sets the feature for the files that `age` embeds, so that builds do not record file times.
+-rust-embed = { workspace = true, features = ["deterministic-timestamps"] }
+ schemars = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }

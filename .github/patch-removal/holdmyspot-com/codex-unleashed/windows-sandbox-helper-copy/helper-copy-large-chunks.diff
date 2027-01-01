@@ -1,0 +1,22 @@
+Tests: codex-windows-sandbox helper_copy_moves_large_chunks
+diff --git a/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs b/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs
+index 41adcfe..57a74e3 100644
+--- a/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs
++++ b/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs
+@@ -103,15 +103,7 @@ pub(super) fn copy_from_source_if_needed(source: &Path, destination: &Path) -> R
+ }
+ 
+ fn copy_contents(source: &mut impl Read, destination: &mut impl Write) -> std::io::Result<()> {
+-    let mut chunk = vec![0; COPY_CHUNK_BYTES];
+-    loop {
+-        match source.read(&mut chunk) {
+-            Ok(0) => return Ok(()),
+-            Ok(read) => destination.write_all(&chunk[..read])?,
+-            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
+-            Err(err) => return Err(err),
+-        }
+-    }
++    std::io::copy(source, destination).map(|_| ())
+ }
+ 
+ fn destination_is_fresh(source: &Path, destination: &Path) -> Result<bool> {
