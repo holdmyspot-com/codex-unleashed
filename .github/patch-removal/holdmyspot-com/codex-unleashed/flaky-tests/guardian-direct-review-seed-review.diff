@@ -1,0 +1,104 @@
+Tests: codex-core intercepted_patch_rewrite_requires_fresh_guardian_review
+Expect: panicked at core/tests/suite/scenarios_guardian_direct_review.rs
+
+diff --git a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
+index d33b373..498f356 100644
+--- a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
++++ b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
+@@ -49,8 +49,6 @@ use tokio::io::AsyncWriteExt;
+ use tokio::net::TcpListener;
+ use tokio::sync::oneshot;
+ use tokio_util::sync::CancellationToken;
+-use tracing_subscriber::layer::SubscriberExt;
+-use tracing_subscriber::util::SubscriberInitExt;
+ use wiremock::Mock;
+ use wiremock::ResponseTemplate;
+ use wiremock::matchers;
+@@ -589,17 +587,6 @@ async fn intercepted_patch_rewrite_requires_fresh_guardian_review(
+     replacement_line: &str,
+ ) -> Result<()> {
+     skip_if_no_network!(Ok(()));
+-    // The log appears only in the output of a failed run, where it shows the last step a stalled turn reached.
+-    let _ = tracing_subscriber::registry()
+-        .with(
+-            tracing_subscriber::fmt::layer()
+-                .with_ansi(false)
+-                .with_test_writer(),
+-        )
+-        .with(
+-            tracing_subscriber::filter::Targets::new().with_target("codex_", tracing::Level::TRACE),
+-        )
+-        .try_init();
+     let code_mode = location == PatchRewriteLocation::BashInCodeMode;
+     let server = responses::start_sse_server().await;
+     let hook_gate = TcpListener::bind("127.0.0.1:0").await?;
+@@ -841,45 +828,14 @@ if payload["tool_input"]["command"] != "echo score-seed":
+         release_review
+             .send(())
+             .expect("release unexpected reviewer");
+-        // This wait has timed out on loaded runners and left no trace of what the turn was doing, so a
+-        // stall reports the events and requests that arrived.
+-        let mut events = Vec::new();
+-        loop {
+-            let next = tokio::time::timeout(Duration::from_secs(20), test.codex.next_event());
+-            let Ok(event) = next.await else {
+-                let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+-                let mut report = format!("no event for 20 seconds; events: {events:#?}\n");
+-                for request in reviewer.requests().await {
+-                    let request = text(&request);
+-                    let action = request.split(">>> APPROVAL REQUEST START").nth(1);
+-                    let action: String = action.unwrap_or_default().chars().take(600).collect();
+-                    report.push_str(&format!("reviewer request: {action}\n"));
+-                }
+-                for request in server.received_requests().await.unwrap_or_default() {
+-                    let body = text(&request.body);
+-                    let model = body.split("\"model\":").nth(1).unwrap_or_default();
+-                    let model: String = model.chars().take(30).collect();
+-                    report.push_str(&format!("server request: {} {model}\n", request.url.path()));
+-                }
+-                let content = test
+-                    .fs()
+-                    .read_file_text(&file, Default::default(), /*sandbox*/ None)
+-                    .await;
+-                report.push_str(&format!("patched file: {content:?}\n"));
+-                let classified = classifier.requests().await.len();
+-                panic!("{report}classifier requests: {classified}");
+-            };
+-            let message = event?.msg;
+-            if matches!(message, EventMsg::TurnComplete(_)) {
+-                break;
+-            }
+-            events.push(format!("{message:?}").chars().take(500).collect::<String>());
+-        }
++        wait_for_event(&test.codex, |event| {
++            matches!(event, EventMsg::TurnComplete(_))
++        })
++        .await;
+         // A failed sandbox write may need fresh review; the identity update itself must not.
+-        // The seed command's approval can start its own review before the held score is published, so
+-        // only reviews of the patch itself are checked.
+-        let mut patch_reviews = Vec::new();
+-        for request in reviewer.requests().await {
++        let review_requests = reviewer.requests().await;
++        assert!(review_requests.len() <= 1);
++        for request in review_requests {
+             let request: serde_json::Value = serde_json::from_slice(&request)?;
+             let review_text = request["input"]
+                 .as_array()
+@@ -889,16 +845,6 @@ if payload["tool_input"]["command"] != "echo score-seed":
+                 .flatten()
+                 .filter_map(|part| part["text"].as_str())
+                 .collect::<String>();
+-            let planned_action = review_text
+-                .split(">>> APPROVAL REQUEST START")
+-                .nth(1)
+-                .unwrap_or_default();
+-            if planned_action.contains("apply_patch") {
+-                patch_reviews.push(review_text);
+-            }
+-        }
+-        assert!(patch_reviews.len() <= 1);
+-        for review_text in patch_reviews {
+             assert!(
+                 review_text.contains("Retry reason:\ncommand failed; retry without sandbox?\n\n")
+             );

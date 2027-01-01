@@ -1,0 +1,26 @@
+diff --git a/codex-rs/core/tests/suite/subagent_notifications.rs b/codex-rs/core/tests/suite/subagent_notifications.rs
+index d30b681..e7d847b 100644
+--- a/codex-rs/core/tests/suite/subagent_notifications.rs
++++ b/codex-rs/core/tests/suite/subagent_notifications.rs
+@@ -847,16 +847,18 @@ async fn subagent_stop_replaces_stop_and_skips_internal_subagents() -> Result<()
+         ]),
+     )
+     .await;
+-    let _second_child_request = mount_sse_once_match(
++    let _second_child_request = core_test_support::responses::mount_response_once_match(
+         &server,
+         |req: &wiremock::Request| {
+             body_contains(req, SUBAGENT_STOP_CONTINUATION) && !body_contains(req, SPAWN_CALL_ID)
+         },
+-        sse(vec![
++        // Forced delay: the child's second reply outlasts the hook log wait.
++        core_test_support::responses::sse_response(sse(vec![
+             ev_response_created("resp-child-2"),
+             ev_assistant_message("msg-child-2", "child done final"),
+             ev_completed("resp-child-2"),
+-        ]),
++        ]))
++        .set_delay(Duration::from_secs(3)),
+     )
+     .await;
+ 

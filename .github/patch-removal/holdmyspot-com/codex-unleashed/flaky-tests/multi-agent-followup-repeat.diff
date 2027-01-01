@@ -1,0 +1,33 @@
+Tests: codex-app-server direct_input_to_multi_agent_v2_subagent_is_rejected
+Expect: left: Failed
+
+diff --git a/codex-rs/app-server/tests/suite/v2/turn_start.rs b/codex-rs/app-server/tests/suite/v2/turn_start.rs
+index bb54e1d..3fcb6fc 100644
+--- a/codex-rs/app-server/tests/suite/v2/turn_start.rs
++++ b/codex-rs/app-server/tests/suite/v2/turn_start.rs
+@@ -5386,18 +5386,16 @@ async fn direct_input_to_multi_agent_v2_subagent_is_rejected(
+         ]),
+     )
+     .await;
+-    // The child's final-answer mail can wake the parent again during this turn, so every request that
+-    // follows the call is answered, not only the first.
+-    Mock::given(method("POST"))
+-        .and(wiremock::matchers::path_regex(".*/responses$"))
+-        .and(|req: &wiremock::Request| body_contains(req, "followup-child"))
+-        .respond_with(responses::sse_response(responses::sse(vec![
++    let _followup_done = responses::mount_response_once_match(
++        &server,
++        |req: &wiremock::Request| body_contains(req, "followup-child"),
++        responses::sse_response(responses::sse(vec![
+             responses::ev_completed("resp-followup-done"),
+         ]))
+         // Forced delay: the child finishes before the parent's reply arrives.
+-        .set_delay(std::time::Duration::from_secs(3)))
+-        .mount(&server)
+-        .await;
++        .set_delay(std::time::Duration::from_secs(3)),
++    )
++    .await;
+     let completion = mcp
+         .start_turn_and_wait_for_completion(TurnStartParams {
+             thread_id: thread.id.clone(),

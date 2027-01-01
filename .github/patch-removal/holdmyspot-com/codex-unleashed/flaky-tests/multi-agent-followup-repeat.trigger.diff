@@ -1,0 +1,15 @@
+diff --git a/codex-rs/app-server/tests/suite/v2/turn_start.rs b/codex-rs/app-server/tests/suite/v2/turn_start.rs
+index a7797d5..bb54e1d 100644
+--- a/codex-rs/app-server/tests/suite/v2/turn_start.rs
++++ b/codex-rs/app-server/tests/suite/v2/turn_start.rs
+@@ -5393,7 +5393,9 @@ async fn direct_input_to_multi_agent_v2_subagent_is_rejected(
+         .and(|req: &wiremock::Request| body_contains(req, "followup-child"))
+         .respond_with(responses::sse_response(responses::sse(vec![
+             responses::ev_completed("resp-followup-done"),
+-        ])))
++        ]))
++        // Forced delay: the child finishes before the parent's reply arrives.
++        .set_delay(std::time::Duration::from_secs(3)))
+         .mount(&server)
+         .await;
+     let completion = mcp

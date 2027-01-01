@@ -1,0 +1,22 @@
+diff --git a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
+index e34f323..c6fe42e 100644
+--- a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
++++ b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
+@@ -907,6 +907,8 @@ if payload["tool_input"]["command"] != "echo score-seed":
+         drop(server);
+         classifier.shutdown().await;
+         reviewer.shutdown().await;
++        // Forced delay: the scorer's retry arrives before the test ends.
++        tokio::time::sleep(Duration::from_secs(3)).await;
+         return Ok(());
+     }
+     tokio::time::timeout(
+@@ -975,6 +977,8 @@ if payload["tool_input"]["command"] != "echo score-seed":
+     drop(server);
+     classifier.shutdown().await;
+     reviewer.shutdown().await;
++    // Forced delay: the scorer's retry arrives before the test ends.
++    tokio::time::sleep(Duration::from_secs(3)).await;
+     Ok(())
+ }
+ 

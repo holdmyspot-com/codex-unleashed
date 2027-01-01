@@ -1,0 +1,13 @@
+diff --git a/codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs b/codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs
+index b48f0e1..a59dd05 100644
+--- a/codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs
++++ b/codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs
+@@ -48,6 +48,8 @@ impl ToolExecutor<ToolInvocation> for Handler {
+             let call_id = invocation.call_id.to_string();
+             let started_at_ms = now_unix_timestamp_ms();
+             let result = handle_spawn_agent(invocation).await;
++            // Forced order: the child's first request arrives before the parent's next one.
++            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+             let completed_at_ms = now_unix_timestamp_ms();
+             let (status, receiver_thread_ids, agents_states) = match &result {
+                 Ok((_, thread_id, agent_status, _)) => (

@@ -1,0 +1,27 @@
+Tests: codex-core intercepted_patch_rewrite_requires_fresh_guardian_review
+Expect: Verifications failed
+
+diff --git a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
+index c6fe42e..4cc6c8e 100644
+--- a/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
++++ b/codex-rs/core/tests/suite/scenarios_guardian_direct_review.rs
+@@ -902,9 +902,6 @@ if payload["tool_input"]["command"] != "echo score-seed":
+             "after\n"
+         );
+         test.codex.shutdown_and_wait().await?;
+-        // Closing the held score stream makes the scorer retry against the Responses server, so verify the
+-        // request counts before it closes.
+-        drop(server);
+         classifier.shutdown().await;
+         reviewer.shutdown().await;
+         // Forced delay: the scorer's retry arrives before the test ends.
+@@ -972,9 +969,6 @@ if payload["tool_input"]["command"] != "echo score-seed":
+         })
+     );
+     test.codex.shutdown_and_wait().await?;
+-    // Closing the held score stream makes the scorer retry against the Responses server, so verify the
+-    // request counts before it closes.
+-    drop(server);
+     classifier.shutdown().await;
+     reviewer.shutdown().await;
+     // Forced delay: the scorer's retry arrives before the test ends.
