@@ -179,7 +179,9 @@ jobs:
     name: ${{ (inputs.removal_patches != '' && 'Check patch removal') || 'Build the test archive' }} - ${{ inputs.target }}
     needs: plan
     if: ${{ (inputs.package != '' && inputs.archive_run_id == '') || inputs.removal_patches != '' }}
-    runs-on: windows-2025
+    # The archive is cross-compiled on x86_64 for either target, but a removal check runs its tests in this job, so it
+    # needs a runner of the target's architecture.
+    runs-on: ${{ (inputs.removal_patches != '' && inputs.target == 'aarch64-pc-windows-msvc' && 'windows-11-arm') || 'windows-2025' }}
     # A removal check compiles the source again for each of its patches.
     timeout-minutes: ${{ (inputs.removal_patches != '' && 350) || 240 }}
     permissions:
@@ -372,6 +374,22 @@ jobs:
             printf 'CARGO_BIN_EXE_codex_windows_sandbox_setup=%s\n' "$(cygpath -w "$target_dir/codex-windows-sandbox-setup.exe")"
             printf 'CARGO_BIN_EXE_codex_command_runner=%s\n' "$(cygpath -w "$target_dir/codex-command-runner.exe")"
           } >> "$GITHUB_ENV"
+
+      # The removal check's tests spawn DotSlash from a stable system path, as the shards' tests do.
+      - name: Configure curl retries for DotSlash
+        if: inputs.removal_patches != ''
+        run: mkdir -p "$RUNNER_TEMP/dotslash-curl" && echo retry-all-errors > "$RUNNER_TEMP/dotslash-curl/.curlrc"
+
+      - name: Install DotSlash
+        if: inputs.removal_patches != ''
+        uses: facebook/install-dotslash@1e4e7b3e07eaca387acb98f1d4720e0bee8dbb6a # v2
+        env:
+          CURL_HOME: ${{ runner.temp }}/dotslash-curl
+
+      - name: Make DotSlash available at a stable system path
+        if: inputs.removal_patches != ''
+        shell: pwsh
+        run: Copy-Item (Get-Command dotslash).Source -Destination "$env:LOCALAPPDATA\Microsoft\WindowsApps\dotslash.exe"
 
       - name: Connect before the removal check
         id: removal-debug
