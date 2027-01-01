@@ -2,6 +2,23 @@
 
 One row for each result of a patch's test, with the patch applied or left out.
 
+## Passes that prove nothing
+
+These `rust-v0.180.0` passes without the patch ran where the test could not fail, so they do not show that a patch can
+be removed:
+
+| Patch | Why the test could not fail |
+| --- | --- |
+| winget-daemon-fixture/create-codex-home.patch | An elevated runner returns before the assertions. |
+| old-main-test-fixes/legacy-powershell-environment.patch, windows-shell-policy-system-root.patch | The recorded failure is on Windows ARM64, and the run used x64. |
+| old-main-test-fixes/ui-plugin-startup-fixtures.patch | The patch changes only tests, so taking it out also removed its regression test. |
+| old-main-test-fixes: local-stdio-mcp-fixtures, remote-shell-fixtures, trusted-plugin-executor-fixture, host-loopback-mcp-fixtures, feedback-thread-cwd-fixture, guardian-local-capability-fixtures | The failures need a Docker remote environment, and the run had none. |
+| old-main-test-fixes/gov-cloud-quit-closed-pty.patch | The failure is on Intel macOS, and the run used Linux. |
+| issue-69/integration-compiler-environment.patch | The test asserts only in a Bazel build, and the run used Cargo. |
+| issue-63/root-metadata-identities.patch | Without the patch the test passes by skipping. |
+| issue-66/provide-empty-roots-launcher-dependencies.patch | Without the patch the upstream test accepts any failing exit status. |
+| mxc-kill-with-codex/kill-launcher-with-codex.patch | The test skips when native MXC is unavailable, and it took 0.012 s. |
+
 | Patch | Patch SHA-256 | Upstream tag | Platform | Test | Patch applied | Result | Repository commit | Run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | exec-output-pipes/close-output-on-exit.patch | ac4a4803d64eeab787c4ef44da55800d56414969329802caeea06adc376e4768 | rust-v0.180.0 | x86_64-pc-windows-msvc | suite::plugin_sync::output_closes_while_the_plugin_sync_git_still_runs | no (test added without the fix) | failed | 657b284c74 | [53094527644](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53094527644) |
