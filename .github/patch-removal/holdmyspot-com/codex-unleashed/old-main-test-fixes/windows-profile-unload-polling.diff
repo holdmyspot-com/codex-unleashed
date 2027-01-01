@@ -2,10 +2,18 @@ Tests: codex-windows-sandbox profile_cleanup_preserves_account_until_profile_can
 Expect: read owned profile hive: 1018
 
 diff --git a/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs b/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs
-index f8c4cc9..825a499 100644
+index f8c4cc9..a533ec2 100644
 --- a/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs
 +++ b/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs
-@@ -75,15 +75,11 @@ impl ProfileFixture {
+@@ -19,7 +19,6 @@ use rand::TryRng;
+ use windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED;
+ use windows_sys::Win32::Foundation::ERROR_DELETE_PENDING;
+ use windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND;
+-use windows_sys::Win32::Foundation::ERROR_KEY_DELETED;
+ use windows_sys::Win32::Foundation::ERROR_SHARING_VIOLATION;
+ use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+ use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+@@ -75,15 +74,11 @@ impl ProfileFixture {
                  } else {
                      status
                  };
