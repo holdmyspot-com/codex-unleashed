@@ -1,0 +1,16 @@
+Tests: codex-core spawn_agent_can_fork_parent_thread_history_with_sanitized_items
+Expect: panicked at core/src/agent/control_tests.rs
+
+diff --git a/codex-rs/core/src/agent/control_tests.rs b/codex-rs/core/src/agent/control_tests.rs
+index 46b271d..5093c5f 100644
+--- a/codex-rs/core/src/agent/control_tests.rs
++++ b/codex-rs/core/src/agent/control_tests.rs
+@@ -516,7 +516,7 @@ impl TurnLifecycleContributor for HeldTurnStarts {
+         Box::pin(async move {
+             let _ = self.started.send(input.turn_id.to_owned());
+             let mut released = self.released.clone();
+-            let _ = released.wait_for(|released| *released).await;
++            let _ = &mut released;
+         })
+     }
+ }

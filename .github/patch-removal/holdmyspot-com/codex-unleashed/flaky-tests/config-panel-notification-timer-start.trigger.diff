@@ -1,0 +1,23 @@
+diff --git a/codex-rs/tui/src/app/config_panel_tests.rs b/codex-rs/tui/src/app/config_panel_tests.rs
+index 5af331f..fc41450 100644
+--- a/codex-rs/tui/src/app/config_panel_tests.rs
++++ b/codex-rs/tui/src/app/config_panel_tests.rs
+@@ -494,6 +494,9 @@ async fn notification_test_delay_rejects_cancelled_and_rescheduled_timers() -> R
+     // enough for that, and a sleep that starts after the clock moved does not fire within the
+     // five seconds that the test advances.
+     tokio::task::yield_now().await;
++    // Forced order: the clock moves before anything else lets the timer task run.
++    tokio::time::advance(std::time::Duration::from_secs(/*secs*/ 5)).await;
++    tokio::task::yield_now().await;
+     app.save_config_preference(
+         &mut tui,
+         ConfigPreference::Toggle {
+@@ -502,8 +505,6 @@ async fn notification_test_delay_rejects_cancelled_and_rescheduled_timers() -> R
+         },
+     )
+     .await;
+-    tokio::time::advance(std::time::Duration::from_secs(/*secs*/ 5)).await;
+-    tokio::task::yield_now().await;
+     let generation = notification_generation(rx.try_recv().expect("cancelled preview timer"));
+     app.send_config_notification_test(&mut tui, generation);
+     assert!(rx.try_recv().is_err());

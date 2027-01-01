@@ -1,0 +1,13 @@
+diff --git a/codex-rs/core/src/tasks/mod.rs b/codex-rs/core/src/tasks/mod.rs
+index 0e9bb6d..effa876 100644
+--- a/codex-rs/core/src/tasks/mod.rs
++++ b/codex-rs/core/src/tasks/mod.rs
+@@ -1087,6 +1087,8 @@ impl Session {
+             self.send_event(turn_context.as_ref(), event.clone()).await;
+         }
+ 
++        // Forced delay: the turn stays active this long after its completion is sent.
++        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+         let cleared_active_turn = self.clear_taskless_turn(&turn_state).await;
+         drop(slot_released);
+         if private_guardian_completion {

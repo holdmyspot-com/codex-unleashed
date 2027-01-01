@@ -1,0 +1,13 @@
+diff --git a/codex-rs/core/src/agent/control_tests.rs b/codex-rs/core/src/agent/control_tests.rs
+index d5c4626..46b271d 100644
+--- a/codex-rs/core/src/agent/control_tests.rs
++++ b/codex-rs/core/src/agent/control_tests.rs
+@@ -3393,6 +3393,8 @@ async fn spawn_agent_can_fork_parent_thread_history_with_sanitized_items() {
+         .await
+         .expect("forked spawn should succeed")
+         .thread_id;
++    // Forced delay: the child's first turn gets this long to record its context.
++    tokio::time::sleep(Duration::from_secs(3)).await;
+     // A loaded runner can take seconds to start the turn; the bound only stops a test whose turn never starts.
+     timeout(Duration::from_secs(60), turn_started.recv())
+         .await

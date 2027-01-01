@@ -1,0 +1,26 @@
+diff --git a/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs b/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs
+index 7d33c9b..f8c4cc9 100644
+--- a/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs
++++ b/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs
+@@ -56,6 +56,8 @@ impl ProfileFixture {
+             // User Profile Service unloads the hive after the last owned process exits.
+             let sid = string_from_sid_bytes(&self.user.sid).map_err(anyhow::Error::msg)?;
+             let deadline = Instant::now() + Duration::from_secs(10);
++            // Forced condition: the first poll finds the hive marked for deletion.
++            let mut first_poll = true;
+             loop {
+                 let mut key = std::ptr::null_mut();
+                 let status = unsafe {
+@@ -67,6 +69,12 @@ impl ProfileFixture {
+                         &mut key,
+                     )
+                 };
++                let status = if std::mem::take(&mut first_poll) {
++                    // ERROR_KEY_DELETED
++                    1018
++                } else {
++                    status
++                };
+                 match status {
+                     ERROR_FILE_NOT_FOUND => break,
+                     ERROR_SUCCESS => {

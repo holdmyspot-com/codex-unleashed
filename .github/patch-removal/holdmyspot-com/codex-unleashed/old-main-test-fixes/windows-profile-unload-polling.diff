@@ -1,0 +1,27 @@
+Tests: codex-windows-sandbox profile_cleanup_preserves_account_until_profile_can_be_deleted
+Expect: read owned profile hive: 1018
+
+diff --git a/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs b/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs
+index f8c4cc9..825a499 100644
+--- a/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs
++++ b/codex-rs/windows-sandbox-rs/src/uninstall_windows/principals_tests.rs
+@@ -75,15 +75,11 @@ impl ProfileFixture {
+                 } else {
+                     status
+                 };
+-                match status {
+-                    ERROR_FILE_NOT_FOUND => break,
+-                    ERROR_SUCCESS => {
+-                        unsafe { registry::RegCloseKey(key) };
+-                    }
+-                    // The profile service can mark the hive for deletion before it disappears.
+-                    ERROR_KEY_DELETED => {}
+-                    _ => anyhow::bail!("read owned profile hive: {status}"),
++                if status == ERROR_FILE_NOT_FOUND {
++                    break;
+                 }
++                ensure!(status == ERROR_SUCCESS, "read owned profile hive: {status}");
++                unsafe { registry::RegCloseKey(key) };
+                 ensure!(Instant::now() < deadline, "owned profile did not unload");
+                 std::thread::sleep(Duration::from_millis(50));
+             }

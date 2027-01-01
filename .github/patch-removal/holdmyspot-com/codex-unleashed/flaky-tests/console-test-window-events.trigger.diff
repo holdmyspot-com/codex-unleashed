@@ -1,0 +1,21 @@
+diff --git a/codex-rs/tui/src/tui/windows_console_tests.rs b/codex-rs/tui/src/tui/windows_console_tests.rs
+index 108d62e..1b50013 100644
+--- a/codex-rs/tui/src/tui/windows_console_tests.rs
++++ b/codex-rs/tui/src/tui/windows_console_tests.rs
+@@ -138,6 +138,16 @@ fn release_probe_preserves_console_input() {
+             0
+         );
+         assert_eq!(count, 1);
++        // Forced condition: a console window posts its focus change before the records are counted.
++        // SAFETY: the call takes no arguments.
++        if !unsafe { windows_sys::Win32::System::Console::GetConsoleWindow() }.is_null() {
++            let mut written = 0;
++            // SAFETY: input is an open console handle and the record and count are valid.
++            assert_ne!(
++                unsafe { WriteConsoleInputW(handle, &focus, 1, &mut written) },
++                0
++            );
++        }
+         let detected = release_may_be_queued(handle);
+         assert_eq!(
+             (detected, queued_event_types(&input)),
