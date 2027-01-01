@@ -52,10 +52,11 @@ if [[ "$mode" == run || "$mode" == list || "$mode" == removal-test ]]; then
 fi
 
 if [[ "$mode" == removal-test ]]; then
+  # No retries: a test that fails once without its patch and passes on a retry would be reported as passing.
   # A test expression holds slashes, which MSYS would otherwise rewrite as a path.
   export MSYS2_ARG_CONV_EXCL='test('
   bash "$script_dir/run-memory-limited.sh" cargo nextest run --target "$TARGET" --cargo-profile ci-test \
-    --config 'profile.ci-test.package."*".opt-level=3' --test-threads 8 --no-fail-fast "${@:2}"
+    --config 'profile.ci-test.package."*".opt-level=3' --test-threads 8 --no-fail-fast --retries 0 "${@:2}"
   exit
 fi
 

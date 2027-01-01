@@ -443,7 +443,7 @@ jobs:
             -- bash "$RUNNER_TEMP/run-memory-limited.sh" bash -c "$build" \
             -- env "CARGO_BIN_EXE_codex-linux-sandbox=$helper" "CARGO_BIN_EXE_codex_linux_sandbox=$helper" \
             bash "$RUNNER_TEMP/run-memory-limited.sh" cargo-nextest nextest run --target x86_64-unknown-linux-gnu \
-            --cargo-profile ci-test --config 'profile.ci-test.package."*".opt-level=3' --no-fail-fast \
+            --cargo-profile ci-test --config 'profile.ci-test.package."*".opt-level=3' --no-fail-fast --retries 0 \
             2>&1 | tee "$evidence/removal-check.log"
       # Upstream splits its Linux tests by environment: the Bazel jobs and its other platforms run with no remote
       # environment, and its x86-64 nextest job (rust-ci-full's tests_linux_x64_remote) runs with the Docker one. The
