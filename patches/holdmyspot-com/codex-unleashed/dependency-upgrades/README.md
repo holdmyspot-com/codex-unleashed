@@ -2,7 +2,7 @@
 
 - Applies to: upstream `openai/codex` tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`.
 - Prerequisites: every earlier patch in the queue, through `rust-toolchain/rust-1.99.patch` (patch 25). (On `rust-v0.174.0` `advisory-fixes.patch` is dropped, because upstream already contains its changes.)
-- Patches, in order: `compatible-updates.patch`, `latest-releases-1.patch`, `latest-releases-2.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`, `etherparse-advisory.patch`, `zbus-advisory.patch`, `tiny-http-advisory.patch`, `eventsource-stream-bom.patch` and `zbus-6.10-advisory.patch` near and at the end of the queue. `advisory-fixes.patch` is dropped on `rust-v0.174.0`; the description below applies to the earlier queues.
+- Patches, in order: `compatible-updates.patch`, `latest-releases-1.patch`, `latest-releases-2.patch`, `serde-saphyr.patch`, `release-adaptations.patch`, `transitive-updates.patch`, `etherparse-advisory.patch`, `zbus-advisory.patch`, `tiny-http-advisory.patch`, `eventsource-stream-bom.patch`, `zbus-6.10-advisory.patch` and `zbus-deadlock-advisory.patch` near and at the end of the queue. `advisory-fixes.patch` is dropped on `rust-v0.174.0`; the description below applies to the earlier queues.
 
 ## Intent
 
@@ -184,6 +184,10 @@ Moves `tiny_http` from 0.12.0 to 0.12.2 in `Cargo.lock` and adds the 0.12.2 entr
 ### zbus-6.10-advisory.patch
 
 Moves `zbus` from 6.9.0 to 6.10.0 in `Cargo.lock` and `MODULE.bazel.lock`, with the `zbus_macros`, `zbus_utils`, `zruntime` and `zocket` releases it needs. RUSTSEC-2026-0740 covers 6.9.0 and is fixed from 6.10.0. The same advisory covers the `zbus` 4.4.0 that `keyring` 3.6 requires, which this patch does not change. Bazel wrote the `MODULE.bazel.lock` entries (run `52690834119`, `baseline-platform-lints.yml` with `generators=bazel-lock`). The test is the `cargo-deny` job of `baseline-repo-checks.yml`: without the patch it reports the advisory on 6.9.0 (run `52686860299`), and with it the job no longer reports 6.9.0 or 6.10.0 (run `52691414921`). The job still fails in that run, on the advisories for `zbus` 4.4.0 and `zvariant` 4.2.0. `linux-sign-in-storage` removes those versions.
+
+### zbus-deadlock-advisory.patch
+
+Moves `zbus` from 6.11.1 to 6.12.0 in `Cargo.lock` and `MODULE.bazel.lock`, with the `zbus_macros` and `zbus_utils` releases it needs, and raises the `codex-tui` requirement to 6.12.0. RUSTSEC-2026-0752 covers 6.11.1 and is fixed from 6.12.0. The test is the `cargo-deny` job of `baseline-repo-checks.yml`, which reports the advisory without the patch ([rehearsal](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53094043217)).
 
 ### eventsource-stream-bom.patch
 

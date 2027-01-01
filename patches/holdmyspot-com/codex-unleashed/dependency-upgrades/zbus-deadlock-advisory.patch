@@ -1,0 +1,67 @@
+From d244266672c570fed9d57c4e079d8c47c8fb6054 Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Fri, 1 Jan 2027 00:36:55 -0500
+Subject: [PATCH] bugfix: fix zbus for RUSTSEC-2026-0752
+
+cargo-deny fails on zbus 6.11.1: a service that registers or removes an object while it answers a call can deadlock (RUSTSEC-2026-0752). Move to 6.12.0, a fixed release, and raise the codex-tui requirement so that no affected 6.x release resolves.
+---
+ codex-rs/Cargo.lock     | 12 ++++++------
+ codex-rs/tui/Cargo.toml |  2 +-
+ 2 files changed, 7 insertions(+), 7 deletions(-)
+
+diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
+index bd3e06fa..cd2906e7 100644
+--- a/codex-rs/Cargo.lock
++++ b/codex-rs/Cargo.lock
+@@ -19075,9 +19075,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "zbus"
+-version = "6.11.1"
++version = "6.12.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "7f5d46d7b6e3404f3c333cd18f628991141ba5eb5af92f66fd4f358f2135ffca"
++checksum = "fd203c4e2f4b1ab4d0f23aa334d6efccbddb6d2b749602c57cf8a851a8fdc28f"
+ dependencies = [
+  "async-trait",
+  "bitflags 2.13.3",
+@@ -19104,9 +19104,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "zbus_macros"
+-version = "6.11.1"
++version = "6.12.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "681247bdd0bae41f81cf1de7e53b4560b9d561fc9e40864ddab890b4f2cf1ba4"
++checksum = "bb4adef236520c0d218d9fa3bb383b48298a1b7e4985adca4c1645abf30065c5"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+@@ -19116,9 +19116,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "zbus_utils"
+-version = "6.2.2"
++version = "6.3.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c5b2310dfa134c532b09cb7449ff9ffa9eae99b4bbfb405dc65d8a9e1dce0e9b"
++checksum = "3cdf7a966acbc1cdf6692f6c11bab4d3a014a0048f5c7bdd35cfe31a2be7c7b4"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+diff --git a/codex-rs/tui/Cargo.toml b/codex-rs/tui/Cargo.toml
+index 4466a862..3bc347a6 100644
+--- a/codex-rs/tui/Cargo.toml
++++ b/codex-rs/tui/Cargo.toml
+@@ -173,7 +173,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
+ nix = { version = "0.31.3", features = ["socket"] }
+ wl-clipboard-rs = { workspace = true }
+ # Keep the same executor features as the credential store, which also uses zbus.
+-zbus = "6.9.0"
++zbus = "6.12.0"
+ 
+ [target.'cfg(windows)'.dependencies]
+ clipboard-win = "5.4.3"
+-- 
+2.43.0
+
