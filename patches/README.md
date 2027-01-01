@@ -219,3 +219,4 @@ These patches from the `rust-v0.167.0` queue are not applied on `rust-v0.171.0`,
 186. [flaky-tests/exec-tests-plugin-sync.patch](holdmyspot-com/codex-unleashed/flaky-tests/exec-tests-plugin-sync.patch)
 187. [flaky-tests/connection-events-resumed-executor.patch](holdmyspot-com/codex-unleashed/flaky-tests/connection-events-resumed-executor.patch)
 188. [dependency-upgrades/zbus-deadlock-advisory.patch](holdmyspot-com/codex-unleashed/dependency-upgrades/zbus-deadlock-advisory.patch)
+189. [exec-output-pipes/close-output-on-exit.patch](holdmyspot-com/codex-unleashed/exec-output-pipes/close-output-on-exit.patch)

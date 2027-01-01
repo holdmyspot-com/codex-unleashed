@@ -1,0 +1,212 @@
+From 256918cf2bfb712d9e12a9b76a9ebb9e9fb837af Mon Sep 17 00:00:00 2001
+From: Gili Tzabari <cowwoc2020@gmail.com>
+Date: Fri, 1 Jan 2027 01:50:28 -0500
+Subject: [PATCH] bugfix: close codex exec's output when codex exec exits on
+ Windows
+
+A script that reads the output of codex exec waits until every handle to its pipes is closed. On Windows, programs that codex exec starts inherit those handles even when their own output is redirected, so the plugin sync's git, still waiting for an unresponsive github.com, kept the script waiting after codex exec had exited. Stop the standard handles from being inherited.
+---
+ codex-rs/Cargo.lock                      |  1 +
+ codex-rs/exec/Cargo.toml                 |  3 +
+ codex-rs/exec/src/lib.rs                 |  4 ++
+ codex-rs/exec/src/output_pipes.rs        | 40 +++++++++++
+ codex-rs/exec/tests/suite/plugin_sync.rs | 86 ++++++++++++++++++++++++
+ 5 files changed, 134 insertions(+)
+ create mode 100644 codex-rs/exec/src/output_pipes.rs
+
+diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
+index cd2906e7..4d941717 100644
+--- a/codex-rs/Cargo.lock
++++ b/codex-rs/Cargo.lock
+@@ -3390,6 +3390,7 @@ dependencies = [
+  "ts-rs",
+  "uuid",
+  "walkdir",
++ "windows-sys 0.61.2",
+  "wiremock",
+  "zstd 0.14.5",
+ ]
+diff --git a/codex-rs/exec/Cargo.toml b/codex-rs/exec/Cargo.toml
+index 8c7c2e66..d82bc2f6 100644
+--- a/codex-rs/exec/Cargo.toml
++++ b/codex-rs/exec/Cargo.toml
+@@ -70,6 +70,9 @@ uuid = { workspace = true }
+ [target.'cfg(unix)'.dependencies]
+ rustix = { workspace = true, features = ["event"] }
+ 
++[target.'cfg(windows)'.dependencies]
++windows-sys = { workspace = true, features = ["Win32_Foundation"] }
++
+ [dev-dependencies]
+ assert_cmd = { workspace = true }
+ codex-apply-patch = { workspace = true }
+diff --git a/codex-rs/exec/src/lib.rs b/codex-rs/exec/src/lib.rs
+index f165da59..53657c30 100644
+--- a/codex-rs/exec/src/lib.rs
++++ b/codex-rs/exec/src/lib.rs
+@@ -15,6 +15,8 @@ pub(crate) mod event_processor_with_jsonl_output;
+ pub(crate) mod exec_events;
+ mod launch_flags;
+ mod mcp_log_filter;
++#[cfg(windows)]
++mod output_pipes;
+ mod remote;
+ mod worktree;
+ 
+@@ -304,6 +306,8 @@ fn exec_stderr_env_filter() -> (EnvFilter, Option<mcp_log_filter::McpWorkerFilte
+ }
+ 
+ pub async fn run_main(mut cli: Cli, arg0_paths: Arg0DispatchPaths) -> anyhow::Result<()> {
++    #[cfg(windows)]
++    output_pipes::stop_inheriting_stdio()?;
+     cli.apply_launch_flags()?;
+     cli.apply_conversation_options()?;
+     let use_memories = cli.memory_preference()?;
+diff --git a/codex-rs/exec/src/output_pipes.rs b/codex-rs/exec/src/output_pipes.rs
+new file mode 100644
+index 00000000..e3231cc2
+--- /dev/null
++++ b/codex-rs/exec/src/output_pipes.rs
+@@ -0,0 +1,40 @@
++//! Keeps programs that outlive `codex exec` from holding its output pipes open on Windows.
++
++use anyhow::Context;
++use std::io;
++use std::os::windows::io::AsRawHandle;
++use windows_sys::Win32::Foundation::ERROR_INVALID_HANDLE;
++use windows_sys::Win32::Foundation::HANDLE_FLAG_INHERIT;
++use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
++use windows_sys::Win32::Foundation::SetHandleInformation;
++
++/// Stops child processes from inheriting this process's standard handles.
++///
++/// A child that is given redirected output on Windows still inherits every inheritable handle, so
++/// one that is still running when `codex exec` exits keeps a caller that reads the output waiting.
++/// A child that is meant to share a standard stream still gets it, because Rust duplicates the
++/// handle for that child.
++pub(crate) fn stop_inheriting_stdio() -> anyhow::Result<()> {
++    for (name, handle) in [
++        ("stdin", io::stdin().as_raw_handle()),
++        ("stdout", io::stdout().as_raw_handle()),
++        ("stderr", io::stderr().as_raw_handle()),
++    ] {
++        if handle.is_null() || handle == INVALID_HANDLE_VALUE {
++            continue;
++        }
++        // SAFETY: these are borrowed standard handles; changing the inherit flag neither closes
++        // them nor changes their access.
++        if unsafe {
++            SetHandleInformation(handle, HANDLE_FLAG_INHERIT, /*dwflags*/ 0)
++        } == 0
++        {
++            let error = io::Error::last_os_error();
++            // An already closed handle cannot be inherited.
++            if error.raw_os_error() != Some(ERROR_INVALID_HANDLE as i32) {
++                return Err(error).with_context(|| format!("failed to stop {name} inheritance"));
++            }
++        }
++    }
++    Ok(())
++}
+diff --git a/codex-rs/exec/tests/suite/plugin_sync.rs b/codex-rs/exec/tests/suite/plugin_sync.rs
+index 60d05ed4..47cbcaf8 100644
+--- a/codex-rs/exec/tests/suite/plugin_sync.rs
++++ b/codex-rs/exec/tests/suite/plugin_sync.rs
+@@ -1,7 +1,18 @@
+ #![allow(clippy::unwrap_used)]
+ 
++use anyhow::Context;
++use codex_login::CODEX_API_KEY_ENV_VAR;
+ use core_test_support::responses;
+ use core_test_support::test_codex_exec::test_codex_exec;
++use std::io::BufRead;
++use std::io::BufReader;
++use std::net::Shutdown;
++use std::process::Command;
++use std::process::Stdio;
++use std::sync::Arc;
++use std::sync::Mutex;
++use std::sync::mpsc;
++use std::time::Duration;
+ 
+ /// A test run of `codex-exec` starts no plugin sync, which would fetch from github.com. The sync
+ /// creates its lock file in the Codex home before it fetches anything.
+@@ -26,3 +37,78 @@ async fn test_runs_start_no_curated_plugins_sync() -> anyhow::Result<()> {
+ 
+     Ok(())
+ }
++
++/// A script reads the output of `codex-exec` until the pipes close. The plugin sync's `git` can
++/// still be waiting for github.com when `codex-exec` exits, and must not hold those pipes open.
++/// A proxy that accepts connections and never answers plays the part of an unresponsive github.com.
++#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++async fn output_closes_while_the_plugin_sync_git_still_runs() -> anyhow::Result<()> {
++    let proxy = std::net::TcpListener::bind("127.0.0.1:0")?;
++    let proxy_url = format!("http://{}", proxy.local_addr()?);
++    let connections = Arc::new(Mutex::new(Vec::new()));
++    let (git_connected, git_connection) = mpsc::channel();
++    let held = Arc::clone(&connections);
++    std::thread::spawn(move || {
++        for stream in proxy.incoming().flatten() {
++            let git_connected = git_connected.clone();
++            if let Ok(held_stream) = stream.try_clone() {
++                held.lock().unwrap().push(held_stream);
++            }
++            std::thread::spawn(move || {
++                let mut request = BufReader::new(stream).lines();
++                while let Some(Ok(line)) = request.next() {
++                    if line.starts_with("User-Agent: git/") {
++                        let _ = git_connected.send(());
++                    }
++                }
++            });
++        }
++    });
++
++    let test = test_codex_exec();
++    let server = responses::start_mock_server().await;
++    let body = responses::sse(vec![
++        responses::ev_response_created("response_1"),
++        responses::ev_assistant_message("response_1", "Task completed"),
++        responses::ev_completed("response_1"),
++    ]);
++    // The delay gives `git` time to reach the proxy before `codex-exec` finishes.
++    responses::mount_response_once(
++        &server,
++        responses::sse_response(body).set_delay(Duration::from_secs(5)),
++    )
++    .await;
++
++    let child = Command::new(codex_utils_cargo_bin::cargo_bin("codex-exec")?)
++        .current_dir(test.cwd_path())
++        .env("CODEX_HOME", test.home_path())
++        .env("CODEX_SQLITE_HOME", test.home_path())
++        .env(CODEX_API_KEY_ENV_VAR, "dummy")
++        .env("HTTPS_PROXY", &proxy_url)
++        .env("https_proxy", &proxy_url)
++        .env("NO_PROXY", "127.0.0.1")
++        .env("no_proxy", "127.0.0.1")
++        .args(["-c", "features.plugins=true"])
++        .arg("-c")
++        .arg(format!("openai_base_url=\"{}/v1\"", server.uri()))
++        .args(["--skip-git-repo-check", "say done"])
++        .stdin(Stdio::null())
++        .stdout(Stdio::piped())
++        .stderr(Stdio::piped())
++        .spawn()?;
++    let (output_closed, output) = mpsc::channel();
++    std::thread::spawn(move || output_closed.send(child.wait_with_output()));
++    let output = output.recv_timeout(Duration::from_secs(30));
++    // Closing the proxy's connections ends any `git` that still waits on them.
++    for connection in connections.lock().unwrap().drain(..) {
++        let _ = connection.shutdown(Shutdown::Both);
++    }
++
++    let output = output.context("the output of codex-exec stayed open after its run")??;
++    assert!(output.status.success(), "{output:?}");
++    git_connection
++        .try_recv()
++        .context("setup: the plugin sync's git never reached the proxy")?;
++
++    Ok(())
++}

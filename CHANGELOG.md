@@ -10,6 +10,7 @@ existing ones.
 ### Patches changed
 
 - The patch queue applies on upstream `rust-v0.180.0`.
+- `exec-output-pipes/close-output-on-exit.patch` (new): on Windows, a script that reads the output of `codex exec` no longer keeps waiting for background programs that `codex exec` started, such as the plugin sync's `git`.
 - `dependency-upgrades/zbus-deadlock-advisory.patch` (new): moves `zbus` from 6.11.1 to 6.12.0, which fixes RUSTSEC-2026-0752.
 - `linux-sign-in-storage/secret-service-6.patch` (new): on Linux, sign-ins are stored in the Secret Service through `secret-service` 6, which uses a `zbus` without RUSTSEC-2026-0740 and RUSTSEC-2026-0741. Items keep the attributes that earlier releases wrote.
 - `issue-34776/avoid-slow-agent-switching-and-resume.patch` (removed): upstream `rust-v0.180.0` keeps each agent's screen when you switch away, and a switch that does have to redraw took under 0.05 s after 50 summaries without this patch. Switching back no longer leaves out history before the latest summary. The `unleashed_agent_fast_switching` feature no longer exists: a configuration that still sets it logs an unknown-feature warning, and `--strict-config` rejects it.
