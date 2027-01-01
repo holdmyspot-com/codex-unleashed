@@ -34,3 +34,4 @@ that child. Other platforms are unchanged.
 
 - `suite::plugin_sync::output_closes_while_the_plugin_sync_git_still_runs`, with the patch applied, on
   Windows Arm64: passed ([run 53110031420](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53110031420)).
+- The same test on Windows x64: passed ([run 53111157603](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53111157603)).
