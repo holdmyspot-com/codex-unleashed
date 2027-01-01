@@ -6,6 +6,7 @@
 - Keep a full release rehearsal for confirming a candidate whose known failures already pass, not for diagnosing
 	individual tests.
 - Run only what proves a stated claim, and leave no run holding runners once its result cannot count.
+- Keep on the remote, besides the default branch, only temporary branches that a run still needs.
 
 ## Guidance
 
@@ -84,9 +85,10 @@ remote debug session's run as `watching.md` describes. Once a rehearsal fails it
 its remaining jobs exercise something that no focused run can test sooner; otherwise cancel it and get that evidence
 from focused runs.
 
-Push to verification, proof and scratch branches (any branch other than the default branch) and delete temporary
-branches you created once their run has answered its question, without asking. This includes subagents working on
-the session's behalf. Pushing to the default branch still follows its own rules.
+Push to a branch other than the default branch, such as a verification, proof or scratch branch, only when the claim
+cannot be proved without it, and delete a temporary branch you created once its run has answered its question. Do both
+without asking. This includes subagents working on the session's behalf. Pushing to the default branch still follows
+its own rules.
 
 For a test-only macOS nextest rerun, pass the matching earlier run's ID through `archive_run_id`. For a test-only
 Bazel follow-up on a retained worker, reuse its output base.
