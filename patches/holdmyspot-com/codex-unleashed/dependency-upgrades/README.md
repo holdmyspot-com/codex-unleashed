@@ -187,7 +187,7 @@ Moves `zbus` from 6.9.0 to 6.10.0 in `Cargo.lock` and `MODULE.bazel.lock`, with 
 
 ### zbus-deadlock-advisory.patch
 
-Moves `zbus` from 6.11.1 to 6.12.0 in `Cargo.lock` and `MODULE.bazel.lock`, with the `zbus_macros` and `zbus_utils` releases it needs, and raises the `codex-tui` requirement to 6.12.0. RUSTSEC-2026-0752 covers 6.11.1 and is fixed from 6.12.0. The test is the `cargo-deny` job of `baseline-repo-checks.yml`, which reports the advisory without the patch ([rehearsal](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53094043217)).
+Moves `zbus` from 6.11.1 to 6.12.0 in `Cargo.lock` and `MODULE.bazel.lock`, with the `zbus_macros` and `zbus_utils` releases it needs, and raises the `codex-tui` requirement to 6.12.0. RUSTSEC-2026-0752 covers 6.11.1 and is fixed from 6.12.0. The test is the `cargo-deny` job of `baseline-repo-checks.yml`, which reports the advisory without the patch ([rehearsal](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53094043217)) and passes with it ([run](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53095473735)). Bazel wrote the `MODULE.bazel.lock` entries ([run](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53095471320)).
 
 ### eventsource-stream-bom.patch
 
