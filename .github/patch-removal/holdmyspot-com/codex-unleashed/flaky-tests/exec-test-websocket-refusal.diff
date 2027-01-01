@@ -1,0 +1,16 @@
+Tests: codex-exec cyber_access_program_is_selected_per_turn
+Expect: WebSocket upgrade attempts from
+
+diff --git a/codex-rs/exec/tests/suite/cyber_access_program_tests.rs b/codex-rs/exec/tests/suite/cyber_access_program_tests.rs
+index b445818..4dae969 100644
+--- a/codex-rs/exec/tests/suite/cyber_access_program_tests.rs
++++ b/codex-rs/exec/tests/suite/cyber_access_program_tests.rs
+@@ -18,7 +18,7 @@ async fn cyber_access_program_is_selected_per_turn() -> anyhow::Result<()> {
+     )?;
+     // The test runs four `codex-exec` processes. Refusing the WebSocket upgrade with 426 sends each
+     // one straight to HTTP instead of retrying the upgrade, which took seconds per process.
+-    let server = responses::start_sse_server().await;
++    let server = responses::start_mock_server().await;
+     let response_mock = responses::mount_sse_sequence(
+         &server,
+         (0..4)

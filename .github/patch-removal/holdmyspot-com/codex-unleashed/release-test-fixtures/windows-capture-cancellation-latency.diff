@@ -1,0 +1,31 @@
+Tests: codex-windows-sandbox legacy_capture_cancellation_latency_excludes_time_before_the_request
+Expect: capture should finish within 10 seconds
+
+diff --git a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
+index d813764..215bfff 100644
+--- a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
++++ b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
+@@ -1002,6 +1002,7 @@ fn assert_legacy_capture_cancellation_terminates_descendants(request_delay: Dura
+         true
+     });
+ 
++    let started_at = Instant::now();
+     let permission_profile = PermissionProfile::workspace_write();
+     let result = run_windows_sandbox_capture(
+         &permission_profile,
+@@ -1025,13 +1026,13 @@ fn assert_legacy_capture_cancellation_terminates_descendants(request_delay: Dura
+         "cancellation should not be reported as a timeout"
+     );
+     assert_ne!(result.exit_code, 0);
+-    let (descendant_process, cancellation_started_at) = descendant_process
++    let (descendant_process, _) = descendant_process
+         .lock()
+         .expect("descendant process lock poisoned")
+         .take()
+         .expect("cancellation did not capture descendant process");
+     assert!(
+-        cancellation_started_at.elapsed() < Duration::from_secs(10),
++        started_at.elapsed() < Duration::from_secs(10),
+         "capture should finish within 10 seconds of requesting cancellation"
+     );
+     wait_for_process_exit(&descendant_process, Duration::from_secs(10))

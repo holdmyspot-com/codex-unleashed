@@ -1,0 +1,47 @@
+diff --git a/codex-rs/core/tests/suite/compact.rs b/codex-rs/core/tests/suite/compact.rs
+index 38bef7f..815e731 100644
+--- a/codex-rs/core/tests/suite/compact.rs
++++ b/codex-rs/core/tests/suite/compact.rs
+@@ -224,7 +224,9 @@ fn write_unsupported_blocking_pre_compact_hook(home: &Path) {
+         r#"import json
+ from pathlib import Path
+ import sys
++import time
+ 
++time.sleep(12)
+ payload = json.load(sys.stdin)
+ with Path(r"{log_path}").open("a", encoding="utf-8") as handle:
+     handle.write(json.dumps(payload) + "\n")
+@@ -259,7 +261,9 @@ fn write_matching_compact_hooks(home: &Path) {
+         r#"import json
+ from pathlib import Path
+ import sys
++import time
+ 
++time.sleep(12)
+ payload = json.load(sys.stdin)
+ with Path(r"{auto_log_path}").open("a", encoding="utf-8") as handle:
+     handle.write(json.dumps(payload) + "\n")
+@@ -270,7 +274,9 @@ with Path(r"{auto_log_path}").open("a", encoding="utf-8") as handle:
+         r#"import json
+ from pathlib import Path
+ import sys
++import time
+ 
++time.sleep(12)
+ payload = json.load(sys.stdin)
+ with Path(r"{manual_post_log_path}").open("a", encoding="utf-8") as handle:
+     handle.write(json.dumps(payload) + "\n")
+diff --git a/codex-rs/core/tests/suite/token_budget.rs b/codex-rs/core/tests/suite/token_budget.rs
+index ec860ca..30bd53b 100644
+--- a/codex-rs/core/tests/suite/token_budget.rs
++++ b/codex-rs/core/tests/suite/token_budget.rs
+@@ -149,7 +149,7 @@ fn write_token_budget_compact_hooks(home: &Path) {
+     let script_path = home.join("token_budget_compact_hook.py");
+     std::fs::write(
+         &script_path,
+-        "import json\nimport sys\njson.load(sys.stdin)\n",
++        "import json\nimport sys\nimport time\ntime.sleep(12)\njson.load(sys.stdin)\n",
+     )
+     .expect("write compact hook script");
+     let hooks = json!({

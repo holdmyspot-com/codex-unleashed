@@ -1,0 +1,25 @@
+Tests: codex-core subagent_usage_draws_from_the_shared_budget
+Expect: assertion `left == right` failed
+
+diff --git a/codex-rs/core/tests/suite/rollout_budget.rs b/codex-rs/core/tests/suite/rollout_budget.rs
+index 65818a7..8780d75 100644
+--- a/codex-rs/core/tests/suite/rollout_budget.rs
++++ b/codex-rs/core/tests/suite/rollout_budget.rs
+@@ -409,7 +409,7 @@ async fn subagent_usage_draws_from_the_shared_budget(host_accounting: bool) -> R
+     // request too when the child finishes first.
+     mount_sse_once_match(
+         &server,
+-        |request: &wiremock::Request| request.headers.contains_key("x-openai-subagent"),
++        |request: &wiremock::Request| wire_request_contains(request, "\"type\":\"agent_message\""),
+         sse(vec![
+             ev_response_created("child-1"),
+             ev_completed_with_tokens("child-1", /*total_tokens*/ 30),
+@@ -420,7 +420,7 @@ async fn subagent_usage_draws_from_the_shared_budget(host_accounting: bool) -> R
+         &server,
+         |request: &wiremock::Request| {
+             wire_request_contains(request, SPAWN_CALL_ID)
+-                && !request.headers.contains_key("x-openai-subagent")
++                && !wire_request_contains(request, "\"type\":\"agent_message\"")
+         },
+         sse(vec![
+             ev_response_created("root-2"),

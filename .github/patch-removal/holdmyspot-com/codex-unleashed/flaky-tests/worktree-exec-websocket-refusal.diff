@@ -1,0 +1,34 @@
+Tests: codex-exec worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume
+Expect: WebSocket upgrade attempts from one process
+
+diff --git a/codex-rs/exec/tests/suite/worktree.rs b/codex-rs/exec/tests/suite/worktree.rs
+index 45dac93..40bdad4 100644
+--- a/codex-rs/exec/tests/suite/worktree.rs
++++ b/codex-rs/exec/tests/suite/worktree.rs
+@@ -145,7 +145,7 @@ async fn worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume() -> a
+     ]);
+     // Each server serves one `codex-exec` process. Refusing the WebSocket upgrade with 426 sends it
+     // straight to HTTP instead of retrying the upgrade for about 6 seconds.
+-    let server = responses::start_sse_server().await;
++    let server = responses::start_mock_server().await;
+     let seed_mock = responses::mount_sse_once(&server, body.clone()).await;
+     let legacy_id = started_thread(
+         test.cmd_with_server(&server)
+@@ -181,7 +181,7 @@ async fn worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume() -> a
+         (true, vec!["--cd".to_owned(), extra.display().to_string()]),
+     ] {
+         let explicit_cd = overrides.first().is_some_and(|arg| arg == "--cd");
+-        let server = responses::start_sse_server().await;
++        let server = responses::start_mock_server().await;
+         let observed_owner = Arc::new(Mutex::<Option<String>>::default());
+         let captured_owner = Arc::clone(&observed_owner);
+         let observed_manager = manager.clone();
+@@ -266,7 +266,7 @@ async fn worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume() -> a
+         known_roots.push(checkout.root);
+     }
+ 
+-    let server = responses::start_sse_server().await;
++    let server = responses::start_mock_server().await;
+     let resume_mock = responses::mount_sse_once(&server, body).await;
+     let resumed_id = started_thread(
+         test.cmd_with_server(&server)

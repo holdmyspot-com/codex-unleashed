@@ -1,0 +1,28 @@
+Tests: codex-exec-server v2_rpc_refreshes_metadata_and_enforces_sandbox
+Expect: timed out waiting for exec-server websocket event
+
+diff --git a/codex-rs/exec-server/tests/capabilities_v2.rs b/codex-rs/exec-server/tests/capabilities_v2.rs
+index e643e52..f96a3b6 100644
+--- a/codex-rs/exec-server/tests/capabilities_v2.rs
++++ b/codex-rs/exec-server/tests/capabilities_v2.rs
+@@ -34,20 +34,6 @@ async fn v2_rpc_refreshes_metadata_and_enforces_sandbox() -> anyhow::Result<()>
+         &skills,
+         "---\nname: demo\ndescription: original\n---\nPRIVATE INSTRUCTION BODY",
+     )?;
+-    // On Windows the first sandboxed request copies the server executable, this test binary, into
+-    // CODEX_HOME before it answers, which can outlast the wait for one response. Copy it beforehand.
+-    #[cfg(windows)]
+-    {
+-        let helper = common::exec_server::test_codex_helper_paths()?.codex_exe;
+-        let started = std::time::Instant::now();
+-        let copy = codex_windows_sandbox::resolve_exe_for_launch(&helper, &codex_home_path);
+-        anyhow::ensure!(copy != helper, "the sandbox helper was not copied");
+-        eprintln!(
+-            "copied the sandbox helper to {} in {:?}",
+-            copy.display(),
+-            started.elapsed()
+-        );
+-    }
+     let mut server = exec_server_with_env(
+         [
+             ("HOME", &home_path),

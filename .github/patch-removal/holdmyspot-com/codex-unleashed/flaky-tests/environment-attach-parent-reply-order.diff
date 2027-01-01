@@ -1,0 +1,38 @@
+Tests: codex-app-server native_child_inherits_environments_attached_during_one_tool_call
+Expect: deadline has elapsed
+Expect: missing output for parent-read
+
+diff --git a/codex-rs/app-server/tests/suite/v2/environment_attach.rs b/codex-rs/app-server/tests/suite/v2/environment_attach.rs
+index 0f6e60c..81ccf67 100644
+--- a/codex-rs/app-server/tests/suite/v2/environment_attach.rs
++++ b/codex-rs/app-server/tests/suite/v2/environment_attach.rs
+@@ -126,26 +126,12 @@ async fn native_child_inherits_environments_attached_during_one_tool_call() -> R
+         executors.push(executor);
+     }
+ 
++    let parent_steps = AtomicUsize::default();
+     let child_steps = AtomicUsize::default();
+     let requests = responses::mount_response_handler(&server, move |req| {
+         let child = is_child(&req);
+-        // A child that finishes sends the parent a message, which can start a parent turn before the
+-        // test sends "Resume the worker". Counting parent requests would give that turn the reply
+-        // meant for the resume turn, so pick each parent reply from what its request holds.
+-        let has_output = |call_id| req.function_call_output_text(call_id).is_some();
+-        let step = if child {
+-            child_steps.fetch_add(1, Ordering::Relaxed)
+-        } else if !has_output("spawn_agent") {
+-            0
+-        } else if !req.body_contains_text("Resume the worker") {
+-            1
+-        } else if !has_output("followup_task") {
+-            2
+-        } else if !has_output("parent-read") {
+-            3
+-        } else {
+-            4
+-        };
++        let steps = if child { &child_steps } else { &parent_steps };
++        let step = steps.fetch_add(1, Ordering::Relaxed);
+         let body = match (child, step) {
+             (false, 0) => tool(
+                 "collaboration",

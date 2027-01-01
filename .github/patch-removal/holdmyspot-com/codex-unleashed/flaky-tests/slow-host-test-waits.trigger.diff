@@ -1,0 +1,40 @@
+diff --git a/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs b/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
+index eaddab6..9588a9f 100644
+--- a/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
++++ b/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
+@@ -1237,6 +1237,9 @@ async fn command_center_new_checkout_and_worktree_preserve_source_and_default_br
+                 color_eyre::eyre::bail!("permissions menu event stream closed");
+             };
+             let loaded = matches!(&event, AppEvent::PermissionProfilesLoaded { .. });
++            if loaded {
++                tokio::time::sleep(Duration::from_secs(4)).await;
++            }
+             Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
+             if loaded {
+                 break;
+diff --git a/codex-rs/utils/pty/src/tests.rs b/codex-rs/utils/pty/src/tests.rs
+index 1177bf5..62ee12b 100644
+--- a/codex-rs/utils/pty/src/tests.rs
++++ b/codex-rs/utils/pty/src/tests.rs
+@@ -1117,7 +1117,7 @@ async fn pty_dropped_output_receiver_keeps_draining_child() -> anyhow::Result<()
+     let preserved_fd = std::fs::File::open("/dev/null")?;
+     let env_map: HashMap<String, String> = std::env::vars().collect();
+     let script =
+-        "import signal, sys\nsignal.alarm(10)\nsys.stdout.buffer.write(b'x' * (4 * 1024 * 1024))";
++        "import signal, sys, time\nsignal.alarm(10)\ntime.sleep(3)\nsys.stdout.buffer.write(b'x' * (4 * 1024 * 1024))";
+     for inherited_fds in [&[][..], &[preserved_fd.as_raw_fd()][..]] {
+         let SpawnedProcess {
+             session: _session,
+diff --git a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
+index d813764..a8a79c1 100644
+--- a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
++++ b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
+@@ -506,7 +506,7 @@ fn legacy_non_tty_powershell_interrupt_terminates_process() {
+                 pwsh.display().to_string(),
+                 "-NoProfile".to_string(),
+                 "-Command".to_string(),
+-                format!("{ASSERT_NO_CONSOLE} Write-Output LEGACY-NONTTY-DIRECT; [System.Threading.ManualResetEvent]::new($false).WaitOne()"),
++                format!("{ASSERT_NO_CONSOLE} Start-Sleep -Seconds 6; Write-Output LEGACY-NONTTY-DIRECT; [System.Threading.ManualResetEvent]::new($false).WaitOne()"),
+             ],
+             cwd.as_path(),
+             powershell_env(workload_temp.path()),

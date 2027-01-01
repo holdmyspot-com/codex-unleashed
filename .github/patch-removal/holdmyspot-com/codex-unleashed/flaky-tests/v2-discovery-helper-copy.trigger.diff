@@ -1,0 +1,13 @@
+diff --git a/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs b/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs
+index 41adcfe..2c8cac0 100644
+--- a/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs
++++ b/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs
+@@ -66,6 +66,8 @@ pub(super) fn copy_from_source_if_needed(source: &Path, destination: &Path) -> R
+ 
+     // Write into a temp file created inside `.sandbox-bin` so the copied helper keeps the
+     // destination directory's inherited ACLs instead of reusing the source file's descriptor.
++    // Forced delay: a loaded runner takes this long to copy the test binary.
++    std::thread::sleep(std::time::Duration::from_secs(8));
+     copy_contents(&mut source_file, &mut temp_file).with_context(|| {
+         format!(
+             "copy helper from {} to {}",

@@ -1,0 +1,27 @@
+diff --git a/codex-rs/app-server/tests/suite/v2/environment_attach.rs b/codex-rs/app-server/tests/suite/v2/environment_attach.rs
+index eba2868..0f6e60c 100644
+--- a/codex-rs/app-server/tests/suite/v2/environment_attach.rs
++++ b/codex-rs/app-server/tests/suite/v2/environment_attach.rs
+@@ -176,7 +176,13 @@ async fn native_child_inherits_environments_attached_during_one_tool_call() -> R
+             }
+             _ => responses::sse_completed(&format!("done-{child}-{step}")),
+         };
+-        responses::sse_response(body)
++        // Forced delay: the child finishes while one parent reply is held.
++        let response = responses::sse_response(body);
++        if !child && step == 2 {
++            response.set_delay(std::time::Duration::from_secs(3))
++        } else {
++            response
++        }
+     })
+     .await;
+ 
+@@ -221,6 +227,7 @@ async fn native_child_inherits_environments_attached_during_one_tool_call() -> R
+ 
+     wait_for_turn(&mut app, &parent).await?;
+     wait_for_turn(&mut app, child).await?;
++    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+     app.start_turn_and_wait_for_completion(parent_turn("Resume the worker"))
+         .await?;
+     wait_for_turn(&mut app, child).await?;

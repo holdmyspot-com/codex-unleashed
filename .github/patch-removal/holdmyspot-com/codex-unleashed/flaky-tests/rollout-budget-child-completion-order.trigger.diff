@@ -1,0 +1,15 @@
+diff --git a/codex-rs/core/src/session/turn.rs b/codex-rs/core/src/session/turn.rs
+index 1ee5a5a..cee697d 100644
+--- a/codex-rs/core/src/session/turn.rs
++++ b/codex-rs/core/src/session/turn.rs
+@@ -833,6 +833,10 @@ pub(crate) async fn run_turn(
+                 let model_needs_follow_up = model_needs_follow_up && !worker_self_stop;
+                 let needs_follow_up = model_needs_follow_up || has_pending_input || resume_prompt;
+                 let token_limit_reached = token_status.token_limit_reached;
++                // Forced delay: the child finishes before the root's follow-up request.
++                if needs_follow_up && !turn_context.session_source.is_non_root_agent() {
++                    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
++                }
+ 
+                 super::async_compaction::maybe_start(
+                     &sess,

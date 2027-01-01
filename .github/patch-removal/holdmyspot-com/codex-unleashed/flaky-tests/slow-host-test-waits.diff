@@ -1,0 +1,97 @@
+Tests: codex-tui,codex-utils-pty,codex-windows-sandbox command_center_new_checkout_and_worktree_preserve_source_and_default_branch legacy_non_tty_powershell_interrupt_terminates_process pty_dropped_output_receiver_keeps_draining_child
+Expect: deadline has elapsed
+Expect: timed out waiting for PowerShell readiness marker
+
+diff --git a/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs b/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
+index 9588a9f..583fbdc 100644
+--- a/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
++++ b/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
+@@ -1232,19 +1232,20 @@ async fn command_center_new_checkout_and_worktree_preserve_source_and_default_br
+         app.chat_widget
+             .set_feature_enabled(Feature::GuardianApproval, /*enabled*/ true);
+         Box::pin(app.handle_event(&mut tui, &mut server, AppEvent::OpenPermissionsPopup)).await?;
+-        loop {
+-            let Some(event) = events.recv().await else {
+-                color_eyre::eyre::bail!("permissions menu event stream closed");
+-            };
+-            let loaded = matches!(&event, AppEvent::PermissionProfilesLoaded { .. });
+-            if loaded {
+-                tokio::time::sleep(Duration::from_secs(4)).await;
+-            }
+-            Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
+-            if loaded {
+-                break;
++        tokio::time::timeout(Duration::from_secs(3), async {
++            while let Some(event) = events.recv().await {
++                let loaded = matches!(&event, AppEvent::PermissionProfilesLoaded { .. });
++                if loaded {
++                    tokio::time::sleep(Duration::from_secs(4)).await;
++                }
++                Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
++                if loaded {
++                    return Ok::<_, color_eyre::Report>(());
++                }
+             }
+-        }
++            color_eyre::eyre::bail!("permissions menu event stream closed");
++        })
++        .await??;
+         app.chat_widget.handle_key_event(KeyCode::Up.into());
+         app.chat_widget.handle_key_event(KeyCode::Enter.into());
+         while let Ok(event) = events.try_recv() {
+diff --git a/codex-rs/utils/pty/src/tests.rs b/codex-rs/utils/pty/src/tests.rs
+index 62ee12b..ad7a7f0 100644
+--- a/codex-rs/utils/pty/src/tests.rs
++++ b/codex-rs/utils/pty/src/tests.rs
+@@ -1135,7 +1135,7 @@ async fn pty_dropped_output_receiver_keeps_draining_child() -> anyhow::Result<()
+         )
+         .await?;
+         drop(stdout_rx);
+-        let code = exit_rx.await?;
++        let code = tokio::time::timeout(std::time::Duration::from_secs(2), exit_rx).await??;
+         assert_eq!(code, 0, "child should finish even when output is discarded");
+     }
+     Ok(())
+diff --git a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
+index a8a79c1..d91a766 100644
+--- a/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
++++ b/codex-rs/windows-sandbox-rs/src/unified_exec/tests.rs
+@@ -525,19 +525,26 @@ fn legacy_non_tty_powershell_interrupt_terminates_process() {
+             stderr_rx: _stderr_rx,
+             exit_rx,
+         } = spawned;
+-        let mut stdout = Vec::new();
+-        loop {
+-            let Some(chunk) = stdout_rx.recv().await else {
+-                panic!(
+-                    "PowerShell exited before emitting its readiness marker\n{}",
+-                    sandbox_log(codex_home.path())
+-                );
+-            };
+-            stdout.extend(chunk);
+-            if String::from_utf8_lossy(&stdout).contains("LEGACY-NONTTY-DIRECT") {
+-                break;
++        timeout(Duration::from_secs(5), async {
++            let mut stdout = Vec::new();
++            while let Some(chunk) = stdout_rx.recv().await {
++                stdout.extend(chunk);
++                if String::from_utf8_lossy(&stdout).contains("LEGACY-NONTTY-DIRECT") {
++                    return;
++                }
+             }
+-        }
++            panic!(
++                "PowerShell exited before emitting its readiness marker\n{}",
++                sandbox_log(codex_home.path())
++            );
++        })
++        .await
++        .unwrap_or_else(|_| {
++            panic!(
++                "timed out waiting for PowerShell readiness marker\n{}",
++                sandbox_log(codex_home.path())
++            )
++        });
+ 
+         session
+             .signal(ProcessSignal::Interrupt)

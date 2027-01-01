@@ -1,0 +1,16 @@
+Tests: codex-multi-env-copy-file copy_hooks_follow_source_and_target
+Expect: transfers.rs:4
+
+diff --git a/codex-rs/ext/multi-env-copy-file/tests/suite/transfers.rs b/codex-rs/ext/multi-env-copy-file/tests/suite/transfers.rs
+index 45fa511..910fd2c 100644
+--- a/codex-rs/ext/multi-env-copy-file/tests/suite/transfers.rs
++++ b/codex-rs/ext/multi-env-copy-file/tests/suite/transfers.rs
+@@ -347,8 +347,6 @@ async fn copy_hooks_follow_source_and_target(swap_endpoints: bool) -> Result<()>
+             config: EnvironmentConfigState::FromThread,
+         };
+         let mut config = environment_config_for_selection(&test.config, &selection);
+-        // The hooks need no user profile: run PowerShell with `-NoProfile`.
+-        config.allow_login_shell = false;
+         config.permission_profile =
+             PermissionProfileSnapshot::legacy(PermissionProfile::workspace_write_with(
+                 &[],

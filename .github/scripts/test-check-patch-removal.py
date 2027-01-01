@@ -34,6 +34,18 @@ mod tests {
 }
 """
 
+# Leaves out the change that `check_with_diffs` commits.
+REMOVE_ANSWER = (
+    "Tests: crate-under-test keeps_other\n\n"
+    "diff --git a/crate/src/lib.rs b/crate/src/lib.rs\n"
+    "--- a/crate/src/lib.rs\n+++ b/crate/src/lib.rs\n"
+    "@@ -1,3 +1,3 @@\n pub fn answer() -> u32 {\n-    2\n+    1\n }\n")
+# Stands for a forced delay.
+SLOW_OTHER = (
+    "diff --git a/crate/src/lib.rs b/crate/src/lib.rs\n"
+    "--- a/crate/src/lib.rs\n+++ b/crate/src/lib.rs\n"
+    "@@ -5,3 +5,3 @@\n pub fn other() -> u32 {\n-    10\n+    12\n }\n")
+
 
 class PatchRemovalTest(unittest.TestCase):
     def setUp(self):
@@ -202,6 +214,66 @@ class PatchRemovalTest(unittest.TestCase):
                  "tests": ["keeps_other", "named_by_hand"]},
                 json.loads(results.read_text()))
         self.assertIn("    2\n", self.read("crate/src/lib.rs"))
+
+    def check_with_diffs(self, diffs_of_patch, command):
+        """Runs the check of one patch that changes `answer` from 1 to 2, with `command` standing for the tests."""
+        self.commit({"crate/src/lib.rs": LIBRARY.replace("    1\n", "    2\n")})
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        patches = pathlib.Path(directory.name)
+        (patches / "diffs" / "group").mkdir(parents=True)
+        (patches / "README.md").write_text("1. [a](group/a.patch)\n")
+        for name, text in diffs_of_patch.items():
+            (patches / "diffs" / "group" / name).write_text(text)
+        results = patches / "results.jsonl"
+
+        previous = os.getcwd()
+        os.chdir(self.repo)
+        try:
+            removal.main([str(patches), str(patches / "diffs"), str(results), "1", "--", "true", "--",
+                          "sh", "-c", command, "test"])
+        finally:
+            os.chdir(previous)
+
+        self.assertEqual("", self.git("status", "--porcelain"))
+        return json.loads(results.read_text())
+
+    def test_a_trigger_passes_with_the_patch_before_the_patch_is_left_out(self):
+        # The command fails only when the trigger is in place and the patch's change is not.
+        result = self.check_with_diffs(
+            {"a.diff": REMOVE_ANSWER, "a.trigger.diff": SLOW_OTHER},
+            "! { grep -qx '    1' crate/src/lib.rs && grep -qx '    12' crate/src/lib.rs; } || exit 100")
+
+        self.assertEqual(("needed", True), (result["verdict"], result["trigger"]))
+
+    def test_a_trigger_that_fails_with_the_patch_applied_proves_nothing(self):
+        result = self.check_with_diffs({"a.diff": REMOVE_ANSWER, "a.trigger.diff": SLOW_OTHER},
+                                       "! grep -qx '    12' crate/src/lib.rs || exit 100")
+
+        self.assertEqual(("failed-with-trigger", "needed"), (result["verdict"], result["trigger_verdict"]))
+
+    def test_a_failure_without_the_expected_text_is_not_counted_as_needed(self):
+        expecting = REMOVE_ANSWER.replace("\n\n", "\nExpect: answer was 1\n\n", 1)
+
+        result = self.check_with_diffs({"a.diff": expecting}, "echo another reason; exit 100")
+
+        self.assertEqual("failed-otherwise", result["verdict"])
+
+    def test_a_failure_with_the_expected_text_counts_as_needed(self):
+        expecting = REMOVE_ANSWER.replace("\n\n", "\nExpect: answer was 1\n\n", 1)
+
+        result = self.check_with_diffs({"a.diff": expecting}, "echo 'panicked: answer was 1' >&2; exit 100")
+
+        self.assertEqual("needed", result["verdict"])
+
+    def test_a_diff_may_name_several_packages_and_several_expected_texts(self):
+        expecting = REMOVE_ANSWER.replace("crate-under-test", "first,second").replace(
+            "\n\n", "\nExpect: answer was 1\nExpect: deadline passed\n\n", 1)
+
+        result = self.check_with_diffs(
+            {"a.diff": expecting}, 'case "$*" in "-p first -p second "*) echo deadline passed; exit 100;; esac; exit 2')
+
+        self.assertEqual("needed", result["verdict"])
 
     def test_a_checkout_with_uncommitted_changes_is_left_alone(self):
         self.commit({"crate/src/lib.rs": LIBRARY.replace("    1\n", "    2\n")})

@@ -10,7 +10,10 @@ The test command is given `-p <package>` for each package and one `-E <filter>` 
 
 Each patch appends one JSON line to the results file with its `verdict`:
 - `passes-without-patch`: every selected test passed, so upstream may provide the change.
-- `needed`: a selected test failed.
+- `needed`: a selected test failed, and its output held the expected text when the removal diff states one.
+- `failed-otherwise`: a selected test failed without the expected text, so something else may have failed.
+- `failed-with-trigger`: a selected test did not pass with the trigger and the patch applied, so the trigger proves
+  nothing. `trigger_verdict` holds that run's verdict.
 - `build-failed`: the source without the patch did not compile.
 - `no-test-matched`: the test command found none of the selected tests on this platform.
 - `no-mapped-test`: the patch names no Rust test.
@@ -18,8 +21,14 @@ Each patch appends one JSON line to the results file with its `verdict`:
 - `error`: a command exited with a status that has none of the meanings above.
 A file `<patch path without .patch>.diff` under <removal diffs directory> replaces the automatic choice, for a patch
 whose automatically reduced source does not build or whose test the automatic revert takes out. Its first line is
-`Tests: <package> <test function>...`, and the rest is a diff against the patched source that leaves out what the
-patch fixes. The script applies that diff and runs the named tests of that package.
+`Tests: <package>[,<package>...] <test function>...`, and the rest is a diff against the patched source that leaves out what the
+patch fixes. The script applies that diff and runs the named tests of those packages.
+The lines after the first may be `Expect: <text>`, each a part of one output line that the failure without the patch
+prints. A failure counts when the output holds any of them.
+A file `<patch path without .patch>.trigger.diff` beside it forces the condition under which the patch matters, such as
+a delay, for a failure that does not happen on every run. The script first applies the trigger alone and runs the
+tests, which must pass, then applies the removal diff on top and runs them again. Such a line has `"trigger": true`.
+A trigger requires a removal diff, and the script exits when it finds a trigger without one.
 When a later patch changes the same lines, the later patches cannot stay: the script then takes the patch out of the
 source as it was right after that patch and adds `"later_patches_left_out": true` to the line. A failed test there shows
 that upstream and the earlier patches do not provide the change.
@@ -219,16 +228,46 @@ def readme_tests(patches, patch):
                    for found in re.findall(r"`(?:[a-z0-9_]+::)*([a-z0-9]+(?:_[a-z0-9]+){2,})`", paragraph)})
 
 
+def apply_diff(repo, diff):
+    """Applies the diff file to the working tree and returns whether it applied."""
+    return subprocess.run(["git", "-C", str(repo), "apply", str(diff)]).returncode == 0
+
+
+def check_with_diff(repo, removal_diff, trigger, prepare, test):
+    """Returns the verdict of a patch that has a removal diff, the named tests and the result line's other fields."""
+    lines = removal_diff.read_text().splitlines()
+    tag, package_list, *names = lines[0].split()
+    packages = package_list.split(",")
+    if tag != "Tests:" or not names:
+        sys.exit(f"{removal_diff} does not start with `Tests: <package> <test function>...`.")
+    expected = []
+    for line in lines[1:]:
+        if not line.startswith("Expect: "):
+            break
+        expected.append(line.removeprefix("Expect: "))
+
+    fields = {}
+    if trigger.is_file():
+        if not apply_diff(repo, trigger):
+            return "conflict", names, fields
+        fields["trigger"] = True
+        verdict = run_tests(packages, names, prepare, test)
+        if verdict != "passes-without-patch":
+            return "failed-with-trigger", names, {**fields, "trigger_verdict": verdict}
+
+    if not apply_diff(repo, removal_diff):
+        return "conflict", names, fields
+    return run_tests(packages, names, prepare, test, expected), names, fields
+
+
 def check(repo, patches, diffs, patch, commit, prepare, test):
-    """Returns the patch's verdict, the tests that were selected and whether the later patches were left out."""
-    removal_diff = diffs / (patch.removesuffix(".patch") + ".diff")
+    """Returns the patch's verdict, the tests that were selected and the result line's other fields."""
+    stem = patch.removesuffix(".patch")
+    removal_diff, trigger = diffs / (stem + ".diff"), diffs / (stem + ".trigger.diff")
     if removal_diff.is_file():
-        tag, package_name, *names = removal_diff.read_text().partition("\n")[0].split()
-        if tag != "Tests:" or not names:
-            sys.exit(f"{removal_diff} does not start with `Tests: <package> <test function>...`.")
-        if subprocess.run(["git", "-C", str(repo), "apply", str(removal_diff)]).returncode != 0:
-            return "conflict", names, False
-        return *run_tests([package_name], names, prepare, test), False
+        return check_with_diff(repo, removal_diff, trigger, prepare, test)
+    if trigger.is_file():
+        sys.exit(f"{trigger} has no removal diff {removal_diff}.")
     tests = patch_tests(repo, commit)
     packages = sorted({found for found, _ in tests if found})
     names = sorted({name for _, name in tests})
@@ -237,32 +276,53 @@ def check(repo, patches, diffs, patch, commit, prepare, test):
         packages = sorted({found for found in (package(repo, commit, path) for path in changed_files(repo, commit))
                            if found})
     if not names or not packages:
-        return "no-mapped-test", names, False
-    later_left_out = False
+        return "no-mapped-test", names, {}
+    fields = {}
     try:
         revert(repo, commit)
     except Conflict:
         # The failed attempt may have changed or created files, which must not reach the older source.
         git(repo, "clean", "-q", "-f", "--", *changed_files(repo, commit))
         git(repo, "reset", "-q", "--hard", commit)
-        later_left_out = True
+        fields["later_patches_left_out"] = True
         try:
             revert(repo, commit)
         except Conflict:
-            return "conflict", names, later_left_out
-    return *run_tests(packages, names, prepare, test), later_left_out
+            return "conflict", names, fields
+    return run_tests(packages, names, prepare, test), names, fields
 
 
-def run_tests(packages, names, prepare, test):
-    """Builds with `prepare`, runs the named tests of the packages and returns the verdict with the names."""
+def run_and_search(command, texts):
+    """Runs the command, passing its output through, and returns its exit status and whether a line held any text."""
+    wanted, found = [text.encode() for text in texts], False
+    sys.stdout.flush()
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
+        for line in process.stdout:
+            found = found or any(text in line for text in wanted)
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
+    return process.returncode, found
+
+
+def run_tests(packages, names, prepare, test, expected=()):
+    """Builds with `prepare`, runs the named tests of the packages and returns the verdict.
+
+    A test failure whose output holds none of the `expected` texts, when any are given, is `failed-otherwise`.
+    """
     if subprocess.run(prepare).returncode != 0:
-        return "build-failed", names
+        return "build-failed"
     selection = [argument for found in packages for argument in ("-p", found)]
     expression = f"test(/(^|::)({'|'.join(names)})(::|$)/)"
-    status = subprocess.run([*test, *selection, "-E", expression]).returncode
+    command = [*test, *selection, "-E", expression]
+    if not expected:
+        status = subprocess.run(command).returncode
+    else:
+        status, found = run_and_search(command, expected)
+        if status == TESTS_FAILED and not found:
+            return "failed-otherwise"
     verdicts = {0: "passes-without-patch", NO_TESTS: "no-test-matched", TESTS_FAILED: "needed",
                 BUILD_FAILED: "build-failed"}
-    return verdicts.get(status, "error"), names
+    return verdicts.get(status, "error")
 
 
 def main(arguments):
@@ -282,7 +342,7 @@ def main(arguments):
     for number in numbers:
         patch = queue[number - 1]
         print(f"::group::patch {number} {patch}", flush=True)
-        verdict, names, later_left_out = check(repo, patches, diffs, patch, commits[number - 1], prepare, test)
+        verdict, names, fields = check(repo, patches, diffs, patch, commits[number - 1], prepare, test)
         # The reset leaves the files that the revert created again after a patch had deleted them.
         git(repo, "clean", "-q", "-f", "--", *changed_files(repo, commits[number - 1]))
         # Without the refresh, the reset also rewrites each unchanged file whose modification time the build cache
@@ -290,9 +350,7 @@ def main(arguments):
         git(repo, "update-index", "-q", "--refresh")
         git(repo, "reset", "-q", "--hard", head)
         print("::endgroup::", flush=True)
-        result = {"number": number, "patch": patch, "verdict": verdict, "tests": names}
-        if later_left_out:
-            result["later_patches_left_out"] = True
+        result = {"number": number, "patch": patch, "verdict": verdict, "tests": names, **fields}
         line = json.dumps(result)
         print(f"REMOVAL {line}", flush=True)
         with results.open("a") as stream:
