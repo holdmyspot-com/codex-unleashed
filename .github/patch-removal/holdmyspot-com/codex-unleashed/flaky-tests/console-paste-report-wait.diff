@@ -1,0 +1,17 @@
+Tests: codex-tui editor_handoff_preserves_partial_paste_and_discards_queued_enter picker_honors_escape_cancelling_an_earlier_submission picker_preserves_a_paste_decoded_after_the_draft_flush picker_waits_for_a_paste_in_progress provider_confirmation_cannot_submit_the_startup_draft unfinished_paste_cannot_open_the_picker
+Expect: framed_paste_enabled()
+Expect: assertion `left != right` failed
+
+diff --git a/codex-rs/tui/src/tui/windows_console_tests.rs b/codex-rs/tui/src/tui/windows_console_tests.rs
+index c77ef62..7cbfaa2 100644
+--- a/codex-rs/tui/src/tui/windows_console_tests.rs
++++ b/codex-rs/tui/src/tui/windows_console_tests.rs
+@@ -41,7 +41,7 @@ use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+ const CHILD_ENV: &str = "CODEX_TUI_CONSOLE_TEST_CHILD";
+ /// How long a test waits for the mode reports that it injected. The probe reads one console
+ /// record per poll, and on a loaded machine that takes longer than the product's probe budget.
+-const INJECTED_REPORT_TIMEOUT: Duration = Duration::from_secs(/*secs*/ 10);
++const INJECTED_REPORT_TIMEOUT: Duration = Duration::from_millis(/*millis*/ 250);
+ 
+ fn console_mode(input: &File) -> u32 {
+     let mut mode = 0;

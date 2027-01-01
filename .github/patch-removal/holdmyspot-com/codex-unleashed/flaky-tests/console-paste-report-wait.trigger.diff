@@ -1,0 +1,51 @@
+diff --git a/codex-rs/tui/src/tui/windows_console_tests.rs b/codex-rs/tui/src/tui/windows_console_tests.rs
+index 108d62e..c77ef62 100644
+--- a/codex-rs/tui/src/tui/windows_console_tests.rs
++++ b/codex-rs/tui/src/tui/windows_console_tests.rs
+@@ -241,13 +241,27 @@ impl InputConsole {
+ 
+     fn framed(test: &str) -> Option<Self> {
+         let console = Self::new(test)?;
+-        console.inject("\x1b[?2004;1$y\x1b[?9001;2$y");
++        console.inject_reports("\x1b[?2004;1$y", "\x1b[?9001;2$y".to_string());
+         super::windows_console::negotiate_framed_paste(INJECTED_REPORT_TIMEOUT);
+         assert!(super::windows_console::framed_paste_enabled());
+         Some(console)
+     }
+ 
+     fn inject(&self, text: &str) {
++        Self::write_text(&self.input, text);
++    }
++
++    // Forced delay: a loaded machine delivers the second report after the product's probe budget.
++    fn inject_reports(&self, first: &str, second: String) {
++        self.inject(first);
++        let input = self.input.try_clone().expect("clone console input");
++        std::thread::spawn(move || {
++            std::thread::sleep(Duration::from_secs(1));
++            Self::write_text(&input, &second);
++        });
++    }
++
++    fn write_text(input: &File, text: &str) {
+         let records: Vec<_> = text
+             .encode_utf16()
+             .map(|unit| {
+@@ -269,7 +283,7 @@ impl InputConsole {
+         assert_ne!(
+             unsafe {
+                 WriteConsoleInputW(
+-                    self.input.as_raw_handle(),
++                    input.as_raw_handle(),
+                     records.as_ptr(),
+                     records.len() as u32,
+                     &mut written,
+@@ -334,7 +348,7 @@ async fn editor_handoff_preserves_partial_paste_and_discards_queued_enter() {
+         return;
+     };
+     let console = InputConsole::new(test).unwrap();
+-    console.inject(&format!("\x1b[?2004;1$y\x1b[?9001;{report}$y"));
++    console.inject_reports("\x1b[?2004;1$y", format!("\x1b[?9001;{report}$y"));
+     super::windows_console::negotiate_framed_paste(INJECTED_REPORT_TIMEOUT);
+     let mut tui = super::test_support::make_test_tui().unwrap();
+     let framed_mode = console_mode(&console.input);

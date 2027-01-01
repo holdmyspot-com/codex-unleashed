@@ -1,0 +1,16 @@
+diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
+index 94824d6..0c3a3bd 100644
+--- a/codex-rs/.config/nextest.toml
++++ b/codex-rs/.config/nextest.toml
+@@ -5,6 +5,11 @@
+ slow-timeout = { period = "30s", terminate-after = 2 }
+ retries = 1
+ 
++[[profile.default.overrides]]
++# Forced limit: 64 sequential sessions exceed it, one session does not.
++filter = 'test(code_mode_excludes_mcp_servers_using_their_configured_identity)'
++slow-timeout = { period = "20s", terminate-after = 1 }
++
+ [[profile.default.overrides]]
+ # These cases cold-start a daemon before confirming a second launch with new settings.
+ filter = 'package(codex-cli) & binary(daemon_startup) & test(requires_confirmation_to_disable_)'
