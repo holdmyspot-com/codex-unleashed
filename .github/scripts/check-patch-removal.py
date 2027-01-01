@@ -19,7 +19,8 @@ Each patch appends one JSON line to the results file with its `verdict`:
 When a later patch changes the same lines, the later patches cannot stay: the script then takes the patch out of the
 source as it was right after that patch and adds `"later_patches_left_out": true` to the line. A failed test there shows
 that upstream and the earlier patches do not provide the change.
-The checkout is restored to its newest commit after each patch.
+The checkout is restored to its newest commit after each patch, which discards every uncommitted change, so the script
+exits before it changes anything when a tracked file other than a lock file has one.
 """
 
 import json
@@ -254,6 +255,8 @@ def main(arguments):
     numbers = [int(number) for number in arguments[2:first]]
     prepare, test = arguments[first + 1:second], arguments[second + 1:]
     repo = pathlib.Path(git(".", "rev-parse", "--show-toplevel").decode().strip())
+    if git(repo, "status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude,glob)**/*.lock"):
+        sys.exit(f"{repo} has uncommitted changes, which this script would discard.")
     queue = re.findall(r"^\d+\. \[[^\]]+\]\(([^)]+)\)", (patches / "README.md").read_text(), re.M)
     commits = git(repo, "rev-list", "--first-parent", "--reverse", f"--max-count={len(queue)}", "HEAD").decode().split()
     if len(commits) != len(queue):

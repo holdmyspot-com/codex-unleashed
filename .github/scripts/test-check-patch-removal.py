@@ -6,6 +6,7 @@ import json
 import os
 import pathlib
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -164,6 +165,23 @@ class PatchRemovalTest(unittest.TestCase):
         # Cargo rebuilds a crate whose file is newer than its outputs, so a file that no patch check changed keeps its time.
         self.assertEqual(0, untouched.stat().st_mtime)
         self.assertEqual("", self.git("status", "--porcelain"))
+
+    def test_a_checkout_with_uncommitted_changes_is_left_alone(self):
+        self.commit({"crate/src/lib.rs": LIBRARY.replace("    1\n", "    2\n")})
+        (self.repo / "notes.md").write_text("committed\n")
+        self.commit({"notes.md": "committed\n"})
+        (self.repo / "notes.md").write_text("not committed\n")
+        with tempfile.TemporaryDirectory() as patches:
+            pathlib.Path(patches, "README.md").write_text("1. [first](a/first.patch)\n2. [second](a/second.patch)\n")
+            script = pathlib.Path(__file__).with_name("check-patch-removal.py").resolve()
+            run = subprocess.run(
+                [sys.executable, str(script), patches, str(pathlib.Path(patches, "results")), "1",
+                 "--", sys.executable, "-c", "", "--", sys.executable, "-c", ""],
+                cwd=self.repo, capture_output=True, text=True)
+
+        self.assertNotEqual(0, run.returncode)
+        self.assertIn("uncommitted changes", run.stderr)
+        self.assertEqual("not committed\n", self.read("notes.md"))
 
 
 if __name__ == "__main__":
