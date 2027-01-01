@@ -11,8 +11,9 @@ agents: ["main", "subagents"]
 
 ## Guidance
 
-When rebasing, editing, adding, or removing a downstream patch under `patches/`, lazy load
-`${CAT_PROJECT_ROOT}/.cat/rules/include/patch-queue.md`.
+When rebasing, editing, adding, removing, or reordering a downstream patch under `patches/`, moving the queue to another
+upstream commit, or running a patch's test or reading its result to decide whether the patch is needed or proven, lazy
+load `${CAT_PROJECT_ROOT}/.cat/rules/include/patch-queue.md`.
 
 When writing or editing documentation or help for an operation, command, option, or user-facing workflow, lazy load
 `${CAT_PROJECT_ROOT}/.cat/rules/include/documentation/precision.md`.

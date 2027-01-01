@@ -10,6 +10,10 @@
 	impossible, so that upstream adopting its own fix later replaces our patch instead of conflicting with it.
 - Say that something fails on upstream only when upstream's own build server shows it, so a patch's stated cause is
 	measured, not guessed.
+- Dispatch a release or rehearsal only on a queue whose `MODULE.bazel.lock` matches its Cargo and Bazel module
+	dependencies.
+- Keep each measured result of a patch's test where later work finds it, and reuse it only while what it was measured on
+	is unchanged.
 
 ## Guidance
 
@@ -70,6 +74,43 @@ Evidence sources for a failure claim:
 
 In the patch's README entry, state the exact failing condition, why the chosen wait covers all of it, and the stress
 measurement (repetitions with and without the patch) that shows the failure and its absence.
+
+## Record each patch test result
+
+When you read the result of running a patch's test with the patch applied or left out, such as a removal check or a
+failing-first proof, add one row to `patches/proofs.md`, creating the file when absent, and commit it before you report
+the result. The row holds the patch's path, the SHA-256 of the patch file, the upstream tag, the platform, the test,
+whether the patch was applied, the result (passed, failed or did not run), the repository commit the run used and the
+run link.
+
+Before running such a test, look for its row. Reuse a row that shows the patch is still needed (the test failed without
+it) when the patch file's SHA-256, the upstream tag and the platform match and, since the row's commit, no other patch
+that edits the same files has changed. Act on a row that would remove a patch (the test passed without it) only when
+nothing under `patches/` except `proofs.md` and documentation has changed since the row's commit. Otherwise run the test
+again.
+
+## Keep the Bazel lock file in step with Cargo dependencies
+
+`MODULE.bazel.lock` records what Bazel resolves from `MODULE.bazel`, the files it includes and `codex-rs/Cargo.lock`.
+Regenerate it after any of these changes: a patch that adds, removes or re-versions a Cargo dependency or edits
+`codex-rs/Cargo.lock`, `MODULE.bazel` or a `*.MODULE.bazel` file; the removal or reordering of such a patch; and a
+move of the queue to another upstream commit, even when every patch applies unchanged.
+
+1. Bring `codex-rs/Cargo.lock` up to date first, as `patches/holdmyspot-com/codex-unleashed/regenerated-outputs/README.md`
+	describes. The generator reads that file and does not update it, so a stale one hides a stale Bazel lock.
+2. Commit and push. The workflow reads the patch files and `.github/upstream-commit` from the ref it runs on, so that
+	file must name the commit that the release will build.
+3. Dispatch `baseline-platform-lints.yml` with `generators=bazel-lock` and `patches` set to every patch that
+	`patches/README.md` lists, in its order.
+4. Download the run's `regenerated` artifact. The lock matches only when the run succeeded and the artifact holds an
+	empty `regenerated.diff`. A failed run can record an empty or partial diff, or none.
+5. When a successful run records a difference, add it as the next `regenerate-module-bazel-lock-N.patch` after the last
+	one, listed there in `patches/README.md`, and keep each patch under 500000 bytes. Do not edit the dependency patch
+	for it.
+6. When the run fails because a `regenerate-module-bazel-lock-*` patch does not apply, dispatch it without all of those
+	patches and replace them with the recorded diff, split by hunk.
+7. After step 5 or 6, repeat from step 2. Dispatch a release or rehearsal, or report the change as done, only after
+	step 4 shows that the lock matches.
 
 ## Diagnosing every failure
 
