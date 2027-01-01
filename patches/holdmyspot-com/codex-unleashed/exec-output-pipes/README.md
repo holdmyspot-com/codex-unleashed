@@ -27,3 +27,10 @@ that child. Other platforms are unchanged.
 - `suite::plugin_sync::output_closes_while_the_plugin_sync_git_still_runs`, with the test added and the fix left out,
   on Windows x64: failed on both tries with "the output of codex-exec stayed open after its run"
   ([run 53094527644](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53094527644)).
+- The same test on Windows Arm64, with the fix left out: failed on both tries
+  ([run 53110031420](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53110031420)).
+
+## Green phase
+
+- `suite::plugin_sync::output_closes_while_the_plugin_sync_git_still_runs`, with the patch applied, on
+  Windows Arm64: passed ([run 53110031420](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53110031420)).
