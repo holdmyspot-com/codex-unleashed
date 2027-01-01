@@ -7,7 +7,7 @@ index b48f0e1..a59dd05 100644
              let started_at_ms = now_unix_timestamp_ms();
              let result = handle_spawn_agent(invocation).await;
 +            // Forced order: the child's first request arrives before the parent's next one.
-+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
++            tokio::time::sleep(std::time::Duration::from_secs(6)).await;
              let completed_at_ms = now_unix_timestamp_ms();
              let (status, receiver_thread_ids, agents_states) = match &result {
                  Ok((_, thread_id, agent_status, _)) => (
