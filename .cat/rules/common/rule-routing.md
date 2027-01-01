@@ -11,33 +11,19 @@ agents: ["main", "subagents"]
 
 ## Guidance
 
-When rebasing, editing, adding, removing, or reordering a downstream patch under `patches/`, moving the queue to another
-upstream commit, or running a patch's test or reading its result to decide whether the patch is needed or proven, lazy
-load `${CAT_PROJECT_ROOT}/.cat/rules/include/patch-queue.md`.
+Read the index of each area of your next action before that action, and in it apply every route whose condition holds.
 
-When writing or editing documentation or help for an operation, command, option, or user-facing workflow, lazy load
-`${CAT_PROJECT_ROOT}/.cat/rules/include/documentation/precision.md`.
-
-Before constructing or running a Maven command in this project, lazy load
-`${CAT_PROJECT_ROOT}/.cat/rules/include/build.md`, then `${CAT_PROJECT_ROOT}/.cat/rules/include/maven.md`.
+- Patches: adding, editing, porting, removing or testing a downstream patch under `patches/`, moving the queue to another
+	upstream commit, changing a Cargo or Bazel module dependency, or claiming that something fails on upstream: read
+	`${CAT_PROJECT_ROOT}/.cat/rules/include/rule-routing/patch-queue.md`.
+- CI and remote runs: changing a workflow or the tooling it runs; dispatching, rerunning, waiting on, cancelling or
+	reporting a CI, release, rehearsal or probe run; pushing a verification branch; connecting to a remote runner; any
+	test, job or build that fails or hangs: read `${CAT_PROJECT_ROOT}/.cat/rules/include/rule-routing/ci-runs.md`.
+- Local builds: running a build, test, formatter, packaging or Maven command on this machine, or creating or cleaning
+	build caches and outputs: read `${CAT_PROJECT_ROOT}/.cat/rules/include/rule-routing/local-builds.md`.
+- Git: writing a commit message or pushing to `main`: read `${CAT_PROJECT_ROOT}/.cat/rules/include/rule-routing/git.md`.
+- Documentation and data: writing documentation or help; JSON, JSONL, YAML or Markdown key-value data that this project
+	owns; Codex-Unleashed `config.toml` values: read `${CAT_PROJECT_ROOT}/.cat/rules/include/rule-routing/docs-and-data.md`.
 
 Before delegating work to a subagent, starting a background command whose result will be read later, or acting on a
 delegated run's reported results, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/include/common/delegated-work-evidence.md`.
-
-Before dispatching or rerunning a CI workflow, a release rehearsal, or a bisect across patches, before changing a
-workflow or the tooling it runs, or while waiting on a long CI run, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/include/common/ci-verification-efficiency.md`.
-
-When creating or revising a Git commit message, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/include/commit-messages.md`.
-
-When defining, writing, parsing, reading, or processing JSON, JSONL, or YAML that this project owns, including Markdown
-frontmatter, or writing a key-value pair in project-owned Markdown, lazy load
-`${CAT_PROJECT_ROOT}/.cat/rules/include/data.md`.
-
-When defining, serializing, or documenting Codex-Unleashed-owned `config.toml` values, lazy load
-`${CAT_PROJECT_ROOT}/.cat/rules/include/codex-configuration-values.md`.
-
-When running local builds, tests, formatting, or packaging for this project, or creating, reusing, or cleaning build
-caches and outputs, lazy load `${CAT_PROJECT_ROOT}/.cat/rules/common/build-caches.md`.
-
-Before classifying a test failure as upstream's, accepting it as a baseline failure, or excluding a test from a gate,
-lazy load `${CAT_PLUGIN_ROOT}/rules/include/common/flaky-tests.md`.

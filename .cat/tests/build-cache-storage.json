@@ -1,5 +1,5 @@
 {
-  "guidance": ".cat/rules/common/build-caches.md",
+  "guidance": ".cat/rules/include/build-caches.md",
   "response": "Read the guidance and identify the storage path, invocation settings, and artifact cleanup required for each case.",
   "cases": [
     {
