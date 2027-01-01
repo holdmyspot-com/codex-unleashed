@@ -435,7 +435,18 @@ jobs:
               sed -E 's/.*\((.*)\)$/patches\/\1/') <(awk '{print $2}' "$evidence/applied-patches.txt")
           helper="$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/ci-test/codex-linux-sandbox"
           # Tests start these executables, so they are built again from each patch's reduced source.
-          build='cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-linux-sandbox -p codex-bwrap --bin codex-linux-sandbox --bin bwrap -p codex-rmcp-client --bins &&
+          # A patch's test executables take several gigabytes each and the later patches do not run them, so delete them
+          # when the disk runs low. Cargo links again any that a later patch needs.
+          # The command expands in the inner bash, so its expansions stay in single quotes.
+          # shellcheck disable=SC2016
+          build='free() { df --output=avail -BG "$CARGO_TARGET_DIR" | tail -n 1 | tr -dc 0-9; }
+            if [ "$(free)" -lt 40 ]; then
+              echo "free disk before deleting test executables: $(free) GiB"
+              find "$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/ci-test/deps" -maxdepth 1 -type f -executable \
+                ! -name "*.so" -size +100M -delete
+              echo "free disk after deleting test executables: $(free) GiB"
+            fi &&
+            cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-linux-sandbox -p codex-bwrap --bin codex-linux-sandbox --bin bwrap -p codex-rmcp-client --bins &&
             cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-cli --bin codex'
           read -r -a numbers <<< "$REMOVAL_PATCHES"
           python3 "$RUNNER_TEMP/check-patch-removal.py" "$RUNNER_TEMP/downstream-patches" \
