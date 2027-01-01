@@ -108,6 +108,14 @@ class PatchRemovalTest(unittest.TestCase):
 
         self.assertEqual("new\n", self.read("Cargo.lock"))
 
+    def test_a_patch_without_a_test_change_takes_the_tests_its_readme_paragraph_names(self):
+        with tempfile.TemporaryDirectory() as patches:
+            group = pathlib.Path(patches, "group")
+            group.mkdir()
+            (group / "README.md").write_text("- `a.patch`: fixes `answer_is_two`.\n- `b.patch`: `other_is_ten`.\n")
+
+            self.assertEqual(["answer_is_two"], removal.readme_tests(pathlib.Path(patches), "group/a.patch"))
+
     def test_a_conflicting_patch_is_checked_without_the_later_patches(self):
         fixed = LIBRARY.replace("    1\n", "    2\n").replace("assert_eq!(other(), 10);", "assert_eq!(other(), 10); ")
         self.commit({"crate/src/lib.rs": fixed})

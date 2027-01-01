@@ -207,7 +207,7 @@ def patch_tests(repo, commit):
 def readme_tests(patches, patch):
     """The test names that the patch's README paragraphs quote, for a patch that changes no test itself."""
     directory, name = patch.rsplit("/", 1)
-    readme = patches.parent / directory / "README.md"
+    readme = patches / directory / "README.md"
     if not readme.is_file():
         return []
     paragraphs = re.split(r"\n\s*\n|\n(?=- )", readme.read_text())
