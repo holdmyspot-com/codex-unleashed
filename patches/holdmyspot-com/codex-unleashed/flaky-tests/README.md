@@ -141,8 +141,8 @@ Each patch's red phase result follows. A control is upstream's version, or upstr
 - `shell-snapshot-cleanup-state-db.patch`: RED VIA NEW TEST. `cleanup_stale_snapshots_leaves_missing_state_db_row_absent` fails with the repairing lookup that upstream's cleanup uses (the cleanup inserted the missing thread row; run 48503692216, red phase) and passes with `find_thread_path_by_id_str_without_repair` (3 of 3, same run).
 - `exec-test-websocket-refusal.patch`: RED VIA NEW TEST. `cyber_access_program_is_selected_per_turn` counts the WebSocket upgrade attempts the mock server receives and allows one per process. With upstream's fixture (upgrade answered 404) the test saw 28 attempts from 4 processes and took 31.9 s (run 48483093571); with `start_sse_server` it passed 3 of 3 in 11-13 s (run 48483114101).
 - `macos-x86-64-cpu-bound-test-timeouts.patch`: RED PROVEN. On macOS x86_64 under load, upstream's version on our build server timed out all three tests at 60 s (run 48389967704); with the patches they passed 15 of 15 (run 48389998906).
-- `guardian-direct-review-teardown.patch`: RED PROVEN. On Windows x64 under load, upstream's version on our build server matched a third luna request in the stress runs 49486867551 and 49486872511; with the patch the two runs 49487980341 and 49487975328 had no such failure.
-- `guardian-direct-review-seed-review.patch`: RED PROVEN. With the teardown patch and diagnostic probes, the `Retry reason` assertion failed at iteration 89 (run 49493610432) and iteration 50 (run 49493593171); the probes show the seed command's review reaching the reviewer mock before the score. With both patches, 300 of 300 iterations passed in each of runs 49501173140 and 49501191702.
+- `guardian-direct-review-teardown.patch`: RED PROVEN. On Windows x64 under load, upstream's version on our build server matched a third luna request in the stress runs 49486867551 and 49486872511; with the patch the two runs 49487980341 and 49487975328 had no such failure. On `rust-v0.180.0` the fix is unproven: a forced trigger that waited three seconds after shutting down the reviewer mocks passed without the patch (run 53190993875).
+- `guardian-direct-review-seed-review.patch`: RED PROVEN. With the teardown patch and diagnostic probes, the `Retry reason` assertion failed at iteration 89 (run 49493610432) and iteration 50 (run 49493593171); the probes show the seed command's review reaching the reviewer mock before the score. With both patches, 300 of 300 iterations passed in each of runs 49501173140 and 49501191702. On `rust-v0.180.0` the fix is unproven: a forced delay passed without the patch (run 53190993875), and a trigger that waited for the seed command's review before releasing the score failed with the patch applied, because no review arrived within 10 seconds (run 53202228350).
 - `multi-agent-followup-repeat.patch`: RED PROVEN. On macOS under load, upstream's version on our build server failed at iteration 4 (x86_64) and iteration 18 (aarch64) in run 49493683835; the probe showed the second parent request returning 404. With the patch, 150 of 150 iterations passed on both architectures (run 49501755553).
 
 ## Code Mode MCP exclusion matrix
@@ -240,6 +240,9 @@ Failure without the patch: both tries in rehearsal run `51576434253`; on our bui
 Measurement with the patch: on the live runner of `51585672446` with six CPU-burning loops on four cores, 100 of 100
 runs passed. Without the patch the same setup failed on runs 1 and 5. With all patches, stress run `51603526360`
 (`stress_count` 200) passed 200 of 200.
+
+On `rust-v0.180.0` the fix is unproven: a forced trigger that delayed the handling of the close request by one second
+passed without the patch (run 53197177741).
 
 ## Shared budget request matching
 
