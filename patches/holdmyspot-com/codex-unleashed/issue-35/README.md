@@ -2,7 +2,7 @@
 
 - Issue: [holdmyspot-com/codex-unleashed#35](https://github.com/holdmyspot-com/codex-unleashed/issues/35)
 - Applies to: upstream `openai/codex` tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`.
-- Prerequisites: the release queue through `issue-34776/avoid-slow-agent-switching-and-resume.patch`, which registers a neighboring feature in the shared configuration schema.
+- Prerequisites: the release queue through `issue-34776/background-session-skill-warmup.patch`.
 - Upstream status: upstream's `wake_on_agent_messages` feature (under development, default off) wakes only a root thread and keeps child completion mail queue-only. It does not preserve mail across an interrupted task start or defer goal continuation to running children, so this series builds on upstream's mailbox reservation instead of enabling that feature.
 
 ## Intent

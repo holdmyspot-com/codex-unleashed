@@ -1,8 +1,8 @@
-# Responsive startup, resume and agent switching
+# Responsive startup and resume
 
 - Issue: [openai/codex#34776](https://github.com/openai/codex/issues/34776)
 - Applies to: upstream `openai/codex` tag `rust-v0.180.0`, commit `cc8ab2ea5654c15673ca3095fee461c88429a0c3`.
-- Prerequisites: the skill patches have none and apply independently. [avoid-slow-agent-switching-and-resume.patch](avoid-slow-agent-switching-and-resume.patch) applies after [base-configuration](../base-configuration/README.md), [issue-47390](../issue-47390/README.md) and [collapsed-tool-activity](../collapsed-tool-activity/README.md), whose feature and schema entries surround its own.
+- Prerequisites: none. The two patches apply independently.
 
 ## Single startup skills refresh
 
@@ -40,34 +40,9 @@ cd codex-rs && cargo nextest run -p codex-core -p codex-app-server -E 'test(resu
 just fmt-check
 ```
 
-## Fast agent switching and paged resume
-
-[avoid-slow-agent-switching-and-resume.patch](avoid-slow-agent-switching-and-resume.patch)
-
-### Intent
-
-Switching back to the main agent from `/subagents` replays the thread's whole history, which grows with every compaction, and resuming a session renders its full history at once. With the stable, default-on feature flag `unleashed_agent_fast_switching`, a switch replays only the latest compaction window; disabling the flag restores full-history replay. Independently of the flag, an initial resume renders a bounded recent page and fetches older pages when the user scrolls back, without dropping messages, and plain assistant messages skip a permission check that was slow with many writable roots. Inline visualizations keep trusted links and still reject unsafe fragments.
-
-The flag belongs under `[features]`:
-
-```toml
-[features]
-unleashed_agent_fast_switching = true
-```
-
-### Verification
-
-From the patched upstream checkout root:
-
-```sh
-cd codex-rs && cargo nextest run -p codex-tui -p codex-core -p codex-features -E 'test(replay_plain_assistant_messages_with_many_writable_roots_stays_responsive) | test(beginning_navigation_holds_the_view_until_the_last_page_arrives) | test(inline_visualization) | test(switching_back_replays_only_latest_compacted_conversation) | test(initial_resume_keeps_compacted_history_when_fast_switching_is_enabled) | test(config_schema_matches_fixture)'
-just fmt-check
-```
-
 ## Red phase
 
 Each patch's red phase result follows. A control is upstream's version, or upstream's version plus the queue without the patch's change, built and run on our build server; no control below comes from upstream's own build server logs, so none shows that upstream itself fails. Run numbers are GitHub Actions runs of this repository unless they are marked local.
 
 - `avoid-duplicate-startup-skills-refresh.patch`: RED PROVEN. Both startup_skills_refresh_ tests fail without the production change and pass with it (run 48494063798).
 - `background-session-skill-warmup.patch`: RED PROVEN (compile level: the new tests do not compile without the production change). The warmup tests fail to compile without the production change and pass 10/10 with it (run 48482766849).
-- `avoid-slow-agent-switching-and-resume.patch`: RED PROVEN (compile level: the new tests do not compile without the production change). The agent-switching and paged-resume tests fail to compile without the production change and pass with it (run 48482745116).

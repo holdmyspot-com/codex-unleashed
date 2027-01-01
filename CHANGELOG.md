@@ -11,7 +11,7 @@ existing ones.
 
 - The patch queue applies on upstream `rust-v0.180.0`.
 - `linux-sign-in-storage/secret-service-6.patch` (new): on Linux, sign-ins are stored in the Secret Service through `secret-service` 6, which uses a `zbus` without RUSTSEC-2026-0740 and RUSTSEC-2026-0741. Items keep the attributes that earlier releases wrote.
-- `issue-34776/avoid-slow-agent-switching-and-resume.patch`: refreshing a conversation during an agent switch keeps the replay limited to the latest compaction window, instead of putting the whole history back.
+- `issue-34776/avoid-slow-agent-switching-and-resume.patch` (removed): upstream `rust-v0.180.0` keeps each agent's screen when you switch away, and a switch that does have to redraw took under 0.05 s after 50 summaries without this patch. Switching back no longer leaves out history before the latest summary. The `unleashed_agent_fast_switching` feature no longer exists: a configuration that still sets it logs an unknown-feature warning, and `--strict-config` rejects it.
 
 ## Upstream rust-v0.174.0
 

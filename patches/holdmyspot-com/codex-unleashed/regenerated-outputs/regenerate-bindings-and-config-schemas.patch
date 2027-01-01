@@ -1373,13 +1373,10 @@ index b55511f2400aa76354d1dcec1b493f6afb59b616..1b585623b2504492906e94fa76cdcbcf
        "properties": {
          "analytics": {
            "$ref": "#/definitions/AnalyticsConfigToml"
-@@ -1579,6 +1597,21 @@
+@@ -1579,6 +1597,18 @@
              "unified_image_budget": {
                "type": "boolean"
              },
-+            "unleashed_agent_fast_switching": {
-+              "type": "boolean"
-+            },
 +            "unleashed_background_subagents": {
 +              "type": "boolean"
 +            },
@@ -3109,13 +3106,10 @@ index b55511f2400aa76354d1dcec1b493f6afb59b616..1b585623b2504492906e94fa76cdcbcf
        "type": "string"
      },
      "experimental_thread_store": {
-@@ -9395,6 +9464,21 @@
+@@ -9395,6 +9464,18 @@
          "unified_image_budget": {
            "type": "boolean"
          },
-+        "unleashed_agent_fast_switching": {
-+          "type": "boolean"
-+        },
 +        "unleashed_background_subagents": {
 +          "type": "boolean"
 +        },
