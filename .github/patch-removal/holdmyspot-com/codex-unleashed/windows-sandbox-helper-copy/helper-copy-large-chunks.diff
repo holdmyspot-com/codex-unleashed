@@ -1,9 +1,17 @@
 Tests: codex-windows-sandbox helper_copy_moves_large_chunks
 diff --git a/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs b/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs
-index 41adcfe..57a74e3 100644
+index 41adcfe..22acf26 100644
 --- a/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs
 +++ b/codex-rs/windows-sandbox-rs/src/helper_materialization/copy.rs
-@@ -103,15 +103,7 @@ pub(super) fn copy_from_source_if_needed(source: &Path, destination: &Path) -> R
+@@ -13,6 +13,7 @@ use tempfile::NamedTempFile;
+ 
+ /// Bytes read and written at a time when copying a helper. A helper can be hundreds of megabytes, and `std::io::copy`
+ /// moves 8 KiB at a time, which takes tens of seconds when the source is not cached.
++#[allow(dead_code)]
+ const COPY_CHUNK_BYTES: usize = 1024 * 1024;
+ 
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+@@ -103,15 +104,7 @@ pub(super) fn copy_from_source_if_needed(source: &Path, destination: &Path) -> R
  }
  
  fn copy_contents(source: &mut impl Read, destination: &mut impl Write) -> std::io::Result<()> {
