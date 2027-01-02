@@ -1,0 +1,101 @@
+Tests: codex-core force_reasoning_summaries_defaults_off_and_is_independent_of_display_settings force_reasoning_summaries_selects_auto_for_effective_none_and_displays_summary force_reasoning_summaries_warns_and_omits_parameter_for_unsupported_model forced_reasoning_summary_follows_the_model_of_each_request force_reasoning_summaries_preserves_existing_summary_mode force_reasoning_summaries_omitted_or_disabled_keeps_stock_none force_reasoning_summaries_omitted_or_disabled_keeps_stock_auto
+Expect: assertion failed: forced.force_reasoning_summaries
+Expect: assertion failed: `(left == right)`: []
+Expect: panicked at core/tests/suite/client.rs
+Expect: panicked at core/src/client_tests.rs
+diff --git a/codex-rs/core/src/client.rs b/codex-rs/core/src/client.rs
+index a9ed000..5cc293f 100644
+--- a/codex-rs/core/src/client.rs
++++ b/codex-rs/core/src/client.rs
+@@ -682,6 +682,7 @@ pub(crate) struct RealtimeWebrtcCallStart {
+ 
+ /// The `reasoning.summary` choice for one request.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
++#[allow(dead_code)]
+ pub(crate) struct ReasoningSummarySelection {
+     /// Value for the request's `reasoning.summary`; `None` omits the parameter.
+     pub(crate) request_summary: Option<ReasoningSummaryConfig>,
+@@ -799,6 +800,7 @@ impl ModelClient {
+     }
+ 
+     /// Enables the `force_reasoning_summaries` setting for requests built by this client.
++    #[allow(dead_code)]
+     pub(crate) fn with_force_reasoning_summaries(mut self, enabled: bool) -> Self {
+         self.force_reasoning_summaries = enabled;
+         self
+@@ -1364,6 +1366,7 @@ impl ModelClient {
+     }
+ 
+     /// Resolves the `reasoning.summary` request value for `summary`, the effective stock mode.
++    #[allow(dead_code)]
+     pub(crate) fn reasoning_summary_selection(
+         &self,
+         model_info: &ModelInfo,
+@@ -1387,9 +1390,10 @@ impl ModelClient {
+             effort: effort
+                 .or_else(|| model_info.default_reasoning_level.clone())
+                 .map(|effort| model_info.resolve_reasoning_effort(effort)),
+-            summary: self
+-                .reasoning_summary_selection(model_info, summary)
+-                .request_summary,
++            summary: (self.state.provider.capabilities().reasoning_summaries
++                && model_info.supports_reasoning_summary_parameter
++                && summary != ReasoningSummaryConfig::None)
++                .then_some(summary),
+             // When Responses Lite is disabled, omit context so Responses uses the default,
+             // which is currently `current_turn`.
+             context: model_info
+diff --git a/codex-rs/core/src/config/mod.rs b/codex-rs/core/src/config/mod.rs
+index 4b29fd9..e772477 100644
+--- a/codex-rs/core/src/config/mod.rs
++++ b/codex-rs/core/src/config/mod.rs
+@@ -5149,7 +5149,7 @@ impl Config {
+             model_reasoning_effort: cfg.model_reasoning_effort,
+             plan_mode_reasoning_effort: cfg.plan_mode_reasoning_effort,
+             model_reasoning_summary: cfg.model_reasoning_summary,
+-            force_reasoning_summaries: cfg.force_reasoning_summaries.unwrap_or(false),
++            force_reasoning_summaries: false,
+             model_catalog,
+             model_verbosity: cfg.model_verbosity,
+             chatgpt_base_url_is_explicit,
+diff --git a/codex-rs/core/src/session/session.rs b/codex-rs/core/src/session/session.rs
+index 1705fcf..cd6e717 100644
+--- a/codex-rs/core/src/session/session.rs
++++ b/codex-rs/core/src/session/session.rs
+@@ -2076,7 +2076,6 @@ impl Session {
+                     .get::<crate::client::QuoteGuardianReplies>()
+                     .is_some(),
+             )
+-            .with_force_reasoning_summaries(config.force_reasoning_summaries)
+             .with_budget_policy(budget_policy.clone())
+             .with_executed_tool_calls(executed_tool_calls.clone())
+             .with_restored_history(matches!(
+diff --git a/codex-rs/core/src/session/turn.rs b/codex-rs/core/src/session/turn.rs
+index 1ee5a5a..9c2db42 100644
+--- a/codex-rs/core/src/session/turn.rs
++++ b/codex-rs/core/src/session/turn.rs
+@@ -269,24 +269,6 @@ pub(crate) async fn run_turn(
+ 
+     let mut client_session =
+         prewarmed_client_session.unwrap_or_else(|| sess.services.model_client.new_session());
+-    if sess
+-        .services
+-        .model_client
+-        .reasoning_summary_selection(&model_info, turn_context.reasoning_summary())
+-        .forced_but_unsupported
+-    {
+-        sess.send_event(
+-            turn_context.as_ref(),
+-            EventMsg::Warning(WarningEvent {
+-                message: format!(
+-                    "`force_reasoning_summaries` is enabled, but the selected provider or model `{}` \
+-                     does not support reasoning summaries, so none will be requested.",
+-                    model_info.slug
+-                ),
+-            }),
+-        )
+-        .await;
+-    }
+     let reads_host_roster = sess.host_roster_reader(&turn_context).is_some();
+     // Reserve room for user text without preparing attachments or adding the input
+     // to the history being summarized.

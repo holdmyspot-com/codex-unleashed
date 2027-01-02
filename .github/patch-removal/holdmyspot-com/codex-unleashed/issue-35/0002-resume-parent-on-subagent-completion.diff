@@ -1,0 +1,100 @@
+Tests: codex-core background_subagent_completion_coordinates_parent_turns background_subagent_guidance_reaches_model_only_with_wakeup_enabled multi_agent_v2_followup_task_completion_notifies_parent_on_every_turn background_subagent_results_preserve_multiple_children_and_followup_identity background_subagent_simultaneous_results_serialize_parent_turns
+Expect: child result must be delivered automatically when enabled, or on the next user turn when disabled
+Expect: background_subagent_tests.rs:232:5
+Expect: parent should receive one completion notification per child turn
+diff --git a/codex-rs/core/src/agent/control/completion.rs b/codex-rs/core/src/agent/control/completion.rs
+index 990e98d..62d1fad 100644
+--- a/codex-rs/core/src/agent/control/completion.rs
++++ b/codex-rs/core/src/agent/control/completion.rs
+@@ -1,6 +1,6 @@
+ //! Delivers completion activity and errors. V2 also forwards successful results.
+ //!
+-//! Sessions capture terminal state; the controller owns routing and parent wakeup policy.
++//! Sessions capture terminal state; the controller owns routing and queue-only delivery.
+ //! Unconsumed results remain available to the source writer through graceful suspension.
+ 
+ use super::LocalAgentControl;
+@@ -11,7 +11,6 @@ use crate::agent_communication::AgentCommunicationKind;
+ use crate::agent_communication::SamplingPredecessor;
+ use crate::session_prefix::format_guardian_interruption_message;
+ use crate::session_prefix::format_inter_agent_completion_message;
+-use codex_features::Feature;
+ use codex_protocol::AgentPath;
+ use codex_protocol::ResponseItemId;
+ use codex_protocol::items::SubAgentActivityItem;
+@@ -114,37 +113,18 @@ impl LocalAgentControl {
+         let Some(message) = message else {
+             return;
+         };
+-        // Only a loaded parent can start a turn; an unloaded parent still queues the result.
+-        let parent = async { self.runtime.upgrade()?.get_thread(parent_thread_id).await }.await;
+-        let trigger_turn = match parent {
+-            Ok(parent) => {
+-                matches!(status, AgentStatus::Completed(_) | AgentStatus::Errored(_))
+-                    && parent
+-                        .config()
+-                        .await
+-                        .features
+-                        .enabled(Feature::UnleashedBackgroundSubagents)
+-            }
+-            Err(err) => {
+-                debug!("failed to resolve result recipient {parent_thread_id}: {err}");
+-                false
+-            }
+-        };
+         let trace_message = trace.is_enabled().then(|| message.clone());
+         let mut communication = InterAgentCommunication::new(
+             child_agent_path.clone(),
+             parent_agent_path,
+             Vec::new(),
+             message,
+-            trigger_turn,
++            /*trigger_turn*/ false,
+         );
+         communication.id = Some(ResponseItemId::with_suffix("amsg", uuid::Uuid::now_v7()));
+         let mut context =
+             AgentCommunicationContext::new(AgentCommunicationKind::Result, outcome.thread_id);
+         context.predecessor = Some(SamplingPredecessor(completed_response_id));
+-        if trigger_turn {
+-            communication.wake_policy = codex_protocol::MailboxWakePolicy::UnlessInterrupted;
+-        }
+         let delivery = self
+             .send_inter_agent_communication(
+                 parent_thread_id,
+diff --git a/codex-rs/core/src/tools/spec_plan.rs b/codex-rs/core/src/tools/spec_plan.rs
+index 00e5186..0b22e94 100644
+--- a/codex-rs/core/src/tools/spec_plan.rs
++++ b/codex-rs/core/src/tools/spec_plan.rs
+@@ -1911,19 +1911,6 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
+                 {
+                     registry.add_with_exposure(ListAgentModelsHandler, exposure);
+                 }
+-                let mut usage_hint_text =
+-                    turn_context.config.multi_agent_v2.usage_hint_text.clone();
+-                if turn_context
+-                    .config
+-                    .features
+-                    .enabled(Feature::UnleashedBackgroundSubagents)
+-                {
+-                    let background_guidance = "You may finish your current turn while delegated work is still running. Keep ownership of the delegated task and tell the user which work remains pending; do not report it complete. A child turn's completion or failure automatically resumes an idle parent. During an active user turn, its result is delivered at a supported input boundary. Use wait_agent only when you need a result for your next step. A child turn's completion does not establish completion of background shells it still owns.";
+-                    usage_hint_text = Some(match usage_hint_text {
+-                        Some(hint) => format!("{background_guidance}\n{hint}"),
+-                        None => background_guidance.to_string(),
+-                    });
+-                }
+                 let spawn = multi_agent_v2_handler(
+                     SpawnAgentHandlerV2::new(
+                         SpawnAgentToolOptions {
+@@ -1946,7 +1933,11 @@ fn add_collaboration_tools(context: &CoreToolPlanContext<'_>, registry: &mut Too
+                                 .config
+                                 .multi_agent_v2
+                                 .expose_spawn_agent_model_overrides,
+-                            usage_hint_text,
++                            usage_hint_text: turn_context
++                                .config
++                                .multi_agent_v2
++                                .usage_hint_text
++                                .clone(),
+                         },
+                         description("spawn_agent").map(str::to_owned),
+                     ),

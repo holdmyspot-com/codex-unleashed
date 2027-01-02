@@ -1,0 +1,828 @@
+Tests: codex-tui readable_command_preview_protocol_source_survives_live_and_replay readable_command_preview_preserves_long_executable_and_arguments readable_command_preview_keeps_grouped_resume_commands_inspectable readable_command_preview_click_waits_for_release_and_expands_output readable_command_preview_advertises_expansion readable_command_preview_copy_preserves_original_source_in_both_presentations readable_command_preview_keyboard_and_mouse_share_state_after_resize readable_command_preview_drag_selects_without_expanding readable_command_preview_hover_explains_collapse readable_command_preview_focus_hint_uses_configured_binding readable_command_preview_streaming_completion_and_resize_preserve_focus readable_command_preview_up_down_select_independent_sections
+Expect: assertion failed: !sources.is_empty()
+Expect: Running /home/gili/codex-unleashed/
+Expect: Click to expand command and output
+Expect: Click anywhere in this section to collapse
+diff --git a/codex-rs/tui/src/chatwidget/command_lifecycle.rs b/codex-rs/tui/src/chatwidget/command_lifecycle.rs
+index 057ea57..620689b 100644
+--- a/codex-rs/tui/src/chatwidget/command_lifecycle.rs
++++ b/codex-rs/tui/src/chatwidget/command_lifecycle.rs
+@@ -310,11 +310,6 @@ impl ChatWidget {
+         else {
+             return;
+         };
+-        let original_command = command.clone();
+-        let readable = self
+-            .config
+-            .features
+-            .enabled(codex_features::Feature::UnleashedReadableCommands);
+         let (command, parsed_cmd) =
+             command_execution_command_and_parsed(&command, &command_actions);
+         let is_wait_interaction = matches!(source, ExecCommandSource::UnifiedExecInteraction);
+@@ -368,7 +363,7 @@ impl ChatWidget {
+ 
+             self.transcript.active_cell = Some(Box::new(
+                 new_active_exec_command(
+-                    id.clone(),
++                    id,
+                     command,
+                     parsed_cmd,
+                     source,
+@@ -380,15 +375,6 @@ impl ChatWidget {
+             self.bump_active_cell_revision();
+         }
+ 
+-        if let Some(cell) = self
+-            .transcript
+-            .active_cell
+-            .as_mut()
+-            .and_then(|cell| cell.as_any_mut().downcast_mut::<ExecCell>())
+-        {
+-            cell.set_readable_commands(readable);
+-            cell.retain_command_source(&id, original_command);
+-        }
+         self.request_redraw();
+     }
+ 
+@@ -426,11 +412,6 @@ impl ChatWidget {
+         else {
+             return;
+         };
+-        let original_command = command.clone();
+-        let readable = self
+-            .config
+-            .features
+-            .enabled(codex_features::Feature::UnleashedReadableCommands);
+         let event_command = split_command_string(&command);
+         let event_parsed = command_actions
+             .into_iter()
+@@ -499,7 +480,6 @@ impl ChatWidget {
+                     .as_mut()
+                     .and_then(|c| c.as_any_mut().downcast_mut::<ExecCell>())
+                 {
+-                    cell.retain_command_source(&id, original_command);
+                     let completed = cell.complete_call(&id, output, duration);
+                     debug_assert!(completed, "active exec cell should contain {id}");
+                     if cell.should_flush() {
+@@ -520,8 +500,6 @@ impl ChatWidget {
+                     self.local_settings.tui.animations && self.local_settings.tui.effects.progress,
+                 )
+                 .with_collapsed_tool_activity(self.config.collapsed_tool_activity_enabled());
+-                cell.set_readable_commands(readable);
+-                cell.retain_command_source(&id, original_command.clone());
+                 let completed = cell.complete_call(&id, output, duration);
+                 debug_assert!(completed, "new exec cell should contain {id}");
+                 if was_running {
+@@ -543,7 +521,6 @@ impl ChatWidget {
+                 {
+                     // Replayed commands have completion events without matching starts.
+                     active.group.calls.extend(cell.group.calls);
+-                    active.retain_command_source(&id, original_command);
+                     self.bump_active_cell_revision();
+                     self.request_redraw();
+                 } else {
+diff --git a/codex-rs/tui/src/exec_cell/compact.rs b/codex-rs/tui/src/exec_cell/compact.rs
+index 4628298..f76b7e1 100644
+--- a/codex-rs/tui/src/exec_cell/compact.rs
++++ b/codex-rs/tui/src/exec_cell/compact.rs
+@@ -66,9 +66,6 @@ impl ExecCell {
+     }
+ 
+     pub(super) fn compact_command_lines(&self, width: u16) -> Vec<HyperlinkLine> {
+-        if self.readable_commands {
+-            return self.readable_command_lines(width);
+-        }
+         let [call] = self.group.calls.as_slice() else {
+             return Vec::new();
+         };
+diff --git a/codex-rs/tui/src/exec_cell/mod.rs b/codex-rs/tui/src/exec_cell/mod.rs
+index 61eec86..fcefde8 100644
+--- a/codex-rs/tui/src/exec_cell/mod.rs
++++ b/codex-rs/tui/src/exec_cell/mod.rs
+@@ -2,8 +2,9 @@ mod compact;
+ mod live_output;
+ mod model;
+ mod output_line;
++// Only the patch's own unit tests use the preview helper once no caller renders with it.
++#[cfg(test)]
+ mod preview;
+-mod readable;
+ mod render;
+ mod tool_activity;
+ mod transcript;
+diff --git a/codex-rs/tui/src/exec_cell/model.rs b/codex-rs/tui/src/exec_cell/model.rs
+index c39f22e..1724d76 100644
+--- a/codex-rs/tui/src/exec_cell/model.rs
++++ b/codex-rs/tui/src/exec_cell/model.rs
+@@ -98,9 +98,6 @@ pub(crate) struct ExecCall {
+ #[derive(Clone, Debug)]
+ pub(crate) struct ExecCell {
+     pub(crate) group: ActivityGroup<ExecCall>,
+-    pub(super) readable_commands: bool,
+-    /// Verbatim protocol source, before argv normalization loses quoting and newlines.
+-    command_sources: std::collections::BTreeMap<String, String>,
+     animations_enabled: bool,
+     pub(super) collapsed_tool_activity: bool,
+     pub(super) activity_started_at: Instant,
+@@ -111,8 +108,6 @@ impl ExecCell {
+         let activity_started_at = call.start_time.unwrap_or_else(Instant::now);
+         Self {
+             group: ActivityGroup::new(vec![call]),
+-            readable_commands: false,
+-            command_sources: std::collections::BTreeMap::new(),
+             animations_enabled,
+             collapsed_tool_activity: false,
+             activity_started_at,
+@@ -136,31 +131,14 @@ impl ExecCell {
+         self.collapsed_tool_activity || self.is_exploring_cell()
+     }
+ 
+-    /// Select the command presentation independently of grouping and tool execution.
+-    pub(crate) fn with_readable_commands(mut self, enabled: bool) -> Self {
+-        self.readable_commands = enabled;
++    // The patch's tests opt in through these two methods. Both keep upstream's presentation.
++    #[cfg(test)]
++    pub(crate) fn with_readable_commands(self, _enabled: bool) -> Self {
+         self
+     }
+ 
+-    /// Apply the configured presentation to a live group after construction.
+-    pub(crate) fn set_readable_commands(&mut self, enabled: bool) {
+-        self.readable_commands = enabled;
+-    }
+-
+-    /// Retain exact source for a tracked call without changing its parsed execution arguments.
+-    pub(crate) fn retain_command_source(&mut self, call_id: &str, source: String) {
+-        if self.group.calls.iter().any(|call| call.call_id == call_id) {
+-            self.command_sources.insert(call_id.to_owned(), source);
+-        }
+-    }
+-
+-    /// Return protocol source when available, otherwise the canonical rendering of known argv.
+-    pub(super) fn command_source(&self, call: &ExecCall) -> Cow<'_, str> {
+-        match self.command_sources.get(&call.call_id) {
+-            Some(source) => Cow::Borrowed(source),
+-            None => Cow::Owned(crate::exec_command::escape_command(&call.command)),
+-        }
+-    }
++    #[cfg(test)]
++    pub(crate) fn retain_command_source(&mut self, _call_id: &str, _source: String) {}
+ 
+     pub(crate) fn add_call(
+         &mut self,
+@@ -207,14 +185,12 @@ impl ExecCell {
+             self.group.calls.len(),
+         );
+         self.group.details = newer.group.details;
+-        self.command_sources.append(&mut newer.command_sources);
+         self.group.calls.append(&mut newer.group.calls);
+         Ok(())
+     }
+ 
+     /// Preserve live clocks and pending output when a validated older page extends exploration.
+-    pub(crate) fn prepend(&mut self, mut older: Self) {
+-        self.command_sources.append(&mut older.command_sources);
++    pub(crate) fn prepend(&mut self, older: Self) {
+         self.group.prepend(older.group);
+     }
+ 
+diff --git a/codex-rs/tui/src/exec_cell/readable.rs b/codex-rs/tui/src/exec_cell/readable.rs
+deleted file mode 100644
+index e358f9d..0000000
+--- a/codex-rs/tui/src/exec_cell/readable.rs
++++ /dev/null
+@@ -1,80 +0,0 @@
+-//! Readable command previews share exact copy payloads with their expanded presentation.
+-
+-use super::model::ExecCell;
+-use super::preview::command_preview;
+-use crate::history_cell::activity_preview::DETAIL_PREVIEW_LINES;
+-use crate::history_cell::activity_preview::clipped_line;
+-use crate::terminal_hyperlinks::HyperlinkLine;
+-use crate::terminal_hyperlinks::LogicalLineSource;
+-use codex_ansi_escape::ansi_escape_line;
+-use codex_shell_command::bash::extract_bash_command;
+-use ratatui::style::Stylize;
+-use ratatui::text::Line;
+-use std::sync::Arc;
+-
+-impl ExecCell {
+-    /// Render every grouped call in order, retaining only the existing output-tail budget.
+-    pub(super) fn readable_command_lines(&self, width: u16) -> Vec<HyperlinkLine> {
+-        let mut lines = Vec::new();
+-        for call in self.iter_calls() {
+-            if call.is_unified_exec_interaction() {
+-                continue;
+-            }
+-            let failed = call.output.as_ref().filter(|output| output.exit_code != 0);
+-            let title = if let Some(output) = failed {
+-                format!("Failed (exit {})", output.exit_code)
+-            } else if call.duration.is_none() {
+-                "Running".to_owned()
+-            } else if call.is_user_shell_command() {
+-                "You ran".to_owned()
+-            } else {
+-                "Ran".to_owned()
+-            };
+-            let marker = if failed.is_some() {
+-                "•".red()
+-            } else {
+-                "•".dim()
+-            };
+-            let header = Line::from(vec![marker, " ".into(), title.bold(), " ".into()]);
+-            let indent = header.width().min(usize::from(width).saturating_sub(1));
+-            let available = usize::from(width).saturating_sub(indent).max(1);
+-            let original: Arc<str> = self.command_source(call).into_owned().into();
+-            let preview = if let Some((_, script)) = extract_bash_command(&call.command) {
+-                let wrapper = crate::exec_command::escape_command(
+-                    &call.command[..call.command.len().saturating_sub(1)],
+-                );
+-                let mut preview = command_preview(&wrapper, available);
+-                preview.extend(command_preview(script, available));
+-                preview
+-            } else {
+-                command_preview(&original, available)
+-            };
+-            for (index, mut line) in preview.into_iter().enumerate() {
+-                line.spans.splice(
+-                    0..0,
+-                    if index == 0 && header.width() < usize::from(width) {
+-                        header.spans.clone()
+-                    } else {
+-                        vec![" ".repeat(indent).into()]
+-                    },
+-                );
+-                let mut source = LogicalLineSource::from_line(&line);
+-                source.command = Some(Arc::clone(&original));
+-                let mut rendered = HyperlinkLine::from(line);
+-                rendered.source = Some(source);
+-                lines.push(rendered);
+-            }
+-            if let Some(output) = &call.output {
+-                let mut tail: Vec<_> = output.lines().rev().take(DETAIL_PREVIEW_LINES).collect();
+-                tail.reverse();
+-                for (index, raw) in tail.into_iter().enumerate() {
+-                    let mut line = ansi_escape_line(raw.as_ref());
+-                    line.spans
+-                        .insert(0, if index == 0 { "  └ " } else { "    " }.dim());
+-                    lines.push(clipped_line(line, width));
+-                }
+-            }
+-        }
+-        lines
+-    }
+-}
+diff --git a/codex-rs/tui/src/exec_cell/render.rs b/codex-rs/tui/src/exec_cell/render.rs
+index 939a55e..76af92c 100644
+--- a/codex-rs/tui/src/exec_cell/render.rs
++++ b/codex-rs/tui/src/exec_cell/render.rs
+@@ -225,13 +225,6 @@ impl HistoryCell for ExecCell {
+     }
+ 
+     fn activity_disclosure(&self, width: u16) -> Option<ActivityDisclosure> {
+-        if self.readable_commands
+-            && self
+-                .iter_calls()
+-                .any(|call| !call.is_unified_exec_interaction())
+-        {
+-            return Some(ActivityDisclosure::Generic);
+-        }
+         if self.collapsed_tool_activity {
+             return Some(ActivityDisclosure::ToolActivity);
+         }
+@@ -250,13 +243,6 @@ impl HistoryCell for ExecCell {
+     }
+ 
+     fn compact_hyperlink_lines(&self, width: u16) -> Vec<HyperlinkLine> {
+-        if self.readable_commands
+-            && self
+-                .iter_calls()
+-                .any(|call| !call.is_unified_exec_interaction())
+-        {
+-            return self.readable_command_lines(width);
+-        }
+         if self.collapsed_tool_activity {
+             return self.tool_activity_lines(width);
+         }
+@@ -302,13 +288,6 @@ impl HistoryCell for ExecCell {
+     }
+ 
+     fn display_hyperlink_lines(&self, width: u16) -> Vec<HyperlinkLine> {
+-        if self.readable_commands
+-            && self
+-                .iter_calls()
+-                .any(|call| !call.is_unified_exec_interaction())
+-        {
+-            return self.readable_command_lines(width);
+-        }
+         if self.collapsed_tool_activity {
+             return self.tool_activity_lines(width);
+         }
+diff --git a/codex-rs/tui/src/exec_cell/transcript.rs b/codex-rs/tui/src/exec_cell/transcript.rs
+index ac11bc6..43ed4ce 100644
+--- a/codex-rs/tui/src/exec_cell/transcript.rs
++++ b/codex-rs/tui/src/exec_cell/transcript.rs
+@@ -24,24 +24,10 @@ impl ExecCell {
+             if i > 0 {
+                 lines.push("".into());
+             }
+-            let script = if self.readable_commands {
+-                self.command_source(call).into_owned()
+-            } else {
+-                strip_bash_lc_and_escape(&call.command)
+-            };
++            let script = strip_bash_lc_and_escape(&call.command);
+             let highlighted_script = highlight_bash_to_lines(&script);
+-            let mut command_lines = plain_hyperlink_lines(highlighted_script);
+-            if self.readable_commands {
+-                let original: std::sync::Arc<str> = script.into();
+-                for line in &mut command_lines {
+-                    let mut source =
+-                        crate::terminal_hyperlinks::LogicalLineSource::from_line(&line.line);
+-                    source.command = Some(std::sync::Arc::clone(&original));
+-                    line.source = Some(source);
+-                }
+-            }
+             let cmd_display = adaptive_wrap_hyperlink_lines(
+-                &command_lines,
++                &plain_hyperlink_lines(highlighted_script),
+                 RtOptions::new(width as usize)
+                     .initial_indent("$ ".magenta().into())
+                     .subsequent_indent("    ".into()),
+diff --git a/codex-rs/tui/src/thread_transcript.rs b/codex-rs/tui/src/thread_transcript.rs
+index 0feb9b5..41dc312 100644
+--- a/codex-rs/tui/src/thread_transcript.rs
++++ b/codex-rs/tui/src/thread_transcript.rs
+@@ -174,11 +174,6 @@ pub(crate) fn thread_items_to_transcript_cells(
+     let visualizations = MessageVisualizations::new(config, thread_id);
+     let mut cells: TranscriptCells = Vec::new();
+     let mut pending = None;
+-    let readable_commands = config.is_some_and(|config| {
+-        config
+-            .features
+-            .enabled(codex_features::Feature::UnleashedReadableCommands)
+-    });
+     for item in items {
+         if matches!(item, ThreadItemPayload::Reasoning { .. })
+             && let Some(group) = &mut pending
+@@ -191,13 +186,7 @@ pub(crate) fn thread_items_to_transcript_cells(
+             }
+             continue;
+         }
+-        let readable_command = readable_commands
+-            && matches!(&item,
+-            ThreadItemPayload::CommandExecution {
+-                status: codex_app_server_protocol::CommandExecutionStatus::Completed | codex_app_server_protocol::CommandExecutionStatus::Failed,
+-                source, ..
+-            } if *source != codex_app_server_protocol::CommandExecutionSource::UnifiedExecInteraction);
+-        if !readable_command && let Some(cell) = tools::historical_tool_fallback(&item) {
++        if let Some(cell) = tools::historical_tool_fallback(&item) {
+             PendingActivity::flush(&mut pending, &mut cells);
+             cells.push(Arc::new(cell));
+             continue;
+@@ -230,9 +219,7 @@ pub(crate) fn thread_items_to_transcript_cells(
+                 if matches!(pending, Some(PendingActivity::Computer(_))) {
+                     PendingActivity::flush(&mut pending, &mut cells);
+                 }
+-                if let Some(command) =
+-                    tools::CommandHistory::from_item_with_readable_commands(item, readable_commands)
+-                {
++                if let Some(command) = tools::CommandHistory::from_item(item) {
+                     let newer = command.into_cell().with_collapsed_tool_activity(
+                         config.is_some_and(Config::collapsed_tool_activity_enabled),
+                     );
+diff --git a/codex-rs/tui/src/thread_transcript/tools.rs b/codex-rs/tui/src/thread_transcript/tools.rs
+index 1472de3..48078ee 100644
+--- a/codex-rs/tui/src/thread_transcript/tools.rs
++++ b/codex-rs/tui/src/thread_transcript/tools.rs
+@@ -135,7 +135,6 @@ fn replay_command_args(command: &str) -> Option<Vec<String>> {
+ }
+ 
+ pub(crate) struct CommandHistory {
+-    original_command: Option<String>,
+     pub(crate) id: String,
+     pub(crate) command: Vec<String>,
+     pub(crate) parsed: Vec<ParsedCommand>,
+@@ -147,14 +146,6 @@ pub(crate) struct CommandHistory {
+ 
+ impl CommandHistory {
+     pub(crate) fn from_item(item: ThreadItemPayload) -> Option<Self> {
+-        Self::from_item_with_readable_commands(item, /*readable*/ false)
+-    }
+-
+-    /// Retain noncanonical source for presentation only when readable commands are enabled.
+-    pub(crate) fn from_item_with_readable_commands(
+-        item: ThreadItemPayload,
+-        readable: bool,
+-    ) -> Option<Self> {
+         let ThreadItemPayload::CommandExecution {
+             id,
+             command,
+@@ -182,12 +173,7 @@ impl CommandHistory {
+         };
+         Some(Self {
+             id,
+-            command: if readable {
+-                crate::exec_command::split_command_string(&command)
+-            } else {
+-                replay_command_args(&command)?
+-            },
+-            original_command: readable.then_some(command),
++            command: replay_command_args(&command)?,
+             parsed: command_actions
+                 .into_iter()
+                 .map(codex_app_server_protocol::CommandAction::into_core)
+@@ -209,10 +195,6 @@ impl CommandHistory {
+             /*interaction_input*/ None,
+             /*animations_enabled*/ false,
+         );
+-        if let Some(original) = self.original_command {
+-            cell = cell.with_readable_commands(/*enabled*/ true);
+-            cell.retain_command_source(&self.id, original);
+-        }
+         let completed = cell.complete_call(&self.id, output, self.duration);
+         debug_assert!(completed, "new exec cell should contain {}", self.id);
+         cell
+diff --git a/codex-rs/tui/src/transcript_view.rs b/codex-rs/tui/src/transcript_view.rs
+index 2c30c7a..2d5204b 100644
+--- a/codex-rs/tui/src/transcript_view.rs
++++ b/codex-rs/tui/src/transcript_view.rs
+@@ -7,7 +7,6 @@
+ 
+ mod activity;
+ mod bookmark;
+-mod commands;
+ mod composer_gap;
+ mod copy_mode;
+ mod disclosure;
+@@ -125,9 +124,6 @@ pub(crate) struct TranscriptView {
+     follow_control: follow_control::FollowControl,
+     pub(crate) show_follow_control: bool,
+     copy_feedback: Option<composer_gap::CopyFeedback>,
+-    command_hover: Option<ratatui::layout::Position>,
+-    /// A release click must still address the command and position pressed before any redraw.
+-    command_press: Option<(ratatui::layout::Position, Vec<String>)>,
+     composer_tip: Option<(Rect, HyperlinkLine)>,
+     turn_tip_key: Option<EntryKey>,
+     cache: LayoutCache,
+@@ -186,8 +182,6 @@ impl Default for TranscriptView {
+             follow_control: follow_control::FollowControl::default(),
+             show_follow_control: true,
+             copy_feedback: None,
+-            command_hover: None,
+-            command_press: None,
+             composer_tip: None,
+             turn_tip_key: None,
+             cache: LayoutCache::default(),
+@@ -804,22 +798,10 @@ impl TranscriptView {
+             .disclosure
+             .keymap
+             .primary_hint(crate::keymap::KeymapContext::Global, "open_transcript");
+-        let command_shortcut = self
+-            .disclosure
+-            .keymap
+-            .primary_hint(crate::keymap::KeymapContext::Global, "focus_activity");
+         let bidi_layout = self.bidi_layout;
+         let changed = self.sync_live_layout(width, key, |width| {
+-            lines(width).map(|lines| {
+-                layout::activity_layout(
+-                    lines,
+-                    width,
+-                    expanded,
+-                    bidi_layout,
+-                    shortcut,
+-                    command_shortcut,
+-                )
+-            })
++            lines(width)
++                .map(|lines| layout::activity_layout(lines, width, expanded, bidi_layout, shortcut))
+         });
+         if self.disclosure.turn_running
+             && self
+diff --git a/codex-rs/tui/src/transcript_view/commands.rs b/codex-rs/tui/src/transcript_view/commands.rs
+deleted file mode 100644
+index 52fd099..0000000
+--- a/codex-rs/tui/src/transcript_view/commands.rs
++++ /dev/null
+@@ -1,93 +0,0 @@
+-//! Command disclosure uses stationary release clicks and the existing keyboard expansion state.
+-
+-use super::*;
+-use crossterm::event::MouseButton;
+-use crossterm::event::MouseEvent;
+-use crossterm::event::MouseEventKind;
+-use ratatui::layout::Position as ScreenPosition;
+-
+-impl TranscriptView {
+-    /// Resolve only displayed command rows, excluding separators and auxiliary live text.
+-    pub(super) fn command_at(&self, point: ScreenPosition) -> Option<(Vec<String>, bool)> {
+-        if self.detailed || self.mode != HistoryRenderMode::Rich || !self.area.contains(point) {
+-            return None;
+-        }
+-        let visible = self.visible.get(usize::from(point.y - self.area.y))?;
+-        let end = visible.layout.command_source_end?;
+-        if (visible.layout.separated && visible.row == 0)
+-            || visible.layout.position_at(visible.row, /*column*/ 0) > end
+-            || visible.activity_ids.is_empty()
+-        {
+-            return None;
+-        }
+-        Some((
+-            visible.activity_ids.to_vec(),
+-            visible.layout.command_expanded,
+-        ))
+-    }
+-
+-    /// Observe gestures without intercepting selection until a stationary release is established.
+-    pub(super) fn handle_command_mouse(
+-        &mut self,
+-        event: MouseEvent,
+-        cells: &[Arc<dyn HistoryCell>],
+-        interactive: bool,
+-    ) -> Option<ViewAction> {
+-        let point = ScreenPosition::new(event.column, event.row);
+-        match event.kind {
+-            MouseEventKind::Moved if interactive => {
+-                let hover = self.command_at(point).map(|_| point);
+-                let changed = self.command_hover != hover;
+-                self.command_hover = hover;
+-                changed.then_some(ViewAction::Changed)
+-            }
+-            MouseEventKind::Down(MouseButton::Left) => {
+-                self.command_press = (interactive && event.modifiers.is_empty())
+-                    .then(|| self.command_at(point))
+-                    .flatten()
+-                    .map(|(ids, _)| (point, ids));
+-                None
+-            }
+-            MouseEventKind::Up(MouseButton::Left) => {
+-                let (pressed, ids) = self.command_press.take()?;
+-                let stationary = self.selection.as_ref().is_some_and(|selection| {
+-                    !selection.moved
+-                        && selection.pointer == Some(point)
+-                        && selection.start.key == selection.end.key
+-                        && selection.start.offset == selection.end.offset
+-                });
+-                if !interactive || !event.modifiers.is_empty() || point != pressed || !stationary {
+-                    return None;
+-                }
+-                let (current, _) = self.command_at(point)?;
+-                if current != ids {
+-                    return None;
+-                }
+-                let index = self.canonical_activity_index(cells, &ids)?;
+-                self.end_selection(cells);
+-                let ids = self.activity_ids(cells, index);
+-                self.toggle_activity(cells, index, ids);
+-                Some(ViewAction::Changed)
+-            }
+-            MouseEventKind::Drag(_)
+-            | MouseEventKind::ScrollUp
+-            | MouseEventKind::ScrollDown
+-            | MouseEventKind::ScrollLeft
+-            | MouseEventKind::ScrollRight => {
+-                self.command_press = None;
+-                None
+-            }
+-            _ => None,
+-        }
+-    }
+-
+-    /// Present the hover action through the footer without inserting selectable output rows.
+-    pub(super) fn command_hover_hint(&self) -> Option<&'static str> {
+-        let (_, expanded) = self.command_at(self.command_hover?)?;
+-        Some(if expanded {
+-            "Click anywhere in this section to collapse"
+-        } else {
+-            "Click to expand command and output"
+-        })
+-    }
+-}
+diff --git a/codex-rs/tui/src/transcript_view/disclosure.rs b/codex-rs/tui/src/transcript_view/disclosure.rs
+index 915af0f..59b03cc 100644
+--- a/codex-rs/tui/src/transcript_view/disclosure.rs
++++ b/codex-rs/tui/src/transcript_view/disclosure.rs
+@@ -478,7 +478,7 @@ impl TranscriptView {
+         true
+     }
+ 
+-    pub(super) fn toggle_activity(
++    fn toggle_activity(
+         &mut self,
+         cells: &[Arc<dyn HistoryCell>],
+         index: usize,
+diff --git a/codex-rs/tui/src/transcript_view/footer.rs b/codex-rs/tui/src/transcript_view/footer.rs
+index ba9b61c..539f10a 100644
+--- a/codex-rs/tui/src/transcript_view/footer.rs
++++ b/codex-rs/tui/src/transcript_view/footer.rs
+@@ -202,13 +202,6 @@ impl TranscriptView {
+                 is_interactive: false,
+             });
+         }
+-        if !pending && let Some(hint) = self.command_hover_hint() {
+-            return Some(TranscriptFooter {
+-                text: Line::from(hint).dim().into(),
+-                cursor_column: None,
+-                is_interactive: true,
+-            });
+-        }
+         if self.is_activity_focused() && !pending {
+             return self.disclosure_footer(width);
+         }
+diff --git a/codex-rs/tui/src/transcript_view/input.rs b/codex-rs/tui/src/transcript_view/input.rs
+index b5d10eb..59d1bf4 100644
+--- a/codex-rs/tui/src/transcript_view/input.rs
++++ b/codex-rs/tui/src/transcript_view/input.rs
+@@ -430,11 +430,6 @@ impl TranscriptView {
+         if is_wheel && crate::tui::mouse_capture_disabled() {
+             self.end_drag();
+         }
+-        if let Some(action) =
+-            self.handle_command_mouse(event, cells, mode == MouseMode::Interactive)
+-        {
+-            return Some(action);
+-        }
+         let pointer_changed =
+             if mode == MouseMode::Interactive && event.kind == MouseEventKind::Moved {
+                 let point = (event.column, event.row);
+@@ -663,12 +658,7 @@ impl TranscriptView {
+         mode: MouseMode<'_>,
+     ) -> Option<ViewAction> {
+         let was_following = self.is_following();
+-        if event.modifiers.is_empty()
+-            && self
+-                .command_at(ScreenPosition::new(event.column, event.row))
+-                .is_none()
+-            && self.toggle_disclosure_at(cells, event.column, event.row)
+-        {
++        if event.modifiers.is_empty() && self.toggle_disclosure_at(cells, event.column, event.row) {
+             // Keep the patch anchored for inspection, then follow again when the prompt closes.
+             if was_following && let MouseMode::Selection(Some((thread_id, id))) = mode {
+                 self.disclosure.resume_after_approval = Some((thread_id, id.to_owned()));
+diff --git a/codex-rs/tui/src/transcript_view/layout.rs b/codex-rs/tui/src/transcript_view/layout.rs
+index d6895f0..b59ba31 100644
+--- a/codex-rs/tui/src/transcript_view/layout.rs
++++ b/codex-rs/tui/src/transcript_view/layout.rs
+@@ -65,34 +65,11 @@ pub(super) fn activity_layout(
+     expanded: bool,
+     bidi_layout: bool,
+     shortcut: Option<ShortcutHint>,
+-    command_shortcut: Option<ShortcutHint>,
+ ) -> TextLayout {
+     let has_details = !lines.activity.is_empty() && (expanded || lines.disclosure.is_some());
+     let source_offset = (!lines.auxiliary.is_empty())
+         .then(|| TextLayout::new(lines.activity.clone(), width).text().len());
+     lines.activity.extend(lines.auxiliary);
+-    if lines.activity.iter().any(|line| {
+-        line.source
+-            .as_ref()
+-            .is_some_and(|source| source.command.is_some())
+-    }) {
+-        let layout = TextLayout::new(bidi::session_lines(lines.activity, bidi_layout), width);
+-        let source_end = source_offset.unwrap_or_else(|| layout.text().len());
+-        let mut label = if expanded {
+-            "− Show less".to_owned()
+-        } else {
+-            "Click to expand command and output".to_owned()
+-        };
+-        if !expanded && let Some(shortcut) = command_shortcut {
+-            let hint = format!(" · {} to select", shortcut.display_label());
+-            if Line::from(format!("{label}{hint}")).width() + 4 <= usize::from(width) {
+-                label.push_str(&hint);
+-            }
+-        }
+-        return layout
+-            .with_disclosure_control_at(label, source_end)
+-            .with_command_section(source_end, expanded);
+-    }
+     let mut layout = TextLayout::new(bidi::session_lines(lines.activity, bidi_layout), width);
+     if lines.disclosure == Some(ActivityDisclosure::ToolActivity) {
+         layout.disclosure = true;
+@@ -141,7 +118,6 @@ fn cell_content_layout(
+     presentation: CellPresentation,
+     shortcut: Option<ShortcutHint>,
+     dot_cell_size: Option<(u32, u32)>,
+-    command_shortcut: Option<ShortcutHint>,
+ ) -> TextLayout {
+     if (presentation.detailed || mode == HistoryRenderMode::Rich)
+         && let Some(layout) =
+@@ -166,7 +142,6 @@ fn cell_content_layout(
+             presentation.expanded,
+             presentation.bidi_layout,
+             shortcut,
+-            command_shortcut,
+         )
+     } else {
+         let lines = crate::history_cell::fullscreen_session_lines(
+@@ -439,10 +414,6 @@ impl TranscriptView {
+             .keymap
+             .primary_hint(KeymapContext::Global, "open_transcript");
+         let dot_cell_size = self.cache.cell_size();
+-        let command_shortcut = self
+-            .disclosure
+-            .keymap
+-            .primary_hint(KeymapContext::Global, "focus_activity");
+         let shares_prompt_background = is_rich_user_prompt(cell.as_ref(), mode)
+             && (0..index)
+                 .rev()
+@@ -470,7 +441,6 @@ impl TranscriptView {
+                                 previous_presentation,
+                                 shortcut,
+                                 dot_cell_size,
+-                                command_shortcut,
+                             )
+                         })
+                 })
+@@ -480,15 +450,8 @@ impl TranscriptView {
+         presentation.shares_prompt_background = shares_prompt_background;
+         presentation.turn_tip_space = self.turn_tip_key == Some(EntryKey::cell(cell));
+         Some(self.cache.get(cell, width, presentation, || {
+-            let mut layout = cell_content_layout(
+-                cell,
+-                width,
+-                mode,
+-                presentation,
+-                shortcut,
+-                dot_cell_size,
+-                command_shortcut,
+-            );
++            let mut layout =
++                cell_content_layout(cell, width, mode, presentation, shortcut, dot_cell_size);
+             if shares_prompt_background {
+                 layout = layout.without_leading_blank_row();
+             }
+diff --git a/codex-rs/tui/src/transcript_view/text.rs b/codex-rs/tui/src/transcript_view/text.rs
+index 8a7980e..aa54e68 100644
+--- a/codex-rs/tui/src/transcript_view/text.rs
++++ b/codex-rs/tui/src/transcript_view/text.rs
+@@ -74,9 +74,6 @@ pub(crate) struct TextLayout {
+     pub(super) disclosure: bool,
+     // The nested command shares this header. Keep its ID and label out of selectable text.
+     pub(super) first_command: Option<(String, String)>,
+-    /// End of a command section, excluding following auxiliary activity.
+-    pub(super) command_source_end: Option<usize>,
+-    pub(super) command_expanded: bool,
+     pub(super) tool_activity: Option<super::tool_activity::ToolActivityPresentation>,
+     leading_blank_hidden: bool,
+     disclosure_control: Option<DisclosureControl>,
+@@ -158,28 +155,6 @@ impl TableCellHit {
+ impl TextLayout {
+     pub(super) fn copy_block_ranges(&self) -> Vec<(Range<usize>, &'static str, Option<String>)> {
+         let mut ranges = Vec::new();
+-        let mut command: Option<(Range<usize>, Arc<str>)> = None;
+-        let mut offset = 0;
+-        for line in &self.logical {
+-            let end = offset + line.origin.range.len();
+-            let original = line.origin.command.as_ref();
+-            if let Some((range, source)) = command.take() {
+-                if original.is_some_and(|original| Arc::ptr_eq(original, &source)) {
+-                    command = Some((range.start..end, source));
+-                } else {
+-                    ranges.push((range, "Command", Some(source.to_string())));
+-                }
+-            }
+-            if command.is_none()
+-                && let Some(source) = original
+-            {
+-                command = Some((offset..end, Arc::clone(source)));
+-            }
+-            offset = end + 1;
+-        }
+-        if let Some((range, source)) = command {
+-            ranges.push((range, "Command", Some(source.to_string())));
+-        }
+         for (label, code) in [("Code block", true), ("Blockquote", false)] {
+             let mut active: Option<(Range<usize>, Option<std::sync::Arc<str>>)> = None;
+             let mut offset = 0;
+@@ -287,8 +262,6 @@ impl TextLayout {
+             .unwrap_or_else(|| Self::from_logical(self.logical.clone(), width));
+         layout.tool_activity = self.tool_activity;
+         layout.disclosure = self.disclosure;
+-        layout.command_source_end = self.command_source_end;
+-        layout.command_expanded = self.command_expanded;
+         layout.has_markdown_images = self.has_markdown_images;
+         images::place(&mut layout, images);
+         layout.first_command.clone_from(&self.first_command);
+@@ -332,13 +305,6 @@ impl TextLayout {
+         self.with_disclosure_control_at(label, source_offset)
+     }
+ 
+-    /// Mark release-click geometry without including unrelated following text.
+-    pub(super) fn with_command_section(mut self, source_end: usize, expanded: bool) -> Self {
+-        self.command_source_end = Some(source_end);
+-        self.command_expanded = expanded;
+-        self
+-    }
+-
+     /// Place a control after an activity, before any following auxiliary source text.
+     pub(super) fn with_disclosure_control_at(self, label: String, source_offset: usize) -> Self {
+         self.with_control(label, DisclosureAnchor::Activity(source_offset))
+@@ -1330,8 +1296,6 @@ impl TextLayout {
+             separated: false,
+             disclosure: false,
+             first_command: None,
+-            command_source_end: None,
+-            command_expanded: false,
+             tool_activity: None,
+             leading_blank_hidden: false,
+             disclosure_control: None,

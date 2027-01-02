@@ -1,0 +1,301 @@
+Tests: codex-core,codex-app-server session_is_available_during_skill_warmup_and_first_context_waits resumed_history_does_not_discover_skills_before_restoration forked_history_does_not_discover_skills_before_restoration cancelled_context_wait_preserves_pending_skill_warmup cold_resume_refreshes_skill_metadata_after_watches_are_ready
+Expect: session initialization must finish while skill discovery is paused
+Expect: restoration must not wait for skill discovery
+Expect: cancelling a waiting request must leave discovery running
+Expect: deadline has elapsed
+diff --git a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
+index 6701c11..4d0bbde 100644
+--- a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
++++ b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
+@@ -198,6 +198,8 @@ impl ListenerStartOutcome {
+ pub(super) enum SkillWatchStartup {
+     BeforeAvailability,
+     /// Refreshes metadata after watches are installed and the resume response is published.
++    // Nothing constructs this once resume registers watches before its response.
++    #[allow(dead_code)]
+     AfterResumeResponse(tokio::sync::oneshot::Receiver<()>),
+ }
+ 
+diff --git a/codex-rs/app-server/src/request_processors/thread_processor.rs b/codex-rs/app-server/src/request_processors/thread_processor.rs
+index 21c5d4c..f03e5bb 100644
+--- a/codex-rs/app-server/src/request_processors/thread_processor.rs
++++ b/codex-rs/app-server/src/request_processors/thread_processor.rs
+@@ -4781,16 +4781,11 @@ impl ThreadRequestProcessor {
+                     None
+                 };
+                 // Auto-attach a thread listener when resuming a thread.
+-                let (skill_watch_response_tx, skill_watch_response_rx) = oneshot::channel();
+                 log_listener_attach_result(
+-                    super::thread_lifecycle::ensure_conversation_listener(
+-                        self.listener_task_context(),
++                    self.ensure_conversation_listener(
+                         thread_id,
+                         request_id.connection_id,
+                         /*raw_events_enabled*/ false,
+-                        super::thread_lifecycle::SkillWatchStartup::AfterResumeResponse(
+-                            skill_watch_response_rx,
+-                        ),
+                     )
+                     .await,
+                     thread_id,
+@@ -4948,7 +4943,6 @@ impl ThreadRequestProcessor {
+                 codex_thread
+                     .emit_thread_idle_lifecycle_if_idle(ThreadIdleCause::Completed)
+                     .await;
+-                let _ = skill_watch_response_tx.send(());
+             }
+             Err(err) => {
+                 let error = match err.details() {
+diff --git a/codex-rs/core/src/session/mod.rs b/codex-rs/core/src/session/mod.rs
+index 25ab43c..d5b5981 100644
+--- a/codex-rs/core/src/session/mod.rs
++++ b/codex-rs/core/src/session/mod.rs
+@@ -2028,7 +2028,7 @@ impl Session {
+                 None
+             }
+             InitialHistory::Resumed(resumed_history) => {
+-                let turn_context = self.new_history_restoration_context().await;
++                let turn_context = self.new_default_turn().await;
+                 let rollout_items = resumed_history.history;
+                 if matches!(
+                     rollout_items
+@@ -2100,7 +2100,7 @@ impl Session {
+                 None
+             }
+             InitialHistory::Forked(mut rollout_items) => {
+-                let turn_context = self.new_history_restoration_context().await;
++                let turn_context = self.new_default_turn().await;
+                 for record in &mut rollout_items {
+                     if let RolloutItem::ResponseItem(envelope) = record {
+                         self.assign_missing_response_item_id(&mut envelope.item);
+diff --git a/codex-rs/core/src/session/session.rs b/codex-rs/core/src/session/session.rs
+index 1705fcf..4e2c49a 100644
+--- a/codex-rs/core/src/session/session.rs
++++ b/codex-rs/core/src/session/session.rs
+@@ -61,9 +61,7 @@ use codex_utils_path::replace_path_and_deduplicate;
+ use futures::FutureExt;
+ use std::sync::OnceLock;
+ use tokio::sync::Semaphore;
+-use tokio_util::task::AbortOnDropHandle;
+ use tokio_util::task::TaskTracker;
+-use tracing::instrument::WithSubscriber;
+ 
+ /// Shared startup discovery completion; its last owner aborts unfinished work on drop.
+ pub(super) type StartupSkillWarmup =
+@@ -130,7 +128,8 @@ pub(crate) struct Session {
+     pub(super) mcp_prewarm_tx: async_channel::Sender<Option<W3cTraceContext>>,
+     pub(super) mcp_prewarm_shutdown: CancellationToken,
+     pub(super) mcp_prewarm_task: std::sync::Mutex<Option<JoinHandle<()>>>,
+-    /// Execution waits for this warmup; history restoration and input do not.
++    /// Only tests read this once the background warmup is removed.
++    #[allow(dead_code)]
+     pub(super) startup_skill_warmup: Mutex<Option<StartupSkillWarmup>>,
+     pub(crate) conversation: Arc<RealtimeConversationManager>,
+     pub(crate) realtime_history: Option<Mutex<crate::realtime_history::RealtimeHistoryState>>,
+@@ -660,11 +659,6 @@ pub(crate) struct AppServerClientMetadata {
+     pub(crate) client_version: Option<String>,
+ }
+ 
+-#[tracing::instrument(
+-    name = "session_init.plugin_skill_warmup",
+-    skip_all,
+-    fields(otel.name = "session_init.plugin_skill_warmup")
+-)]
+ async fn warm_plugins_and_skills_for_session_init(
+     config: Arc<Config>,
+     plugins_manager: Arc<PluginsManager>,
+@@ -1729,6 +1723,20 @@ impl Session {
+                 .resolve_snapshot(configured_environments)
+                 .await;
+             let agents_md_manager = Arc::new(AgentsMdManager::new(instructions));
++            // Keep discovery's future out of the large embedded startup/resume frame.
++            let plugin_skill_warmup = Box::pin(warm_plugins_and_skills_for_session_init(
++                Arc::clone(&config),
++                Arc::clone(&plugins_manager),
++                Arc::clone(&skills_service),
++                &resolved_environments,
++                extensions.as_ref(),
++                &session_configuration.session_source,
++                isolation,
++            ))
++            .instrument(info_span!(
++                "session_init.plugin_skill_warmup",
++                otel.name = "session_init.plugin_skill_warmup",
++            ));
+             let thread_name_lookup = async {
+                 if config.ephemeral && !matches!(&initial_history, InitialHistory::Resumed(_)) {
+                     None
+@@ -1741,11 +1749,13 @@ impl Session {
+                 "session_init.thread_name_lookup",
+                 otel.name = "session_init.thread_name_lookup",
+             ));
+-            let (instruction_warnings, thread_name) = tokio::try_join!(
++            // A stalled instruction read can also block skill discovery on the same executor.
++            let (instruction_warnings, plugin_skill_errors, thread_name) = tokio::try_join!(
+                 // TODO(anp): Present AGENTS.md discovery errors more clearly to the user.
+                 agents_md_manager
+                     .refresh(config.as_ref(), &resolved_environments)
+                     .map(|(result, warnings)| result.map(|_| warnings)),
++                plugin_skill_warmup.map(Ok),
+                 thread_name_lookup.map(Ok),
+             )?;
+             post_session_configured_events.extend(instruction_warnings.into_iter().map(
+@@ -1754,6 +1764,13 @@ impl Session {
+                     msg: EventMsg::Warning(WarningEvent { message }),
+                 },
+             ));
++            for err in &plugin_skill_errors {
++                error!(
++                    "failed to load skill {}: {}",
++                    err.path.display(),
++                    err.message
++                );
++            }
+             session_configuration.thread_name = thread_name.clone();
+             let mut state = SessionState::new_with_auto_compact_window_ids(
+                 session_configuration.clone(),
+@@ -2197,38 +2214,6 @@ impl Session {
+                 turn_environments: Arc::clone(&turn_environments),
+             };
+             let (mcp_prewarm_tx, mcp_prewarm_rx) = async_channel::bounded(1);
+-            let mcp_prewarm_shutdown = CancellationToken::new();
+-            let warmup_shutdown = mcp_prewarm_shutdown.clone();
+-            let warmup_config = Arc::clone(&config);
+-            let warmup_plugins = Arc::clone(&plugins_manager);
+-            let warmup_skills = Arc::clone(&services.skills_service);
+-            let warmup_environments = resolved_environments.clone();
+-            let warmup_extensions = Arc::clone(&extensions);
+-            let warmup_session_source = session_configuration.session_source.clone();
+-            let startup_skill_warmup = AbortOnDropHandle::new(tokio::spawn(
+-                async move {
+-                    tokio::select! {
+-                        _ = warmup_shutdown.cancelled() => {},
+-                        errors = warm_plugins_and_skills_for_session_init(
+-                            warmup_config,
+-                            warmup_plugins,
+-                            warmup_skills,
+-                            &warmup_environments,
+-                            warmup_extensions.as_ref(),
+-                            &warmup_session_source,
+-                            isolation,
+-                        ) => {
+-                            for err in errors {
+-                                error!("failed to load skill {}: {}", err.path.display(), err.message);
+-                            }
+-                        }
+-                    }
+-                }
+-                .with_current_subscriber(),
+-            ))
+-            .map(|result| result.map_err(Arc::new))
+-            .boxed()
+-            .shared();
+             let sess = Arc::new(Session {
+                 thread_id,
+                 is_resumed: matches!(initial_history, InitialHistory::Resumed(_)),
+@@ -2262,9 +2247,9 @@ impl Session {
+                 mcp_elicitation_reviewer_handle: OnceLock::new(),
+                 mcp_elicitation_lifecycle_handle: OnceLock::new(),
+                 mcp_prewarm_tx,
+-                mcp_prewarm_shutdown,
++                mcp_prewarm_shutdown: CancellationToken::new(),
+                 mcp_prewarm_task: std::sync::Mutex::new(None),
+-                startup_skill_warmup: Mutex::new(Some(startup_skill_warmup)),
++                startup_skill_warmup: Mutex::new(None),
+                 conversation: Arc::new(RealtimeConversationManager::new()),
+                 realtime_history: (session_configuration.history_mode
+                     == ThreadHistoryMode::Paginated
+diff --git a/codex-rs/core/src/session/turn_context.rs b/codex-rs/core/src/session/turn_context.rs
+index 94d3952..65682c6 100644
+--- a/codex-rs/core/src/session/turn_context.rs
++++ b/codex-rs/core/src/session/turn_context.rs
+@@ -460,10 +460,6 @@ enum TurnContextBuildMode {
+     /// Warm-ups use tool definitions and existing history, so they can skip host skill discovery.
+     StartupPrewarm,
+ 
+-    /// Restores recorded history and model metadata without discovering skills or plugins.
+-    /// Must not capture or execute a step.
+-    RestoreHistory,
+-
+     /// Captures recording settings without updating shared model/multi-agent metadata
+     /// or discovering skills. Must not initialize context or capture an execution step.
+     InjectItems,
+@@ -1451,21 +1447,6 @@ impl Session {
+         build_mode: TurnContextBuildMode,
+         git_enrichment_policy: GitEnrichmentPolicy,
+     ) -> Arc<TurnContext> {
+-        if matches!(
+-            build_mode,
+-            TurnContextBuildMode::Full | TurnContextBuildMode::StartupPrewarm
+-        ) {
+-            // A cancelled waiter drops its clone while the session retains the shared task.
+-            let warmup = self.startup_skill_warmup.lock().await.clone();
+-            if let Some(task) = warmup {
+-                let result = task.await;
+-                if self.startup_skill_warmup.lock().await.take().is_some()
+-                    && let Err(err) = result
+-                {
+-                    error!("startup skill warmup task failed: {err}");
+-                }
+-            }
+-        }
+         let default_turn_environment = turn_environments.resolve_env(/*target*/ None).ok();
+         let mut per_turn_config = Self::build_per_turn_config(
+             &session_configuration,
+@@ -1496,17 +1477,15 @@ impl Session {
+             )
+             .await;
+         let full_context = matches!(build_mode, TurnContextBuildMode::Full);
+-        // Execution and history restoration publish model metadata.
+-        let publishes_model_metadata =
+-            full_context || matches!(build_mode, TurnContextBuildMode::RestoreHistory);
+-        if publishes_model_metadata {
++        if full_context {
++            // Only execution and initial context creation publish model metadata.
+             self.services
+                 .thread_extension_data
+                 .insert_arc(Arc::clone(&model_info.model));
+         }
+         let multi_agent_version = if self.isolation == SessionIsolation::Explicit {
+             MultiAgentVersion::Disabled
+-        } else if publishes_model_metadata {
++        } else if full_context {
+             self.resolve_multi_agent_version_for_model(&model_info, &per_turn_config)
+         } else {
+             per_turn_config.multi_agent_version_for_model(
+@@ -1519,15 +1498,12 @@ impl Session {
+                 && per_turn_config.uses_grouped_skill_catalog(&model_info))
+             .then(|| per_turn_config.cwd.clone()),
+         );
+-        let plugin_outcome = if matches!(build_mode, TurnContextBuildMode::RestoreHistory) {
+-            Default::default()
+-        } else {
+-            self.services
+-                .plugins_manager
+-                .plugins_for_config(&plugins_input)
+-                .await
+-                .without_plugins(&session_configuration.disabled_plugin_ids)
+-        };
++        let plugin_outcome = self
++            .services
++            .plugins_manager
++            .plugins_for_config(&plugins_input)
++            .await
++            .without_plugins(&session_configuration.disabled_plugin_ids);
+         let trusted_plugin_roots = TrustedPluginRoots::from_plugin_load_outcome(
+             &plugin_outcome,
+             per_turn_config.codex_home.as_path(),
+@@ -1715,13 +1691,6 @@ impl Session {
+         self.new_default_turn_for(TurnContextBuildMode::Full).await
+     }
+ 
+-    /// Captures the metadata needed to restore history without waiting for skill discovery.
+-    /// This context must not be used to capture or execute a step.
+-    pub(crate) async fn new_history_restoration_context(&self) -> Arc<TurnContext> {
+-        self.new_default_turn_for(TurnContextBuildMode::RestoreHistory)
+-            .await
+-    }
+-
+     /// Captures current recording settings without discovering skills.
+     /// This context must not be used to capture or execute a step.
+     pub(crate) async fn new_inject_items_context(&self) -> Arc<TurnContext> {

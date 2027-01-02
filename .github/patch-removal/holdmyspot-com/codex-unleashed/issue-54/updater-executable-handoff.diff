@@ -1,0 +1,76 @@
+Tests: codex-app-server-daemon manual_request_replaces_a_different_updater failed_updater_handoff_preserves_predecessor_record
+Expect: manual_update_tests.rs:51:
+Expect: updater ownership changed before handoff
+diff --git a/codex-rs/app-server-daemon/src/backend/pid_start.rs b/codex-rs/app-server-daemon/src/backend/pid_start.rs
+index 4f60b70..612b7c8 100644
+--- a/codex-rs/app-server-daemon/src/backend/pid_start.rs
++++ b/codex-rs/app-server-daemon/src/backend/pid_start.rs
+@@ -121,7 +121,12 @@ impl PidBackend {
+         let codex_bin = fs::canonicalize(&self.codex_bin)
+             .await
+             .unwrap_or_else(|_| self.codex_bin.clone());
+-        let launched_identity = executable_identity(&codex_bin).await.ok();
++        let launched_identity =
++            if matches!(self.command_kind, super::PidCommandKind::AppServer { .. }) {
++                executable_identity(&codex_bin).await.ok()
++            } else {
++                None
++            };
+         let mut command = Command::from(codex_utils_process::background_command(&codex_bin));
+         let stderr_log = match self.open_stderr_log().await {
+             Ok(stderr_log) => stderr_log,
+diff --git a/codex-rs/app-server-daemon/src/backend/pid_windows.rs b/codex-rs/app-server-daemon/src/backend/pid_windows.rs
+index e840e00..eaae6a6 100644
+--- a/codex-rs/app-server-daemon/src/backend/pid_windows.rs
++++ b/codex-rs/app-server-daemon/src/backend/pid_windows.rs
+@@ -8,6 +8,7 @@ use super::PidRecord;
+ use super::START_TIMEOUT;
+ use super::STOP_POLL_INTERVAL;
+ use super::process_matches_record;
++use super::read_process_start_time;
+ use anyhow::Context;
+ use anyhow::Result;
+ use anyhow::bail;
+@@ -45,12 +46,12 @@ impl PidBackend {
+         let mut pruning_enabled = super::super::stderr_log::PRUNING_ENABLED
+             .try_lock()
+             .context("stderr pruning is busy; retry updater handoff")?;
+-        let PidFileState::Running(record) = self.read_pid_file_state().await? else {
+-            bail!("updater ownership changed before handoff");
++        let record = PidRecord {
++            pid: std::process::id(),
++            process_start_time: read_process_start_time(std::process::id()).await?,
++            process_identity: None,
++            executable_identity: None,
+         };
+-        if record.pid != std::process::id() || !self.record_is_active(&record).await? {
+-            bail!("updater ownership changed before handoff");
+-        }
+         *pruning_enabled = false;
+         let result = self.start_inner(Some(record.clone())).await;
+         // Resume only after ownership is restored. Failed cleanup may leave the
+diff --git a/codex-rs/app-server-daemon/src/manual_update.rs b/codex-rs/app-server-daemon/src/manual_update.rs
+index 4b54d86..2e3034c 100644
+--- a/codex-rs/app-server-daemon/src/manual_update.rs
++++ b/codex-rs/app-server-daemon/src/manual_update.rs
+@@ -33,20 +33,6 @@ pub(super) async fn request_with_executable(
+     daemon: &Daemon,
+     current_exe: &std::path::Path,
+ ) -> Result<UpdateOutput> {
+-    {
+-        let _operation_lock = daemon.acquire_operation_lock().await?;
+-        let settings = daemon.load_settings().await?;
+-        let worker = crate::backend::pid_update_loop_backend(daemon.backend_paths(&settings));
+-        // An older updater can report its own release channel as current. Stop it
+-        // before connecting so the existing startup path launches this CLI instead.
+-        if supported(daemon)?
+-            && worker.is_starting_or_running().await?
+-            && worker.running_executable_identity().await?.as_ref()
+-                != Some(&executable_identity(current_exe).await?)
+-        {
+-            worker.stop().await?;
+-        }
+-    }
+     let socket_path = daemon.manual_update_socket_path();
+     let mut replacement_deadline = None;
+     'request: loop {
