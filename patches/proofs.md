@@ -19,6 +19,7 @@ be removed:
 | issue-63/root-metadata-identities.patch | Without the patch the test passes by skipping. |
 | issue-66/provide-empty-roots-launcher-dependencies.patch | Without the patch the upstream test accepts any failing exit status. |
 | mxc-kill-with-codex/kill-launcher-with-codex.patch | The test skips when native MXC is unavailable, and it took 0.012 s. |
+| release-reproduction/msvc-environment-reuse.patch | The test script skips itself on Windows, since its fake `vswhere.exe` is a shell script (run 53262292959). |
 
 | Patch | Patch SHA-256 | Upstream tag | Platform | Test | Patch applied | Result | Repository commit | Run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -288,3 +289,6 @@ be removed:
 | release-voice-runtime/download-retry.patch | da5608e63f06e8600643baa459ddfe502ca0b858c8d73db63cd15423d7806f0c | rust-v0.180.0 | x86_64-unknown-linux-gnu | .github/scripts/test-codex-voice-runtime.sh | no (production change removed) | failed | fb48b609fa | [53262091280](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53262091280) |
 | release-voice-runtime/mirror-fallback.patch | 5d0599a715a6932f2ea83013d5fcce349424bc7d2fffe41c12321d0c85614b3d | rust-v0.180.0 | x86_64-unknown-linux-gnu | .github/scripts/test-codex-voice-runtime.sh | no (production change removed) | failed | fb48b609fa | [53262091280](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53262091280) |
 | release-reproduction/zig-header-paths.patch | d848666e098fb5ea7deb3bd3d9e1286560266e43cbf27792517135f70cd88831 | rust-v0.180.0 | x86_64-unknown-linux-gnu | .github/scripts/test-install-musl-build-tools.sh | no (production change removed) | failed | fb48b609fa | [53262091280](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53262091280) |
+| release-reproduction/dev-drive-bfs.patch | f5ea4865a83b1c198169db9f9469c423a39296ac47d9b3d44bda0810d4746b94 | rust-v0.180.0 | x86_64-pc-windows-msvc | .github/scripts/test-setup-dev-drive-bfs.ps1 | no (production change removed; later patches left out) | failed | 775f445b22 | [53262292959](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53262292959) |
+| release-reproduction/dev-drive-volume-predicate.patch | a194399608376fffb667ee130ef644027d9b24de3f293c723d58b02a5d7ce7cf | rust-v0.180.0 | x86_64-pc-windows-msvc | .github/scripts/test-setup-dev-drive-bfs.ps1 | no (production change removed) | failed | 775f445b22 | [53262292959](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53262292959) |
+| release-reproduction/msvc-environment-reuse.patch | 2da298267e2b82b90a59cd2ff61435e7feceeb469ea3f5fc74862e94967a5f5d | rust-v0.180.0 | x86_64-pc-windows-msvc | .github/scripts/test-setup-msvc-env.ps1 | no (production change removed) | passed | 775f445b22 | [53262292959](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53262292959) |
