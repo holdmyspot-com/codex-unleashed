@@ -1,0 +1,187 @@
+Tests: codex-core enabled_local_compaction_publishes_report_that_survives_resume enabled_remote_compaction_keeps_report_apart_from_encrypted_state show_handoff_reports_defaults_to_disabled_and_is_independent_of_reasoning_settings
+Expect: "HANDOFF_REPORT_DONE_DECIDED_REMAINING",
+Expect: config: show_handoff_reports = true
+diff --git a/codex-rs/core/src/compact.rs b/codex-rs/core/src/compact.rs
+index b7d621c..f1d9085 100644
+--- a/codex-rs/core/src/compact.rs
++++ b/codex-rs/core/src/compact.rs
+@@ -72,9 +72,6 @@ pub use codex_prompts::SUMMARIZATION_PROMPT;
+ pub use codex_prompts::SUMMARY_PREFIX;
+ const COMPACT_USER_MESSAGE_MAX_TOKENS: usize = 20_000;
+ 
+-#[path = "compact_handoff_report.rs"]
+-pub(crate) mod handoff_report;
+-
+ /// Thread-local policy that preserves inherited context without changing model or skill budgets.
+ /// Insert into `StartThreadOptions::thread_extension_init` to disable automatic compaction.
+ pub struct AutoCompactionDisabled;
+@@ -274,8 +271,6 @@ async fn run_compact_task_inner_impl(
+         sess.emit_turn_item_started(&turn_context, &compaction_item)
+             .await;
+     }
+-    handoff_report::write_handoff_report_if_enabled(&sess, &step_context, compaction_metadata)
+-        .await;
+     let prompt = RenderedFragment::new(
+         "user",
+         AnnotatedContent::text(
+diff --git a/codex-rs/core/src/compact_handoff_report.rs b/codex-rs/core/src/compact_handoff_report.rs
+deleted file mode 100644
+index 5c44bac..0000000
+--- a/codex-rs/core/src/compact_handoff_report.rs
++++ /dev/null
+@@ -1,125 +0,0 @@
+-//! Writes the optional readable handoff report that precedes a foreground compaction.
+-//!
+-//! The report is an ordinary agent message. It is requested with its own model call, so the
+-//! compaction request, its summary, and any encrypted checkpoint are the same with or without it.
+-
+-use std::sync::Arc;
+-
+-use codex_analytics::CompactionPhase;
+-use codex_protocol::items::AgentMessageContent;
+-use codex_protocol::items::AgentMessageItem;
+-use codex_protocol::items::TurnItem;
+-use codex_user_input::LocalImagePreparation;
+-use codex_user_input::ResolvedUserInput;
+-use tracing::warn;
+-
+-use super::drain_to_completed;
+-use crate::Prompt;
+-use crate::client::ModelClientSession;
+-use crate::context::BaseInstructionsFragment;
+-use crate::responses_metadata::CompactionTurnMetadata;
+-use crate::session::session::Session;
+-use crate::session::step_context::StepContext;
+-use crate::session::turn::get_last_assistant_message_from_turn;
+-use codex_protocol::models::BaseInstructions;
+-
+-/// Asks for a report that a reader can use without access to the earlier conversation.
+-pub(crate) const HANDOFF_REPORT_PROMPT: &str = "Write a plain-text handoff report for the work in this conversation. \
+-Describe the work that is complete, the decisions that were made and why, the evidence that \
+-supports each claim of completion (commands run, results observed, files changed), and the \
+-work that remains. Write for a reader who has not seen the conversation. Do not call tools.";
+-
+-/// Requests and publishes a readable handoff report when `show_handoff_reports` is enabled.
+-///
+-/// A failed request is logged and skipped: the compaction that follows must not depend on it.
+-pub(crate) async fn write_handoff_report_if_enabled(
+-    sess: &Arc<Session>,
+-    step_context: &Arc<StepContext>,
+-    compaction_metadata: CompactionTurnMetadata,
+-) {
+-    let turn_context = &step_context.turn;
+-    if !turn_context.config.show_handoff_reports {
+-        return;
+-    }
+-    match request_report(sess, step_context, compaction_metadata).await {
+-        Ok(Some(report)) => {
+-            let item = TurnItem::AgentMessage(AgentMessageItem {
+-                moderation: None,
+-                id: uuid::Uuid::new_v4().to_string(),
+-                content: vec![AgentMessageContent::Text { text: report }],
+-                phase: None,
+-                memory_citation: None,
+-                delivery: None,
+-                questions: None,
+-                file_environment: None,
+-            });
+-            sess.emit_turn_item_started(turn_context, &item).await;
+-            sess.emit_turn_item_completed(turn_context, item).await;
+-        }
+-        Ok(None) => warn!("handoff report request returned no assistant message"),
+-        Err(err) => warn!("handoff report request failed: {err}"),
+-    }
+-}
+-
+-async fn request_report(
+-    sess: &Arc<Session>,
+-    step_context: &Arc<StepContext>,
+-    compaction_metadata: CompactionTurnMetadata,
+-) -> codex_protocol::error::Result<Option<String>> {
+-    let turn_context = &step_context.turn;
+-    let (prompt_message, _) = ResolvedUserInput::into_message(
+-        &[ResolvedUserInput::text(HANDOFF_REPORT_PROMPT.to_string())],
+-        LocalImagePreparation::Process,
+-    );
+-    let mut history = sess.clone_history().await;
+-    history.record_items(
+-        &[prompt_message.into()],
+-        turn_context.model_info().truncation_policy.into(),
+-    );
+-    let turn_input = history
+-        .for_prompt(
+-            &turn_context.model_info().input_modalities,
+-            sess.services.image_store.as_ref(),
+-        )
+-        .await;
+-    let base_instructions = if turn_input
+-        .iter()
+-        .any(|item| BaseInstructionsFragment::text_from_item(item).is_some())
+-    {
+-        BaseInstructions {
+-            text: String::new(),
+-            provenance: None,
+-        }
+-    } else {
+-        sess.get_prompt_base_instructions().await
+-    };
+-    let prompt = Prompt {
+-        input: turn_input,
+-        base_instructions,
+-        prompt_cache_ttl: turn_context.prompt_cache_ttl,
+-        cyber_access_program: turn_context.cyber_access_program,
+-        saved_program: turn_context.extension_data.get(),
+-        ..Default::default()
+-    };
+-    let mut request = crate::hook_runtime::sampling::SamplingRequest::new(
+-        codex_hooks::SamplingKind::ForegroundCompaction,
+-    );
+-    let mut client_session: ModelClientSession = sess.services.model_client.new_session();
+-    let responses_metadata = sess
+-        .compaction_responses_metadata(step_context, compaction_metadata)
+-        .await;
+-    // The post-turn phase leaves the response out of the model-visible history: the report is
+-    // published as an item, not as conversation state.
+-    let response = drain_to_completed(
+-        &mut request,
+-        sess,
+-        step_context,
+-        &mut client_session,
+-        &responses_metadata,
+-        &Arc::new(prompt),
+-        CompactionPhase::PostTurn,
+-    )
+-    .await?;
+-    Ok(get_last_assistant_message_from_turn(response.output.iter())
+-        .filter(|report| !report.trim().is_empty()))
+-}
+diff --git a/codex-rs/core/src/compact_remote_v2.rs b/codex-rs/core/src/compact_remote_v2.rs
+index 7a7a970..f6f436f 100644
+--- a/codex-rs/core/src/compact_remote_v2.rs
++++ b/codex-rs/core/src/compact_remote_v2.rs
+@@ -231,12 +231,6 @@ async fn run_remote_compact_task_inner(
+     } else {
+         None
+     };
+-    crate::compact::handoff_report::write_handoff_report_if_enabled(
+-        sess,
+-        step_context,
+-        compaction_metadata,
+-    )
+-    .await;
+     // Box the combined request/install future to keep it off the turn stack.
+     let result = Box::pin(run_compaction(
+         sess,
+diff --git a/codex-rs/core/src/config/mod.rs b/codex-rs/core/src/config/mod.rs
+index 4b29fd9..486732f 100644
+--- a/codex-rs/core/src/config/mod.rs
++++ b/codex-rs/core/src/config/mod.rs
+@@ -5123,7 +5123,7 @@ impl Config {
+                 .or(show_raw_agent_reasoning)
+                 .unwrap_or(false),
+             show_agent_messages: cfg.show_agent_messages.unwrap_or(false),
+-            show_handoff_reports: cfg.show_handoff_reports.unwrap_or(false),
++            show_handoff_reports: false,
+             guardian_policy_config,
+             guardian_policy_revision: 0,
+             guardian_extra_policy,

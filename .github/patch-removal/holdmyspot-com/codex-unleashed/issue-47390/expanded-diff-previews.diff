@@ -1,0 +1,134 @@
+Tests: codex-tui expanded_diff_previews_are_configurable_for_owned_transcript
+Expect: assertion failed: expanded.contains("added line 39")
+diff --git a/codex-rs/tui/src/app/owned_transcript.rs b/codex-rs/tui/src/app/owned_transcript.rs
+index d6d2fb7..4757462 100644
+--- a/codex-rs/tui/src/app/owned_transcript.rs
++++ b/codex-rs/tui/src/app/owned_transcript.rs
+@@ -318,19 +318,12 @@ impl App {
+         true
+     }
+ 
+-    fn expanded_diff_previews_enabled(&self) -> bool {
+-        self.config
+-            .features
+-            .enabled(codex_features::Feature::UnleashedExpandedDiffPreviews)
+-            && self.config.unleashed_expanded_diff_previews
+-    }
+-
+     pub(super) fn sync_owned_transcript(&mut self, width: u16) -> bool {
+-        let expanded_diff_previews = self.expanded_diff_previews_enabled();
+-        let view = self.thread_views.current_mut();
+-        view.transcript_view
+-            .set_expanded_diff_previews(expanded_diff_previews);
+-        view.sync_owned_transcript(width, &self.local_settings, &self.keymap)
++        self.thread_views.current_mut().sync_owned_transcript(
++            width,
++            &self.local_settings,
++            &self.keymap,
++        )
+     }
+ 
+     pub(crate) fn render_owned_transcript(
+@@ -584,7 +577,6 @@ impl App {
+                     });
+                     let local_files = self.local_transcript_files(panes.passive_thread);
+                     let key = self.thread_view_key(panes.passive_thread);
+-                    let expanded_diff_previews = self.expanded_diff_previews_enabled();
+                     let focused = &self.transcript_view;
+                     let preferences = (
+                         focused.bidi_layout,
+@@ -603,7 +595,6 @@ impl App {
+                             view.image_protocol,
+                             view.cell_size,
+                         ) = preferences;
+-                        view.set_expanded_diff_previews(expanded_diff_previews);
+                         crate::markdown_render::preferences::with_document_links(
+                             view.document_links,
+                             || {
+diff --git a/codex-rs/tui/src/transcript_view.rs b/codex-rs/tui/src/transcript_view.rs
+index 2c30c7a..dab9c98 100644
+--- a/codex-rs/tui/src/transcript_view.rs
++++ b/codex-rs/tui/src/transcript_view.rs
+@@ -157,7 +157,6 @@ pub(crate) struct TranscriptView {
+     search: Search,
+     detailed: bool,
+     mode: HistoryRenderMode,
+-    expanded_diff_previews: bool,
+     pub(crate) history: TranscriptHistoryState,
+     highlight: Option<usize>,
+     saved_position: Option<Position>,
+@@ -216,7 +215,6 @@ impl Default for TranscriptView {
+             search: Search::default(),
+             detailed: false,
+             mode: HistoryRenderMode::Rich,
+-            expanded_diff_previews: false,
+             history: TranscriptHistoryState::Idle,
+             highlight: None,
+             saved_position: None,
+@@ -890,18 +888,6 @@ impl TranscriptView {
+         self.mode = mode;
+     }
+ 
+-    pub(crate) fn set_expanded_diff_previews(&mut self, expanded: bool) {
+-        if self.expanded_diff_previews == expanded {
+-            return;
+-        }
+-        self.expanded_diff_previews = expanded;
+-        self.selection = None;
+-        self.release_live_reading();
+-        self.cache.clear();
+-        self.suppressed_prompt_header = None;
+-        self.restart_search();
+-    }
+-
+     pub(crate) fn has_active_interaction(&self) -> bool {
+         self.is_select_mode()
+             || self.selection.is_some()
+diff --git a/codex-rs/tui/src/transcript_view/layout.rs b/codex-rs/tui/src/transcript_view/layout.rs
+index d6895f0..01235b9 100644
+--- a/codex-rs/tui/src/transcript_view/layout.rs
++++ b/codex-rs/tui/src/transcript_view/layout.rs
+@@ -149,9 +149,7 @@ fn cell_content_layout(
+     {
+         return layout;
+     }
+-    if presentation.expanded_patch_diff {
+-        TextLayout::new(cell.expanded_hyperlink_lines(width), width)
+-    } else if presentation.disclosure {
++    if presentation.disclosure {
+         activity_layout(
+             ActivityTranscriptLines {
+                 activity: if presentation.expanded {
+@@ -223,6 +221,7 @@ pub(super) struct CellPresentation {
+     expanded: bool,
+     bidi_layout: bool,
+     disclosure: bool,
++    #[allow(dead_code)]
+     expanded_patch_diff: bool,
+     detailed: bool,
+     image_protocol: Option<crate::pets::ImageProtocol>,
+@@ -241,14 +240,7 @@ impl TranscriptView {
+         mode: HistoryRenderMode,
+     ) -> CellPresentation {
+         let ids = cell.activity_ids();
+-        let expanded_patch_diff = self.expanded_diff_previews
+-            && !self.detailed
+-            && mode == HistoryRenderMode::Rich
+-            && cell.as_any().is::<crate::history_cell::PatchHistoryCell>();
+-        let disclosure = !expanded_patch_diff
+-            && !self.detailed
+-            && mode == HistoryRenderMode::Rich
+-            && !ids.is_empty();
++        let disclosure = !self.detailed && mode == HistoryRenderMode::Rich && !ids.is_empty();
+         let manually_expanded = self.disclosure.is_expanded(&ids);
+         let reveal_image = ids.is_empty() || manually_expanded || self.detailed;
+         if manually_expanded {
+@@ -262,7 +254,7 @@ impl TranscriptView {
+             turn_tip_space: false,
+             expanded: disclosure && (full_content || manually_expanded),
+             disclosure,
+-            expanded_patch_diff,
++            expanded_patch_diff: false,
+             detailed: full_content,
+             image_protocol: self.rich_image_protocol(mode).filter(|_| reveal_image),
+         }
