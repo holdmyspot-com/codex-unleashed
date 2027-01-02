@@ -191,7 +191,8 @@ def revert(repo, commit):
     test_only = is_test_only(repo, commit)
     for path in changed_files(repo, commit):
         # Cargo and Bazel rewrite their lock files to match the manifests.
-        if path.endswith(".lock") or (is_test_file(path) and not test_only):
+        if pathlib.PurePosixPath(path).name in ("Cargo.lock", "MODULE.bazel.lock") \
+                or (is_test_file(path) and not test_only):
             continue
         current = repo / path
         patched = blob(repo, commit, path)

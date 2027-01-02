@@ -20,6 +20,7 @@ be removed:
 | issue-66/provide-empty-roots-launcher-dependencies.patch | Without the patch the upstream test accepts any failing exit status. |
 | mxc-kill-with-codex/kill-launcher-with-codex.patch | The test skips when native MXC is unavailable, and it took 0.012 s. |
 | release-reproduction/msvc-environment-reuse.patch | The test script skips itself on Windows, since its fake `vswhere.exe` is a shell script (run 53262292959). |
+| dependency-upgrades/package-tool-versions.patch | The removal check kept the patched `uv.lock`, which the test installs from (run 53263663714). |
 
 | Patch | Patch SHA-256 | Upstream tag | Platform | Test | Patch applied | Result | Repository commit | Run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -292,3 +293,5 @@ be removed:
 | release-reproduction/dev-drive-bfs.patch | f5ea4865a83b1c198169db9f9469c423a39296ac47d9b3d44bda0810d4746b94 | rust-v0.180.0 | x86_64-pc-windows-msvc | .github/scripts/test-setup-dev-drive-bfs.ps1 | no (production change removed; later patches left out) | failed | 775f445b22 | [53262292959](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53262292959) |
 | release-reproduction/dev-drive-volume-predicate.patch | a194399608376fffb667ee130ef644027d9b24de3f293c723d58b02a5d7ce7cf | rust-v0.180.0 | x86_64-pc-windows-msvc | .github/scripts/test-setup-dev-drive-bfs.ps1 | no (production change removed) | failed | 775f445b22 | [53262292959](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53262292959) |
 | release-reproduction/msvc-environment-reuse.patch | 2da298267e2b82b90a59cd2ff61435e7feceeb469ea3f5fc74862e94967a5f5d | rust-v0.180.0 | x86_64-pc-windows-msvc | .github/scripts/test-setup-msvc-env.ps1 | no (production change removed) | passed | 775f445b22 | [53262292959](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53262292959) |
+| release-reproduction/code-mode-symbol-validation.patch | 3d0096955317bfca815c5f43cc8804870ee8c8d916d92bb194d2696ea97b5985 | rust-v0.180.0 | x86_64-unknown-linux-gnu | .github/scripts/test-code-mode-symbol-validation.py | no (production change removed) | failed | 706b860e91 | [53263663714](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53263663714) |
+| dependency-upgrades/package-tool-versions.patch | d3fc97905bec7d7a30c8836d6187e5f5ee42af2155b2bc0664c4521a7cdc34cb | rust-v0.180.0 | x86_64-unknown-linux-gnu | .github/scripts/test-package-smoke-dependencies.sh | no (production change removed) | passed | 706b860e91 | [53263663714](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53263663714) |
