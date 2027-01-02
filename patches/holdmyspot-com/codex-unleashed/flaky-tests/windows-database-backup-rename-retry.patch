@@ -6,12 +6,25 @@ Subject: [PATCH] Retry the corrupt-database backup rename while Windows
 
 Recovery moves a corrupt runtime database into `db-backups` with a plain rename. Windows rejects a rename with a sharing violation (os error 32) or access denied while any handle without delete sharing is open, and SQLite opens its files that way. The handle can be the failed open's own: when `PRAGMA journal_mode` fails on a corrupt file inside `after_connect`, `connect_once` drops the pool without closing it, so the connection's worker thread closes the SQLite handle after the failed open has already returned. A virus scanner can hold a freshly written file the same way. On Windows ARM64, `thread_delete_recovers_only_corrupt_board_with_agent_feature_disabled` failed twice in a loaded rehearsal with "failed to delete agent message boards: ... (os error 32)" and passes alone.
 
-The backup renames now retry on those errors with a backoff of 10 ms doubling to 200 ms, for at most 2 seconds, and then report the last error. Other errors and other platforms rename once, as before. Windows tests hold a file open without delete sharing, one released after 300 ms and one never released.
+The backup renames now retry on those errors with a backoff of 10 ms doubling to 200 ms, for at most 2 seconds, and then report the last error. Other errors and other platforms rename once, as before. Windows tests hold a file open without delete sharing: closed after 300 ms of Tokio's paused clock, for the database and for a file blocking the SQLite home, and never closed, for the give-up.
 ---
- codex-rs/state/src/runtime/recovery.rs       | 45 ++++++++++++-
- codex-rs/state/src/runtime/recovery_tests.rs | 67 ++++++++++++++++++++
- 2 files changed, 110 insertions(+), 2 deletions(-)
+ codex-rs/state/Cargo.toml                    |   1 +
+ codex-rs/state/src/runtime/recovery.rs       |  45 ++++++-
+ codex-rs/state/src/runtime/recovery_tests.rs | 116 +++++++++++++++++++
+ 3 files changed, 160 insertions(+), 2 deletions(-)
 
+diff --git a/codex-rs/state/Cargo.toml b/codex-rs/state/Cargo.toml
+index a8bfb0c..2f907ad 100644
+--- a/codex-rs/state/Cargo.toml
++++ b/codex-rs/state/Cargo.toml
+@@ -36,6 +36,7 @@ codex-utils-path = { workspace = true }
+ codex-git-utils = { workspace = true }
+ pretty_assertions = { workspace = true }
+ scopeguard = { workspace = true }
++tokio = { workspace = true, features = ["test-util"] }
+ 
+ [lints]
+ workspace = true
 diff --git a/codex-rs/state/src/runtime/recovery.rs b/codex-rs/state/src/runtime/recovery.rs
 index da81fc8..6808878 100644
 --- a/codex-rs/state/src/runtime/recovery.rs
@@ -93,10 +106,10 @@ index da81fc8..6808878 100644
      let mut wal_path = db_path.as_os_str().to_os_string();
      wal_path.push("-wal");
 diff --git a/codex-rs/state/src/runtime/recovery_tests.rs b/codex-rs/state/src/runtime/recovery_tests.rs
-index 0e7accc..918fffe 100644
+index 0e7accc..62a7cf5 100644
 --- a/codex-rs/state/src/runtime/recovery_tests.rs
 +++ b/codex-rs/state/src/runtime/recovery_tests.rs
-@@ -71,6 +71,73 @@ async fn backup_replaces_blocking_sqlite_home_file() -> std::io::Result<()> {
+@@ -71,6 +71,122 @@ async fn backup_replaces_blocking_sqlite_home_file() -> std::io::Result<()> {
      Ok(())
  }
  
@@ -112,6 +125,55 @@ index 0e7accc..918fffe 100644
 +        .read(true)
 +        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
 +        .open(path)
++}
++
++/// Closes `held` after 300 ms of Tokio time. On a paused clock, that time stands still while a file
++/// operation runs, so the first rename finds the file held however slow the machine is.
++#[cfg(windows)]
++fn release_after_delay(held: std::fs::File) -> tokio::task::JoinHandle<()> {
++    tokio::spawn(async move {
++        tokio::time::sleep(Duration::from_millis(/*millis*/ 300)).await;
++        drop(held);
++    })
++}
++
++#[cfg(windows)]
++#[tokio::test(start_paused = true)]
++async fn backup_waits_for_a_handle_that_is_released_soon() -> std::io::Result<()> {
++    let sqlite_home = unique_temp_dir();
++    tokio::fs::create_dir_all(sqlite_home.as_path()).await?;
++    let db_path = crate::SqliteConfig::new_for_testing(sqlite_home.as_path().abs()).state_db_path();
++    tokio::fs::write(db_path.as_path(), b"not sqlite").await?;
++    let release = release_after_delay(open_without_delete_sharing(db_path.as_path())?);
++
++    let backups = backup_runtime_db_for_fresh_start(db_path.as_path())
++        .await
++        .expect("a database held for a moment is backed up after its release");
++    release.await?;
++
++    assert_eq!(backups.len(), 1);
++    assert!(!tokio::fs::try_exists(db_path.as_path()).await?);
++    Ok(())
++}
++
++#[cfg(windows)]
++#[tokio::test(start_paused = true)]
++async fn backup_waits_for_a_held_file_that_blocks_the_sqlite_home() -> std::io::Result<()> {
++    let temp_dir = unique_temp_dir();
++    tokio::fs::create_dir_all(temp_dir.as_path()).await?;
++    let sqlite_home = temp_dir.join("sqlite-home");
++    tokio::fs::write(sqlite_home.as_path(), b"not-a-directory").await?;
++    let db_path = crate::SqliteConfig::new_for_testing(sqlite_home.as_path().abs()).state_db_path();
++    let release = release_after_delay(open_without_delete_sharing(sqlite_home.as_path())?);
++
++    let backups = backup_runtime_db_for_fresh_start(db_path.as_path())
++        .await
++        .expect("a home file held for a moment is backed up after its release");
++    release.await?;
++
++    assert_eq!(backups.len(), 1);
++    assert!(tokio::fs::metadata(sqlite_home.as_path()).await?.is_dir());
++    Ok(())
 +}
 +
 +/// SQLx closes the SQLite handle of a connection whose initialization failed on its worker thread,
@@ -170,3 +232,6 @@ index 0e7accc..918fffe 100644
  #[test]
  fn sqlite_error_detail_classifies_lock_errors() {
      assert!(sqlite_error_detail_is_lock("database is locked"));
+-- 
+2.43.0
+
