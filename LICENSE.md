@@ -24,9 +24,9 @@ For improved readability, see the [HTML edition](docs/LICENSE.html).
 
 **Copyright Notice:** Copyright (c) 2026 9187219 Canada Inc. All rights reserved. This notice applies only to the company-owned materials identified above. Other applicable copyright notices and historical years remain unchanged.
 
-**Usage Terms:** Codex Unleashed Terms of Service, last updated November 9, 2026, bundled at `docs/terms.html`. Public copy: https://holdmyspot.com/codex-unleashed/terms.html. These terms apply to Codex Unleashed software and related downloads. Account, metering and billing requirements will be added to the Usage Terms before they apply.
+**Usage Terms:** Codex Unleashed Product Terms, effective January 1, 2027, bundled at `docs/terms.html`. Public copy: https://holdmyspot.com/codex-unleashed/terms.html. These terms apply to Codex Unleashed software and related downloads. Account, metering and billing requirements will be added to the Usage Terms before they apply.
 
-**Privacy Notice:** Codex Unleashed Privacy Notice, last updated November 9, 2026, bundled at `docs/privacy.html`. Public copy: https://holdmyspot.com/codex-unleashed/privacy.html.
+**Privacy Notice:** Codex Unleashed Privacy Notice, effective January 1, 2027, bundled at `docs/privacy.html`. Public copy: https://holdmyspot.com/codex-unleashed/privacy.html.
 
 ## How these documents work together
 
