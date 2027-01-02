@@ -1,0 +1,19 @@
+Tests: codex-tui footer_mode_snapshots
+Expect: snapshot assertion for
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer.rs b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+--- a/codex-rs/tui/src/bottom_pane/chat_composer.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer.rs
+@@ -796,11 +796,8 @@
+     ) -> Self {
+         let use_shift_enter_hint = enhanced_keys_supported;
+         let default_keymap = RuntimeKeymap::defaults();
+-        let image_paste_shortcut: fn() -> KeyBinding = if cfg!(test) {
+-            || key_hint::ctrl(KeyCode::Char('v'))
+-        } else {
+-            crate::terminal_capabilities::image_paste_shortcut
+-        };
++        let image_paste_shortcut: fn() -> KeyBinding =
++            crate::terminal_capabilities::image_paste_shortcut;
+ 
+         let mut this = Self {
+             enhanced_keys_supported,
