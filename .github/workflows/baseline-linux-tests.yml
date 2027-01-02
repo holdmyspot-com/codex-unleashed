@@ -448,7 +448,8 @@ jobs:
               echo "free disk after deleting test executables: $(free) GiB"
             fi &&
             cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-linux-sandbox -p codex-bwrap --bin codex-linux-sandbox --bin bwrap -p codex-rmcp-client --bins &&
-            cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-cli --bin codex'
+            cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-cli --bin codex &&
+            cargo build --target x86_64-unknown-linux-gnu --profile ci-test -p codex-code-mode-host -p codex-v8-poc --features codex-v8-poc/sandbox --bin codex-code-mode-host'
           options=()
           case "$REMOVAL_LANE" in
             '' | local) ;;

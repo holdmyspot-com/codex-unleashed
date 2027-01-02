@@ -433,7 +433,8 @@ jobs:
           # Tests start these executables, so they are built again from each patch's reduced source.
           build="cargo build --target $TARGET --profile ci-test -p codex-windows-sandbox --bin codex-windows-sandbox-setup --bin codex-command-runner &&
             cargo build --target $TARGET --profile ci-test -p codex-rmcp-client --bins &&
-            cargo build --target $TARGET --profile ci-test -p codex-cli --bin codex"
+            cargo build --target $TARGET --profile ci-test -p codex-cli --bin codex &&
+            cargo build --target $TARGET --profile ci-test -p codex-code-mode-host -p codex-v8-poc --features codex-v8-poc/sandbox --bin codex-code-mode-host"
           patches_directory="$(cygpath -w "$GITHUB_WORKSPACE/patches")"
           diffs="$(cygpath -w "$GITHUB_WORKSPACE/.github/patch-removal")"
           results="$(cygpath -w "$evidence/removal-results.jsonl")"
