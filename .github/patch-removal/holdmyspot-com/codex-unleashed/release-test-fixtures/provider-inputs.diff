@@ -1,0 +1,15 @@
+Tests: codex-tui selected_gateway_authenticates_before_its_first_chat
+diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
+--- a/codex-rs/tui/tests/suite/focus_palette.rs
++++ b/codex-rs/tui/tests/suite/focus_palette.rs
+@@ -531,10 +531,6 @@
+         if let Some(editor) = editor {
+             command.env("VISUAL", editor);
+         }
+-        // Inherited credentials take precedence over the fixture's login, so every case drops them.
+-        command
+-            .env_remove(codex_login::CODEX_API_KEY_ENV_VAR)
+-            .env_remove(codex_login::CODEX_ACCESS_TOKEN_ENV_VAR);
+         // A caller that set or removed the API key itself, such as the signed-out fixture, keeps
+         // its choice.
+         let api_key_chosen = command

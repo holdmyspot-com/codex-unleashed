@@ -1,0 +1,12 @@
+diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
+--- a/codex-rs/tui/tests/suite/focus_palette.rs
++++ b/codex-rs/tui/tests/suite/focus_palette.rs
+@@ -459,6 +459,8 @@
+         let mut command = Command::new(codex);
+         command
+             .env("TERM_PROGRAM", "kitty")
++            // Stands for a token inherited from a signed-in host.
++            .env(codex_login::CODEX_ACCESS_TOKEN_ENV_VAR, "inherited-token")
+             .env_remove(codex_login::OPENAI_API_KEY_ENV_VAR);
+         Self::start_command(
+             command, repo_root, codex_home, extra_args, /*editor*/ None,
