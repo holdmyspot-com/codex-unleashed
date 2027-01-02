@@ -273,7 +273,8 @@ def run_script_tests(repo, tests, scripts):
     for path in scripts:
         command = [*SCRIPT_RUNNERS[pathlib.PurePosixPath(path).suffix], str(pathlib.Path(repo, path))]
         print(f"Running {path}", flush=True)
-        status = subprocess.run(command, cwd=repo, env={**os.environ, "CODEX_REPO_ROOT": str(repo)}).returncode
+        environment = {"TMPDIR": tempfile.gettempdir(), **os.environ, "CODEX_REPO_ROOT": str(repo)}
+        status = subprocess.run(command, cwd=repo, env=environment).returncode
         verdicts.append("passes-without-patch" if status == 0 else "needed")
     for path, names in tests.items():
         file = pathlib.Path(repo, path)

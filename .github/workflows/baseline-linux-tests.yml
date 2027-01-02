@@ -152,6 +152,11 @@ jobs:
         if: inputs.removal_patches != ''
         run: python3 restart-metadata/.github/scripts/test-check-patch-removal.py
 
+      # Some patches' test scripts run uv.
+      - name: Install uv for the removal check
+        if: inputs.removal_patches != ''
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
       - name: Validate the focused process-trace request
         if: inputs.trace_shell_startup
         env:
