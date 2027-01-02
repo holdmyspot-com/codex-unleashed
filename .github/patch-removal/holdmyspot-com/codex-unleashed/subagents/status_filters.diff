@@ -1,0 +1,687 @@
+Tests: codex-tui agent_picker_status_filters_idle_status_renders_idle_label agent_picker_status_filters_each_category_shows_only_its_agents agent_picker_status_filters_preferences_are_isolated_by_root agent_picker_status_filters_filtering_does_not_change_thread_visibility agent_picker_status_filters_picker_names_the_filter_key agent_picker_status_filters_open_picker_redraws_on_status_change agent_picker_status_filters_old_turn_completion_does_not_replace_newer_turn agent_picker_status_filters_missing_complete_refresh_marks_status_stale agent_picker_status_filters_parked_session_records_status_changes agent_picker_status_filters_attached_main_agent_has_a_known_status agent_picker_status_filters_search_and_filters_survive_reopening agent_picker_status_filters_global_action_works_without_results agent_picker_status_filters_search_callback_tracks_only_changed_queries archived_untracked_threads_do_not_appear_in_agent_picker open_agent_picker_selects_path_backed_agent session_lifecycle_avoids_redundant_subagent_metadata_reads
+Expect: status label was "• "
+Expect: agent_picker_status_filters.rs:480:
+Expect: agent_picker_status_filters.rs:144:
+Expect: agent_picker_status_filters.rs:181:
+Expect: agent_picker_status_filters.rs:421:
+Expect: agent_picker_status_filters.rs:338:
+Expect: agent_picker_status_filters.rs:233:
+Expect: agent_picker_status_filters.rs:311:
+Expect: agent_picker_status_filters.rs:407:
+Expect: agent_picker_status_filters.rs:593:
+Expect: agent_picker_status_filters.rs:531:
+Expect: list_selection_view.rs:2407:
+Expect: list_selection_view.rs:2469:
+diff --git a/codex-rs/tui/src/app.rs b/codex-rs/tui/src/app.rs
+index 3a4b9b9..0002efd 100644
+--- a/codex-rs/tui/src/app.rs
++++ b/codex-rs/tui/src/app.rs
+@@ -71,6 +71,7 @@ use crate::model_migration::ModelMigrationOutcome;
+ use crate::model_migration::migration_copy_for_models;
+ use crate::model_migration::run_model_migration_prompt;
+ use crate::multi_agents::AgentPickerStatusCategory;
++use crate::multi_agents::agent_picker_status_dot_spans;
+ use crate::multi_agents::format_agent_picker_item_name;
+ use crate::multi_agents::next_agent_shortcut_matches;
+ use crate::multi_agents::previous_agent_shortcut_matches;
+@@ -593,6 +594,7 @@ struct InitialHistoryReplayBuffer {
+ 
+ #[derive(Debug, Clone)]
+ pub(crate) struct SubagentsPickerPreferences {
++    #[allow(dead_code)]
+     pub(crate) query: String,
+     pub(crate) visible_statuses: HashSet<AgentPickerStatusCategory>,
+ }
+diff --git a/codex-rs/tui/src/app/agent_navigation.rs b/codex-rs/tui/src/app/agent_navigation.rs
+index 0ef5b6d..d6a453f 100644
+--- a/codex-rs/tui/src/app/agent_navigation.rs
++++ b/codex-rs/tui/src/app/agent_navigation.rs
+@@ -95,6 +95,7 @@ impl AgentPickerThreadVisibility {
+ 
+ /// What a live thread notification says about that thread's picker status.
+ #[derive(Clone, Copy)]
++#[allow(dead_code)]
+ pub(super) enum AgentPickerStatusSignal {
+     /// The notification states the status.
+     Status(AgentPickerStatus),
+@@ -104,6 +105,7 @@ pub(super) enum AgentPickerStatusSignal {
+     Unchanged,
+ }
+ 
++#[allow(dead_code)]
+ impl AgentPickerStatusSignal {
+     pub(super) fn for_notification(notification: &ServerNotification) -> Option<Self> {
+         let signal = match notification {
+@@ -134,6 +136,7 @@ pub(super) struct AgentPickerRefreshState {
+     request_id: Uuid,
+     pub(super) visibility_changed_threads: HashSet<ThreadId>,
+     pub(super) follow_up_requested: bool,
++    #[allow(dead_code)]
+     pub(super) status_revisions: HashMap<ThreadId, u64>,
+ }
+ 
+@@ -261,6 +264,7 @@ impl AgentNavigationState {
+         );
+     }
+ 
++    #[allow(dead_code)]
+     pub(crate) fn picker_status(&self, thread_id: ThreadId) -> AgentPickerStatusObservation {
+         self.picker_statuses
+             .get(&thread_id)
+@@ -278,6 +282,7 @@ impl AgentNavigationState {
+             .map_or(0, |observation| observation.revision)
+     }
+ 
++    #[allow(dead_code)]
+     pub(crate) fn picker_status_revision_snapshot(&self) -> HashMap<ThreadId, u64> {
+         self.picker_statuses
+             .iter()
+@@ -285,6 +290,7 @@ impl AgentNavigationState {
+             .collect()
+     }
+ 
++    #[allow(dead_code)]
+     pub(crate) fn observe_picker_status(&mut self, thread_id: ThreadId, status: AgentPickerStatus) {
+         let revision = self.picker_status_revision(thread_id).wrapping_add(1);
+         self.picker_statuses.insert(
+@@ -303,6 +309,7 @@ impl AgentNavigationState {
+ 
+     /// Records a live notification's picker status. `turn_stopped` indicates whether the
+     /// notification left the thread without an active turn.
++    #[allow(dead_code)]
+     pub(super) fn apply_picker_status_signal(
+         &mut self,
+         thread_id: ThreadId,
+@@ -340,6 +347,7 @@ impl AgentNavigationState {
+         observation.revision = revision;
+     }
+ 
++    #[allow(dead_code)]
+     pub(crate) fn observe_picker_status_from_read(
+         &mut self,
+         thread_id: ThreadId,
+@@ -365,6 +373,7 @@ impl AgentNavigationState {
+         true
+     }
+ 
++    #[allow(dead_code)]
+     pub(crate) fn mark_picker_status_stale(&mut self, thread_id: ThreadId) {
+         let revision = self.picker_status_revision(thread_id);
+         let observation =
+@@ -383,6 +392,7 @@ impl AgentNavigationState {
+         observation.revision = revision;
+     }
+ 
++    #[allow(dead_code)]
+     pub(crate) fn mark_picker_status_stale_if_revision(
+         &mut self,
+         thread_id: ThreadId,
+diff --git a/codex-rs/tui/src/app/agent_picker.rs b/codex-rs/tui/src/app/agent_picker.rs
+index a620e5b..4732dbd 100644
+--- a/codex-rs/tui/src/app/agent_picker.rs
++++ b/codex-rs/tui/src/app/agent_picker.rs
+@@ -112,11 +112,7 @@ impl App {
+                     let mut cursor = None;
+                     let mut seen_cursors = HashSet::new();
+                     let mut listed = 0;
+-                    while listed < AGENT_PICKER_MAX_THREADS {
+-                        if !seen_cursors.insert(cursor.clone()) {
+-                            refresh.is_partial = true;
+-                            break;
+-                        }
++                    while listed < AGENT_PICKER_MAX_THREADS && seen_cursors.insert(cursor.clone()) {
+                         let page = match request_handle
+                             .request_typed::<ThreadListResponse>(ClientRequest::ThreadList {
+                                 request_id: RequestId::String(Uuid::new_v4().to_string()),
+@@ -149,7 +145,6 @@ impl App {
+                             Err(err) if !archived && listed == 0 => return Err(err.to_string()),
+                             Err(err) => {
+                                 tracing::warn!(%err, archived, "incomplete agent picker refresh");
+-                                refresh.is_partial = true;
+                                 break;
+                             }
+                         };
+@@ -179,9 +174,6 @@ impl App {
+                         };
+                         cursor = Some(next_cursor);
+                     }
+-                    if listed >= AGENT_PICKER_MAX_THREADS {
+-                        refresh.is_partial = true;
+-                    }
+                 }
+                 refresh.threads.reverse();
+                 Ok(refresh)
+@@ -216,25 +208,9 @@ impl App {
+             Ok(refresh) => refresh,
+             Err(err) => {
+                 tracing::warn!(%err, "failed to refresh agent picker descendants");
+-                AgentPickerThreadRefresh {
+-                    is_partial: true,
+-                    ..Default::default()
+-                }
++                AgentPickerThreadRefresh::default()
+             }
+         };
+-        let returned_thread_ids = refresh
+-            .threads
+-            .iter()
+-            .filter_map(|thread| ThreadId::from_string(&thread.id).ok())
+-            .collect::<HashSet<_>>();
+-        for (thread_id, revision) in &completion.status_revisions {
+-            // The read lists only descendants, so it says nothing about the main thread.
+-            let is_unconfirmed = refresh.is_partial || !returned_thread_ids.contains(thread_id);
+-            if is_unconfirmed && *thread_id != root {
+-                self.agents_mut()
+-                    .mark_picker_status_stale_if_revision(*thread_id, *revision);
+-            }
+-        }
+         let owner = app_server.backend_id();
+         for thread in refresh.threads {
+             let Ok(thread_id) = ThreadId::from_string(&thread.id) else {
+@@ -256,9 +232,9 @@ impl App {
+                 .get(&thread_id)
+                 .is_some_and(|channel| channel.attachment() == ThreadEventAttachment::Live);
+             let previous = self.agents().get(&thread_id);
+-            let is_running = matches!(&thread.status, ThreadStatus::Active { .. });
++            let is_running = matches!(thread.status, ThreadStatus::Active { .. });
+             let update_liveness = previous.is_none() || !is_running;
+-            let is_closed = !live && matches!(&thread.status, ThreadStatus::NotLoaded);
++            let is_closed = !live && matches!(thread.status, ThreadStatus::NotLoaded);
+             if !is_closed && let Some(closed) = previous.filter(|entry| entry.is_closed) {
+                 // The child may have closed while discovery was in flight. Its name is
+                 // still useful, even though the list cannot reopen it.
+@@ -291,18 +267,6 @@ impl App {
+             if sidebar_agent && !live {
+                 self.seed_discovered_sidebar_agent(root, thread_id, &thread.status);
+             }
+-            if !refresh.is_partial {
+-                let captured_revision = completion
+-                    .status_revisions
+-                    .get(&thread_id)
+-                    .copied()
+-                    .unwrap_or(0);
+-                self.agents_mut().observe_picker_status_from_read(
+-                    thread_id,
+-                    crate::multi_agents::AgentPickerStatus::from_thread_status(&thread.status),
+-                    captured_revision,
+-                );
+-            }
+         }
+         for (thread_id, metadata) in refresh.archived_threads {
+             if self.claim_thread_owner(owner.thread(thread_id)).is_err() {
+diff --git a/codex-rs/tui/src/app/loaded_threads.rs b/codex-rs/tui/src/app/loaded_threads.rs
+index 0104b93..ea1e260 100644
+--- a/codex-rs/tui/src/app/loaded_threads.rs
++++ b/codex-rs/tui/src/app/loaded_threads.rs
+@@ -34,6 +34,7 @@ pub(crate) struct LoadedSubagentThread {
+     pub(crate) blocks_direct_input: bool,
+     pub(crate) is_running: bool,
+     pub(crate) is_closed: bool,
++    #[allow(dead_code)]
+     pub(crate) status: ThreadStatus,
+ }
+ 
+diff --git a/codex-rs/tui/src/app/root_view.rs b/codex-rs/tui/src/app/root_view.rs
+index f8a8055..a08a25b 100644
+--- a/codex-rs/tui/src/app/root_view.rs
++++ b/codex-rs/tui/src/app/root_view.rs
+@@ -2,7 +2,6 @@
+ //! Only the original parked event store can vouch for a root widget's continuity.
+ 
+ use super::agent_navigation::AgentNavigationState;
+-use super::agent_navigation::AgentPickerStatusSignal;
+ use super::agent_navigation::AgentPickerThreadVisibility;
+ use super::app_server_requests::BufferedServerRequest;
+ use super::resume_preparation::BackendSettings;
+@@ -452,21 +451,6 @@ impl App {
+         {
+             return;
+         }
+-        if let Some(signal) = AgentPickerStatusSignal::for_notification(notification) {
+-            let turn_stopped = matches!(
+-                notification,
+-                ServerNotification::TurnCompleted(event)
+-                    if event.turn.status != TurnStatus::InProgress
+-            );
+-            // This includes the parked main agent, which `update` below skips.
+-            for (_, navigation) in self
+-                .threads
+-                .agents
+-                .parked_trees(key, &self.threads.parked_stores)
+-            {
+-                navigation.apply_picker_status_signal(id, signal, turn_stopped);
+-            }
+-        }
+         let mut update = |apply: &dyn Fn(&mut AgentNavigationState)| {
+             for (key, navigation) in self
+                 .threads
+diff --git a/codex-rs/tui/src/app/session_lifecycle.rs b/codex-rs/tui/src/app/session_lifecycle.rs
+index dbbb1b9..82b9bf3 100644
+--- a/codex-rs/tui/src/app/session_lifecycle.rs
++++ b/codex-rs/tui/src/app/session_lifecycle.rs
+@@ -207,15 +207,6 @@ impl App {
+         selected: Option<ThreadId>,
+     ) -> SelectionViewParams {
+         let mut threads = self.agents().visible_threads();
+-        let primary_thread_id = self.root_thread_id();
+-        let preferences = primary_thread_id
+-            .and_then(|root| self.subagents_picker_preferences.get(&root).cloned())
+-            .unwrap_or_default();
+-        threads.retain(|(thread_id, _)| {
+-            preferences
+-                .visible_statuses
+-                .contains(&self.agents().picker_status(*thread_id).status.category())
+-        });
+         let pending = &self.agents().pending_approvals;
+         threads.sort_by_key(|(id, _)| !pending.contains(id));
+         let mut row_ids = Vec::with_capacity(threads.len());
+@@ -241,20 +232,14 @@ impl App {
+                 };
+                 SelectionItem {
+                     name: display_name.clone(),
+-                    name_prefix_spans: crate::multi_agents::agent_picker_status_spans(
+-                        self.agents().picker_status(thread_id),
+-                    ),
++                    name_prefix_spans: agent_picker_status_dot_spans(entry.is_closed),
+                     description: Some(uuid),
+                     is_current,
+                     actions: vec![Box::new(move |tx| {
+                         tx.send(AppEvent::SelectAgentThread(thread_id));
+                     })],
+                     dismiss_on_select: true,
+-                    search_value: Some(format!(
+-                        "{} {}",
+-                        display_name,
+-                        entry.agent_path.as_deref().unwrap_or_default()
+-                    )),
++                    search_value: Some(display_name),
+                     ..Default::default()
+                 }
+             })
+@@ -264,32 +249,12 @@ impl App {
+         SelectionViewParams {
+             view_id: Some(AGENT_PICKER_VIEW_ID),
+             title: Some("Subagents".to_string()),
+-            subtitle: Some(format!(
+-                "{} ctrl+s filters.",
+-                AgentNavigationState::picker_subtitle()
+-            )),
++            subtitle: Some(AgentNavigationState::picker_subtitle()),
+             footer_hint: Some(standard_popup_hint_line()),
+             is_searchable: true,
+             search_placeholder: Some("Type to search subagents".to_string()),
+             items,
+             initial_selected_idx,
+-            initial_search_query: Some(preferences.query.clone()),
+-            global_action: primary_thread_id.map(|primary_thread_id| {
+-                crate::bottom_pane::SelectionGlobalAction {
+-                    key: crate::key_hint::ctrl(KeyCode::Char('s')),
+-                    action: Box::new(move |tx| {
+-                        tx.send(AppEvent::OpenSubagentsStatusFilters { primary_thread_id });
+-                    }),
+-                }
+-            }),
+-            on_search_query_changed: primary_thread_id.map(|primary_thread_id| {
+-                Box::new(move |query, tx: &AppEventSender| {
+-                    tx.send(AppEvent::SubagentsSearchQueryChanged {
+-                        primary_thread_id,
+-                        query,
+-                    });
+-                }) as Box<dyn Fn(String, &AppEventSender) + Send + Sync>
+-            }),
+             ..SelectionViewParams::picker()
+         }
+     }
+@@ -437,17 +402,11 @@ impl App {
+         }
+         let existing_entry = self.agents().get(&thread_id).cloned();
+         let has_replay_channel = self.threads.thread_event_channels.contains_key(&thread_id);
+-        let captured_status_revision = self.agents().picker_status_revision(thread_id);
+         match app_server
+             .thread_read(thread_id, /*include_turns*/ false)
+             .await
+         {
+             Ok(thread) => {
+-                self.agents_mut().observe_picker_status_from_read(
+-                    thread_id,
+-                    crate::multi_agents::AgentPickerStatus::from_thread_status(&thread.status),
+-                    captured_status_revision,
+-                );
+                 let is_parent_owned = thread_blocks_direct_input(&thread);
+                 let agent_path = source_agent_path(&thread.source);
+                 let is_running = matches!(
+@@ -487,16 +446,9 @@ impl App {
+             }
+             Err(err) => {
+                 if Self::is_terminal_thread_read_error(&err) && !has_replay_channel {
+-                    self.agents_mut().observe_picker_status_from_read(
+-                        thread_id,
+-                        crate::multi_agents::AgentPickerStatus::Closed,
+-                        captured_status_revision,
+-                    );
+                     self.agents_mut().remove(thread_id);
+                     return false;
+                 }
+-                self.agents_mut()
+-                    .mark_picker_status_stale_if_revision(thread_id, captured_status_revision);
+                 let is_closed = Self::closed_state_for_thread_read_error(
+                     &err,
+                     existing_entry.as_ref().map(|entry| entry.is_closed),
+@@ -2109,7 +2061,6 @@ impl App {
+             return LoadedSubagentBackfill::default();
+         };
+ 
+-        let captured_status_revisions = self.agents().picker_status_revision_snapshot();
+         let loaded_thread_ids = match app_server
+             .thread_loaded_list(ThreadLoadedListParams {
+                 cursor: None,
+@@ -2120,26 +2071,10 @@ impl App {
+             Ok(response) => response.data,
+             Err(err) => {
+                 tracing::warn!(%err, "failed to list loaded threads for subagent backfill");
+-                for (thread_id, revision) in &captured_status_revisions {
+-                    self.agents_mut()
+-                        .mark_picker_status_stale_if_revision(*thread_id, *revision);
+-                }
+-                self.refresh_agent_picker();
+                 return LoadedSubagentBackfill::default();
+             }
+         };
+ 
+-        let loaded_thread_id_set = loaded_thread_ids
+-            .iter()
+-            .filter_map(|thread_id| ThreadId::from_string(thread_id).ok())
+-            .collect::<HashSet<_>>();
+-        for (thread_id, revision) in &captured_status_revisions {
+-            if !loaded_thread_id_set.contains(thread_id) {
+-                self.agents_mut()
+-                    .mark_picker_status_stale_if_revision(*thread_id, *revision);
+-            }
+-        }
+-
+         let mut threads = Vec::new();
+         let mut had_read_error = false;
+         for thread_id in loaded_thread_ids {
+@@ -2159,13 +2094,6 @@ impl App {
+                 Ok(thread) => threads.push(thread),
+                 Err(err) => {
+                     had_read_error = true;
+-                    self.agents_mut().mark_picker_status_stale_if_revision(
+-                        thread_id,
+-                        captured_status_revisions
+-                            .get(&thread_id)
+-                            .copied()
+-                            .unwrap_or(0),
+-                    );
+                     tracing::warn!(thread_id = %thread_id, %err, "failed to read loaded thread");
+                 }
+             }
+@@ -2179,14 +2107,12 @@ impl App {
+             }
+             self.confirm_sidebar_agent(root_thread_id, thread.thread_id);
+             let agent_path = thread.agent_path;
+-            let status = thread.status;
+             let has_live_channel = self
+                 .threads
+                 .thread_event_channels
+                 .get(&thread.thread_id)
+                 .is_some_and(|channel| channel.attachment() == ThreadEventAttachment::Live);
+-            let is_closed = !has_live_channel
+-                && matches!(&status, codex_app_server_protocol::ThreadStatus::NotLoaded);
++            let is_closed = !has_live_channel && thread.is_closed;
+             if thread.blocks_direct_input {
+                 self.agents_mut().mark_parent_owned(thread.thread_id);
+             }
+@@ -2198,14 +2124,6 @@ impl App {
+             );
+             self.agents_mut()
+                 .set_agent_path(thread.thread_id, agent_path);
+-            self.agents_mut().observe_picker_status_from_read(
+-                thread.thread_id,
+-                crate::multi_agents::AgentPickerStatus::from_thread_status(&status),
+-                captured_status_revisions
+-                    .get(&thread.thread_id)
+-                    .copied()
+-                    .unwrap_or(0),
+-            );
+             // A live channel can have an empty store after a successful spawn. Only apply server
+             // status for channels that would otherwise need another liveness read.
+             if !has_live_channel {
+diff --git a/codex-rs/tui/src/app/thread_routing.rs b/codex-rs/tui/src/app/thread_routing.rs
+index e72449e..59aae7f 100644
+--- a/codex-rs/tui/src/app/thread_routing.rs
++++ b/codex-rs/tui/src/app/thread_routing.rs
+@@ -4,7 +4,6 @@
+ //! channels, submits thread-scoped operations through the app server, and replays buffered events
+ //! when the visible thread changes.
+ 
+-use super::agent_navigation::AgentPickerStatusSignal;
+ use super::agents_overview_actions::ACTION_VIEW_ID;
+ use super::session_lifecycle::ThreadAttachPresentation;
+ use super::*;
+@@ -1278,7 +1277,6 @@ impl App {
+         thread_id: ThreadId,
+         mut notification: ServerNotification,
+     ) -> Result<()> {
+-        let picker_status_signal = AgentPickerStatusSignal::for_notification(&notification);
+         // Ending voice can move its widget back into the registry. Its last
+         // notification has already reached it through the voice owner.
+         let retained = self.inactive_view_key(thread_id).is_some();
+@@ -1495,10 +1493,6 @@ impl App {
+                 was_running && guard.active_turn_id().is_none(),
+             )
+         };
+-        if let Some(signal) = picker_status_signal {
+-            self.agents_mut()
+-                .apply_picker_status_signal(thread_id, signal, turn_stopped);
+-        }
+         if is_turn_started {
+             self.agents_mut().mark_running(thread_id);
+         } else if is_thread_closed {
+@@ -1506,9 +1500,6 @@ impl App {
+         } else if turn_stopped {
+             self.agents_mut().mark_stopped(thread_id);
+         }
+-        if picker_status_signal.is_some() {
+-            self.refresh_agent_picker();
+-        }
+ 
+         // Apply metadata in receive order so a queued title cannot overwrite a later edit.
+         if let Some(ServerNotification::ThreadNameUpdated(update)) = &notification
+@@ -1858,24 +1849,6 @@ impl App {
+             thread_id, /*agent_nickname*/ None, /*agent_role*/ None,
+             /*is_closed*/ false,
+         );
+-        // Refreshes list only descendants, so the attach response is what tells us about
+-        // the main agent until its next status notification.
+-        if !session.read_only_history
+-            && self.agents().picker_status(thread_id).status
+-                == crate::multi_agents::AgentPickerStatus::Unknown
+-        {
+-            let is_working = turns
+-                .iter()
+-                .any(|turn| matches!(turn.status, TurnStatus::InProgress));
+-            self.agents_mut().observe_picker_status(
+-                thread_id,
+-                if is_working {
+-                    crate::multi_agents::AgentPickerStatus::Working
+-                } else {
+-                    crate::multi_agents::AgentPickerStatus::Idle
+-                },
+-            );
+-        }
+         self.sync_agent_picker_thread(thread_id);
+         let parked = self
+             .threads
+diff --git a/codex-rs/tui/src/app_event.rs b/codex-rs/tui/src/app_event.rs
+index 2bd62e1..906a6ef 100644
+--- a/codex-rs/tui/src/app_event.rs
++++ b/codex-rs/tui/src/app_event.rs
+@@ -326,6 +326,7 @@ pub(crate) struct AgentPickerThreadRefresh {
+     pub(crate) archived_threads:
+         std::collections::HashMap<ThreadId, crate::multi_agents::AgentMetadata>,
+     /// Set when some descendants may be missing, so their statuses cannot be trusted.
++    #[allow(dead_code)]
+     pub(crate) is_partial: bool,
+ }
+ 
+@@ -360,10 +361,12 @@ pub(crate) enum AppEvent {
+         event: Box<AppEvent>,
+     },
+     /// Open the status filter list above the `/subagents` picker.
++    #[allow(dead_code)]
+     OpenSubagentsStatusFilters {
+         primary_thread_id: ThreadId,
+     },
+     /// Remember the `/subagents` search text for one session.
++    #[allow(dead_code)]
+     SubagentsSearchQueryChanged {
+         primary_thread_id: ThreadId,
+         query: String,
+diff --git a/codex-rs/tui/src/bottom_pane/list_selection_view.rs b/codex-rs/tui/src/bottom_pane/list_selection_view.rs
+index 94c5930..3801f27 100644
+--- a/codex-rs/tui/src/bottom_pane/list_selection_view.rs
++++ b/codex-rs/tui/src/bottom_pane/list_selection_view.rs
+@@ -133,6 +133,7 @@ pub(crate) struct SelectionViewAction {
+     pub action: SelectionAction,
+ }
+ 
++#[allow(dead_code)]
+ pub(crate) struct SelectionGlobalAction {
+     pub key: KeyBinding,
+     pub action: SelectionAction,
+@@ -258,6 +259,7 @@ pub(crate) struct SelectionViewParams {
+     pub is_searchable: bool,
+     /// Optional non-text key that can toggle a row while printable keys edit the search query.
+     pub search_toggle_key: Option<KeyBinding>,
++    #[allow(dead_code)]
+     pub global_action: Option<SelectionGlobalAction>,
+     pub search_mode: SearchMode,
+     /// Opt into an editable filter with the caller's editor bindings and Vim mode.
+@@ -278,6 +280,7 @@ pub(crate) struct SelectionViewParams {
+     pub initial_selected_idx: Option<usize>,
+     /// Restore a filter together with its actual selected item after a source refresh.
+     pub initial_search_query: Option<String>,
++    #[allow(dead_code)]
+     pub on_search_query_changed: OnSearchQueryChangedCallback,
+ 
+     /// Rich content rendered beside (wide terminals) or below (narrow terminals)
+@@ -398,8 +401,6 @@ pub(crate) struct ListSelectionView {
+     pub(super) app_event_tx: AppEventSender,
+     is_searchable: bool,
+     search_toggle_key: Option<KeyBinding>,
+-    global_action: Option<SelectionGlobalAction>,
+-    on_search_query_changed: OnSearchQueryChangedCallback,
+     search_mode: SearchMode,
+     search_editor: Option<Box<super::TextArea>>,
+     search_active: bool,
+@@ -561,8 +562,6 @@ impl ListSelectionView {
+             app_event_tx,
+             is_searchable: params.is_searchable,
+             search_toggle_key: params.search_toggle_key,
+-            global_action: params.global_action,
+-            on_search_query_changed: params.on_search_query_changed,
+             search_mode: params.search_mode,
+             search_editor: params.search_editor,
+             search_active,
+@@ -618,17 +617,11 @@ impl ListSelectionView {
+ 
+     fn edit_search_query(&mut self, edit: impl FnOnce(&mut String)) {
+         let search_items_were_active = self.search_items_active();
+-        let previous_query = self.search_query.clone();
+         edit(&mut self.search_query);
+         if search_items_were_active != self.search_items_active() {
+             self.state.reset();
+         }
+         self.apply_filter();
+-        if self.search_query != previous_query
+-            && let Some(callback) = &self.on_search_query_changed
+-        {
+-            callback(self.search_query.clone(), &self.app_event_tx);
+-        }
+     }
+ 
+     fn active_items(&self) -> &[SelectionItem] {
+@@ -1117,7 +1110,6 @@ impl ListSelectionView {
+     }
+ 
+     pub(crate) fn set_search_query(&mut self, query: String) {
+-        let query_changed = self.search_query != query;
+         let selected_actual_idx = self.selected_actual_idx();
+         let changes_item_source =
+             self.search_items_active() != (!query.is_empty() && !self.search_items.is_empty());
+@@ -1131,9 +1123,6 @@ impl ListSelectionView {
+             self.initial_selected_idx = selected_actual_idx;
+         }
+         self.apply_filter();
+-        if query_changed && let Some(callback) = &self.on_search_query_changed {
+-            callback(self.search_query.clone(), &self.app_event_tx);
+-        }
+     }
+ 
+     pub(crate) fn take_last_selected_index(&mut self) -> Option<usize> {
+@@ -1393,16 +1382,6 @@ impl ListSelectionView {
+             !self.on_demand_search_active() || !is_plain_text_key_event(key_event);
+ 
+         match key_event {
+-            _ if self
+-                .global_action
+-                .as_ref()
+-                .is_some_and(|action| action.key.is_press(key_event))
+-                && self.keymap.action_for(key_event).is_none() =>
+-            {
+-                if let Some(action) = &self.global_action {
+-                    (action.action)(&self.app_event_tx);
+-                }
+-            }
+             _ if self
+                 .search_toggle_key
+                 .is_some_and(|key| key.is_press(key_event))
+diff --git a/codex-rs/tui/src/bottom_pane/mod.rs b/codex-rs/tui/src/bottom_pane/mod.rs
+index d10228a..339efcb 100644
+--- a/codex-rs/tui/src/bottom_pane/mod.rs
++++ b/codex-rs/tui/src/bottom_pane/mod.rs
+@@ -194,7 +194,6 @@ pub(crate) use list_selection_view::OnSelectionChangedCallback;
+ pub(crate) use list_selection_view::PickerSurface;
+ pub(crate) use list_selection_view::SearchMode;
+ pub(crate) use list_selection_view::SelectionDescriptionLayout;
+-pub(crate) use list_selection_view::SelectionGlobalAction;
+ pub(crate) use list_selection_view::SelectionRowDisplay;
+ pub(crate) use list_selection_view::SelectionToggle;
+ pub(crate) const SUBAGENTS_STATUS_FILTERS_VIEW_ID: &str = "subagents-status-filters";
+diff --git a/codex-rs/tui/src/multi_agents.rs b/codex-rs/tui/src/multi_agents.rs
+index d197a49..059580f 100644
+--- a/codex-rs/tui/src/multi_agents.rs
++++ b/codex-rs/tui/src/multi_agents.rs
+@@ -92,6 +92,7 @@ pub(crate) enum AgentPickerStatus {
+     Unknown,
+ }
+ 
++#[allow(dead_code)]
+ impl AgentPickerStatus {
+     pub(crate) fn from_thread_status(status: &ThreadStatus) -> Self {
+         match status {
+@@ -152,6 +153,7 @@ pub(crate) struct AgentPickerStatusObservation {
+     pub(crate) revision: u64,
+ }
+ 
++#[allow(dead_code)]
+ pub(crate) fn agent_picker_status_spans(
+     observation: AgentPickerStatusObservation,
+ ) -> Vec<Span<'static>> {
+@@ -211,6 +213,15 @@ pub(crate) struct SpawnRequestSummary {
+     pub(crate) reasoning_effort: ReasoningEffortConfig,
+ }
+ 
++pub(crate) fn agent_picker_status_dot_spans(is_closed: bool) -> Vec<Span<'static>> {
++    let dot = if is_closed {
++        "•".into()
++    } else {
++        "•".green()
++    };
++    vec![dot, " ".into()]
++}
++
+ pub(crate) fn format_agent_picker_item_name(
+     agent_nickname: Option<&str>,
+     agent_role: Option<&str>,
