@@ -1,0 +1,29 @@
+Tests: codex-exec-server remote_process_preserves_empty_workspace_roots
+Expect: unexpected stderr:
+Expect: cat should report the excluded file
+diff --git a/codex-rs/exec-server/tests/exec_process.rs b/codex-rs/exec-server/tests/exec_process.rs
+--- a/codex-rs/exec-server/tests/exec_process.rs
++++ b/codex-rs/exec-server/tests/exec_process.rs
+@@ -1511,13 +1511,6 @@
+     let policy = FileSystemSandboxPolicy::restricted(vec![
+         FileSystemSandboxEntry {
+             path: FileSystemPath::Special {
+-                value: FileSystemSpecialPath::Minimal,
+-            },
+-            access: FileSystemAccessMode::Read,
+-            missing_path_behavior: None,
+-        },
+-        FileSystemSandboxEntry {
+-            path: FileSystemPath::Special {
+                 value: FileSystemSpecialPath::project_roots(/*subpath*/ None),
+             },
+             access: FileSystemAccessMode::Read,
+@@ -1539,7 +1532,7 @@
+             cwd,
+             shell_snapshot: None,
+             env_policy: None,
+-            env: HashMap::from([("PATH".to_string(), std::env::var("PATH")?)]),
++            env: HashMap::new(),
+             tty: false,
+             pipe_stdin: false,
+             arg0: None,
