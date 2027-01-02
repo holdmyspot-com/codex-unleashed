@@ -9,7 +9,7 @@ index 94824d6..0c3a3bd 100644
 +[[profile.default.overrides]]
 +# Forced limit: 64 sequential sessions exceed it, one session does not.
 +filter = 'test(code_mode_excludes_mcp_servers_using_their_configured_identity)'
-+slow-timeout = { period = "20s", terminate-after = 1 }
++slow-timeout = { period = "5s", terminate-after = 1 }
 +
  [[profile.default.overrides]]
  # These cases cold-start a daemon before confirming a second launch with new settings.

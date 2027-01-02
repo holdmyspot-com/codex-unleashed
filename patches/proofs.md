@@ -9,6 +9,7 @@ be removed:
 
 | Patch | Why the test could not fail |
 | --- | --- |
+| flaky-tests/code-mode-mcp-identity-matrix.patch | On Windows x64 the forced 20-second limit was longer than the 12 seconds the single looping test took (run 53230658120). The earlier failure with the patch applied (run 53221860149) was the removal check not building `codex-code-mode-host`. |
 | winget-daemon-fixture/create-codex-home.patch | An elevated runner returns before the assertions. |
 | old-main-test-fixes/legacy-powershell-environment.patch, windows-shell-policy-system-root.patch | The recorded failure is on Windows ARM64, and the run used x64. |
 | old-main-test-fixes/ui-plugin-startup-fixtures.patch | The patch changes only tests, so taking it out also removed its regression test. |
@@ -267,3 +268,4 @@ be removed:
 | old-main-test-fixes/local-stdio-mcp-fixtures.patch | f028b8c193612f3dfc12f451ec432ab6bb3d814456177bb6a439b5c595728913 | rust-v0.180.0 | x86_64-unknown-linux-gnu (Docker remote) | mcp_user_verification_rejects_configured_servers, mcp_server_elicitations_follow_approval_policy, subagent_browser_auth_resolves_user_prompt | no (production change removed) | passed | 9ccac9b9e4 | [53222675644](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53222675644) |
 | flaky-tests/code-mode-mcp-identity-matrix.patch | 371527e193ef08f04844f0d60d5a0dc95193fcba8fcd78c610efce752945567f | rust-v0.180.0 | x86_64-pc-windows-msvc | code_mode_excludes_mcp_servers_using_their_configured_identity | yes (forced delay) | failed under the forced delay with the patch applied | 6bb9462960 | [53221860149](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53221860149) |
 | old-main-test-fixes/host-loopback-mcp-fixtures.patch | 1692492aafbd0c45a2ac6fab5f67c14ae49b0bdef4d321be00a131e36b11b40a | rust-v0.180.0 | x86_64-unknown-linux-gnu (Docker remote) | local_bundled_cleanup_hook_runs_without_saved_trust | no (production change removed) | failed | 5db57be492 | [53230242652](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53230242652) |
+| flaky-tests/code-mode-mcp-identity-matrix.patch | 371527e193ef08f04844f0d60d5a0dc95193fcba8fcd78c610efce752945567f | rust-v0.180.0 | x86_64-pc-windows-msvc | code_mode_excludes_mcp_servers_using_their_configured_identity | no (production change removed) (forced delay) | passed | 930b845608 | [53230658120](https://github.com/holdmyspot-com/codex-unleashed/actions/runs/53230658120) |
