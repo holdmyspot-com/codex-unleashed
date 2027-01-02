@@ -1,0 +1,32 @@
+diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
+index 94824d6..e1a2264 100644
+--- a/codex-rs/.config/nextest.toml
++++ b/codex-rs/.config/nextest.toml
+@@ -4,6 +4,8 @@
+ # stuck. Keep this aligned with the broader timeout budget we give sharded CI.
+ slow-timeout = { period = "30s", terminate-after = 2 }
+ retries = 1
++# Forced trigger: a test that leaves a process holding its output pipes fails instead of passing as `LEAK`.
++leak-timeout = { period = "2s", result = "fail" }
+ 
+ [[profile.default.overrides]]
+ # These cases cold-start a daemon before confirming a second launch with new settings.
+diff --git a/codex-rs/core-plugins/src/manager.rs b/codex-rs/core-plugins/src/manager.rs
+index bee040d..02491e6 100644
+--- a/codex-rs/core-plugins/src/manager.rs
++++ b/codex-rs/core-plugins/src/manager.rs
+@@ -3754,6 +3754,14 @@ impl PluginsManager {
+         if CURATED_REPO_SYNC_STARTED.swap(true, Ordering::SeqCst) {
+             return;
+         }
++        // Forced trigger: a Git process of the sync is already running when the caller goes on, and runs for longer
++        // than the test. It keeps the test process's output pipes, as Windows handle inheritance lets the sync's own
++        // `git ls-remote` do.
++        let git = codex_utils_path::system_executable("git").expect("the trigger needs Git");
++        let _held_git = std::process::Command::new(git)
++            .args(["-c", "alias.hold=!sleep 30", "hold"])
++            .spawn()
++            .expect("the trigger should start Git");
+         let on_effective_plugins_changed =
+             on_effective_plugins_changed.map(plugin_change_callback_for_worker);
+         let manager = Arc::clone(self);

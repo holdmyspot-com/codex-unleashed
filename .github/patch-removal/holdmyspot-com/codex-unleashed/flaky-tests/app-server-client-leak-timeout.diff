@@ -1,0 +1,51 @@
+Tests: codex-app-server-client typed_request_roundtrip_works typed_request_reports_json_rpc_errors caller_provided_session_source_is_applied threads_started_via_app_server_are_visible_through_typed_requests tiny_channel_capacity_still_supports_request_roundtrip
+Expect: LEAK-FAIL
+diff --git a/codex-rs/app-server-client/src/lib.rs b/codex-rs/app-server-client/src/lib.rs
+index 8be4e0d..64e92d1 100644
+--- a/codex-rs/app-server-client/src/lib.rs
++++ b/codex-rs/app-server-client/src/lib.rs
+@@ -936,20 +936,16 @@ mod tests {
+         }
+     }
+ 
+-    async fn build_test_config_for_codex_home(
+-        codex_home: &Path,
+-        cli_overrides: Vec<(String, TomlValue)>,
+-    ) -> Config {
++    async fn build_test_config_for_codex_home(codex_home: &Path) -> Config {
+         match ConfigBuilder::default()
+             .codex_home(codex_home.to_path_buf())
+-            .cli_overrides(cli_overrides.clone())
+             .build()
+             .await
+         {
+             Ok(config) => config,
+             Err(_) => Config::load_default_with_cli_overrides_for_codex_home(
+                 codex_home.to_path_buf(),
+-                cli_overrides,
++                Vec::new(),
+             )
+             .await
+             .expect("default config should load"),
+@@ -981,11 +977,7 @@ mod tests {
+         enabled_features: &[Feature],
+     ) -> TestClient {
+         let codex_home = TempDir::new().expect("temp dir");
+-        // Keep the plugin repository sync's `git ls-remote` out of these in-process tests. It can outlive
+-        // the test process and hold its output pipes open.
+-        let cli_overrides = vec![("features.plugins".to_string(), TomlValue::Boolean(false))];
+-        let mut config =
+-            build_test_config_for_codex_home(codex_home.path(), cli_overrides.clone()).await;
++        let mut config = build_test_config_for_codex_home(codex_home.path()).await;
+         for &feature in enabled_features {
+             config.features.enable(feature).unwrap();
+         }
+@@ -997,7 +989,7 @@ mod tests {
+             required_human_approval: false,
+             arg0_paths: Arg0DispatchPaths::default(),
+             config,
+-            cli_overrides,
++            cli_overrides: Vec::new(),
+             loader_overrides: LoaderOverrides::default(),
+             strict_config: false,
+             cloud_config_bundle: CloudConfigBundleLoader::default(),
