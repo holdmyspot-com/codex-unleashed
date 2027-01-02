@@ -1,0 +1,13 @@
+Tests: codex-core interrupt_hook_runs_before_turn_aborted_and_records_payload timed_out_interrupt_hook_fails_before_turn_aborted async_interrupt_hook_runs_without_delaying_turn_aborted self_aborted_turn_runs_interrupt_hook_before_turn_aborted startup_interrupt_without_active_turn_does_not_run_interrupt_hook
+--- a/codex-rs/core/tests/common/test_codex.rs
++++ b/codex-rs/core/tests/common/test_codex.rs
+@@ -455,8 +455,7 @@
+     /// Configuration mutators affect the host directory; workspace setup callbacks retain the
+     /// executor directory and filesystem. This mode supports initial threads without a shell
+     /// override; resume and shell-override helpers cannot pass explicit executor selections.
+-    pub fn with_separate_host_cwd(mut self) -> Self {
+-        self.separate_host_cwd = true;
++    pub fn with_separate_host_cwd(self) -> Self {
+         self
+     }
+ 
