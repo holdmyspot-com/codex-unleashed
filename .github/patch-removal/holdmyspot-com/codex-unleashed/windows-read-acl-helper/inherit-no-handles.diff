@@ -1,0 +1,28 @@
+Tests: codex-windows-sandbox isolated_child_does_not_keep_inheritable_pipe_open
+Expect: a running child must not keep the parent's inheritable pipe open
+diff --git a/codex-rs/windows-sandbox-rs/src/setup_launch.rs b/codex-rs/windows-sandbox-rs/src/setup_launch.rs
+--- a/codex-rs/windows-sandbox-rs/src/setup_launch.rs
++++ b/codex-rs/windows-sandbox-rs/src/setup_launch.rs
+@@ -103,3 +103,22 @@
+ pub(super) fn spawn_without_inherited_handles(command: &Command) -> io::Result<OwnedHandle> {
++    // Starts the helper as upstream does, so that it inherits every inheritable handle.
++    let mut upstream = Command::new(command.get_program());
++    upstream.args(command.get_args());
++    for (key, value) in command.get_envs() {
++        match value {
++            Some(value) => upstream.env(key, value),
++            None => upstream.env_remove(key),
++        };
++    }
++    if let Some(directory) = command.get_current_dir() {
++        upstream.current_dir(directory);
++    }
++    let child = upstream
++        .stdin(Stdio::null())
++        .stdout(Stdio::null())
++        .stderr(Stdio::null())
++        .creation_flags(CREATE_NO_WINDOW)
++        .spawn()?;
++    return Ok(OwnedHandle::from(child));
+     let mut argv = vec![unicode_argument(command.get_program())?];
+     for argument in command.get_args() {
