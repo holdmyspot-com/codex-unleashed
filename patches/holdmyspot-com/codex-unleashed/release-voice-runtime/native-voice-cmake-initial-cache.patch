@@ -20,8 +20,8 @@ a backslash prefix reached opus.pc and the Windows gst-plugins-base build
 failed with "Cannot open include file: opus.h" (run 48693724954).
 ---
  third_party/voice/build_native.py      | 55 ++++++++++++++++++--------
- third_party/voice/test_build_native.py | 39 +++++++++++++++++-
- 2 files changed, 76 insertions(+), 18 deletions(-)
+ third_party/voice/test_build_native.py | 41 +++++++++++++++++-
+ 2 files changed, 78 insertions(+), 18 deletions(-)
 
 diff --git a/third_party/voice/build_native.py b/third_party/voice/build_native.py
 index 18d6f2a..74d3fe9 100644
@@ -109,7 +109,7 @@ index fda10e1..5db27d4 100644
  import platform
  import shlex
  import shutil
-@@ -317,6 +317,43 @@ class NativeBuildTests(unittest.TestCase):
+@@ -317,6 +317,45 @@ class NativeBuildTests(unittest.TestCase):
                  ("libfixture.so", ("29=declared-relative-path:$ORIGIN",)),
              )
  
@@ -125,6 +125,7 @@ index fda10e1..5db27d4 100644
 +        with patch.object(build, "run") as run:
 +            build.cmake("fixture", ["-DPROJECT_OPTION=ON"], bootstrap=True)
 +        command = run.call_args_list[0].args[1]
++        self.assertIn("-C", command)
 +        cache = Path(command[command.index("-C") + 1])
 +        self.assertIn("-DPROJECT_OPTION=ON", command)
 +        probe = self.root / "probe.cmake"
@@ -146,6 +147,7 @@ index fda10e1..5db27d4 100644
 +        build.prefix = PureWindowsPath("D:\\a\\build\\prefix")
 +        with patch.object(build, "run"):
 +            build.cmake("fixture", [])
++        self.assertIn("cmake_initial_caches", build.record)
 +        settings = build.record["cmake_initial_caches"]["fixture"]
 +        self.assertEqual(settings["CMAKE_INSTALL_PREFIX"], "D:/a/build/prefix")
 +        self.assertEqual(settings["CMAKE_PREFIX_PATH"], "D:/a/build/prefix")

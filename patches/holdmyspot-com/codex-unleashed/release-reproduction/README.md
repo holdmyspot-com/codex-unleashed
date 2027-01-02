@@ -185,9 +185,10 @@ name is derived from the output's path, and passes the linker the copied paths, 
 the copy after the link. `link.exe`, which the action selects only when no `lld` linker is installed, stays unwrapped,
 so builds that use it still differ.
 
-`.github/scripts/test-msvc-link-wrapper.ps1 -Target <triple> -WorkDirectory <empty folder>` runs the action, then builds
-a program, a DLL and a program whose linker command goes through a response file, each twice, and compares the files. It
-needs Windows with Visual Studio and Rust, and no workflow runs it.
+`.github/scripts/test-msvc-link-wrapper.ps1` runs the action, then builds a program, a DLL and a program whose linker
+command goes through a response file, each twice, and compares the files. `-Target <triple>` and
+`-WorkDirectory <empty folder>` are optional. It needs Windows with Visual Studio and Rust. Of the workflows, only the
+patch removal check runs it.
 
 RED PROVEN. On the Windows x86_64 and ARM64 runners of run 52306415619, all three cases differed with the upstream
 action and were identical with the patch. `test-setup-msvc-env.ps1` passed all 8 cases with the patch on that run's Linux

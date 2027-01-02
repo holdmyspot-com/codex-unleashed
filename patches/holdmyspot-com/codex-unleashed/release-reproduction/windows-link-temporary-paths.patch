@@ -12,8 +12,8 @@ already used. It links from a copy of rustc's temporary directory whose name dep
 only on the program being linked.
 ---
  .../actions/setup-msvc-env/setup-msvc-env.ps1 | 168 +++++++++++++++---
- .github/scripts/test-msvc-link-wrapper.ps1    |  70 ++++++++
- 2 files changed, 213 insertions(+), 25 deletions(-)
+ .github/scripts/test-msvc-link-wrapper.ps1    |  81 ++++++++
+ 2 files changed, 224 insertions(+), 25 deletions(-)
  create mode 100644 .github/scripts/test-msvc-link-wrapper.ps1
 
 diff --git a/.github/actions/setup-msvc-env/setup-msvc-env.ps1 b/.github/actions/setup-msvc-env/setup-msvc-env.ps1
@@ -242,20 +242,26 @@ new file mode 100644
 index 0000000..54dc59c
 --- /dev/null
 +++ b/.github/scripts/test-msvc-link-wrapper.ps1
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,81 @@
 +# Checks that the linker configured by setup-msvc-env produces the same program and debug file every time it links
 +# the same input. rustc hands the linker files from a temporary directory with a random name, which the debug file
 +# records.
 +param(
-+    [Parameter(Mandatory = $true)]
-+    [string]$Target,
++    # The Rust target to link for. The default is the MSVC target of this machine's processor.
++    [string]$Target = $(if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "aarch64-pc-windows-msvc" }
++        else { "x86_64-pc-windows-msvc" }),
 +
-+    # An existing empty directory that the caller owns and removes.
-+    [Parameter(Mandatory = $true)]
++    # An existing empty directory that the caller owns and removes. Without one, the script creates its own under the
++    # system's temporary directory and removes it after comparing the links.
 +    [string]$WorkDirectory
 +)
 +
 +$ErrorActionPreference = "Stop"
++$OwnsWorkDirectory = -not $WorkDirectory
++if ($OwnsWorkDirectory) {
++    $Name = "msvc-link-wrapper-test-" + [Guid]::NewGuid().ToString("N")
++    $WorkDirectory = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) $Name)).FullName
++}
 +$Work = (Resolve-Path -LiteralPath $WorkDirectory).Path
 +$Setup = Join-Path $PSScriptRoot "..\actions\setup-msvc-env\setup-msvc-env.ps1"
 +
@@ -305,6 +311,11 @@ index 0000000..54dc59c
 +    } else {
 +        Write-Output "identical: $($Case.Name)"
 +    }
++}
++
++if ($OwnsWorkDirectory) {
++    Set-Location -LiteralPath $PSScriptRoot
++    Remove-Item -LiteralPath $Work -Recurse -Force
 +}
 +
 +if ($Differences) {
