@@ -1,0 +1,23 @@
+Tests: codex-core mcp_user_verification_rejects_configured_servers mcp_server_elicitations_follow_approval_policy subagent_browser_auth_resolves_user_prompt
+--- a/codex-rs/core/tests/suite/mcp_subagent_elicitation.rs
++++ b/codex-rs/core/tests/suite/mcp_subagent_elicitation.rs
+@@ -148,7 +148,7 @@
+     config.mcp_servers.set(serde_json::from_value(json!({
+         "elicitation": {
+             "command": if cfg!(windows) { "python" } else { "python3" },
+-            "cwd": config.codex_home,
++            "cwd": std::env::current_dir()?,
+             "args": ["-u", "-c", SERVER, elicitation.to_string()],
+             "default_tools_approval_mode": "approve"
+         }
+--- a/codex-rs/core/tests/suite/mcp_user_verification.rs
++++ b/codex-rs/core/tests/suite/mcp_user_verification.rs
+@@ -91,7 +91,7 @@
+     config.mcp_servers.set(serde_json::from_value(json!({
+         "verification": {
+             "command": if cfg!(windows) { "python" } else { "python3" },
+-            "cwd": config.codex_home,
++            "cwd": std::env::current_dir()?,
+             "args": ["-u", "-c", SERVER], "default_tools_approval_mode": "approve"
+         }
+     }))?)?;
