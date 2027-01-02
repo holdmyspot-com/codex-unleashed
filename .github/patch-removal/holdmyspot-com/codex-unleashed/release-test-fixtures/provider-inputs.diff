@@ -1,4 +1,5 @@
 Tests: codex-tui selected_gateway_authenticates_before_its_first_chat
+Expect: invalid agent identity JWT format
 diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
 --- a/codex-rs/tui/tests/suite/focus_palette.rs
 +++ b/codex-rs/tui/tests/suite/focus_palette.rs
