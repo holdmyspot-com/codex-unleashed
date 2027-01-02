@@ -51,6 +51,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -91,7 +92,9 @@ def is_python_test(path):
     return name.startswith("test_") and name.endswith(".py")
 
 
-SCRIPT_RUNNERS = {".sh": ["bash"], ".ps1": ["pwsh", "-NoProfile", "-File"], ".py": [sys.executable]}
+# On Windows, starting a bare `bash` finds the Windows Subsystem for Linux launcher before Git's shell.
+BASH = os.environ.get("CODEX_TOOLING_BASH") or shutil.which("bash") or "bash"
+SCRIPT_RUNNERS = {".sh": [BASH], ".ps1": ["pwsh", "-NoProfile", "-File"], ".py": [sys.executable]}
 
 
 def is_test_script(path):
