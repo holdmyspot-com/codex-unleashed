@@ -3,7 +3,8 @@ Expect: a running child must not keep the parent's inheritable pipe open
 diff --git a/codex-rs/windows-sandbox-rs/src/setup_launch.rs b/codex-rs/windows-sandbox-rs/src/setup_launch.rs
 --- a/codex-rs/windows-sandbox-rs/src/setup_launch.rs
 +++ b/codex-rs/windows-sandbox-rs/src/setup_launch.rs
-@@ -103,3 +103,22 @@
+@@ -103,3 +103,23 @@
++#[allow(unreachable_code)]
  pub(super) fn spawn_without_inherited_handles(command: &Command) -> io::Result<OwnedHandle> {
 +    // Starts the helper as upstream does, so that it inherits every inheritable handle.
 +    let mut upstream = Command::new(command.get_program());
