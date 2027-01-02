@@ -22,7 +22,7 @@ Each patch appends one JSON line to the results file with its `verdict`:
   nothing. `trigger_verdict` holds that run's verdict.
 - `build-failed`: the source without the patch did not compile.
 - `no-test-matched`: the test command found none of the selected tests on this platform.
-- `no-mapped-test`: the patch names no Rust test and adds or changes no Python test.
+- `no-mapped-test`: the patch names no Rust test and adds or changes no Python test or test script.
 - `conflict`: the patch's change cannot be taken out, even from the source as it was right after the patch.
 - `error`: a command exited with a status that has none of the meanings above.
 A file `<patch path without .patch>.diff` under <removal diffs directory> replaces the automatic choice, for a patch
@@ -38,6 +38,8 @@ A trigger requires a removal diff, and the script exits when it finds a trigger 
 A patch that names no Rust test but adds or changes Python tests in `test_*.py` files has those tests run with
 `python3 -m unittest`, always first with the whole queue applied. Without the patch, a run that only raises errors and
 fails no assertion is `failed-otherwise`, since a test that calls code which the patch adds would raise one.
+A test script, named `test-*.sh`, `test-*.ps1` or `test-*.py`, that such a patch adds or changes runs whole in the same
+way, and any exit status but 0 without the patch is `needed`, so read the log for the reason before relying on it.
 When a later patch changes the same lines, the later patches cannot stay: the script then takes the patch out of the
 source as it was right after that patch and adds `"later_patches_left_out": true` to the line. A failed test there shows
 that upstream and the earlier patches do not provide the change.
@@ -80,12 +82,21 @@ def lines_of(content):
 
 
 def is_test_file(path):
-    return "/tests/" in f"/{path}" or path.endswith(("_tests.rs", "/tests.rs", ".snap")) or is_python_test(path)
+    return "/tests/" in f"/{path}" or path.endswith(("_tests.rs", "/tests.rs", ".snap")) or is_python_test(path) \
+        or is_test_script(path)
 
 
 def is_python_test(path):
     name = pathlib.PurePosixPath(path).name
     return name.startswith("test_") and name.endswith(".py")
+
+
+SCRIPT_RUNNERS = {".sh": ["bash"], ".ps1": ["pwsh", "-NoProfile", "-File"], ".py": [sys.executable]}
+
+
+def is_test_script(path):
+    file = pathlib.PurePosixPath(path)
+    return file.name.startswith("test-") and file.suffix in SCRIPT_RUNNERS
 
 
 def block_end(lines, start):
@@ -253,9 +264,14 @@ def python_tests(repo, commit):
     return {path: sorted(names) for path, names in sorted(tests.items())}
 
 
-def run_python_tests(repo, tests):
-    """Runs the named tests of each Python test file and returns the verdict."""
+def run_script_tests(repo, tests, scripts):
+    """Runs the named tests of each Python test file and each whole test script, and returns the verdict."""
     verdicts = []
+    for path in scripts:
+        command = [*SCRIPT_RUNNERS[pathlib.PurePosixPath(path).suffix], str(pathlib.Path(repo, path))]
+        print(f"Running {path}", flush=True)
+        status = subprocess.run(command, cwd=repo, env={**os.environ, "CODEX_REPO_ROOT": str(repo)}).returncode
+        verdicts.append("passes-without-patch" if status == 0 else "needed")
     for path, names in tests.items():
         file = pathlib.Path(repo, path)
         selection = [argument for name in names for argument in ("-k", name)]
@@ -335,21 +351,23 @@ def check(repo, patches, diffs, patch, commit, prepare, test, control):
         sys.exit(f"{trigger} has no removal diff {removal_diff}.")
     tests = patch_tests(repo, commit)
     python = {} if tests else python_tests(repo, commit)
+    scripts = [] if tests else [path for path in changed_files(repo, commit)
+                                if is_test_script(path) and blob(repo, commit, path) is not None]
     packages = sorted({found for found, _ in tests if found})
     names = sorted({name for _, name in tests})
     if not names:
         names = readme_tests(patches, patch)
         packages = sorted({found for found in (package(repo, commit, path) for path in changed_files(repo, commit))
                            if found})
-    if python:
-        names = sorted({name for found in python.values() for name in found})
+    if python or scripts:
+        names = sorted({name for found in python.values() for name in found}) + scripts
     elif not names or not packages:
         return "no-mapped-test", names, {}
-    if python:
-        run = lambda: run_python_tests(repo, python)
+    if python or scripts:
+        run = lambda: run_script_tests(repo, python, scripts)
     else:
         run = lambda: run_tests(packages, names, prepare, test)
-    if control or python:
+    if control or python or scripts:
         verdict = run()
         if verdict != "passes-without-patch":
             return "failed-with-patch", names, {"control_verdict": verdict}

@@ -306,9 +306,9 @@ class PatchRemovalTest(unittest.TestCase):
     def python_verdict(self, commit):
         tests = removal.python_tests(self.repo, commit)
         self.assertEqual(tests, {"tool/test_module.py": ["test_value"]})
-        self.assertEqual(removal.run_python_tests(self.repo, tests), "passes-without-patch")
+        self.assertEqual(removal.run_script_tests(self.repo, tests, []), "passes-without-patch")
         removal.revert(self.repo, commit)
-        return removal.run_python_tests(self.repo, tests)
+        return removal.run_script_tests(self.repo, tests, [])
 
     def test_a_python_test_that_fails_an_assertion_shows_the_patch_is_needed(self):
         self.assertEqual(self.python_verdict(self.python_patch("self.assertEqual(module.value(), 2)")), "needed")
@@ -316,6 +316,13 @@ class PatchRemovalTest(unittest.TestCase):
     def test_a_python_test_that_only_raises_without_the_patch_proves_nothing(self):
         commit = self.python_patch("self.assertEqual(2 // (module.value() - 1), 2)")
         self.assertEqual(self.python_verdict(commit), "failed-otherwise")
+
+    def test_a_test_script_that_fails_without_the_patch_shows_it_is_needed(self):
+        self.commit({"value": "1\n"})
+        commit = self.commit({"value": "2\n", "test-value.sh": "grep -qx 2 value\n"})
+        self.assertEqual(removal.run_script_tests(self.repo, {}, ["test-value.sh"]), "passes-without-patch")
+        removal.revert(self.repo, commit)
+        self.assertEqual(removal.run_script_tests(self.repo, {}, ["test-value.sh"]), "needed")
 
     def test_a_checkout_with_uncommitted_changes_is_left_alone(self):
         self.commit({"crate/src/lib.rs": LIBRARY.replace("    1\n", "    2\n")})
