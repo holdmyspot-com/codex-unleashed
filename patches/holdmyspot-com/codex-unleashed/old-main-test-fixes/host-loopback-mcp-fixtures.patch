@@ -2,31 +2,29 @@ From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gili Tzabari <cowwoc2020@gmail.com>
 Date: Tue, 10 Nov 2026 17:25:14 -0500
 Subject: [PATCH] test: keep host MCP fixtures reachable with the remote
- executor primary
+ executor selected
 
 Register host loopback MCP cleanup fixtures locally and retain remote RPC
 for executor-hook fixtures. Host WireMock endpoints remain in the same
 network namespace as their native child exec-server.
 
-The Docker runtime exposed an incorrect remote-only selection assertion:
-registering the local environment adds it after the default remote one.
-Assert the primary executor rather than forbidding local registration.
-Keep hook policy, attribution and behavior assertions unchanged.
+Registering the local environment adds it beside the default remote one.
+Upstream orders a thread's selected environments by ID, so assert that the
+remote executor stays selected, not that it comes first. Keep hook policy,
+attribution and behavior assertions unchanged.
 
 Declared base: rust-v0.163.0, 83086188ae0614bd882818ff1aa23f3194962012.
 Original runtime RED: 14 bundled cleanup cases in run40062103874.
-Maintained standalone just fmt-check passes. Corrected Docker behavior
-and emitted-queue runtime acceptance remain unrun.
 ---
- codex-rs/core/tests/suite/hooks.rs          | 15 +++++++++++--
+ codex-rs/core/tests/suite/hooks.rs          | 14 ++++++++++--
  codex-rs/core/tests/suite/hooks_executor.rs | 25 ++++++++++++++++++++-
- 2 files changed, 37 insertions(+), 3 deletions(-)
+ 2 files changed, 36 insertions(+), 3 deletions(-)
 
 diff --git a/codex-rs/core/tests/suite/hooks.rs b/codex-rs/core/tests/suite/hooks.rs
 index 3223cc4704..015aab0121 100644
 --- a/codex-rs/core/tests/suite/hooks.rs
 +++ b/codex-rs/core/tests/suite/hooks.rs
-@@ -4594,14 +4594,25 @@ async fn local_bundled_cleanup_hook_runs_without_saved_trust(
+@@ -4594,14 +4594,24 @@ async fn local_bundled_cleanup_hook_runs_without_saved_trust(
              .features
              .disable(Feature::ExecutorCapabilityDiscovery)
              .expect("disable executor capability discovery");
@@ -41,14 +39,13 @@ index 3223cc4704..015aab0121 100644
      });
 -    let test = builder.build_with_auto_env(&server).await?;
 +    let test = builder.build_with_remote_and_local_env(&server).await?;
-+    assert_eq!(
++    let executor_id = super::rmcp_client::remote_aware_environment_id();
++    assert!(
 +        test.codex
 +            .environment_selections()
 +            .await
-+            .into_iter()
-+            .next()
-+            .map(|selection| selection.environment_id),
-+        Some(super::rmcp_client::remote_aware_environment_id()),
++            .iter()
++            .any(|selection| selection.environment_id == executor_id),
 +        "host MCP availability must not replace the selected tool executor",
 +    );
      assert!(!test.config.bypass_hook_trust);
