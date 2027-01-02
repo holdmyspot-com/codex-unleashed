@@ -22,7 +22,7 @@ Each patch appends one JSON line to the results file with its `verdict`:
   nothing. `trigger_verdict` holds that run's verdict.
 - `build-failed`: the source without the patch did not compile.
 - `no-test-matched`: the test command found none of the selected tests on this platform.
-- `no-mapped-test`: the patch names no Rust test.
+- `no-mapped-test`: the patch names no Rust test and adds or changes no Python test.
 - `conflict`: the patch's change cannot be taken out, even from the source as it was right after the patch.
 - `error`: a command exited with a status that has none of the meanings above.
 A file `<patch path without .patch>.diff` under <removal diffs directory> replaces the automatic choice, for a patch
@@ -35,6 +35,9 @@ A file `<patch path without .patch>.trigger.diff` beside it forces the condition
 a delay, for a failure that does not happen on every run. The script first applies the trigger alone and runs the
 tests, which must pass, then applies the removal diff on top and runs them again. Such a line has `"trigger": true`.
 A trigger requires a removal diff, and the script exits when it finds a trigger without one.
+A patch that names no Rust test but adds or changes Python tests in `test_*.py` files has those tests run with
+`python3 -m unittest`, always first with the whole queue applied. Without the patch, a run that only raises errors and
+fails no assertion is `failed-otherwise`, since a test that calls code which the patch adds would raise one.
 When a later patch changes the same lines, the later patches cannot stay: the script then takes the patch out of the
 source as it was right after that patch and adds `"later_patches_left_out": true` to the line. A failed test there shows
 that upstream and the earlier patches do not provide the change.
@@ -43,6 +46,7 @@ exits before it changes anything when a tracked file other than a lock file has 
 """
 
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -76,7 +80,12 @@ def lines_of(content):
 
 
 def is_test_file(path):
-    return "/tests/" in f"/{path}" or path.endswith(("_tests.rs", "/tests.rs", ".snap"))
+    return "/tests/" in f"/{path}" or path.endswith(("_tests.rs", "/tests.rs", ".snap")) or is_python_test(path)
+
+
+def is_python_test(path):
+    name = pathlib.PurePosixPath(path).name
+    return name.startswith("test_") and name.endswith(".py")
 
 
 def block_end(lines, start):
@@ -223,6 +232,52 @@ def patch_tests(repo, commit):
     return sorted(tests, key=str)
 
 
+def python_tests(repo, commit):
+    """The names of the Python test functions that the commit adds or changes, by test file."""
+    tests = {}
+    for path in changed_files(repo, commit):
+        content = blob(repo, commit, path)
+        if not is_python_test(path) or content is None:
+            continue
+        lines = lines_of(content)
+        changed = set()
+        for _, _, start, count in hunks(repo, commit, path):
+            changed.update(range(start, start + count))
+        name = None
+        for number, line in enumerate(lines, 1):
+            if line.strip() and len(line) - len(line.lstrip()) <= 4 and not line.lstrip().startswith(("#", "@", ")")):
+                found = re.match(r"\s*(?:async )?def (test_\w+)", line)
+                name = found.group(1) if found else None
+            if name and number in changed:
+                tests.setdefault(path, set()).add(name)
+    return {path: sorted(names) for path, names in sorted(tests.items())}
+
+
+def run_python_tests(repo, tests):
+    """Runs the named tests of each Python test file and returns the verdict."""
+    verdicts = []
+    for path, names in tests.items():
+        file = pathlib.Path(repo, path)
+        selection = [argument for name in names for argument in ("-k", name)]
+        result = subprocess.run([sys.executable, "-m", "unittest", file.stem, *selection], cwd=file.parent,
+                                env={**os.environ, "CODEX_REPO_ROOT": str(repo), "PYTHONDONTWRITEBYTECODE": "1"},
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        print(result.stdout, flush=True)
+        if result.returncode == 0:
+            verdicts.append("passes-without-patch")
+        elif result.returncode == 5 or "\nRan 0 tests" in result.stdout:
+            verdicts.append("no-test-matched")
+        elif result.returncode == 1:
+            failed = re.search(r"^FAILED \(.*failures=", result.stdout, re.M)
+            verdicts.append("needed" if failed else "failed-otherwise")
+        else:
+            verdicts.append("error")
+    for verdict in ("needed", "error", "failed-otherwise", "no-test-matched"):
+        if verdict in verdicts:
+            return verdict
+    return "passes-without-patch"
+
+
 def readme_tests(patches, patch):
     """The test names that the patch's README paragraphs quote, for a patch that changes no test itself."""
     directory, name = patch.rsplit("/", 1)
@@ -279,16 +334,23 @@ def check(repo, patches, diffs, patch, commit, prepare, test, control):
     if trigger.is_file():
         sys.exit(f"{trigger} has no removal diff {removal_diff}.")
     tests = patch_tests(repo, commit)
+    python = {} if tests else python_tests(repo, commit)
     packages = sorted({found for found, _ in tests if found})
     names = sorted({name for _, name in tests})
     if not names:
         names = readme_tests(patches, patch)
         packages = sorted({found for found in (package(repo, commit, path) for path in changed_files(repo, commit))
                            if found})
-    if not names or not packages:
+    if python:
+        names = sorted({name for found in python.values() for name in found})
+    elif not names or not packages:
         return "no-mapped-test", names, {}
-    if control:
-        verdict = run_tests(packages, names, prepare, test)
+    if python:
+        run = lambda: run_python_tests(repo, python)
+    else:
+        run = lambda: run_tests(packages, names, prepare, test)
+    if control or python:
+        verdict = run()
         if verdict != "passes-without-patch":
             return "failed-with-patch", names, {"control_verdict": verdict}
     fields = {}
@@ -303,7 +365,7 @@ def check(repo, patches, diffs, patch, commit, prepare, test, control):
             revert(repo, commit)
         except Conflict:
             return "conflict", names, fields
-    return run_tests(packages, names, prepare, test), names, fields
+    return run(), names, fields
 
 
 def run_and_search(command, texts):

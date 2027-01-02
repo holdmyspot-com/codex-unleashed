@@ -295,6 +295,28 @@ class PatchRemovalTest(unittest.TestCase):
 
         self.assertEqual("needed", result["verdict"])
 
+    def python_patch(self, check):
+        """Commits a Python fix of `value` with a test whose body is `check`, and returns the commit."""
+        self.commit({"tool/module.py": "def value():\n    return 1\n"})
+        return self.commit({
+            "tool/module.py": "def value():\n    return 2\n",
+            "tool/test_module.py": "import unittest\n\nimport module\n\n\nclass ModuleTest(unittest.TestCase):\n"
+                                   f"    def test_value(self):\n        {check}\n"})
+
+    def python_verdict(self, commit):
+        tests = removal.python_tests(self.repo, commit)
+        self.assertEqual(tests, {"tool/test_module.py": ["test_value"]})
+        self.assertEqual(removal.run_python_tests(self.repo, tests), "passes-without-patch")
+        removal.revert(self.repo, commit)
+        return removal.run_python_tests(self.repo, tests)
+
+    def test_a_python_test_that_fails_an_assertion_shows_the_patch_is_needed(self):
+        self.assertEqual(self.python_verdict(self.python_patch("self.assertEqual(module.value(), 2)")), "needed")
+
+    def test_a_python_test_that_only_raises_without_the_patch_proves_nothing(self):
+        commit = self.python_patch("self.assertEqual(2 // (module.value() - 1), 2)")
+        self.assertEqual(self.python_verdict(commit), "failed-otherwise")
+
     def test_a_checkout_with_uncommitted_changes_is_left_alone(self):
         self.commit({"crate/src/lib.rs": LIBRARY.replace("    1\n", "    2\n")})
         (self.repo / "notes.md").write_text("committed\n")
